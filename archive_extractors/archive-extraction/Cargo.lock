@@ -132,6 +132,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "blake3"
+version = "1.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64c0e36294adc8db531500e3f2b8ec75c4af9177271e9c6d33f93609d56e57cd"
+dependencies = [
+ "arrayvec",
+ "cc",
+ "cfg-if",
+ "constant_time_eq 0.6.2",
+ "cpufeatures 0.3.1",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1366,10 +1379,11 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "par2-rs"
-version = "0.13.2"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "305fb538d08d447a33e8e6b4c5c1d634dc58919ec8808de4853b36b468ab0d0a"
+checksum = "51dc5a4c2370f942fa52611e8ebf50b1bd6c0b9e23840457820a5b3095f2f9e3"
 dependencies = [
+ "blake3",
  "bytes",
  "cap-std",
  "crc-turbo",
@@ -1543,9 +1557,9 @@ dependencies = [
 
 [[package]]
 name = "reedsolomon-rs"
-version = "0.4.12"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf1e4e028b1a313a24f4fb7155a7ce374a53fb2d2d0ab7b4de38cb2d2c6ab12a"
+checksum = "fa6456b04d0cf4e5f503f5b27e17d86623ae2de6001213a6090d2b31bceb4ba7"
 dependencies = [
  "memmap2",
  "rayon",
@@ -2067,9 +2081,9 @@ checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "unrar-rs"
-version = "0.16.9"
+version = "0.16.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "436d9eea5ddce42bba3eb37f6d7d7103e42703a75e133a48d7d9d9686fa5afb7"
+checksum = "20b842bde3a479def127c7b7f2286f409bcdc0f528449935ac5f08b0ae2e76ba"
 dependencies = [
  "aes",
  "blake2s_simd",
