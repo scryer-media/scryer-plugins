@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.60",
-  "snapshot_sha256": "41f7c47b7d21dc9c2fa0ec518d60c29b90272d834d5ab87a1a71a930684ac355",
+  "pack_version": "1.0.61",
+  "snapshot_sha256": "19a92cdaa58902c8b8e5de9c52bae6f217dd56cb1f9c6430dfc1768bdc80ac0f",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -2801,6 +2801,14 @@
       "alias_sources": 0,
       "entry_id": "1i6nxa1h3ry1sp9",
       "file_sources": 25,
+      "release_id": "v0oizf1xbt2m6cb",
+      "strict_keys": 25,
+      "tolerant_keys": 25
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "1i6nxa1h3ry1sp9",
+      "file_sources": 25,
       "release_id": "wi5mznxnylv64w3",
       "strict_keys": 25,
       "tolerant_keys": 25
@@ -3548,6 +3556,22 @@
       "release_id": "tmf95q0sdsbkb0z",
       "strict_keys": 1,
       "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "20rwfcmvemghdjr",
+      "file_sources": 5,
+      "release_id": "ivumnflg6ie3a5c",
+      "strict_keys": 5,
+      "tolerant_keys": 5
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "20rwfcmvemghdjr",
+      "file_sources": 5,
+      "release_id": "pqlj63kggs491o6",
+      "strict_keys": 5,
+      "tolerant_keys": 5
     },
     {
       "alias_sources": 0,
@@ -23671,6 +23695,14 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "ddonkagqhnk56af",
+      "file_sources": 13,
+      "release_id": "qrw753t5gxd519u",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "ddqkjxs9p949ig8",
       "file_sources": 14,
       "release_id": "59gbnvnnot3s6qe",
@@ -26567,6 +26599,14 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "f5o7k7iou7oifqz",
+      "file_sources": 1,
+      "release_id": "uvbeyaiigknx9xo",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "f6rlpc6x1mohjtf",
       "file_sources": 12,
       "release_id": "f546pft2gxeigzy",
@@ -27490,6 +27530,14 @@
       "entry_id": "fmvye7w3sd1rmqk",
       "file_sources": 12,
       "release_id": "w8onxol5uhuhoei",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "fn24iwdmh17w03c",
+      "file_sources": 12,
+      "release_id": "1k2jduqfnjo6l1r",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -35505,15 +35553,7 @@
       "alias_sources": 0,
       "entry_id": "jzyom7b2xbkijmh",
       "file_sources": 1,
-      "release_id": "0xkhcg31qdwe28c",
-      "strict_keys": 1,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "jzyom7b2xbkijmh",
-      "file_sources": 1,
-      "release_id": "t0fk4adhemuguqe",
+      "release_id": "0o0wivxrv176hhf",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -35521,17 +35561,9 @@
       "alias_sources": 0,
       "entry_id": "jzyom7b2xbkijmh",
       "file_sources": 1,
-      "release_id": "xznv5p9bsbkr3zs",
+      "release_id": "ng3w0dc3aq5zpfg",
       "strict_keys": 1,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "jzyom7b2xbkijmh",
-      "file_sources": 2,
-      "release_id": "ysq6puqda23yblt",
-      "strict_keys": 2,
-      "tolerant_keys": 2
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -35610,6 +35642,14 @@
       "entry_id": "k30rsge3dovw48j",
       "file_sources": 1,
       "release_id": "ep3y5onvdrffbgy",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "k30rsge3dovw48j",
+      "file_sources": 1,
+      "release_id": "iqbjrj33g4aog84",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -47913,14 +47953,6 @@
       "alias_sources": 0,
       "entry_id": "qcu9sbday97mhuw",
       "file_sources": 4,
-      "release_id": "foocoljam7o4sph",
-      "strict_keys": 4,
-      "tolerant_keys": 4
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "qcu9sbday97mhuw",
-      "file_sources": 4,
       "release_id": "rydx5ecf8x0j792",
       "strict_keys": 4,
       "tolerant_keys": 4
@@ -52194,6 +52226,14 @@
       "entry_id": "shb5411cgz5gnx4",
       "file_sources": 1,
       "release_id": "c934broc31errkx",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "shb5411cgz5gnx4",
+      "file_sources": 1,
+      "release_id": "gq9h37mepouj658",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -185692,174 +185732,6 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "eb8srsawwiannbg",
       "source_name": "The Disastrous Life of Saiki K. S03E06 (WEB 1080p AC3) [HaiveMind] [C5998E8D].mkv"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_ascii_tolerant_evidence",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "[UQW] Toaru Majutsu no Index Movie꞉ Endymion no Kiseki [BDRip 1080p AVC-YUV420P10 FLAC].mkv"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "AE01014D.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "AGA-Aladdin-Regular.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Al-Jazeera-Arabic-Bold.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Amethyst.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "CostaPtf-Light.otf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-BOLD.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-BOLDITALIC.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-HEAVY.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-ITALIC.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-ROMAN.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "FromWhereYouAre.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Julee-Regular.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Khalid-Art-bold.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "OLDSANSBLACK.TTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Proforma_UltraLight.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Prototype.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "SWZ721M.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "SourceSansPro-Semibold.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "SourceSansPro-SemiboldItalic.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "URWAntiquaTMedNar.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "YanoneKaffeesatz-Regular.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "[UQW] Toaru Majutsu no Index Movie꞉ Endymion no Kiseki [BDRip 1080p AVC-YUV420P10 FLAC].ass"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "[UQW] Toaru Majutsu no Index Movie꞉ Endymion no Kiseki [BDRip 1080p AVC-YUV420P10 FLAC].ass"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "comic.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "fansubBlock.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "nyala.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_ascii_tolerant_evidence",
-      "release_id": "xznv5p9bsbkr3zs",
-      "source_name": "[UQW] Toaru Majutsu no Index Movie꞉ Endymion no Kiseki [BDRip 1080p AVC-YUV420P10 FLAC].mkv"
     },
     {
       "entry_id": "k2f0xfet9mxx942",
@@ -744260,30 +744132,29 @@
   "changes": {
     "entries": {
       "added": [
-        "0zx88tisosomtc7"
+        "20rwfcmvemghdjr"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "9aplg7gdrdw70sn",
-        "ftx4hl9k6sz2c1e",
-        "lfz4uz9n9psd2zi"
+        "0o0wivxrv176hhf",
+        "1k2jduqfnjo6l1r",
+        "gq9h37mepouj658",
+        "iqbjrj33g4aog84",
+        "ivumnflg6ie3a5c",
+        "ng3w0dc3aq5zpfg",
+        "pqlj63kggs491o6",
+        "qrw753t5gxd519u",
+        "uvbeyaiigknx9xo",
+        "v0oizf1xbt2m6cb"
       ],
       "removed": [
-        "1sxpxrd9nyrk6yt",
-        "6del1n5o4vg7flq",
-        "6el8qy3o2ud1aor",
-        "7tyomh5u13msijw",
-        "95wtcrodjg8cgwg",
-        "ezpai4o685raqgj",
-        "fvbvc3lg4spnwk2",
-        "jm7t430wbn9bjae",
-        "kjv7ylr0ro8yjy6",
-        "myodqkximlkz6le",
-        "p3rnbts9cy73nvy",
-        "rh8yldwtcqj0gvg",
-        "rqiqrfa6fql41qq"
+        "0xkhcg31qdwe28c",
+        "foocoljam7o4sph",
+        "t0fk4adhemuguqe",
+        "xznv5p9bsbkr3zs",
+        "ysq6puqda23yblt"
       ]
     }
   },
@@ -744291,26 +744162,26 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21358,
+        "key_count": 21357,
         "max_keys": 230,
-        "mean_keys": 60.67613636363637
+        "mean_keys": 60.67329545454545
       },
-      "direct_entries": 21358,
+      "direct_entries": 21357,
       "route_buckets": 260,
-      "source_bytes": 3054005,
-      "source_lines": 45774,
+      "source_bytes": 3054661,
+      "source_lines": 45773,
       "template_buckets": {
         "bucket_count": 260,
-        "key_count": 6740,
+        "key_count": 6744,
         "max_keys": 126,
-        "mean_keys": 25.923076923076923
+        "mean_keys": 25.93846153846154
       },
-      "template_groups": 6740,
-      "tuple_chunks": 6950
+      "template_groups": 6744,
+      "tuple_chunks": 6954
     },
     "provenance": {
-      "strict_keys": 58265,
-      "tolerant_keys": 47649
+      "strict_keys": 58281,
+      "tolerant_keys": 47666
     },
     "stale_overrides": []
   }
