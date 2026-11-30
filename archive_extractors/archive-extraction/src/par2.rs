@@ -54,8 +54,9 @@ use std::path::{Component, Path, PathBuf};
 
 use par2_rs::disk::PlacementFileAccess;
 use par2_rs::{
-    DiskFileAccess, Par2FileSet, RepairOptions, Repairability, execute_repair_with_options,
-    placement::PlacementPlan, plan_repair, scan_placement, verify::verify_all,
+    DiskFileAccess, Par2Error, Par2FileSet, RepairOptions, Repairability,
+    execute_repair_with_options, placement::PlacementPlan, plan_repair, scan_placement,
+    verify::verify_all,
 };
 use scryer_plugin_sdk::{
     ArchivePluginExtractedFile, ArchivePluginFormat, ArchivePluginProcessResponse,
@@ -63,8 +64,8 @@ use scryer_plugin_sdk::{
 };
 
 use crate::{
-    MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_EXPANDED_BYTES, copy_limited, empty_response, failed_message,
-    failed_response,
+    MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_EXPANDED_BYTES, WRITE_OUTPUT, copy_limited, empty_response,
+    failed_message, failed_response, is_output_write_kind,
 };
 
 /// Recovery-volume ceiling for one set. Real sets run to tens of volumes; this
@@ -1018,8 +1019,18 @@ fn repair_in_place(set: &Par2FileSet, dir: &Path) -> Result<(), Box<ArchivePlugi
             error,
         ))
     })?;
-    execute_repair_with_options(&plan, set, &mut access, &RepairOptions::default())
-        .map_err(|error| Box::new(failed_response("par2_repair", "PAR2 repair failed", error)))?;
+    execute_repair_with_options(&plan, set, &mut access, &RepairOptions::default()).map_err(
+        |error| {
+            // A repaired slice that could not be written is the workspace,
+            // not the recovery set.
+            let code = match &error {
+                Par2Error::RepairWriteFailed { .. } => WRITE_OUTPUT,
+                Par2Error::Io(io_error) if is_output_write_kind(io_error.kind()) => WRITE_OUTPUT,
+                _ => "par2_repair",
+            };
+            Box::new(failed_response(code, "PAR2 repair failed", error))
+        },
+    )?;
     Ok(())
 }
 
