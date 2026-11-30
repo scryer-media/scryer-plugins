@@ -58,7 +58,7 @@ zstd = "0.14"
 [dev-dependencies]
 aws-lc-sys = "0.47"
 crc32fast = "1"
-sevenz-rust2 = { version = "0.25", default-features = false, features = ["compress"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["compress"] }
 zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [profile.xtask-release]
