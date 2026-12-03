@@ -89,12 +89,14 @@ fn assert_download_delegates_xz_to_the_host_archive_service(suite: &SubtitleConf
         .expect("download content is base64");
     assert_eq!(content, SUBTITLE_TEXT);
     assert_eq!(response.format, "ass");
-    assert_eq!(response.filename.as_deref(), Some("Show_track3.eng.ass.xz"));
+    assert_eq!(response.filename.as_deref(), Some("Show_track3.eng.ass"));
     assert_eq!(response.content_type.as_deref(), Some("text/x-ssa"));
 
     let calls = &store.data().script.calls;
     assert!(
-        calls.iter().any(|call| call == "archive_extract:xz"),
+        calls
+            .iter()
+            .any(|call| call == "archive_extract:xz:Show_track3.eng.ass.xz"),
         "the XZ attachment must be opened by the host archive service: {calls:?}"
     );
 }
@@ -138,9 +140,11 @@ impl HostResponder for ArchiveResponder {
     ) -> Result<PluginHostResponse, HostErrorKind> {
         match request {
             PluginHostRequest::ArchiveExtract(request) => {
-                script
-                    .calls
-                    .push(format!("archive_extract:{}", request.format));
+                script.calls.push(format!(
+                    "archive_extract:{}:{}",
+                    request.format,
+                    request.filename.as_deref().unwrap_or_default()
+                ));
                 Ok(match self {
                     Self::Files(files) => PluginHostResponse::ArchiveExtract(PluginResult::Ok(
                         PluginArchiveExtractResponse {
@@ -165,7 +169,7 @@ fn download_reference() -> String {
         "file_id": 2,
         "attachment_id": 42,
         "url": "https://storage.tsukihime.invalid/attach/0000002A/Show_track3.eng.ass.xz",
-        "filename": "Show_track3.eng.ass.xz",
+        "filename": "Show_track3.eng.ass",
         "format": "ass",
         "language": "eng",
     })

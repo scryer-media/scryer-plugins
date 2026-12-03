@@ -1175,7 +1175,7 @@ fn extract_xz_subtitle(
     let extracted = archive_extract(PluginArchiveExtractRequest {
         content: compressed,
         format: "xz".to_string(),
-        filename: Some(reference.filename.clone()),
+        filename: Some(xz_stream_filename(&reference.filename)),
         password: None,
     })
     .map_err(|error| match error {
@@ -1195,6 +1195,18 @@ fn extract_xz_subtitle(
         ));
     }
     Ok(file.content)
+}
+
+/// The attachment's name as an XZ stream, which the host extractor requires.
+///
+/// The download reference keeps the subtitle's own name (without `.xz`) so it
+/// can be returned as the subtitle filename; the extractor needs the stream's.
+fn xz_stream_filename(filename: &str) -> String {
+    if filename.ends_with(".xz") {
+        filename.to_string()
+    } else {
+        format!("{filename}.xz")
+    }
 }
 
 fn storage_url(file: &TsukihimeFile, attachment: &TsukihimeAttachment) -> Option<String> {
@@ -1830,6 +1842,18 @@ fn url_encode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xz_stream_filename_restores_the_extension_the_extractor_requires() {
+        assert_eq!(
+            xz_stream_filename("Show_track3.eng.ass"),
+            "Show_track3.eng.ass.xz"
+        );
+        assert_eq!(
+            xz_stream_filename("Show_track3.eng.ass.xz"),
+            "Show_track3.eng.ass.xz"
+        );
+    }
 
     #[test]
     fn failures_carry_their_codes_without_upstream_text() {
