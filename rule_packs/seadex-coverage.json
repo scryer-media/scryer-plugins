@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.62",
-  "snapshot_sha256": "80c3295e61645c621262ccad3df8aa2d8495f698030dad92b801fa19ac0df98c",
+  "pack_version": "1.0.63",
+  "snapshot_sha256": "f00711881586a17889b9deffa4f88a611c812121f5a817d498c98c9723c3190d",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -7225,7 +7225,7 @@
       "alias_sources": 0,
       "entry_id": "49pwafmx7lsfqao",
       "file_sources": 1,
-      "release_id": "3dz5papajl9ixq6",
+      "release_id": "b0bjmupuw447i8s",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -7233,7 +7233,7 @@
       "alias_sources": 0,
       "entry_id": "49pwafmx7lsfqao",
       "file_sources": 1,
-      "release_id": "hqhf0zvilnkn3oc",
+      "release_id": "p833clpuki8lhei",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -7241,7 +7241,15 @@
       "alias_sources": 0,
       "entry_id": "49pwafmx7lsfqao",
       "file_sources": 1,
-      "release_id": "lksckldtdqjc1pj",
+      "release_id": "sunynsd6d8ocad2",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "49pwafmx7lsfqao",
+      "file_sources": 1,
+      "release_id": "wvb9gglu0w45uqt",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -55210,6 +55218,22 @@
       "entry_id": "u6yoo8ajfglsjt9",
       "file_sources": 13,
       "release_id": "olci0acmkjuva55",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "u7cf1qrxnug3oxg",
+      "file_sources": 13,
+      "release_id": "89yltxys7mkk4t6",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "u7cf1qrxnug3oxg",
+      "file_sources": 13,
+      "release_id": "rmq2lzp0a5q5r8q",
       "strict_keys": 13,
       "tolerant_keys": 13
     },
@@ -744180,24 +744204,23 @@
   "changes": {
     "entries": {
       "added": [
-        "j8etziv1o4k2sq5"
+        "u7cf1qrxnug3oxg"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "6cjo8gbild1zaiy",
-        "f6yse5luvjs7epj",
-        "gj29n03mawp5sp2",
-        "gul5nff5uffaglj",
-        "jk7s10z2cpl1uc3",
-        "rgek5fgoodxwv4b",
-        "t8yxarraktpozor",
-        "vwdgj9pqwf7dcag"
+        "89yltxys7mkk4t6",
+        "b0bjmupuw447i8s",
+        "p833clpuki8lhei",
+        "rmq2lzp0a5q5r8q",
+        "sunynsd6d8ocad2",
+        "wvb9gglu0w45uqt"
       ],
       "removed": [
-        "6toru5iijla4nc8",
-        "kxczq2cfy55whzq"
+        "3dz5papajl9ixq6",
+        "hqhf0zvilnkn3oc",
+        "lksckldtdqjc1pj"
       ]
     }
   },
@@ -744205,26 +744228,26 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21405,
+        "key_count": 21407,
         "max_keys": 231,
-        "mean_keys": 60.80965909090909
+        "mean_keys": 60.81534090909091
       },
-      "direct_entries": 21405,
+      "direct_entries": 21407,
       "route_buckets": 260,
-      "source_bytes": 3058841,
-      "source_lines": 45869,
+      "source_bytes": 3059513,
+      "source_lines": 45876,
       "template_buckets": {
         "bucket_count": 260,
-        "key_count": 6746,
-        "max_keys": 126,
-        "mean_keys": 25.946153846153845
+        "key_count": 6750,
+        "max_keys": 127,
+        "mean_keys": 25.96153846153846
       },
-      "template_groups": 6746,
-      "tuple_chunks": 6956
+      "template_groups": 6750,
+      "tuple_chunks": 6960
     },
     "provenance": {
-      "strict_keys": 58317,
-      "tolerant_keys": 47702
+      "strict_keys": 58330,
+      "tolerant_keys": 47715
     },
     "stale_overrides": []
   }
