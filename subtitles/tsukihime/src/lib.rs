@@ -1121,6 +1121,7 @@ fn subtitle_download_impl(
 ) -> Result<SubtitlePluginDownloadResponse, TsukihimeError> {
     let response = http_get(&reference.url, "application/x-xz")?;
     check_download_status(&response)?;
+    check_xz_body(&response)?;
     if response.body.len() > MAX_COMPRESSED_SUBTITLE_BYTES {
         return Err(TsukihimeError::Message(format!(
             "Tsukihime subtitle is too large: {} compressed bytes",
@@ -1161,6 +1162,44 @@ fn check_download_status(response: &TsukihimeHttpResponse) -> Result<(), Tsukihi
     }
 }
 
+/// Every XZ stream starts with these six bytes.
+const XZ_MAGIC: &[u8] = &[0xFD, b'7', b'z', b'X', b'Z', 0x00];
+
+/// Refuse a successful answer whose body is not an XZ stream.
+///
+/// Something between Scryer and the storage (a block or captive page, a
+/// filtering proxy, an undecoded compressed body) can answer 200 with other
+/// bytes. Naming that here, with what the body looked like, says where the
+/// bytes went wrong instead of leaving a decoder error to point at the file.
+fn check_xz_body(response: &TsukihimeHttpResponse) -> Result<(), TsukihimeError> {
+    if response.body.starts_with(XZ_MAGIC) {
+        return Ok(());
+    }
+    let header = |name| header_value(&response.headers, name).unwrap_or("none");
+    let head = &response.body[..response.body.len().min(16)];
+    let hex = head
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Err(TsukihimeError::Plugin(
+        plugin_error(
+            codes::INVALID_RESPONSE,
+            "Tsukihime subtitle storage returned a file that is not an XZ archive.",
+        )
+        .debug(format!(
+            "Tsukihime subtitle storage answered HTTP {} with {} bytes that are not XZ; \
+             Content-Type: {}; Content-Encoding: {}; first bytes: {hex}; body: {}",
+            response.status,
+            response.body.len(),
+            header("Content-Type"),
+            header("Content-Encoding"),
+            compact_error_body(&response.body),
+        ))
+        .build(),
+    ))
+}
+
 /// Unwrap one XZ-compressed subtitle attachment through the host.
 ///
 /// Tsukihime stores exactly one subtitle per `.xz` attachment, so the response
@@ -1175,7 +1214,7 @@ fn extract_xz_subtitle(
     let extracted = archive_extract(PluginArchiveExtractRequest {
         content: compressed,
         format: "xz".to_string(),
-        filename: Some(reference.filename.clone()),
+        filename: Some(xz_stream_filename(&reference.filename)),
         password: None,
     })
     .map_err(|error| match error {
@@ -1195,6 +1234,18 @@ fn extract_xz_subtitle(
         ));
     }
     Ok(file.content)
+}
+
+/// The attachment's name as an XZ stream, which the host extractor requires.
+///
+/// The download reference keeps the subtitle's own name (without `.xz`) so it
+/// can be returned as the subtitle filename; the extractor needs the stream's.
+fn xz_stream_filename(filename: &str) -> String {
+    if filename.ends_with(".xz") {
+        filename.to_string()
+    } else {
+        format!("{filename}.xz")
+    }
 }
 
 fn storage_url(file: &TsukihimeFile, attachment: &TsukihimeAttachment) -> Option<String> {
@@ -1832,6 +1883,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn xz_stream_filename_restores_the_extension_the_extractor_requires() {
+        assert_eq!(
+            xz_stream_filename("Show_track3.eng.ass"),
+            "Show_track3.eng.ass.xz"
+        );
+        assert_eq!(
+            xz_stream_filename("Show_track3.eng.ass.xz"),
+            "Show_track3.eng.ass.xz"
+        );
+    }
+
+    #[test]
     fn failures_carry_their_codes_without_upstream_text() {
         let unreadable = serde_json::from_str::<serde_json::Value>("{not json").unwrap_err();
         let error = to_plugin_error(invalid_response(&unreadable));
@@ -1899,6 +1962,26 @@ mod tests {
             assert_eq!(error.code, PluginErrorCode::Temporary, "HTTP {status}");
         }
         assert!(check_download_status(&storage_response(200, "")).is_ok());
+    }
+
+    #[test]
+    fn a_body_that_is_not_xz_names_what_arrived() {
+        let mut response = storage_response(200, "<html>fixture block page</html>");
+        response
+            .headers
+            .insert("content-type".to_string(), "text/html".to_string());
+        let error = to_plugin_error(check_xz_body(&response).unwrap_err());
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        assert!(!error.public_message.contains("fixture block page"));
+        let debug = error.debug_message.as_deref().unwrap();
+        assert!(debug.contains("HTTP 200"));
+        assert!(debug.contains("Content-Type: text/html"));
+        assert!(debug.contains("first bytes: 3c 68 74 6d 6c"));
+        assert!(debug.contains("fixture block page"));
+
+        let mut xz = storage_response(200, "");
+        xz.body = [XZ_MAGIC, &[0x00, 0x0A]].concat();
+        assert!(check_xz_body(&xz).is_ok());
     }
 
     fn rung_of(ids: &[i64]) -> TorrentRung {
