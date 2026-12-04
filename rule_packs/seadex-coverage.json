@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.60",
-  "snapshot_sha256": "41f7c47b7d21dc9c2fa0ec518d60c29b90272d834d5ab87a1a71a930684ac355",
+  "pack_version": "1.0.64",
+  "snapshot_sha256": "d17759afe070711ffbe01f91ac2c1450d791d18bad5fc2a9e2c6724b56ede303",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -2065,7 +2065,7 @@
       "alias_sources": 0,
       "entry_id": "0zx88tisosomtc7",
       "file_sources": 1,
-      "release_id": "9aplg7gdrdw70sn",
+      "release_id": "wacvizoto7apeht",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -2796,6 +2796,14 @@
       "release_id": "ew4kjcugir73jgx",
       "strict_keys": 12,
       "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "1i6nxa1h3ry1sp9",
+      "file_sources": 25,
+      "release_id": "v0oizf1xbt2m6cb",
+      "strict_keys": 25,
+      "tolerant_keys": 25
     },
     {
       "alias_sources": 0,
@@ -3551,6 +3559,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "20rwfcmvemghdjr",
+      "file_sources": 5,
+      "release_id": "ivumnflg6ie3a5c",
+      "strict_keys": 5,
+      "tolerant_keys": 5
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "20rwfcmvemghdjr",
+      "file_sources": 5,
+      "release_id": "pqlj63kggs491o6",
+      "strict_keys": 5,
+      "tolerant_keys": 5
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "20vthnhed0wz8h0",
       "file_sources": 8,
       "release_id": "hbpyj357be34pve",
@@ -3834,6 +3858,14 @@
       "entry_id": "25fq2pkpob433rm",
       "file_sources": 12,
       "release_id": "o4buny90vehzdwh",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "25fq2pkpob433rm",
+      "file_sources": 12,
+      "release_id": "ujpwr8oaz4l8pf7",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -7201,7 +7233,7 @@
       "alias_sources": 0,
       "entry_id": "49pwafmx7lsfqao",
       "file_sources": 1,
-      "release_id": "3dz5papajl9ixq6",
+      "release_id": "b0bjmupuw447i8s",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -7209,7 +7241,7 @@
       "alias_sources": 0,
       "entry_id": "49pwafmx7lsfqao",
       "file_sources": 1,
-      "release_id": "hqhf0zvilnkn3oc",
+      "release_id": "p833clpuki8lhei",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -7217,7 +7249,15 @@
       "alias_sources": 0,
       "entry_id": "49pwafmx7lsfqao",
       "file_sources": 1,
-      "release_id": "lksckldtdqjc1pj",
+      "release_id": "sunynsd6d8ocad2",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "49pwafmx7lsfqao",
+      "file_sources": 1,
+      "release_id": "wvb9gglu0w45uqt",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -8793,7 +8833,7 @@
       "alias_sources": 0,
       "entry_id": "4yv801ed1gycm3o",
       "file_sources": 12,
-      "release_id": "6toru5iijla4nc8",
+      "release_id": "6cjo8gbild1zaiy",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -8801,7 +8841,7 @@
       "alias_sources": 0,
       "entry_id": "4yv801ed1gycm3o",
       "file_sources": 12,
-      "release_id": "kxczq2cfy55whzq",
+      "release_id": "vwdgj9pqwf7dcag",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -16953,6 +16993,14 @@
       "alias_sources": 0,
       "entry_id": "9f3arn3rant402o",
       "file_sources": 12,
+      "release_id": "uver1lo6j4u76y9",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "9f3arn3rant402o",
+      "file_sources": 12,
       "release_id": "x3deghsu66lz148",
       "strict_keys": 12,
       "tolerant_keys": 12
@@ -17985,7 +18033,7 @@
       "alias_sources": 0,
       "entry_id": "9vhz2kw1l7zw5v5",
       "file_sources": 10,
-      "release_id": "4dltp5qktlnav2l",
+      "release_id": "4lgiqile47yoqkz",
       "strict_keys": 10,
       "tolerant_keys": 10
     },
@@ -17993,7 +18041,7 @@
       "alias_sources": 0,
       "entry_id": "9vhz2kw1l7zw5v5",
       "file_sources": 10,
-      "release_id": "cwijnm29j6f49sc",
+      "release_id": "qq9u7z2oq68njoc",
       "strict_keys": 10,
       "tolerant_keys": 10
     },
@@ -20588,6 +20636,22 @@
       "release_id": "udbrvhg5s9uwzto",
       "strict_keys": 11,
       "tolerant_keys": 11
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "bj6pyv4vrg195q9",
+      "file_sources": 1,
+      "release_id": "b93jd5al4ivzlwg",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "bj6pyv4vrg195q9",
+      "file_sources": 1,
+      "release_id": "ntwyt0p0ykqq235",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -23671,6 +23735,14 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "ddonkagqhnk56af",
+      "file_sources": 13,
+      "release_id": "qrw753t5gxd519u",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "ddqkjxs9p949ig8",
       "file_sources": 14,
       "release_id": "59gbnvnnot3s6qe",
@@ -25320,18 +25392,18 @@
     {
       "alias_sources": 0,
       "entry_id": "eizbu9pd820rjbb",
-      "file_sources": 14,
-      "release_id": "7mnya0cfm8plth6",
-      "strict_keys": 14,
-      "tolerant_keys": 14
+      "file_sources": 12,
+      "release_id": "g4xu9qw0u2800pf",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
       "entry_id": "eizbu9pd820rjbb",
-      "file_sources": 14,
-      "release_id": "c5vzuf4a0ii33to",
-      "strict_keys": 14,
-      "tolerant_keys": 14
+      "file_sources": 12,
+      "release_id": "j0032khorvrk1g8",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -25418,6 +25490,22 @@
       "entry_id": "elctmsn2ft23i90",
       "file_sources": 12,
       "release_id": "95xl32yqe1d6pux",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "elctmsn2ft23i90",
+      "file_sources": 12,
+      "release_id": "gul5nff5uffaglj",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "elctmsn2ft23i90",
+      "file_sources": 12,
+      "release_id": "jk7s10z2cpl1uc3",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -26567,6 +26655,14 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "f5o7k7iou7oifqz",
+      "file_sources": 1,
+      "release_id": "uvbeyaiigknx9xo",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "f6rlpc6x1mohjtf",
       "file_sources": 12,
       "release_id": "f546pft2gxeigzy",
@@ -27490,6 +27586,14 @@
       "entry_id": "fmvye7w3sd1rmqk",
       "file_sources": 12,
       "release_id": "w8onxol5uhuhoei",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "fn24iwdmh17w03c",
+      "file_sources": 12,
+      "release_id": "1k2jduqfnjo6l1r",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -28802,6 +28906,14 @@
       "entry_id": "gfco8jblnjt2hqa",
       "file_sources": 12,
       "release_id": "65jrhwevi7bwci9",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "gfco8jblnjt2hqa",
+      "file_sources": 12,
+      "release_id": "fycettaro3jzlqg",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -33359,6 +33471,38 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "j8etziv1o4k2sq5",
+      "file_sources": 12,
+      "release_id": "f6yse5luvjs7epj",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "j8etziv1o4k2sq5",
+      "file_sources": 12,
+      "release_id": "gj29n03mawp5sp2",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "j8etziv1o4k2sq5",
+      "file_sources": 12,
+      "release_id": "rgek5fgoodxwv4b",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "j8etziv1o4k2sq5",
+      "file_sources": 12,
+      "release_id": "t8yxarraktpozor",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "j8tqdsaqji9gyf6",
       "file_sources": 12,
       "release_id": "1fq9eiql1lpu9hu",
@@ -35505,15 +35649,7 @@
       "alias_sources": 0,
       "entry_id": "jzyom7b2xbkijmh",
       "file_sources": 1,
-      "release_id": "0xkhcg31qdwe28c",
-      "strict_keys": 1,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "jzyom7b2xbkijmh",
-      "file_sources": 1,
-      "release_id": "t0fk4adhemuguqe",
+      "release_id": "0o0wivxrv176hhf",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -35521,17 +35657,9 @@
       "alias_sources": 0,
       "entry_id": "jzyom7b2xbkijmh",
       "file_sources": 1,
-      "release_id": "xznv5p9bsbkr3zs",
+      "release_id": "ng3w0dc3aq5zpfg",
       "strict_keys": 1,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "jzyom7b2xbkijmh",
-      "file_sources": 2,
-      "release_id": "ysq6puqda23yblt",
-      "strict_keys": 2,
-      "tolerant_keys": 2
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -35610,6 +35738,14 @@
       "entry_id": "k30rsge3dovw48j",
       "file_sources": 1,
       "release_id": "ep3y5onvdrffbgy",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "k30rsge3dovw48j",
+      "file_sources": 1,
+      "release_id": "iqbjrj33g4aog84",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -39124,6 +39260,14 @@
       "release_id": "tcxq3v1ii8i8363",
       "strict_keys": 10,
       "tolerant_keys": 10
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "loc43vbbesaglo9",
+      "file_sources": 47,
+      "release_id": "81ofz0ddffbjw48",
+      "strict_keys": 47,
+      "tolerant_keys": 47
     },
     {
       "alias_sources": 0,
@@ -43204,6 +43348,22 @@
       "release_id": "kfw51yynyd6stkr",
       "strict_keys": 1,
       "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "nwkcgg2mw3o2imt",
+      "file_sources": 24,
+      "release_id": "6e5dzer4gtgzast",
+      "strict_keys": 24,
+      "tolerant_keys": 24
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "nwkcgg2mw3o2imt",
+      "file_sources": 24,
+      "release_id": "jgqwwgcpc8ro00r",
+      "strict_keys": 24,
+      "tolerant_keys": 24
     },
     {
       "alias_sources": 0,
@@ -47913,14 +48073,6 @@
       "alias_sources": 0,
       "entry_id": "qcu9sbday97mhuw",
       "file_sources": 4,
-      "release_id": "foocoljam7o4sph",
-      "strict_keys": 4,
-      "tolerant_keys": 4
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "qcu9sbday97mhuw",
-      "file_sources": 4,
       "release_id": "rydx5ecf8x0j792",
       "strict_keys": 4,
       "tolerant_keys": 4
@@ -50353,6 +50505,14 @@
       "alias_sources": 0,
       "entry_id": "rklqg1sg95nn8kk",
       "file_sources": 24,
+      "release_id": "f8t19g2vlzcdon9",
+      "strict_keys": 24,
+      "tolerant_keys": 24
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "rklqg1sg95nn8kk",
+      "file_sources": 24,
       "release_id": "pxg347rmz96w5qa",
       "strict_keys": 24,
       "tolerant_keys": 24
@@ -52201,6 +52361,14 @@
       "alias_sources": 0,
       "entry_id": "shb5411cgz5gnx4",
       "file_sources": 1,
+      "release_id": "gq9h37mepouj658",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "shb5411cgz5gnx4",
+      "file_sources": 1,
       "release_id": "mpbm5nsco1g49aq",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -53314,6 +53482,14 @@
       "entry_id": "sw4gseitrlusc7n",
       "file_sources": 12,
       "release_id": "dzsvva5bzi638wq",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "sw4gseitrlusc7n",
+      "file_sources": 12,
+      "release_id": "x5w9vsd9f1qib4t",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -55122,6 +55298,22 @@
       "entry_id": "u6yoo8ajfglsjt9",
       "file_sources": 13,
       "release_id": "olci0acmkjuva55",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "u7cf1qrxnug3oxg",
+      "file_sources": 13,
+      "release_id": "89yltxys7mkk4t6",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "u7cf1qrxnug3oxg",
+      "file_sources": 13,
+      "release_id": "rmq2lzp0a5q5r8q",
       "strict_keys": 13,
       "tolerant_keys": 13
     },
@@ -62560,18 +62752,18 @@
     {
       "alias_sources": 0,
       "entry_id": "y1flfwvce90dogq",
-      "file_sources": 14,
-      "release_id": "fpjsxney6berj85",
-      "strict_keys": 14,
-      "tolerant_keys": 14
+      "file_sources": 12,
+      "release_id": "474kcns88tvg1lm",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
       "entry_id": "y1flfwvce90dogq",
-      "file_sources": 14,
-      "release_id": "gjc5idmz8kk2kvz",
-      "strict_keys": 14,
-      "tolerant_keys": 14
+      "file_sources": 12,
+      "release_id": "k2k37ytyi9b8csi",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -72982,12 +73174,6 @@
       "reason": "non_release_file",
       "release_id": "in1lkelhox3n9bz",
       "source_name": "Extras/Free!.S00E05-E07.1080p.BluRay.Remux.AVC.FLAC2.0.Dual.Audio-RUDY.mkv"
-    },
-    {
-      "entry_id": "0zx88tisosomtc7",
-      "reason": "non_release_file",
-      "release_id": "9aplg7gdrdw70sn",
-      "source_name": "[GHOST][1080p] Triage X - EXTRA [BD HEVC 10bit AC3][191D3867].mkv"
     },
     {
       "entry_id": "112z0x1k75tlwxe",
@@ -143486,42 +143672,6 @@
     {
       "entry_id": "eizbu9pd820rjbb",
       "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "mhdnmhmc4h6f9ya",
-      "source_name": "NC/NCED.mkv"
-    },
-    {
-      "entry_id": "eizbu9pd820rjbb",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "mhdnmhmc4h6f9ya",
-      "source_name": "NC/NCOP.mkv"
-    },
-    {
-      "entry_id": "eizbu9pd820rjbb",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "o0zpzlqmgvwokuf",
-      "source_name": "NCED.mkv"
-    },
-    {
-      "entry_id": "eizbu9pd820rjbb",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "o0zpzlqmgvwokuf",
-      "source_name": "NCED.mkv"
-    },
-    {
-      "entry_id": "eizbu9pd820rjbb",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "o0zpzlqmgvwokuf",
-      "source_name": "NCOP.mkv"
-    },
-    {
-      "entry_id": "eizbu9pd820rjbb",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "o0zpzlqmgvwokuf",
-      "source_name": "NCOP.mkv"
-    },
-    {
-      "entry_id": "eizbu9pd820rjbb",
-      "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "zpxdu1onepmjqri",
       "source_name": "Golden Kamuy S02E01 2018 1080p Bluray Hybrid-REMUX AVC TrueHD 5.1 Dual Audio -ZR-.mkv"
     },
@@ -158740,6 +158890,18 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "jm851o73xidvff5",
       "source_name": "Requiem of the Rose King - S01E24 - Requiem of the Rose King WEBDL-1080p.mkv"
+    },
+    {
+      "entry_id": "gfco8jblnjt2hqa",
+      "reason": "non_release_file",
+      "release_id": "fycettaro3jzlqg",
+      "source_name": "Extras/[Moxie] Jashin-chan Dropkick - S03NCED01 (BD Remux 1080p FLAC 2.0) [8252F1DA].mkv"
+    },
+    {
+      "entry_id": "gfco8jblnjt2hqa",
+      "reason": "non_release_file",
+      "release_id": "fycettaro3jzlqg",
+      "source_name": "Extras/[Moxie] Jashin-chan Dropkick - S03NCOP01 (BD Remux 1080p FLAC 2.0) [CC310974].mkv"
     },
     {
       "entry_id": "gfhjm1xi3meni3i",
@@ -185692,174 +185854,6 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "eb8srsawwiannbg",
       "source_name": "The Disastrous Life of Saiki K. S03E06 (WEB 1080p AC3) [HaiveMind] [C5998E8D].mkv"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_ascii_tolerant_evidence",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "[UQW] Toaru Majutsu no Index Movie꞉ Endymion no Kiseki [BDRip 1080p AVC-YUV420P10 FLAC].mkv"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "AE01014D.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "AGA-Aladdin-Regular.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Al-Jazeera-Arabic-Bold.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Amethyst.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "CostaPtf-Light.otf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-BOLD.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-BOLDITALIC.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-HEAVY.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-ITALIC.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "DELICIOUS-ROMAN.OTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "FromWhereYouAre.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Julee-Regular.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Khalid-Art-bold.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "OLDSANSBLACK.TTF"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Proforma_UltraLight.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "Prototype.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "SWZ721M.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "SourceSansPro-Semibold.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "SourceSansPro-SemiboldItalic.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "URWAntiquaTMedNar.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "YanoneKaffeesatz-Regular.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "[UQW] Toaru Majutsu no Index Movie꞉ Endymion no Kiseki [BDRip 1080p AVC-YUV420P10 FLAC].ass"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "[UQW] Toaru Majutsu no Index Movie꞉ Endymion no Kiseki [BDRip 1080p AVC-YUV420P10 FLAC].ass"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "comic.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "fansubBlock.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_release_file",
-      "release_id": "0xkhcg31qdwe28c",
-      "source_name": "nyala.ttf"
-    },
-    {
-      "entry_id": "jzyom7b2xbkijmh",
-      "reason": "non_ascii_tolerant_evidence",
-      "release_id": "xznv5p9bsbkr3zs",
-      "source_name": "[UQW] Toaru Majutsu no Index Movie꞉ Endymion no Kiseki [BDRip 1080p AVC-YUV420P10 FLAC].mkv"
     },
     {
       "entry_id": "k2f0xfet9mxx942",
@@ -288538,42 +288532,6 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "w2qzircc8b42wtg",
       "source_name": "Somali to Mori no Kamisama OP [BDRip 1920x1080 HEVC FLAC] [Exp] [D5D506BA].mkv"
-    },
-    {
-      "entry_id": "y1flfwvce90dogq",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "7yxl2jbtf1uk6re",
-      "source_name": "NC/NCED.mkv"
-    },
-    {
-      "entry_id": "y1flfwvce90dogq",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "7yxl2jbtf1uk6re",
-      "source_name": "NC/NCOP.mkv"
-    },
-    {
-      "entry_id": "y1flfwvce90dogq",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "o0zpzlqmgvwokuf",
-      "source_name": "NCED.mkv"
-    },
-    {
-      "entry_id": "y1flfwvce90dogq",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "o0zpzlqmgvwokuf",
-      "source_name": "NCED.mkv"
-    },
-    {
-      "entry_id": "y1flfwvce90dogq",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "o0zpzlqmgvwokuf",
-      "source_name": "NCOP.mkv"
-    },
-    {
-      "entry_id": "y1flfwvce90dogq",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "o0zpzlqmgvwokuf",
-      "source_name": "NCOP.mkv"
     },
     {
       "entry_id": "y2ijl623o4o0t0k",
@@ -421677,678 +421635,6 @@
     {
       "candidates": [
         {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 01 [BD 1600x900 x264 FLAC] [F8267C26].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 01 [BD 1600x900 x264 FLAC] [F8267C26].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 01 [BD 1600x900 x264 FLAC] [F8267C26].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 01 [bd 1600x900 x264 flac] [f8267c26]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 02 [BD 1600x900 x264 FLAC] [2F933C66].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 02 [BD 1600x900 x264 FLAC] [2F933C66].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 02 [BD 1600x900 x264 FLAC] [2F933C66].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 02 [bd 1600x900 x264 flac] [2f933c66]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 03 [BD 1600x900 x264 FLAC] [391285FD].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 03 [BD 1600x900 x264 FLAC] [391285FD].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 03 [BD 1600x900 x264 FLAC] [391285FD].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 03 [bd 1600x900 x264 flac] [391285fd]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 04 [BD 1600x900 x264 FLAC] [68B3FF24].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 04 [BD 1600x900 x264 FLAC] [68B3FF24].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 04 [BD 1600x900 x264 FLAC] [68B3FF24].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 04 [bd 1600x900 x264 flac] [68b3ff24]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 05 [BD 1600x900 x264 FLAC] [28EC52D1].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 05 [BD 1600x900 x264 FLAC] [28EC52D1].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 05 [BD 1600x900 x264 FLAC] [28EC52D1].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 05 [bd 1600x900 x264 flac] [28ec52d1]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 06 [BD 1600x900 x264 FLAC] [5E253DE7].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 06 [BD 1600x900 x264 FLAC] [5E253DE7].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 06 [BD 1600x900 x264 FLAC] [5E253DE7].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 06 [bd 1600x900 x264 flac] [5e253de7]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 07 [BD 1600x900 x264 FLAC] [030CC056].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 07 [BD 1600x900 x264 FLAC] [030CC056].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 07 [BD 1600x900 x264 FLAC] [030CC056].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 07 [bd 1600x900 x264 flac] [030cc056]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 08 [BD 1600x900 x264 FLAC] [5D6534A3].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 08 [BD 1600x900 x264 FLAC] [5D6534A3].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 08 [BD 1600x900 x264 FLAC] [5D6534A3].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 08 [bd 1600x900 x264 flac] [5d6534a3]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 09 [BD 1600x900 x264 FLAC] [52EB466B].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 09 [BD 1600x900 x264 FLAC] [52EB466B].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 09 [BD 1600x900 x264 FLAC] [52EB466B].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 09 [bd 1600x900 x264 flac] [52eb466b]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 10 [BD 1600x900 x264 FLAC] [A1E679E0].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 10 [BD 1600x900 x264 FLAC] [A1E679E0].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 10 [BD 1600x900 x264 FLAC] [A1E679E0].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 10 [bd 1600x900 x264 flac] [a1e679e0]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 11 [BD 1600x900 x264 FLAC] [8B1BE67A].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 11 [BD 1600x900 x264 FLAC] [8B1BE67A].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 11 [BD 1600x900 x264 FLAC] [8B1BE67A].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 11 [bd 1600x900 x264 flac] [8b1be67a]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 12 [BD 1600x900 x264 FLAC] [15C52521].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 12 [BD 1600x900 x264 FLAC] [15C52521].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 12 [BD 1600x900 x264 FLAC] [15C52521].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s1 - 12 [bd 1600x900 x264 flac] [15c52521]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 01 [BD 1600x900 x264 FLAC] [E442BDEA].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 01 [BD 1600x900 x264 FLAC] [E442BDEA].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 01 [BD 1600x900 x264 FLAC] [E442BDEA].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 01 [bd 1600x900 x264 flac] [e442bdea]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 02 [BD 1600x900 x264 FLAC] [9E7E17FC].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 02 [BD 1600x900 x264 FLAC] [9E7E17FC].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 02 [BD 1600x900 x264 FLAC] [9E7E17FC].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 02 [bd 1600x900 x264 flac] [9e7e17fc]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 03 [BD 1600x900 x264 FLAC] [4C1BCD08].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 03 [BD 1600x900 x264 FLAC] [4C1BCD08].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 03 [BD 1600x900 x264 FLAC] [4C1BCD08].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 03 [bd 1600x900 x264 flac] [4c1bcd08]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 04 [BD 1600x900 x264 FLAC] [D89264FC].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 04 [BD 1600x900 x264 FLAC] [D89264FC].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 04 [BD 1600x900 x264 FLAC] [D89264FC].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 04 [bd 1600x900 x264 flac] [d89264fc]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 05 [BD 1600x900 x264 FLAC] [28F8DB70].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 05 [BD 1600x900 x264 FLAC] [28F8DB70].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 05 [BD 1600x900 x264 FLAC] [28F8DB70].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 05 [bd 1600x900 x264 flac] [28f8db70]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 06 [BD 1600x900 x264 FLAC] [4CA0C326].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 06 [BD 1600x900 x264 FLAC] [4CA0C326].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 06 [BD 1600x900 x264 FLAC] [4CA0C326].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 06 [bd 1600x900 x264 flac] [4ca0c326]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 07 [BD 1600x900 x264 FLAC] [6ADBFF22].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 07 [BD 1600x900 x264 FLAC] [6ADBFF22].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 07 [BD 1600x900 x264 FLAC] [6ADBFF22].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 07 [bd 1600x900 x264 flac] [6adbff22]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 08 [BD 1600x900 x264 FLAC] [AD11ED8E].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 08 [BD 1600x900 x264 FLAC] [AD11ED8E].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 08 [BD 1600x900 x264 FLAC] [AD11ED8E].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 08 [bd 1600x900 x264 flac] [ad11ed8e]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 09 [BD 1600x900 x264 FLAC] [F55520D7].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 09 [BD 1600x900 x264 FLAC] [F55520D7].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 09 [BD 1600x900 x264 FLAC] [F55520D7].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 09 [bd 1600x900 x264 flac] [f55520d7]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 10 [BD 1600x900 x264 FLAC] [0777E901].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 10 [BD 1600x900 x264 FLAC] [0777E901].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 10 [BD 1600x900 x264 FLAC] [0777E901].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 10 [bd 1600x900 x264 flac] [0777e901]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 11 [BD 1600x900 x264 FLAC] [00DA828D].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 11 [BD 1600x900 x264 FLAC] [00DA828D].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 11 [BD 1600x900 x264 FLAC] [00DA828D].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 11 [bd 1600x900 x264 flac] [00da828d]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 12 [BD 1600x900 x264 FLAC] [AAC9397D].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 12 [BD 1600x900 x264 FLAC] [AAC9397D].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 12 [BD 1600x900 x264 FLAC] [AAC9397D].mkv"
-        }
-      ],
-      "key": "[pookie] golden kamuy s2 - 12 [bd 1600x900 x264 flac] [aac9397d]",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
           "anilist_id": 7724,
           "entry_id": "e99zost5qgqld89",
           "release_id": "awe5rvqc93gpwia",
@@ -516471,27 +515757,6 @@
           "source_name": "NCED.mkv"
         },
         {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "NC/NCED.mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "NCED.mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "NCED.mkv"
-        },
-        {
           "anilist_id": 20708,
           "entry_id": "f8y430mt6dqmicd",
           "release_id": "906yhtxu4ie4vub",
@@ -516957,27 +516222,6 @@
           "anilist_id": 126790,
           "entry_id": "xd9c4ev7tdi0jnr",
           "release_id": "ulcxzr8humc95py",
-          "source": "file",
-          "source_name": "NCED.mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "NC/NCED.mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "NCED.mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
           "source": "file",
           "source_name": "NCED.mkv"
         },
@@ -522253,27 +521497,6 @@
           "source_name": "NCOP.mkv"
         },
         {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "NC/NCOP.mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "NCOP.mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "NCOP.mkv"
-        },
-        {
           "anilist_id": 18247,
           "entry_id": "essnu7c6swhxu34",
           "release_id": "i6y2rf8ytuf2693",
@@ -522839,27 +522062,6 @@
           "release_id": "jycbogipu9fkqrv",
           "source": "file",
           "source_name": "NC/NCOP.mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "NC/NCOP.mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "NCOP.mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "NCOP.mkv"
         },
         {
           "anilist_id": 132071,
@@ -687705,678 +686907,6 @@
     {
       "candidates": [
         {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 01 [BD 1600x900 x264 FLAC] [F8267C26].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 01 [BD 1600x900 x264 FLAC] [F8267C26].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 01 [BD 1600x900 x264 FLAC] [F8267C26].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 01 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 02 [BD 1600x900 x264 FLAC] [2F933C66].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 02 [BD 1600x900 x264 FLAC] [2F933C66].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 02 [BD 1600x900 x264 FLAC] [2F933C66].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 02 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 03 [BD 1600x900 x264 FLAC] [391285FD].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 03 [BD 1600x900 x264 FLAC] [391285FD].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 03 [BD 1600x900 x264 FLAC] [391285FD].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 03 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 04 [BD 1600x900 x264 FLAC] [68B3FF24].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 04 [BD 1600x900 x264 FLAC] [68B3FF24].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 04 [BD 1600x900 x264 FLAC] [68B3FF24].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 04 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 05 [BD 1600x900 x264 FLAC] [28EC52D1].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 05 [BD 1600x900 x264 FLAC] [28EC52D1].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 05 [BD 1600x900 x264 FLAC] [28EC52D1].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 05 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 06 [BD 1600x900 x264 FLAC] [5E253DE7].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 06 [BD 1600x900 x264 FLAC] [5E253DE7].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 06 [BD 1600x900 x264 FLAC] [5E253DE7].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 06 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 07 [BD 1600x900 x264 FLAC] [030CC056].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 07 [BD 1600x900 x264 FLAC] [030CC056].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 07 [BD 1600x900 x264 FLAC] [030CC056].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 07 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 08 [BD 1600x900 x264 FLAC] [5D6534A3].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 08 [BD 1600x900 x264 FLAC] [5D6534A3].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 08 [BD 1600x900 x264 FLAC] [5D6534A3].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 08 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 09 [BD 1600x900 x264 FLAC] [52EB466B].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 09 [BD 1600x900 x264 FLAC] [52EB466B].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 09 [BD 1600x900 x264 FLAC] [52EB466B].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 09 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 10 [BD 1600x900 x264 FLAC] [A1E679E0].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 10 [BD 1600x900 x264 FLAC] [A1E679E0].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 10 [BD 1600x900 x264 FLAC] [A1E679E0].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 10 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 11 [BD 1600x900 x264 FLAC] [8B1BE67A].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 11 [BD 1600x900 x264 FLAC] [8B1BE67A].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 11 [BD 1600x900 x264 FLAC] [8B1BE67A].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 11 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 12 [BD 1600x900 x264 FLAC] [15C52521].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "7yxl2jbtf1uk6re",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 12 [BD 1600x900 x264 FLAC] [15C52521].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S1 - 12 [BD 1600x900 x264 FLAC] [15C52521].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s1 12 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 01 [BD 1600x900 x264 FLAC] [E442BDEA].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 01 [BD 1600x900 x264 FLAC] [E442BDEA].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 01 [BD 1600x900 x264 FLAC] [E442BDEA].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 01 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 02 [BD 1600x900 x264 FLAC] [9E7E17FC].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 02 [BD 1600x900 x264 FLAC] [9E7E17FC].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 02 [BD 1600x900 x264 FLAC] [9E7E17FC].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 02 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 03 [BD 1600x900 x264 FLAC] [4C1BCD08].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 03 [BD 1600x900 x264 FLAC] [4C1BCD08].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 03 [BD 1600x900 x264 FLAC] [4C1BCD08].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 03 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 04 [BD 1600x900 x264 FLAC] [D89264FC].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 04 [BD 1600x900 x264 FLAC] [D89264FC].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 04 [BD 1600x900 x264 FLAC] [D89264FC].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 04 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 05 [BD 1600x900 x264 FLAC] [28F8DB70].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 05 [BD 1600x900 x264 FLAC] [28F8DB70].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 05 [BD 1600x900 x264 FLAC] [28F8DB70].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 05 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 06 [BD 1600x900 x264 FLAC] [4CA0C326].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 06 [BD 1600x900 x264 FLAC] [4CA0C326].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 06 [BD 1600x900 x264 FLAC] [4CA0C326].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 06 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 07 [BD 1600x900 x264 FLAC] [6ADBFF22].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 07 [BD 1600x900 x264 FLAC] [6ADBFF22].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 07 [BD 1600x900 x264 FLAC] [6ADBFF22].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 07 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 08 [BD 1600x900 x264 FLAC] [AD11ED8E].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 08 [BD 1600x900 x264 FLAC] [AD11ED8E].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 08 [BD 1600x900 x264 FLAC] [AD11ED8E].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 08 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 09 [BD 1600x900 x264 FLAC] [F55520D7].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 09 [BD 1600x900 x264 FLAC] [F55520D7].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 09 [BD 1600x900 x264 FLAC] [F55520D7].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 09 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 10 [BD 1600x900 x264 FLAC] [0777E901].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 10 [BD 1600x900 x264 FLAC] [0777E901].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 10 [BD 1600x900 x264 FLAC] [0777E901].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 10 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 11 [BD 1600x900 x264 FLAC] [00DA828D].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 11 [BD 1600x900 x264 FLAC] [00DA828D].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 11 [BD 1600x900 x264 FLAC] [00DA828D].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 11 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "mhdnmhmc4h6f9ya",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 12 [BD 1600x900 x264 FLAC] [AAC9397D].mkv"
-        },
-        {
-          "anilist_id": 102977,
-          "entry_id": "eizbu9pd820rjbb",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 12 [BD 1600x900 x264 FLAC] [AAC9397D].mkv"
-        },
-        {
-          "anilist_id": 99699,
-          "entry_id": "y1flfwvce90dogq",
-          "release_id": "o0zpzlqmgvwokuf",
-          "source": "file",
-          "source_name": "[Pookie] Golden Kamuy S2 - 12 [BD 1600x900 x264 FLAC] [AAC9397D].mkv"
-        }
-      ],
-      "key": "pookie|golden kamuy s2 12 bd 1600x900 x264 flac",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
           "anilist_id": 7724,
           "entry_id": "e99zost5qgqld89",
           "release_id": "awe5rvqc93gpwia",
@@ -744260,30 +742790,42 @@
   "changes": {
     "entries": {
       "added": [
-        "0zx88tisosomtc7"
+        "bj6pyv4vrg195q9",
+        "nwkcgg2mw3o2imt"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "9aplg7gdrdw70sn",
-        "ftx4hl9k6sz2c1e",
-        "lfz4uz9n9psd2zi"
+        "474kcns88tvg1lm",
+        "4lgiqile47yoqkz",
+        "6e5dzer4gtgzast",
+        "81ofz0ddffbjw48",
+        "b93jd5al4ivzlwg",
+        "f8t19g2vlzcdon9",
+        "fycettaro3jzlqg",
+        "g4xu9qw0u2800pf",
+        "j0032khorvrk1g8",
+        "jgqwwgcpc8ro00r",
+        "k2k37ytyi9b8csi",
+        "ntwyt0p0ykqq235",
+        "qq9u7z2oq68njoc",
+        "ujpwr8oaz4l8pf7",
+        "uver1lo6j4u76y9",
+        "wacvizoto7apeht",
+        "x5w9vsd9f1qib4t"
       ],
       "removed": [
-        "1sxpxrd9nyrk6yt",
-        "6del1n5o4vg7flq",
-        "6el8qy3o2ud1aor",
-        "7tyomh5u13msijw",
-        "95wtcrodjg8cgwg",
-        "ezpai4o685raqgj",
-        "fvbvc3lg4spnwk2",
-        "jm7t430wbn9bjae",
-        "kjv7ylr0ro8yjy6",
-        "myodqkximlkz6le",
-        "p3rnbts9cy73nvy",
-        "rh8yldwtcqj0gvg",
-        "rqiqrfa6fql41qq"
+        "4dltp5qktlnav2l",
+        "7mnya0cfm8plth6",
+        "7yxl2jbtf1uk6re",
+        "9aplg7gdrdw70sn",
+        "c5vzuf4a0ii33to",
+        "cwijnm29j6f49sc",
+        "fpjsxney6berj85",
+        "gjc5idmz8kk2kvz",
+        "mhdnmhmc4h6f9ya",
+        "o0zpzlqmgvwokuf"
       ]
     }
   },
@@ -744291,26 +742833,26 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21358,
-        "max_keys": 230,
-        "mean_keys": 60.67613636363637
+        "key_count": 21401,
+        "max_keys": 231,
+        "mean_keys": 60.79829545454545
       },
-      "direct_entries": 21358,
+      "direct_entries": 21401,
       "route_buckets": 260,
-      "source_bytes": 3054005,
-      "source_lines": 45774,
+      "source_bytes": 3059926,
+      "source_lines": 45868,
       "template_buckets": {
         "bucket_count": 260,
-        "key_count": 6740,
-        "max_keys": 126,
-        "mean_keys": 25.923076923076923
+        "key_count": 6753,
+        "max_keys": 127,
+        "mean_keys": 25.973076923076924
       },
-      "template_groups": 6740,
-      "tuple_chunks": 6950
+      "template_groups": 6753,
+      "tuple_chunks": 6963
     },
     "provenance": {
-      "strict_keys": 58265,
-      "tolerant_keys": 47649
+      "strict_keys": 58363,
+      "tolerant_keys": 47748
     },
     "stale_overrides": []
   }

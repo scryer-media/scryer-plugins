@@ -359,7 +359,7 @@ fn extract_xz_with_limits(
     };
     let mut decoder = XzReader::new(input).with_memory_limit(decoder_memory_limit);
     let mut output = match fs::File::create(&destination) {
-        Ok(file) => file,
+        Ok(file) => WriteOutcome::new(file),
         Err(error) => {
             return failed_response("create_file", "failed to create XZ output file", error);
         }
@@ -368,6 +368,9 @@ fn extract_xz_with_limits(
         Ok(written) => written,
         Err(error) => {
             let _ = fs::remove_file(&destination);
+            if output.failed {
+                return failed_response(WRITE_OUTPUT, "failed to write XZ output file", error);
+            }
             let code = xz_failure_code(&error);
             return failed_response(code, "failed to decompress XZ stream", error);
         }
@@ -616,6 +619,14 @@ fn extract_open_rar_archive(
             Ok(written) => written,
             Err(error) => {
                 let _ = fs::remove_file(&destination);
+                // unrar-rs writes the file itself and reports reads and
+                // writes as one I/O error, so only the kinds a read never
+                // raises are known to be the output.
+                if let RarError::Io(io_error) = &error
+                    && is_output_write_kind(io_error.kind())
+                {
+                    return failed_response(WRITE_OUTPUT, "failed to write RAR output file", error);
+                }
                 let wrong_key =
                     password.is_some() && info.is_encrypted && is_wrong_key_symptom(&error);
                 let mut response =
@@ -772,7 +783,7 @@ fn extract_zip<R: Read + Seek>(
         }
 
         let mut output = match fs::File::create(&destination) {
-            Ok(file) => file,
+            Ok(file) => WriteOutcome::new(file),
             Err(error) => {
                 return failed_response("create_file", "failed to create ZIP output file", error);
             }
@@ -788,6 +799,9 @@ fn extract_zip<R: Read + Seek>(
             Ok(written) => written,
             Err(error) => {
                 let _ = fs::remove_file(&destination);
+                if output.failed {
+                    return failed_response(WRITE_OUTPUT, "failed to write ZIP output file", error);
+                }
                 let mut response =
                     failed_response("extract_file", "failed to extract ZIP entry", error);
                 // ZipCrypto's check is one byte, so one wrong key in 256 gets
@@ -893,13 +907,23 @@ fn extract_sevenz<R: Read + Seek>(
     // entry's decoded bytes, or the decoder between entries.
     let mut in_callback = false;
     let mut entry_read_failed = false;
+    // A failure to create or write the output, kept apart from the archive's
+    // own errors so it is reported under its own code.
+    let mut output_failure = None;
     let extraction = archive.for_each_entries(|entry, entry_reader| {
         in_callback = true;
         let relative_path = safe_archive_relative_path(entry.name())
             .map_err(|response| sevenz_error_from_message(response.message.as_deref()))?;
         let destination = output_root.join(&relative_path);
+        let mut output_failed = |code, message, error: io::Error| {
+            let response = failed_response(code, message, &error);
+            output_failure = Some(response);
+            sevenz_turbo::Error::from(error)
+        };
         if entry.is_directory() {
-            fs::create_dir_all(&destination)?;
+            fs::create_dir_all(&destination).map_err(|error| {
+                output_failed("create_directory", "failed to create 7z directory", error)
+            })?;
             in_callback = false;
             return Ok(true);
         }
@@ -907,15 +931,32 @@ fn extract_sevenz<R: Read + Seek>(
             .map_err(|response| sevenz_error_from_message(response.message.as_deref()))?;
 
         if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent)?;
+            fs::create_dir_all(parent).map_err(|error| {
+                output_failed(
+                    "create_parent",
+                    "failed to create 7z parent directory",
+                    error,
+                )
+            })?;
         }
-        let mut output = fs::File::create(&destination)?;
+        let mut output = fs::File::create(&destination)
+            .map(WriteOutcome::new)
+            .map_err(|error| {
+                output_failed("create_file", "failed to create 7z output file", error)
+            })?;
         let copy_limit = MAX_ARCHIVE_EXPANDED_BYTES.saturating_sub(actual_expanded_bytes);
         let mut entry_reader = ReadOutcome::new(entry_reader);
         let written = match copy_limited(&mut entry_reader, &mut output, copy_limit) {
             Ok(written) => written,
             Err(error) => {
                 let _ = fs::remove_file(&destination);
+                if output.failed {
+                    return Err(output_failed(
+                        WRITE_OUTPUT,
+                        "failed to write 7z output file",
+                        error,
+                    ));
+                }
                 entry_read_failed = entry_reader.failed;
                 return Err(error.into());
             }
@@ -939,6 +980,9 @@ fn extract_sevenz<R: Read + Seek>(
     });
 
     if let Err(error) = extraction {
+        if let Some(response) = output_failure {
+            return response;
+        }
         // 7z's AES has no password check value either. A wrong key decrypts
         // to garbage that fails to decode or fails its CRC, and only that
         // failure says anything: when the key was supplied for an encrypted
@@ -1160,6 +1204,55 @@ impl<R: Read> Read for ReadOutcome<R> {
         self.failed |= result.is_err();
         result
     }
+}
+
+/// The code for extracted bytes that could not be written to the output: a
+/// full or failing workspace, not a damaged archive. The host keeps the release
+/// and tries again instead of counting the archive as bad.
+pub(crate) const WRITE_OUTPUT: &str = "write_output";
+
+/// A writer that remembers whether it failed, so a failed copy can tell a
+/// write the workspace refused from the archive's own decode failure.
+struct WriteOutcome<W> {
+    inner: W,
+    failed: bool,
+}
+
+impl<W> WriteOutcome<W> {
+    fn new(inner: W) -> Self {
+        Self {
+            inner,
+            failed: false,
+        }
+    }
+}
+
+impl<W: Write> Write for WriteOutcome<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let result = self.inner.write(buf);
+        self.failed |= result.is_err();
+        result
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let result = self.inner.flush();
+        self.failed |= result.is_err();
+        result
+    }
+}
+
+/// Whether an I/O error can only have come from writing: the kinds a read
+/// never raises. Used where a codec writes the output file itself and hands
+/// back one error for both directions.
+pub(crate) fn is_output_write_kind(kind: io::ErrorKind) -> bool {
+    matches!(
+        kind,
+        io::ErrorKind::StorageFull
+            | io::ErrorKind::QuotaExceeded
+            | io::ErrorKind::FileTooLarge
+            | io::ErrorKind::ReadOnlyFilesystem
+            | io::ErrorKind::WriteZero
+    )
 }
 
 pub(crate) fn copy_limited<R: Read + ?Sized, W: Write>(
@@ -2818,6 +2911,155 @@ mod encryption_tests {
                 &[(ENTRY, &contents)],
                 &format!("encrypted header: {encrypt_header}"),
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod output_failure_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    /// A writer whose every write fails the way a full disk does.
+    struct FullDisk;
+
+    impl Write for FullDisk {
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from(io::ErrorKind::StorageFull))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn sevenz_bytes(entry: &str, contents: &[u8]) -> Vec<u8> {
+        let mut archive =
+            sevenz_turbo::ArchiveWriter::new(Cursor::new(Vec::new())).expect("create 7z fixture");
+        archive
+            .push_archive_entry(sevenz_turbo::ArchiveEntry::new_file(entry), Some(contents))
+            .expect("write 7z fixture entry");
+        archive.finish().expect("finish 7z fixture").into_inner()
+    }
+
+    #[test]
+    fn a_failed_copy_knows_whether_the_writer_or_the_reader_failed() {
+        let mut reader = ReadOutcome::new(Cursor::new(vec![7_u8; 1024]));
+        let mut writer = WriteOutcome::new(FullDisk);
+        copy_limited(&mut reader, &mut writer, u64::MAX).expect_err("the write fails");
+        assert!(writer.failed);
+        assert!(!reader.failed);
+
+        // Running past the size limit is neither side failing.
+        let mut reader = ReadOutcome::new(Cursor::new(vec![7_u8; 1024]));
+        let mut writer = WriteOutcome::new(Vec::new());
+        copy_limited(&mut reader, &mut writer, 16).expect_err("the limit stops it");
+        assert!(!writer.failed);
+        assert!(!reader.failed);
+    }
+
+    #[test]
+    fn only_kinds_a_read_never_raises_count_as_an_output_write() {
+        for kind in [
+            io::ErrorKind::StorageFull,
+            io::ErrorKind::QuotaExceeded,
+            io::ErrorKind::FileTooLarge,
+            io::ErrorKind::ReadOnlyFilesystem,
+            io::ErrorKind::WriteZero,
+        ] {
+            assert!(is_output_write_kind(kind), "{kind:?}");
+        }
+        for kind in [
+            io::ErrorKind::InvalidData,
+            io::ErrorKind::UnexpectedEof,
+            io::ErrorKind::NotFound,
+            io::ErrorKind::PermissionDenied,
+            io::ErrorKind::Other,
+        ] {
+            assert!(!is_output_write_kind(kind), "{kind:?}");
+        }
+    }
+
+    // A 7z output file that cannot be created is reported as that, not as a
+    // damaged archive.
+    #[test]
+    fn a_7z_output_file_that_cannot_be_created_is_not_an_archive_failure() {
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(output.path().join("Example.Show.S01E01.mkv")).unwrap();
+        let archive = sevenz_bytes("Example.Show.S01E01.mkv", b"synthetic fixture bytes");
+
+        let response = extract_sevenz(Cursor::new(archive), output.path(), None);
+
+        assert_eq!(response.status, ArchivePluginStatus::Failed);
+        assert_eq!(response.error_code.as_deref(), Some("create_file"));
+    }
+
+    /// Linux has a device that accepts an open and refuses every write as a
+    /// full disk does. An output path that links to it fails exactly where a
+    /// full workspace would.
+    #[cfg(target_os = "linux")]
+    mod full_disk {
+        use super::*;
+
+        const NAME: &str = "Example.Show.S01E01.mkv";
+
+        fn output_onto_a_full_disk() -> tempfile::TempDir {
+            let output = tempfile::tempdir().unwrap();
+            std::os::unix::fs::symlink("/dev/full", output.path().join(NAME)).unwrap();
+            output
+        }
+
+        fn assert_write_output(response: &ArchivePluginProcessResponse, output: &Path) {
+            assert_eq!(response.status, ArchivePluginStatus::Failed);
+            assert_eq!(
+                response.error_code.as_deref(),
+                Some(WRITE_OUTPUT),
+                "{:?}",
+                response.message
+            );
+            assert!(fs::symlink_metadata(output.join(NAME)).is_err());
+        }
+
+        #[test]
+        fn a_full_disk_during_a_7z_extraction_reports_write_output() {
+            let output = output_onto_a_full_disk();
+            let archive = sevenz_bytes(NAME, &vec![3_u8; 256 * 1024]);
+
+            let response = extract_sevenz(Cursor::new(archive), output.path(), None);
+
+            assert_write_output(&response, output.path());
+        }
+
+        #[test]
+        fn a_full_disk_during_a_zip_extraction_reports_write_output() {
+            let output = output_onto_a_full_disk();
+            let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            zip.start_file(NAME, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&vec![3_u8; 256 * 1024]).unwrap();
+            let archive = zip.finish().unwrap();
+
+            let response = extract_zip(archive, output.path(), None);
+
+            assert_write_output(&response, output.path());
+        }
+
+        #[test]
+        fn a_full_disk_during_an_xz_extraction_reports_write_output() {
+            let source = tempfile::tempdir().unwrap();
+            let output = output_onto_a_full_disk();
+            let stream = source.path().join(format!("{NAME}.xz"));
+            let mut encoder = lzma_turbo::XzWriter::new(
+                fs::File::create(&stream).unwrap(),
+                &lzma_turbo::LzmaEncProps::new().with_level(1),
+            )
+            .unwrap();
+            encoder.write_all(&vec![3_u8; 256 * 1024]).unwrap();
+            encoder.finish().unwrap();
+
+            let response = extract_xz(&stream, output.path(), None);
+
+            assert_write_output(&response, output.path());
         }
     }
 }
