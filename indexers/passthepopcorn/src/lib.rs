@@ -14,7 +14,7 @@
 //!   `freetorrent=1` when `freeleech_only` is enabled,
 //!   `scene=2` when `golden_popcorn_only` is enabled,
 //!   `order_by=time`, `order_way=desc`, `action=advanced`, `json=noredirect`,
-//!   `grouping=0`, `filter_cat[<id>]=1` for mapped PTP categories (`1..=5`),
+//!   `grouping=0`, `filter_cat[<id>]=1` for mapped PTP categories (`1..=6`),
 //!   and `page=<1-based page>` when paging beyond the first page;
 //! * requests are organised as **tiers** (`IndexerPageableRequestChain`): the
 //!   IMDb `tt` id tier runs first and the free-text tier only runs when the tier
@@ -93,10 +93,16 @@ const CATEGORY_LABELS: &[(i64, &str)] = &[
     (6, "Movie Collection"),
 ];
 
-/// Prowlarr's Newznab category mappings for PassThePopcorn: all 5 categories map
+/// Prowlarr's Newznab category mappings for PassThePopcorn: all 6 categories map
 /// to `NewznabStandardCategory.Movies` (`2000`).
-const NEWZNAB_CATEGORY_MAP: &[(i64, i64)] =
-    &[(1, 2000), (2, 2000), (3, 2000), (4, 2000), (5, 2000)];
+const NEWZNAB_CATEGORY_MAP: &[(i64, i64)] = &[
+    (1, 2000),
+    (2, 2000),
+    (3, 2000),
+    (4, 2000),
+    (5, 2000),
+    (6, 2000),
+];
 
 fn category_descriptors() -> Vec<IndexerCategoryDescriptor> {
     CATEGORY_LABELS
@@ -304,7 +310,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
             ConfigFieldType::Bool,
             false,
             Some("true"),
-            Some("Rank Golden Popcorn (🍿) releases higher (+350 score bonus)"),
+            Some("Rank Golden Popcorn releases higher (+350 score bonus)"),
         ),
         field(
             "boost_checked_releases",
@@ -312,7 +318,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
             ConfigFieldType::Bool,
             false,
             Some("true"),
-            Some("Rank staff-checked (✔) releases higher (+100 score bonus)"),
+            Some("Rank staff-checked releases higher (+100 score bonus)"),
         ),
         field(
             "minimum_seeders",
@@ -416,8 +422,6 @@ async fn handle_action(req: PluginActionRequest) -> FnResult<PluginActionRespons
     let grab = download_torrent_bytes(&config, &payload.download_url).await?;
     let payload = json!({
         "url": grab.resolved_url,
-        "method": "GET",
-        "headers": grab.request_headers,
         "body": grab.bytes,
         "file_name": grab.filename,
         "content_type": TORRENT_MIME_TYPE,
@@ -676,16 +680,19 @@ fn build_query_tiers(config: &PassThePopcornConfig, request: &SearchRequest) -> 
 /// PassThePopcorn is a movie-only tracker. Its official API documentation warns
 /// that searching for TV series triggers account blocks and a `429 Too Many
 /// Requests` response (`"We are not a TV indexer. "`). Reject non-movie facets,
-/// non-movie `context.subject_kind`, non-movie external IDs (`tvdb_id`,
-/// `tvmaze_id`, `anidb_id`, `tvrage_id`), `air_date`, seasons/episodes, and
-/// common `S01E02` / `S01` TV episode tokens in free-text queries so we never
-/// send TV queries upstream.
+/// non-movie `context.subject_kind`, `air_date`, seasons/episodes, and common
+/// `S01E02` / `S01` TV episode tokens in free-text queries so we never send TV
+/// queries upstream. A request that carries TV-style external IDs (`tvdb_id`,
+/// `tvmaze_id`, `anidb_id`, `tvrage_id`) without `imdb_id` is also rejected
+/// unless its facet or subject kind marks it as a movie, in which case it falls
+/// through to the text tier.
 fn request_supports_movies(request: &SearchRequest) -> bool {
-    if let Some(facet) = request
+    let facet = request
         .facet
         .as_deref()
         .map(str::trim)
-        .filter(|f| !f.is_empty())
+        .filter(|f| !f.is_empty());
+    if let Some(facet) = facet
         && !matches!(
             facet.to_ascii_lowercase().as_str(),
             "movie" | "movies" | "film" | "films"
@@ -693,6 +700,13 @@ fn request_supports_movies(request: &SearchRequest) -> bool {
     {
         return false;
     }
+    let explicit_movie = facet.is_some()
+        || request.context.as_ref().is_some_and(|context| {
+            matches!(
+                context.subject_kind,
+                scryer_plugin_sdk::PluginSearchSubjectKind::Movie
+            )
+        });
     if request.season.is_some() || request.episode.is_some() || request.absolute_episode.is_some() {
         return false;
     }
@@ -708,19 +722,21 @@ fn request_supports_movies(request: &SearchRequest) -> bool {
             return false;
         }
     }
-    if request.ids.keys().any(|key| {
-        matches!(
-            key.trim().to_ascii_lowercase().as_str(),
-            "tvdb_id"
-                | "tvdb"
-                | "tvmaze_id"
-                | "tvmaze"
-                | "anidb_id"
-                | "anidb"
-                | "tvrage_id"
-                | "rid"
-        )
-    }) && !request.ids.contains_key("imdb_id")
+    if !explicit_movie
+        && request.ids.keys().any(|key| {
+            matches!(
+                key.trim().to_ascii_lowercase().as_str(),
+                "tvdb_id"
+                    | "tvdb"
+                    | "tvmaze_id"
+                    | "tvmaze"
+                    | "anidb_id"
+                    | "anidb"
+                    | "tvrage_id"
+                    | "rid"
+            )
+        })
+        && !request.ids.contains_key("imdb_id")
     {
         return false;
     }
@@ -780,9 +796,9 @@ fn is_recent_request(request: &SearchRequest) -> bool {
 /// * when the caller passes no categories, no `filter_cat` parameters are emitted
 ///   (`Some(vec![])`);
 /// * when the caller passes Newznab movie categories (`2000..2999` or `"movie"`),
-///   Prowlarr maps `NewznabStandardCategory.Movies` (`2000`) to all 5 PTP
-///   categories `[1, 2, 3, 4, 5]`;
-/// * when the caller passes native PTP category IDs (`1..=5`) or names/slugs,
+///   Prowlarr maps `NewznabStandardCategory.Movies` (`2000`) to all 6 PTP
+///   categories `[1, 2, 3, 4, 5, 6]`;
+/// * when the caller passes native PTP category IDs (`1..=6`) or names/slugs,
 ///   those specific IDs are selected;
 /// * when the caller passes only non-movie categories (e.g. `5000` TV or `7000` Books),
 ///   the mapped set is empty and `None` is returned so the request is skipped.
@@ -1020,7 +1036,6 @@ async fn get_query(config: &PassThePopcornConfig, query: &TorrentQuery) -> Resul
 
 struct GrabbedTorrent {
     resolved_url: String,
-    request_headers: BTreeMap<String, String>,
     bytes: Vec<u8>,
     filename: Option<String>,
 }
@@ -1046,17 +1061,15 @@ async fn download_torrent_bytes(
         .await
         .map_err(component::deadline_deferred_error)?;
 
-    let request_headers = BTreeMap::from([
-        ("Accept".to_string(), format!("{TORRENT_MIME_TYPE}, */*")),
-        ("User-Agent".to_string(), USER_AGENT.to_string()),
-        ("ApiUser".to_string(), config.api_user.clone()),
-        ("ApiKey".to_string(), config.api_key.clone()),
-    ]);
-
     let response = component::http(PluginHttpRequest {
         url: resolved_url.clone(),
         method: Some("GET".to_string()),
-        headers: request_headers.clone(),
+        headers: BTreeMap::from([
+            ("Accept".to_string(), format!("{TORRENT_MIME_TYPE}, */*")),
+            ("User-Agent".to_string(), USER_AGENT.to_string()),
+            ("ApiUser".to_string(), config.api_user.clone()),
+            ("ApiKey".to_string(), config.api_key.clone()),
+        ]),
         body: Vec::new(),
     })
     .await
@@ -1074,36 +1087,57 @@ async fn download_torrent_bytes(
     let bytes = classify_download_response(response.status, &response.headers, response.body)?;
     Ok(GrabbedTorrent {
         resolved_url,
-        request_headers,
         bytes,
         filename,
     })
 }
 
+/// Resolve `raw_url` against `base_url` and accept it only when it stays on the
+/// configured site (same scheme, host and port), so the `ApiUser`/`ApiKey`
+/// headers are never sent to another host.
 fn resolve_download_url(config: &PassThePopcornConfig, raw_url: &str) -> Result<String, Error> {
-    if let Ok(parsed) = url::Url::parse(raw_url) {
-        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
-            return Err(typed_error(
-                PluginErrorCode::Permanent,
-                "PassThePopcorn download_url must be an http or https URL".to_string(),
-                raw_url.to_string(),
-                None,
-                None,
-            ));
-        }
-        return Ok(parsed.into());
-    }
     let base = url::Url::parse(&format!("{}/", config.base_url))
         .map_err(|err| invalid_config_error("base_url", format!("invalid base_url: {err}")))?;
-    base.join(raw_url).map(Into::into).map_err(|err| {
-        typed_error(
-            PluginErrorCode::Permanent,
-            "PassThePopcorn download_url could not be resolved".to_string(),
-            format!("{raw_url}: {err}"),
+    let resolved = match url::Url::parse(raw_url) {
+        Ok(parsed) => {
+            if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+                return Err(typed_error(
+                    PluginErrorCode::Permanent,
+                    "PassThePopcorn download_url must be an http or https URL".to_string(),
+                    raw_url.to_string(),
+                    None,
+                    None,
+                ));
+            }
+            parsed
+        }
+        Err(_) => base.join(raw_url).map_err(|err| {
+            typed_error(
+                PluginErrorCode::Permanent,
+                "PassThePopcorn download_url could not be resolved".to_string(),
+                format!("{raw_url}: {err}"),
+                None,
+                None,
+            )
+        })?,
+    };
+    if resolved.scheme() != base.scheme()
+        || resolved.host_str() != base.host_str()
+        || resolved.port_or_known_default() != base.port_or_known_default()
+    {
+        return Err(typed_error(
+            PluginErrorCode::Unsupported,
+            "this indexer only fetches downloads from its configured base URL".to_string(),
+            format!(
+                "download_url host {:?} does not match base_url {}",
+                resolved.host_str().unwrap_or(""),
+                config.base_url
+            ),
             None,
             None,
-        )
-    })
+        ));
+    }
+    Ok(resolved.into())
 }
 
 fn torrent_filename_from_response(headers: &BTreeMap<String, String>, url: &str) -> Option<String> {
@@ -1236,19 +1270,16 @@ fn classify_non_200_status(status: u16, headers: &BTreeMap<String, String>, body
             "PassThePopcorn rejected the account credentials with HTTP 401: {}",
             body_excerpt(body)
         )),
+        // Prowlarr `PassThePopcornParser.ParseResponse` treats every 403 from PTP
+        // as "query limit reached".
         403 => {
             let excerpt = body_excerpt(body);
-            if looks_like_rate_limit(&excerpt) {
-                return rate_limited_error(
-                    retry_after_seconds(headers)
-                        .or_else(|| retry_minutes_from_body(&excerpt).map(|value| value * 60))
-                        .unwrap_or(RATE_LIMITED_FALLBACK_SECONDS),
-                    format!("PassThePopcorn returned HTTP 403: {excerpt}"),
-                );
-            }
-            auth_failed_error(format!(
-                "PassThePopcorn refused the API call with HTTP 403: {excerpt}"
-            ))
+            rate_limited_error(
+                retry_after_seconds(headers)
+                    .or_else(|| retry_minutes_from_body(&excerpt).map(|value| value * 60))
+                    .unwrap_or(RATE_LIMITED_FALLBACK_SECONDS),
+                format!("PassThePopcorn returned HTTP 403: {excerpt}"),
+            )
         }
         404 => typed_error(
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND),
@@ -1399,10 +1430,6 @@ fn invalid_passkey_error(detail: String) -> Error {
     auth_error(PluginErrorCode::from(codes::INVALID_PASSKEY), detail)
 }
 
-fn auth_failed_error(detail: String) -> Error {
-    auth_error(PluginErrorCode::AuthFailed, detail)
-}
-
 fn auth_error(code: PluginErrorCode, detail: String) -> Error {
     typed_error(
         code,
@@ -1519,10 +1546,9 @@ fn parse_response_rows(
         {
             return Err(classify_api_error(&message));
         }
-        return Err(invalid_response_error(
-            IndexerSearchInvalidResponseKind::InvalidRoot,
-            "PassThePopcorn response carried no movie array in 'Movies'".to_string(),
-        ));
+        // Prowlarr returns no results when `Movies` is absent or null
+        // (`TotalResults` of "0" or blank).
+        return Ok((Vec::new(), 0));
     };
 
     let auth_key = obj
@@ -1618,17 +1644,15 @@ fn parse_row(
     let freeleech_type =
         field_str(row, "FreeleechType").or_else(|| field_str(row, "freeleech_type"));
 
-    // Prowlarr `PassThePopcornParser.ParseResponse` (`PassThePopcornParser.cs:49-53`):
-    // client-side enforcement of GoldenPopcornOnly and FreeleechOnly on every torrent
-    // in a matched movie group.
+    let (download_factor, upload_factor) = volume_factors(freeleech_type.as_deref());
+
+    // Client-side enforcement of GoldenPopcornOnly and FreeleechOnly on every torrent
+    // in a matched movie group. Prowlarr's `PassThePopcornParser.ParseResponse` keeps
+    // every torrent whose download factor is 0 (Freeleech and Neutral Leech).
     if config.golden_popcorn_only && !golden_popcorn {
         return None;
     }
-    if config.freeleech_only
-        && !freeleech_type
-            .as_deref()
-            .is_some_and(|ft| ft.eq_ignore_ascii_case("Freeleech"))
-    {
+    if config.freeleech_only && download_factor.abs() > f64::EPSILON {
         return None;
     }
 
@@ -1639,7 +1663,7 @@ fn parse_row(
     let id = id_num.to_string();
 
     let release_name = field_str(row, "ReleaseName").or_else(|| field_str(row, "release_name"))?;
-    let title = format_release_title(&release_name, golden_popcorn, checked);
+    let title = release_name.trim().to_string();
     if title.is_empty() {
         return None;
     }
@@ -1681,7 +1705,6 @@ fn parse_row(
         .or_else(|| field_str(row, "info_hash"))
         .and_then(|hash| normalize_info_hash(&hash));
 
-    let (download_factor, upload_factor) = volume_factors(freeleech_type.as_deref());
     let is_freeleech = download_factor.abs() < f64::EPSILON && upload_factor > f64::EPSILON;
     let is_halfleech = (download_factor - 0.5).abs() < f64::EPSILON;
 
@@ -1838,33 +1861,6 @@ fn normalize_info_hash(raw: &str) -> Option<String> {
     } else {
         None
     }
-}
-
-/// Prowlarr `PassThePopcornParser.ParseResponse` (`PassThePopcornParser.cs:64-73`):
-/// ```csharp
-/// var title = result.ReleaseName;
-/// if (result.GoldenPopcorn)
-/// {
-///     title = $"{title} 🍿";
-/// }
-/// if (result.Checked)
-/// {
-///     title = $"{title} ✔";
-/// }
-/// ```
-fn format_release_title(release_name: &str, golden_popcorn: bool, checked: bool) -> String {
-    let trimmed = release_name.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let mut title = trimmed.to_string();
-    if golden_popcorn {
-        title.push_str(" \u{1F37F}");
-    }
-    if checked {
-        title.push_str(" \u{2714}");
-    }
-    title
 }
 
 /// Prowlarr `PassThePopcornParser.ParseResponse` (`PassThePopcornParser.cs:99-111`):
@@ -2685,10 +2681,7 @@ mod tests {
         assert_eq!(results.len(), 4);
 
         let first = &results[0];
-        assert_eq!(
-            first.title,
-            "20th.Century.Women.2016.DVDSCR.x264.AC3-SHQ \u{1F37F} \u{2714}"
-        );
+        assert_eq!(first.title, "20th.Century.Women.2016.DVDSCR.x264.AC3-SHQ");
         assert_eq!(
             first.download_url.as_deref(),
             Some(
@@ -2764,10 +2757,7 @@ mod tests {
         assert_eq!(second.origin.as_deref(), Some("Scene"));
 
         let fourth = &results[3];
-        assert_eq!(
-            fourth.title,
-            "Arrival.2016.1080p.WEB-DL.DD5.1.H264-FGT \u{2714}"
-        );
+        assert_eq!(fourth.title, "Arrival.2016.1080p.WEB-DL.DD5.1.H264-FGT");
         assert!(fourth.indexer_flags.iter().any(|f| f == "approved"));
         assert!(!fourth.indexer_flags.iter().any(|f| f == "golden"));
         assert_eq!(
@@ -2788,7 +2778,10 @@ mod tests {
         gp_config.golden_popcorn_only = true;
         let gp_results = parse_response(&gp_config, PROWLARR_IMDB_SEARCH_FIXTURE).expect("parses");
         assert_eq!(gp_results.len(), 1);
-        assert!(gp_results[0].title.contains('\u{1F37F}'));
+        assert_eq!(
+            gp_results[0].provider_extra.get("golden_popcorn"),
+            Some(&Value::Bool(true))
+        );
     }
 
     #[test]
@@ -2847,6 +2840,33 @@ mod tests {
                 .iter()
                 .any(|f| f == "neutral_upload")
         );
+
+        // Freeleech-only keeps every torrent with a zero download factor.
+        let mut fl_config = config();
+        fl_config.freeleech_only = true;
+        let fl_results = parse_response(&fl_config, body).expect("parses");
+        let fl_titles: Vec<&str> = fl_results.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(fl_titles, vec!["Test.Freeleech", "Test.NeutralLeech"]);
+    }
+
+    #[test]
+    fn response_without_movies_is_zero_results() {
+        for body in [
+            r#"{"TotalResults":"0"}"#,
+            r#"{"TotalResults":"","Movies":null}"#,
+            r#"{}"#,
+        ] {
+            let (results, rows) = parse_response_rows(&config(), body).expect("zero results");
+            assert!(results.is_empty());
+            assert_eq!(rows, 0);
+        }
+
+        let err = parse_response(
+            &config(),
+            r#"{"Result":"ERROR","Message":"Something broke"}"#,
+        )
+        .unwrap_err();
+        assert_eq!(error_code(&err), PluginErrorCode::UpstreamUnavailable);
     }
 
     // -- Request Generation -------------------------------------------------
@@ -2892,7 +2912,7 @@ mod tests {
         let paged = page_query(&tiers[0], 2);
         assert_eq!(
             search_url(&cfg, &paged),
-            "https://passthepopcorn.me/torrents.php?searchstr=Dune&freetorrent=1&scene=2&order_by=time&order_way=desc&action=advanced&json=noredirect&grouping=0&filter_cat%5B1%5D=1&filter_cat%5B2%5D=1&filter_cat%5B3%5D=1&filter_cat%5B4%5D=1&filter_cat%5B5%5D=1&page=3"
+            "https://passthepopcorn.me/torrents.php?searchstr=Dune&freetorrent=1&scene=2&order_by=time&order_way=desc&action=advanced&json=noredirect&grouping=0&filter_cat%5B1%5D=1&filter_cat%5B2%5D=1&filter_cat%5B3%5D=1&filter_cat%5B4%5D=1&filter_cat%5B5%5D=1&filter_cat%5B6%5D=1&page=3"
         );
     }
 
@@ -2932,6 +2952,22 @@ mod tests {
             .ids
             .insert("tvdb_id".to_string(), "81189".to_string());
         assert!(build_query_tiers(&cfg, &tvdb_req).is_empty());
+
+        // A TV-style id on an explicit movie request falls through to the text tier.
+        let mut movie_tvdb_req = tvdb_req.clone();
+        movie_tvdb_req.facet = Some("movie".to_string());
+        movie_tvdb_req.query = "Arrival".to_string();
+        let movie_tvdb_tiers = build_query_tiers(&cfg, &movie_tvdb_req);
+        assert_eq!(movie_tvdb_tiers.len(), 1);
+        assert_eq!(movie_tvdb_tiers[0].searchstr.as_deref(), Some("Arrival"));
+
+        movie_tvdb_req.query = String::new();
+        assert!(build_query_tiers(&cfg, &movie_tvdb_req).is_empty());
+
+        // An explicit movie facet does not let episode requests through.
+        let mut movie_ep_req = movie_tvdb_req.clone();
+        movie_ep_req.query = "Breaking Bad S01E02".to_string();
+        assert!(build_query_tiers(&cfg, &movie_ep_req).is_empty());
 
         // Category 6 (Movie Collection) is accepted as a valid movie category
         let mut col_req = request();
@@ -3004,7 +3040,7 @@ mod tests {
         let r = &results[0];
         assert_eq!(
             r.title,
-            "Interstellar.2014.PROPER.1080p.BluRay.DTS.x264-SoP \u{1F37F} \u{2714}"
+            "Interstellar.2014.PROPER.1080p.BluRay.DTS.x264-SoP"
         );
         // Empty AuthKey/PassKey omits authkey & torrent_pass from the download URL
         assert_eq!(
@@ -3240,6 +3276,21 @@ mod tests {
             classify_response(429, &headers, b"We are not a TV indexer. ").unwrap_err();
         assert_eq!(error_code(&err_tv_block), PluginErrorCode::Permanent);
 
+        // Every 403 is PTP's query limit, whatever the body says.
+        let err_403 = classify_response(403, &headers, b"Forbidden").unwrap_err();
+        let pe_403 = plugin_error(&err_403);
+        assert_eq!(pe_403.code, PluginErrorCode::RateLimited);
+        assert_eq!(
+            pe_403.retry_after_seconds,
+            Some(RATE_LIMITED_FALLBACK_SECONDS)
+        );
+        let err_403_minutes =
+            classify_response(403, &headers, b"Query limit reached, wait 15 minutes").unwrap_err();
+        assert_eq!(
+            plugin_error(&err_403_minutes).retry_after_seconds,
+            Some(900)
+        );
+
         let headers_login_redirect = BTreeMap::from([(
             "Location".to_string(),
             "https://passthepopcorn.me/login.php".to_string(),
@@ -3298,7 +3349,8 @@ mod tests {
             action_resp.payload["url"],
             "https://passthepopcorn.me/torrents.php?action=download&id=506669"
         );
-        assert_eq!(action_resp.payload["method"], "GET");
+        assert!(action_resp.payload.get("method").is_none());
+        assert!(action_resp.payload.get("headers").is_none());
         assert_eq!(
             action_resp.payload["file_name"],
             "20th.Century.Women.torrent"
@@ -3321,8 +3373,20 @@ mod tests {
             "passthepopcorn-506669.torrent"
         );
 
+        // Relative URLs resolve against base_url.
+        let relative_req = PluginActionRequest {
+            action: "grab".to_string(),
+            payload: json!({ "url": "torrents.php?action=download&id=506669" }),
+        };
+        let relative_resp =
+            canned_host::run(handle_action(relative_req)).expect("relative url grab");
+        assert_eq!(
+            relative_resp.payload["url"],
+            "https://passthepopcorn.me/torrents.php?action=download&id=506669"
+        );
+
         let requests = canned_host::recorded_requests();
-        assert_eq!(requests.len(), 2);
+        assert_eq!(requests.len(), 3);
         assert_eq!(
             requests[0].headers.get("ApiUser").map(String::as_str),
             Some("alice")
@@ -3331,6 +3395,33 @@ mod tests {
             requests[0].headers.get("ApiKey").map(String::as_str),
             Some("secret123")
         );
+    }
+
+    #[test]
+    fn grab_action_refuses_urls_off_the_configured_base_url() {
+        canned_host::setup(
+            &[("api_user", "alice"), ("api_key", "secret123")],
+            vec![canned_host::CannedReply {
+                status: 200,
+                headers: vec![],
+                body: b"d4:infod4:name1:xee".to_vec(),
+            }],
+        );
+
+        for url in [
+            "https://elsewhere.example/torrents.php?action=download&id=1",
+            "http://passthepopcorn.me/torrents.php?action=download&id=1",
+            "https://passthepopcorn.me:8443/torrents.php?action=download&id=1",
+            "//elsewhere.example/torrents.php?action=download&id=1",
+        ] {
+            let req = PluginActionRequest {
+                action: "grab".to_string(),
+                payload: json!({ "url": url }),
+            };
+            let err = canned_host::run(handle_action(req)).unwrap_err();
+            assert_eq!(error_code(&err), PluginErrorCode::Unsupported, "{url}");
+        }
+        assert!(canned_host::recorded_requests().is_empty());
     }
 
     #[test]
