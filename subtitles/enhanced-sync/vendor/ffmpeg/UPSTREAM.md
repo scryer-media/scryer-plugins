@@ -3,8 +3,8 @@
 Vendored from FFmpeg upstream:
 
 - repository: `https://github.com/FFmpeg/FFmpeg.git`
-- commit: `946fcce07b6dcd0331c8cc609192aeff5e1924f8`
-- source date: `2026-09-18`
+- commit: `74e4393595cf2b5857f0da925c4e0dd74ea306e5`
+- source date: `2026-11-19`
 - vendored for: targeted AC-3, E-AC-3, DTS/DCA, DTS-HD MA core fallback,
   and TrueHD/MLP decode-to-FLAC support
 
