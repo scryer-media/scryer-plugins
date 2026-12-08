@@ -2247,6 +2247,8 @@ Bsentenced.to.be.a.hero.s01e01.sentence.support.retreat.from.couveunge.forest.10
 
 Bsleepy.princess.in.the.demon.castle.s01e06.the.princess'.unwavering.choice.1080p.bluray.remux.avc.flac.2.0-nan0
 
+Bsound! euphonium - s00e04 - the everyday life of band part 4 all hail king tuba! (bdrip 1080p hevc opus) [arid]
+
 Bspy.x.family.s01e17.carry.out.the.griffin.plan.fullmetal.lady.omelet.rice♥.1080p.bluray.remux.avc.flac.2.0-nan0
 
 Bsword.art.online.the.movie.ordinal.scale.2017.repack2.1080p.bluray.hybrid.remux.truehd.7.1.atmos.avc-lucasn0tch
@@ -2482,6 +2484,8 @@ Bpanty.and.stocking.with.garterbelt.s02e27.the.part-time.job.before.christmas.10
 Bphi-brain.puzzle.of.god.s01e08.crabs!.hot.springs!.puzzle.kings!.repack.1080p.bluray.remux.avc.dual.flac.2.0-nan0
 
 Bsleepy.princess.in.the.demon.castle.s01e11.the.princess.and.troubling.dreams.1080p.bluray.remux.avc.flac.2.0-nan0
+
+Bsound! euphonium - s00e01 - the everyday life of band part 1 cleaning instruments! (bdrip 1080p hevc opus) [arid]
 
 Bstudio.apartment.good.lighting.angel.included.s01e02.may.i.cook.you.lunch.1080p.bluray.remux.avc.flac2.0-crucible
 
@@ -2854,6 +2858,8 @@ Breborn.to.master.the.blade.from.hero-king.to.extraordinary.squire.s01.ncop.1080
 
 Bsleepy.princess.in.the.demon.castle.s01e03.the.princess.and.forbidden.knowledge.1080p.bluray.remux.avc.flac.2.0-nan0
 
+Bsound! euphonium - s00e06 - the everyday life of band part 6 professor taki's secret! (bdrip 1080p hevc opus) [arid]
+
 Bthe.demon.girl.next.door.s02e09.pitch-black.feelings!!.darkness.peach.returns!!.1080p.bluray.remux.avc.flac.2.0-nan0
 
 Bthe.stories.of.girls.who.couldn't.be.magicians.s01e02.maybe.i.can.be.a.magician.1080p.bluray.remux.avc.flac.2.0-nan0
@@ -3125,6 +3131,8 @@ Bour.last.crusade.or.the.rise.of.a.new.world.s01e08.paradise.the.transcendent.de
 
 Brascal.does.not.dream.of.bunny.girl.senpai.s01e09.sister.panic.repack.1080p.bluray.remux.avc.dual-audio.flac.2.0-stafer
 
+Bsound! euphonium - s00e05 - the everyday life of band part 5 lots of problems every day! (bdrip 1080p hevc opus) [arid]
+
 Bsweetness & lightning (2016) - s01e06 - a gyoza party with friends - 1080p bluray remux avc lpcm 2.0 [japanese] - b00ba
 
 Bsweetness & lightning (2016) - s01e09 - our family's at-home curry - 1080p bluray remux avc lpcm 2.0 [japanese] - b00ba
@@ -3262,6 +3270,8 @@ Bpanty.and.stocking.with.garterbelt.s02e28.heaven.wars.episode.one.the.family.me
 Bparallel world pharmacy (2022) s01e09v2 the story of a certain wicked man (1080p web-dl h264 ddp 2.0 dual-audio) [cytox]
 
 Bphi-brain.puzzle.of.god.s01e09.the.fallen.apple.and.the.continuing.road.repack.1080p.bluray.remux.avc.dual.flac.2.0-nan0
+
+Bsound! euphonium - s00e02 - the everyday life of band part 2 i can't stand this nickname! (bdrip 1080p hevc opus) [arid]
 
 Btada.never.falls.in.love.s01e08.did.you.say.you.were.a.rain-bringer.1080p.bluray.remux.dual-audio.flac2.0.h.264-crucible
 
@@ -3641,6 +3651,8 @@ Bmagical girl lyrical nanoha (2015) - s04e12 - meaning of ending a match - 1080p
 
 Bour.last.crusade.or.the.rise.of.a.new.world.s01e05.intersection.awakening.of.the.vortex.1080p.bluray.remux.avc.flac.2.0-nan0
 
+Bsound! euphonium - s00e03 - the everyday life of band part 3 the everyday life of band dudes! (bdrip 1080p hevc opus) [arid]
+
 Bstudio.apartment.good.lighting.angel.included.s01e10.towa.and.noel.are.both.learning.1080p.bluray.remux.avc.flac2.0-crucible
 
 Bsweetness & lightning (2016) - s01e02 - pork soup and restaurant lights - 1080p bluray remux avc lpcm 2.0 [japanese] - b00ba
@@ -3703,6 +3715,8 @@ Bour.last.crusade.or.the.rise.of.a.new.world.s01e10.beginning.the.girl.wishes.up
 Bour.love.has.always.been.10.centimeters.apart.s01e02.summer.fireworks.color.of.love.1080p.bluray.remux.flac2.0.h.264-crucible
 
 Bpanty.and.stocking.with.garterbelt.s02e30.heaven.wars.episode.three.revenge.of.the.bitch.1080p.bluray.remux.avc.flac.2.0-nan0
+
+Bsound! euphonium - s00e07 - the everyday life of band part 7 what is a transposing instrument! (bdrip 1080p hevc opus) [arid]
 
 Bthe.daily.life.of.a.middle-aged.online.shopper.in.another.world.s01e02.curry.is.justice!.1080p.bluray.remux.avc.flac.2.0-nan0
 
@@ -7101,8 +7115,6 @@ L[senjou] s01e25 - the scale festival
 
 L[senjou] s02e16 - the midday vampire
 
-L[tda] toonami april fools 2012 bumps
-
 Lace of diamond s02e16 chain reaction
 
 Lace of diamond s02e49 just you wait!
@@ -7580,8 +7592,6 @@ L[kh] shirobako - 19 - did you catch any
 
 L[kh] the sacred blacksmith - 11 - truth
 
-L[metroidman7] toonami gundam wing intro
-
 L[senjou] s02e12 - the gold of the kunie
 
 L[senjou] s02e18 - when the concert ends
@@ -7964,8 +7974,6 @@ L[kh] joker game - 04 - city of temptation
 L[kh] knight's & magic - 02 - hero & beast
 
 L[kh] shirobako - 18 - you set me up well!
-
-L[metroidman7] toonami gundam wing intro 2
 
 L[orphan] elf 17 (bd 1440x1080) [d3ecf62f]
 
@@ -8509,8 +8517,6 @@ L[kh] knight's & magic - 12 - knight & dragon
 L[kh] mobile suit gundam age - 24 - x-rounder
 
 L[kh] the sacred blacksmith - 12 - blacksmith
-
-L[ozc]mobile suit gundam wing 'toonami promo'
 
 L[senjou] s01e22 - swallow and young starling
 
@@ -9168,8 +9174,6 @@ L[kh] space patrol luluco - 05 - what should i do
 
 L[kh] the sacred blacksmith - 05 - bond; together
 
-L[metroidman7] suit up! - gundam wing short promo
-
 L[subsmix] kancolle - s01e10 - let's do our best!
 
 Lace of diamond s01e13 you're in the first-string
@@ -9477,6 +9481,10 @@ Xs01op
   "50": `
 B[arid] hinamatsuri - 03 - hobo life 101 [9095765f]
 
+B[arid] sound! euphonium - creditless ed [d9509901]
+
+B[arid] sound! euphonium - creditless op [d04f5d1d]
+
 B[eldon] shashinkan (bd 1080p hevc flac) [c72daedc]
 
 B[flaming] promare (bd 1080p dual audio) [b2bad059]
@@ -9639,10 +9647,6 @@ Lmugen no juunin - 09 - dream shot [wip] [f8464484]
 
 Lwicked city [bd.1080p] [iznjie biznjie] [d86384b2]
 
-X[arid] sound! euphonium - creditless ed [d9509901]
-
-X[arid] sound! euphonium - creditless op [d04f5d1d]
-
 X[kh] forest of piano - 10 - the chopin competition
 
 X[kh] infinite stratos 2 - 04 - the mysterious lady
@@ -9766,11 +9770,7 @@ L[kh] the sacred blacksmith - 06 - imperial princess
 
 L[london] world tour screening stage greeting digest
 
-L[metroidman7] a secret war - gundam wing long promo
-
 L[mumbai] world tour screening stage greeting digest
-
-L[ozc]mobile suit gundam wing blu-ray box 'clean ed'
 
 L[queen] given movie (bd 1080p x265 flac) [1dc24add]
 
@@ -9964,8 +9964,6 @@ L[kh] mobile suit gundam age - 45 - sid the destroyer
 L[kh] the sacred blacksmith - 03 - demon blade; sword
 
 L[lia] noukin - s01e09 - didn't i say wyvern hunting!
-
-L[metroidman7] in the distant future... - 2 min promo
 
 L[polished] mahoromatic 12 [final][bd 720p][1837d3f1]
 
@@ -10211,6 +10209,8 @@ Xs01e08-before i knew it, my tragedy had already begun
 Xsaint seiya the lost canvas s01e04 the prayer wreaths
 `,
   "54": `
+B[arid] sound! euphonium - 12 - my euphonium [dfb92472]
+
 B[arid] the place promised in our early days [5e8a2c8c]
 
 B[guin] claymore 22 [(bd 1280x716 hevc flac) [5df1069c]
@@ -10369,8 +10369,6 @@ L[kh] space patrol luluco - 04 - into the sky all alone
 
 L[lazy] suzume (2022) v2 (bd 4k sdr) (2160p) [6297c976]
 
-L[metroidman7] toonami double whammy midnight run promo
-
 L[mottoj] dimension w - ova (bdrip 1920x1080 hevc flac)
 
 L[orz] nobunagun 08 - tunnel (bd 1080p flac) [e98c9724]
@@ -10412,8 +10410,6 @@ Lnced - daisan hikou shoujotai - musashino staff credit
 Lncop - daisan hikou shoujotai - musashino staff credit
 
 Lscarlet.2025.2160p.amzn.web-dl.dual.ddp5.1.h.265-byndr
-
-X[arid] sound! euphonium - 12 - my euphonium [dfb92472]
 
 X[asakura] net-juu no susume (creditless op) [2b47fa36]
 
@@ -10699,6 +10695,10 @@ Xsaint seiya the lost canvas s01e12 relentless sacrifice
   "56": `
 B[arid] hinamatsuri - 10 - like a river stream [6c17e639]
 
+B[arid] sound! euphonium - 03 - first ensemble [a6533c62]
+
+B[arid] sound! euphonium - 04 - sing solfeggio [65c03a36]
+
 B[armx] houkago teibou nisshi - nced [bd 1080p x264 flac]
 
 B[armx] houkago teibou nisshi - ncop [bd 1080p x264 flac]
@@ -10865,10 +10865,6 @@ Ltrapezium (2024) - (bd 1080p opus av1) [8e6f610a] [mira]
 
 L「scarlet emblem」ミュージッククリップ +「simpatia」アニメーション・ミュージッククリップ
 
-X[arid] sound! euphonium - 03 - first ensemble [a6533c62]
-
-X[arid] sound! euphonium - 04 - sing solfeggio [65c03a36]
-
 X[fete rider] vivid strike! - 13 ova [bd 1080p][f8bb58f0]
 
 X[kh] bungo stray dogs - 04 - the tragedy of the fatalist
@@ -10911,6 +10907,8 @@ Xs01e07-the warrior of light and the stranger of darkness
 B[aergia] girls' last tour - nced (bdremux 1080p avc flac)
 
 B[aergia] girls' last tour - ncop (bdremux 1080p avc flac)
+
+B[arid] sound! euphonium - 02 - hello euphonium [4dbd0bbe]
 
 B[baws] flcl s01e06 - flclimax (720p hi10 flac) [a1e1d4ac]
 
@@ -11110,8 +11108,6 @@ Lsteamboy.2004.1080p.bluray.dual.x264.10bit.opus.5.1-hydes
 
 Lsubete ga f ni naru - vol, 2 menu 01 [bd 1080p x264 flac]
 
-X[arid] sound! euphonium - 02 - hello euphonium [4dbd0bbe]
-
 X[kh] aesthetica of a rogue hero - 03 - to become an adult
 
 X[kh] baka and test s2 - 02 - me, yukata, and festivities!
@@ -11159,6 +11155,12 @@ B[arid] hinamatsuri - 07 - anzu is a greeter now [57edf224]
 
 B[arid] miss hokusai (bdrip 1920x1080 hevc flac) [e16ac540]
 
+B[arid] sound! euphonium - 05 - now the festival [839cd779]
+
+B[arid] sound! euphonium - 09 - please, audition [310cafd8]
+
+B[arid] sound! euphonium - 10 - straight trumpet [247535f5]
+
 B[aro] meikyuu black company - 09 v2.1 [bd 1080p x265 flac]
 
 B[bbt-rmx] macross frontier the false songstress [21721af9]
@@ -11196,6 +11198,8 @@ B[sam] natsume yuujinchou - nced [bd 1080p flac] [7bbc8d62]
 B[sam] natsume yuujinchou - ncop [bd 1080p flac] [2e52b278]
 
 B[sam] sword art online - ncop 1 [bd 1080p flac] [9ce3631c]
+
+B[subsmix] look back (2024) (bd 1080p dual-audio eac3-opus)
 
 B[yuri] colorful (2010) [bd 1080p hevc flac][dual audio] v2
 
@@ -11335,8 +11339,6 @@ L[ozc]gundam reconguista in g e17 'aida's decision' [1080p]
 
 L[ozc]gundam reconguista in g e26 'rising on earth' [1080p]
 
-L[ozc]mobile suit gundam wing blu-ray box 'toonami ver. ed'
-
 L[rasetsu]_hundred_-_11v2_(bd_1080p_hi10_flacx2)_[27277991]
 
 L[wbdp] 06 - the heated rivalry [bd][1080p-flac] [34b1ae6c]
@@ -11379,12 +11381,6 @@ Llord el-melloi ii case files - rail zeppelin grace note s1
 
 Ltougen.anki.s01e20.1080p.cr.web-dl.dual.ddp2.0.h.264-dooky
 
-X[arid] sound! euphonium - 05 - now the festival [839cd779]
-
-X[arid] sound! euphonium - 09 - please, audition [310cafd8]
-
-X[arid] sound! euphonium - 10 - straight trumpet [247535f5]
-
 X[dae-p9] link click - nced (bd 1080p hevc flac) [6311c7cc]
 
 X[dae-p9] link click - ncop (bd 1080p hevc flac) [6a8bf167]
@@ -11425,6 +11421,10 @@ B100.meters.2025.1080p.jpn.bluray.remux.avc.truehd7.1-ppkhoa
 B18if.s01e13.eve's.sigh.1080p.bluray.remux.avc.flac.2.0-nan0
 
 B[arid] hinamatsuri - 09 - life is about survival [7a896f94]
+
+B[arid] sound! euphonium - 07 - crybaby saxophone [08fa2eaf]
+
+B[arid] sound! euphonium - 08 - festival triangle [13d833a2]
 
 B[aro] mikakunin de shinkoukei ova - 01 [bd 1080p x264 flac]
 
@@ -11647,10 +11647,6 @@ Ljojo's bizarre adventure (2012) s04e02 buccellati is coming
 Ljojo's bizarre adventure (2012) s04e11 narancia’s aerosmith
 
 X[a&c] ladies versus butlers! especial 7 [dvdrip] [a2a2e937]
-
-X[arid] sound! euphonium - 07 - crybaby saxophone [08fa2eaf]
-
-X[arid] sound! euphonium - 08 - festival triangle [13d833a2]
 
 X[commie] princess jellyfish - nced [bd 720p aac] [2de7da76]
 
@@ -11878,8 +11874,6 @@ L[orz] nobunagun 06 - monster meat (bd 1080p flac) [8ce62038]
 
 L[ozc]gundam reconguista in g e02 'g-self, start up!' [1080p]
 
-L[ozc]mobile suit gundam wing blu-ray box 'episode 1 preview'
-
 L[polished] okusama wa mahou shoujo 13 [final][dvd][9cbae997]
 
 L[rai] the garden of words (bdrip 1080p hi10 flac) [19f46a7a]
@@ -11955,6 +11949,8 @@ Xsaint seiya the lost canvas s01e22 the path of righteousness
 Xsaint seiya the lost canvas s01e25 how many months and years
 `,
   "61": `
+B[arid] sound! euphonium - 13 - goodbye competition [190bd225]
+
 B[baws] flcl s01e02 - fire starter (720p hi10 flac) [f2466c05]
 
 B[cbt] hentai ouji to warawanai neko nced (bd 1080p hi10 flac)
@@ -12222,8 +12218,6 @@ Lrequiem of the rose king - s01e07 - even if i sin webdl-1080p
 Lthe_sky_crawlers_(2008)_[1080p,bluray,x264,dts-es]_-_gg-thora
 
 Lyour name.2016.1080p.bluray.dual-audio.opus5.1.x264-blackrose
-
-X[arid] sound! euphonium - 13 - goodbye competition [190bd225]
 
 X[commie] free! eternal summer - ova [bd 1080p aac] [28c816ac]
 
@@ -12884,6 +12878,10 @@ Xmedaka box abnormal - 12 - good loser kumagawa [wip] [1961b237]
   "64": `
 B[arid] fate kaleid liner prisma☆illya prisma☆phantasm [ddeeeaf1]
 
+B[arid] sound! euphonium - 01 - welcome to high school [68df0c61]
+
+B[arid] sound! euphonium - 11 - welcome back, audition [07025696]
+
 B[datte13] my love story - nced [bd 1080p hi10] [flac] [34ef18b7]
 
 B[drag] toshokan sensou꞉ kakumei no tsubasa (bd 1080p) [9fe46a64]
@@ -13197,10 +13195,6 @@ Lninja.robots.s01e10.two.souls.1080p.flac.2.0.avc.remux-framestor
 Lwhisper_of_the_heart_(1995)_[1080p,bluray,flac,dts,x264]_-_thora
 
 X[arc] mushishi - hihamukage - s02e00 [bd 1080p 10-bit x265 flac]
-
-X[arid] sound! euphonium - 01 - welcome to high school [68df0c61]
-
-X[arid] sound! euphonium - 11 - welcome back, audition [07025696]
 
 X[beatrice] uchuu no kishi tekkaman pv [bdrip 1144x720 x264 flac]
 
@@ -13570,6 +13564,8 @@ B18if.s01e10.dream.dimension.α.1080p.bluray.remux.avc.flac.2.0-nan0
 
 B[arid] hinamatsuri - 04 - disownment rock n' roll fever [f9a4f201]
 
+B[arid] sound! euphonium - 14 (ova) - ready, set, monaka [cedb859c]
+
 B[beatrice-raws] k return of kings (cm) [bdrip 1920x1080 x264 flac]
 
 B[fle] solo leveling - s01nced (bd 1080p hevc x265 opus) [61b1e088]
@@ -13826,8 +13822,6 @@ L[ozc]gundam reconguista in g e03 'the pressure of montero' [1080p]
 
 L[ozc]gundam reconguista in g e15 'fly forth! to towasanga' [1080p]
 
-L[ozc]mobile suit gundam wing blu-ray box e06 'party night' [1080p]
-
 L[ozc]sd gundam sangokuden brave battle warriors e04 'the assassin'
 
 L[ozc]sd gundam sangokuden brave battle warriors e26 'true courage'
@@ -13913,8 +13907,6 @@ Lto.be.hero.x.s01e01.nice.1080p.cr.web-dl.dual.aac2.0.h.264-kitsune
 Lto.be.hero.x.s01e02.moon.1080p.cr.web-dl.dual.aac2.0.h.264-kitsune
 
 Lwind.breaker.s02e01.rage.1080p.cr.web-dl.dual.ddp2.0.h.264-kitsune
-
-X[arid] sound! euphonium - 14 (ova) - ready, set, monaka [cedb859c]
 
 X[arid] steins;gate - the movie - load region of deja vu [8ada45bc]
 
@@ -14176,10 +14168,6 @@ L[kh] mobile suit gundam age - 31 - terror! the ghosts of the desert
 L[ozc]gundam reconguista in g e08 'mother, father, and mask' [1080p]
 
 L[ozc]gundam reconguista in g e11 'charge in! the space war' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e40 'a new leader' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e43 'target earth' [1080p]
 
 L[ozc]sd gundam sangokuden brave battle warriors 'clean ed e51 ver.'
 
@@ -14843,10 +14831,6 @@ L[ozc]gundam reconguista in g e18 'ride the crescent moon' [1080p][v2]
 
 L[ozc]gundam reconguista in g e25 'crossing the line of death' [1080p]
 
-L[ozc]mobile suit gundam wing blu-ray box 'blu-ray box 2 minute promo'
-
-L[ozc]mobile suit gundam wing blu-ray box e37 'zero vs. epyon' [1080p]
-
 L[ozc]sd gundam sangokuden brave battle warriors 'super movie version'
 
 L[ozc]sd gundam sangokuden brave battle warriors e14 'ryu-bi sets off'
@@ -15010,6 +14994,8 @@ Xncop.2a
 B18if.s01e04.the.witch.of.gluttony.1080p.bluray.remux.avc.flac.2.0-nan0
 
 B[aergia] maquia - when the promised flower blooms [bdremux 1080p flac]
+
+B[arid] sound! euphonium - 06 - twinkle twinkle, little tuba [53799f56]
 
 B[beatrice-raws] bokura no nanokakan sensou [bdrip 1920x1080 hevc flac]
 
@@ -15249,8 +15235,6 @@ L[okay-subs] doukyonin wa hiza, tokidoki, atama no ue - nced [0c587be1]
 
 L[okay-subs] doukyonin wa hiza, tokidoki, atama no ue - ncop [c28a2aee]
 
-L[ozc]mobile suit gundam wing blu-ray box e05 'relena's secret' [1080p]
-
 L[ozc]sd gundam sangokuden brave battle warriors e22 'city of betrayal'
 
 L[ozc]sd gundam sangokuden brave battle warriors e23 'heaven and earth'
@@ -15326,8 +15310,6 @@ Ltoilet.bound.hanako.kun.s02e13.1080p.cr.web-dl.dual.aac2.0.h.264-varyg
 Ltrigun.stampede.s02e09.reunion.1080p.cr.web-dl.dual.aac2.0.h.264-varyg
 
 Lwind.breaker.s02e03.re.start.1080p.cr.web-dl.dual.ddp2.0.h.264-kitsune
-
-X[arid] sound! euphonium - 06 - twinkle twinkle, little tuba [53799f56]
 
 X[datte13] grimgar of fantasy and ash - s01e09 - how to rest [cd2fa81a]
 
@@ -15621,14 +15603,6 @@ L[lulu] code geass lelouch of the rebellion - 01x22 - bloodstained euphy
 L[ozc]gundam reconguista in g e13 'those who came from the moon' [1080p]
 
 L[ozc]gundam reconguista in g e22 'reunions in the earth sphere' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e19 'assault on barge' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e25 'quatre vs. heero' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e42 'battleship libra' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e49 'the final victor' [1080p]
 
 L[ozc]sd gundam sangokuden brave battle warriors e21 'ryu-bi's decision'
 
@@ -16000,12 +15974,6 @@ L[orz] nobunagun nced2 - chiisana hoshi ver. β (bd 1080p flac) [b9b350dd]
 L[ozc]gundam reconguista in g e05 'the enemy is the capital army' [1080p]
 
 L[ozc]gundam reconguista in g e14 'space and mobile suit battles' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e13 'catherine's tears' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e28 'passing destinies' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e31 'the glass kingdom' [1080p]
 
 L[ozc]sd gundam sangokuden brave battle warriors e02 'the encounter' [v2]
 
@@ -16388,12 +16356,6 @@ L[ozc]gundam reconguista in g e01 'the mysterious mobile suit' [1080p][v2]
 
 L[ozc]gundam reconguista in g e07 'the mask corps' fierce assault' [1080p]
 
-L[ozc]mobile suit gundam wing blu-ray box 'broadcast premiere commercials'
-
-L[ozc]mobile suit gundam wing blu-ray box e41 'crossfire at barge' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e47 'collision in space' [1080p]
-
 L[ozc]sd gundam sangokuden brave battle warriors 'clean op christmas ver.'
 
 L[ozc]sd gundam sangokuden brave battle warriors e01 'dawn of a hero' [v2]
@@ -16762,10 +16724,6 @@ L[naiyas] irozuku sekai no ashita kara (iroduku the world in colors) - nced
 L[naiyas] irozuku sekai no ashita kara (iroduku the world in colors) - ncop
 
 L[orz] nobunagun ncop - respect for the dead man (bd 1080p flac) [97d2a234]
-
-L[ozc]mobile suit gundam wing blu-ray box e12 'bewildered warriors' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e18 'tallgeese destroyed' [1080p]
 
 L[ozc]sd gundam sangokuden brave battle warriors e33 'kisyu military might'
 
@@ -17177,12 +17135,6 @@ L[mononoke the movie hinezumi][jpn+eng][bdrip][1920x804][h264_flac_dts-hdma]
 L[neko-kbaraka] boku no hero academia - ncop 01 [bd][1080p][flac] [74f66fd8]
 
 L[nekotan] weathering with you 2019 (bd 1080p x265 10-bit opus) [dual audio]
-
-L[ozc]mobile suit gundam wing blu-ray box e16 'the sorrowful battle' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e35 'the return of wu fei' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e46 'milliardo's decision' [1080p]
 
 L[ozc]sd gundam sangokuden brave battle warriors e06 'capture of kou-ro-kan'
 
@@ -17625,14 +17577,6 @@ L[neko-kbaraka] boku no hero academia - nced 01a [bd][1080p][flac] [aa2e17b0]
 
 L[neko-kbaraka] boku no hero academia - nced 01b [bd][1080p][flac] [29e71033]
 
-L[ozc]mobile suit gundam wing blu-ray box 'home video commercials collection'
-
-L[ozc]mobile suit gundam wing blu-ray box e21 'grief stricken quatre' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e34 'and its name is epyon' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e44 'go forth, gundam team' [1080p]
-
 L[smol] monogatari - s01 ncop 02 - kaerimichi (bd 1080p hevc opus) [4e032b6e]
 
 L[subsplease] boku no hero academia - hero league baseball (1080p) [c5eef8e3]
@@ -17998,18 +17942,6 @@ L[neko-kbaraka] boku no hero academia (s2) - 13.5 [bd][1080p][flac] [f9b42c4c]
 
 L[orz] nobunagun 02 - evolutionary invasion objects (bd 1080p flac) [9412ffad]
 
-L[ozc]mobile suit gundam wing blu-ray box e02 'the gundam deathscythe' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e03 'five gundams confirmed' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e04 'the victoria nightmare' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e07 'scenario for bloodshed' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e33 'the lonely battlefield' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e48 'takeoff into confusion' [1080p]
-
 L[ozc]sd gundam sangokuden brave battle warriors e15 'the strong and the weak'
 
 L[ozc]sd gundam sangokuden brave battle warriors e19 'the emperor declaration'
@@ -18374,10 +18306,6 @@ L[lce] chiisana eiyuu - 03 - invisible [bd 1038p x264 aac dual-audio][03e2a637]
 L[lia] noukin - s01e12 - didn't i say the crimson vow would never be destroyed!
 
 L[mtbb] sword art online progressive - aria of a starless night (v2) [9aab2594]
-
-L[ozc]mobile suit gundam wing blu-ray box e30 'the reunion with relena' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e36 'sanc kingdom's collapse' [1080p]
 
 L[ozc]sd gundam sangokuden brave battle warriors 'super movie version clean ed'
 
@@ -18768,8 +18696,6 @@ L[kawasubs] orb on the movements of the earth - s01e01v2 (nf web 1080p avc eac3)
 
 L[lulu] code geass lelouch of the rebellion - 01x05 - the princess and the witch
 
-L[ozc]mobile suit gundam wing blu-ray box e08 'the treize assassination' [1080p]
-
 L[ozc]sd gundam sangokuden brave battle warriors e07 'crash!! sou-sou vs ryo-fu'
 
 L[ozc]sd gundam sangokuden brave battle warriors e18 'little emperor of kou-tou'
@@ -19137,12 +19063,6 @@ L[kh] the master of ragnarok & blesser of einherjar - 07 - a long-awaited reveng
 L[kh] the master of ragnarok & blesser of einherjar - 11 - proof of a great ruler
 
 L[neko-kbaraka] boku no hero academia (s2) - nced 03 [bd][1080p][flac] [4fe4bd00]
-
-L[ozc]mobile suit gundam wing blu-ray box e01 'the shooting star she saw' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e38 'the birth of queen relena' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e45 'signs of the final battle' [1080p]
 
 L[ozc]sd gundam sangokuden brave battle warriors e12 'eve of the decisive battle'
 
@@ -19589,12 +19509,6 @@ L[neko-kbaraka] boku no hero academia (s2) - nced 02b [bd][1080p][flac] [068f012
 
 L[o7] love live! school idol project - ncop (bd 1080p x264 10-bit flac) [407f517e]
 
-L[ozc]mobile suit gundam wing blu-ray box e17 'betrayed by home, far away' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e22 'the fight for independence' [1080p]
-
-L[ozc]mobile suit gundam wing frozen teardrop picture drama 'a new battle' [1080p]
-
 L[shirσ]_muv_luv_alternative_-_total eclipse _16_[blu-ray][1080p][hi10] [2c719ee5]
 
 L[snsbu] sore ga seiyuu! - 01 storyboard version (bdrip 1920x1080 x265-ma10p flac)
@@ -20016,16 +19930,6 @@ L[o7] kouya no kotobuki hikoutai - kanzenban (bd 1080p x265 10-bit flac) [1afb2b
 
 L[opening 05 - my first story and hyde - dream] kimetsu no yaiba a.k.a demon slayer
 
-L[ozc]mobile suit gundam wing blu-ray box e10 'heero, distracted by defeat' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e14 'the order to destroy 01' [1080p][v2]
-
-L[ozc]mobile suit gundam wing blu-ray box e20 'the lunar base infiltration' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e24 'the gundam they called zero' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e32 'the god of death meets zero' [1080p]
-
 L[ozc]sd gundam sangokuden brave battle warriors e13 'ten-gyo-ku-gai manifestation'
 
 L[saizen]_kuroko's_basketball_creditless_ed2_s2_prologue_[1080p][blu-ray][0b9b59a7]
@@ -20396,12 +20300,6 @@ L[kh] ulysses - jeanne d'arc and the alchemist knight - 10 - beast of the apocal
 L[kh] ulysses - jeanne d'arc and the alchemist knight - 12 - in this wonderful world
 
 L[o7] gekijouban kantai collection (kancolle) (bd 1080p x264 10-bit flac) [3f752475]
-
-L[ozc]mobile suit gundam wing blu-ray box e09 'portrait of a ruined country' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e11 'the whereabouts of happiness' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e23 'duo, god of death once again' [1080p]
 
 L[ozc]sd gundam sangokuden brave battle warriors e39 'challenging the heaven's will'
 
@@ -21225,8 +21123,6 @@ L[md] arpeggio of blue steel 09b - desperate escape (1920x1080 blu-ray aac) [b48
 
 L[ntrm] fullmetal alchemist the conqueror of shamballa (bd 1080p hi10 flac) [58a53c65]
 
-L[ozc]mobile suit gundam wing blu-ray box e29 'the heroine of the battlefield' [1080p]
-
 L[ozc]sd gundam sangokuden brave battle warriors e24 'challenge of the little emperor'
 
 L[philosophy-raws][la storia della arcana famiglia][ova][bdrip][hi10p flac][1920x1080]
@@ -21547,10 +21443,6 @@ L[kh] ulysses - jeanne d'arc and the alchemist knight - 08 - return of the femal
 L[md] arpeggio of blue steel 10 - the ultimate price (1920x1080 blu-ray aac) [50741f66]
 
 L[mrmanager] metal skin panic madox-01 (1987) - restored version - bdremux (dual audio)
-
-L[ozc]mobile suit gundam wing blu-ray box e15 'to the battleground, antarctica' [1080p]
-
-L[ozc]mobile suit gundam wing blu-ray box e27 'the locus of victory and defeat' [1080p]
 
 L[philosophy-raws][la storia della arcana famiglia][live][bdrip][hi10p flac][1920x1080]
 
@@ -22216,6 +22108,8 @@ Bkinmoza! - s02e02 - present for you - 1080p bluray remux avc lpcm 2.0 [japanese
 
 Bkinmoza! - s02e10 - seaside promise - 1080p bluray remux avc lpcm 2.0 [japanese] - birju
 
+Blegend of the galactic heroes golden wings (1992) (bd remux 1080p avc flac 2.0) [reisun]
+
 Bmobile.suit.gundam.unicorn.s01e03.the.ghost.of.laplace.1080p.bluray.dd+5.1.x265-kawatare
 
 Bmy.hero.academia.world.heroes.mission.2021.1080p.bluray.hevc.opus.5.1.dual.audio-vanilla
@@ -22327,8 +22221,6 @@ L[hchcsen] shaman king (2021) s01e13 and hao! v2 [web dual audio 1080p x264 10bi
 L[hchcsen] shaman king (2021) s01e40 humility v2 [web dual audio 1080p x264 10bit 2xeac3]
 
 L[kiteseekers-licca] idol densetsu eriko - 40v2 [bd h264 hi10p flac 1440x1080] [fd8c7672]
-
-L[ozc]mobile suit gundam wing blu-ray box e39 'trowa's return to the battlefield' [1080p]
 
 L[rasetsu] kuusen madoushi kouhosei no kyoukan - 13 (ova) (bd 1080p x264 flac) [17f1d1f7]
 
@@ -23984,6 +23876,8 @@ L[nekotan] the labyrinth of grisaia the cocoon of caprice 0 s00e07 (bd 1080p x26
 
 L[raws-maji] lapis relights - mv 03 (midnight sapphire by iv klore) [bdrip 1920x1080 hevc aac]
 
+L[zetarebel] legend of the galactic heroes - movie 2 - golden wings (bd x264 1080p 8-bit flac)
+
 L[zetarebel] mobile fighter g gundam - 11 - reunion in falling rain (bd x264 1080p 8-bit flac)
 
 L[zetarebel] mobile suit zeta gundam - 11 - entering the atmosphere (bd x264 1080p 8-bit flac)
@@ -24252,8 +24146,6 @@ L[hchcsen] shaman king (2021) s01e28 yoh's decision v2 [web dual audio 1080p x26
 L[kulot] ginga kikoutai majestic prince 25 [dual-audio][bdrip 1920x1080 x264 flacx2] [9ada3f8a]
 
 L[mcballs] neon genesis evangelion - s01e12 - a miracle's worth (bd 1080p hi10 flac) [c26ce28b]
-
-L[ozc]mobile suit gundam wing blu-ray box e26 'the eternal flame of the shooting stars' [1080p]
 
 L[ozr] rezero kara hajimeru isekai seikatsu - shin henshuu-ban 10v2 [bdrip 1920x1080 hevc flac]
 
@@ -26007,7 +25899,7 @@ strict_template_routes := {
 ],"L\t[thighura] aiura - § [bd §p aac]":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\t[urahara][§][bdrip][§p][h§_flac]":[["","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tange vierge - § [bd §p flac] [§]":[["","1080",""],["\n07,5664f196\n08,b0a65ee8\n09,2258005f\n10,710a653c\n11,78583fa5\n12,60eb8baf\n"]],"L\tmankatsu § [web-dl §p avc e-ac§]":[["","1080","3"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\trelife kanketsu-hen - sp§ v§ [§]":
 [["","2",""],["\n01,fde780d7\n02,84053d7f\n"]],"X\t[mtbb] hibike! euphonium - § [§]":[["",""],["\n01,5c9ea31f\n02,7f4b0abe\n03,86976597\n04,1bc124e2\n05,5c4ee52e\n06,2adbdc84\n07,8d0a7f08\n08,81a0cfdf\n09,46e64d51\n10,9c5342cc\n11,6d62fc2f\n12,ff70bce0\n13,f81d6d66\n"]],"X\t[mtbb] kyoukai no kanata - § [§]":[["",""],["\n01,1c23619e\n02,a3bc829a\n03,f1616d1d\n04,3d9f1e66\n05,e72091fa\n06,f8a7a5e0\n07,f76e6162\n08,2cba5942\n09,31f0d1be\n10,8d039bd9\n11,36a23413\n12,dd73a5e5\n"]],"X\t[mtbb] spice and wolf ii - § [§]":
 [["",""],["\n01,117d04b4\n02,ff995846\n03,3139baf2\n04,0f0bcdc7\n05,0588003b\n06,eb3a345d\n07,65079162\n08,36464441\n09,b0157c2d\n10,f5ec3893\n11,3f5a9a5f\n12,0d167b9b\n"]],"X\tshinkon gattai godannar!! - ed §":[[""],["\n1\n2\n3\n"]],"X\tshinkon gattai godannar!! - op §":[[""],["\n1\n2\n3\n4\n"]]}`,
-  "35": `{"B\t[jysze] naruto shippuden - § [v§]":[["","2"],["\n001\n002\n003\n004\n005\n006\n007\n008\n009\n010\n011\n012\n013\n014\n015\n016\n017\n018\n019\n020\n021\n022\n023\n024\n025\n026\n027\n028\n029\n030\n031\n032\n033\n034\n035\n036\n037\n038\n039\n040\n041\n042\n043\n044\n045\n046\n047\n048\n049\n050\n051\n052\n053\n054\n055\n056\n057\n058\n059\n060\n061\n062\n063\n064\n065\n066\n067\n068\n069\n070\n071\n072\n073\n074\n075\n076\n077\n078\n079\n080\n081\n082\n083\n084\n085\n086\n087\n088\n089\n090\n091\n092\n093\n094\n095\n096\n097\n098\n099\n",
+  "35": `{"B\t[arid] sound! euphonium - sp§ [§]":[["",""],["\n01,d52851bb\n02,646c320e\n03,c9e65587\n04,2ceb0022\n05,0267d46a\n06,e3fbd9ac\n07,2e101482\n"]],"B\t[arid] sound! euphonium § - § [§]":[["2","",""],["\n01,757ad4dc\n02,641f2cac\n03,c3ec237b\n04,bc4e0db0\n05,29413377\n06,727c4be7\n07,687a6377\n08,7f948d75\n09,158e1190\n10,caf9aaef\n11,697c107f\n12,416a8ec6\n13,b998abae\n"]],"B\t[jysze] naruto shippuden - § [v§]":[["","2"],["\n001\n002\n003\n004\n005\n006\n007\n008\n009\n010\n011\n012\n013\n014\n015\n016\n017\n018\n019\n020\n021\n022\n023\n024\n025\n026\n027\n028\n029\n030\n031\n032\n033\n034\n035\n036\n037\n038\n039\n040\n041\n042\n043\n044\n045\n046\n047\n048\n049\n050\n051\n052\n053\n054\n055\n056\n057\n058\n059\n060\n061\n062\n063\n064\n065\n066\n067\n068\n069\n070\n071\n072\n073\n074\n075\n076\n077\n078\n079\n080\n081\n082\n083\n084\n085\n086\n087\n088\n089\n090\n091\n092\n093\n094\n095\n096\n097\n098\n099\n",
 "\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n140\n141\n142\n143\n144\n145\n146\n147\n148\n149\n150\n151\n152\n153\n154\n155\n156\n157\n158\n159\n160\n161\n162\n163\n164\n165\n166\n167\n168\n169\n170\n171\n172\n173\n174\n175\n176\n177\n178\n179\n180\n181\n182\n183\n184\n185\n186\n187\n188\n189\n190\n191\n192\n193\n194\n195\n196\n197\n198\n",
 "\n199\n200\n201\n202\n203\n204\n205\n206\n207\n208\n209\n210\n211\n212\n213\n214\n215\n216\n217\n218\n219\n220\n221\n222\n223\n224\n225\n226\n227\n228\n229\n230\n231\n232\n233\n234\n235\n236\n237\n238\n239\n240\n241\n242\n243\n244\n245\n246\n247\n248\n249\n250\n251\n252\n253\n254\n255\n256\n257\n258\n259\n260\n261\n262\n263\n264\n265\n266\n267\n268\n269\n270\n271\n272\n273\n274\n275\n276\n277\n278\n279\n280\n281\n282\n283\n284\n285\n286\n287\n288\n289\n290\n291\n292\n293\n294\n295\n296\n297\n",
 "\n298\n299\n300\n301\n302\n303\n304\n305\n306\n307\n308\n309\n310\n311\n312\n313\n314\n315\n316\n317\n318\n319\n320\n321\n322\n323\n324\n325\n326\n327\n328\n329\n330\n331\n332\n333\n334\n335\n336\n337\n338\n339\n340\n341\n342\n343\n344\n345\n346\n347\n348\n349\n350\n351\n352\n353\n354\n355\n356\n357\n358\n359\n360\n361\n362\n363\n364\n365\n366\n367\n368\n369\n370\n371\n372\n373\n374\n375\n376\n377\n378\n379\n380\n381\n382\n383\n384\n385\n386\n387\n388\n389\n390\n391\n392\n393\n394\n395\n396\n",
@@ -26016,9 +25908,8 @@ strict_template_routes := {
 ],"B\t[scoot] lupin the third - §v§ [§]":[["","2",""],["\n07,dbfc4f71\n12,a14ff5a1\n"]],"B\tminami-ke tadaima - § (bd §p) [§]":[["","1080",""],["\n01,8de08636\n02,a9c9da61\n03,5d1bdf81\n04,81093273\n05,ccd5015d\n06,78a22774\n07,bcb12e24\n08,c9f48628\n09,dccdc14a\n10,e7c71d46\n11,8915ec47\n12,e8d02786\n13,5fd556ab\n"]],"B\t§ - the cold-blooded killer act §":[["",""],["\n15,1\n16,2\n"]],"L\t[-__-'] tari tari - § [bd §p] [§]":[["","1080",""],["\n01,e8c556ba\n02,f316ef98\n03,ca16cb35\n04,d1401719\n05,72efb3ca\n06,dad98957\n07,f12539c5\n08,9508888b\n09,7da9add5\n10,f691c198\n11,07b6dec1\n12,30767241\n13,75814feb\n"]
 ],"L\t[beta] ergo proxy - § (bd §p) [§]":[["","1080",""],["\n01,523a2418\n02,894421ba\n03,1ad95703\n04,60e1da33\n05,b333e85d\n06,68d77561\n07,0d4af3b6\n08,003f58f3\n09,3eda5ad7\n10,feb87f94\n11,568e5084\n12,fe2f7dca\n13,c00e0019\n14,ebc4b169\n15,d7ce0c6c\n16,2391c183\n17,d01e6bb9\n18,c6e2b35d\n19,2ee3eb84\n20,84657d2c\n21,409af618\n22,ee8fb8dc\n23,2c10f4c4\n"]],"L\t[bolshevik] killing bites - § [§]":[["",""],["\n01,2550c5dc\n02,1a6a909e\n03,95d65e10\n04,065c7329\n05,dd4e35ab\n06,bb13e371\n07,24ac66e4\n08,af0bdfe8\n09,66ff9bd3\n10,2ada0974\n11,6d7e31f9\n12,36f03b63\n"]
 ],"L\t[eg]victory_gundam_bd_§_(§p_§bit)":[["","1080","10"],["\n08\n09\n10\n11\n12\n13\n14\n"]],"L\t[ext] ajin s§e§ (§p bd ma§p flac)":[["01","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\t[opening §] aoashi - season § [§]":[["","01","2022"],["\n01\n02\n"]],"L\tkuroko's basketball - ng-shuu - §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n"]],"L\tmomo_kyun_sword_-_§_[bd_§p]_[fff]":
-[["","1080"],["\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"X\t[arid] sound! euphonium - sp§ [§]":[["",""],["\n01,d52851bb\n02,646c320e\n03,c9e65587\n04,2ceb0022\n05,0267d46a\n06,e3fbd9ac\n07,2e101482\n"]],"X\t[arid] sound! euphonium § - § [§]":[["2","",""],["\n01,757ad4dc\n02,641f2cac\n03,c3ec237b\n04,bc4e0db0\n05,29413377\n06,727c4be7\n07,687a6377\n08,7f948d75\n09,158e1190\n10,caf9aaef\n11,697c107f\n12,416a8ec6\n13,b998abae\n"]],"X\t[asakura] net-juu no susume § [§]":[["",""],["\n01,2bfe2a67\n02,db239e85\n03,43ce2554\n04,22ba7511\n05,4f3d1c15\n06,2eef6631\n07,bf0d5783\n08,3060f6b1\n09,c0f77e41\n10,0597b1bd\n11,9f919fe0\n"]
-],"X\t[grimf] ichigo mashimaro encore §":[[""],["\n01\n02\n"]],"X\t[mtbb] owarimonogatari s§ - § [§]":[["","",""],["\n1,01,03068297\n1,02,34928138\n1,03,06526260\n1,04,75444542\n1,05,58503611\n1,06,84511396\n1,07,31640454\n1,08,5662596f\n1,09,d62023ef\n1,10,7f2c0d52\n1,11,5f598565\n1,12,52a76a1f\n1,13,5f220e13\n2,01,ecae6601\n2,02,2be5bc77\n2,03,426ff49c\n2,04,968ae43f\n2,05,3d923345\n2,06,664b876b\n2,07,5d508221\n"]],"X\t[yuri] oniai-s§e§ [bd §p x§ flac]":[["","","1080","264"],["\n00,01\n00,02\n00,03\n00,04\n00,05\n00,06\n01,01\n01,02\n01,03\n01,04\n01,05\n01,06\n01,07\n01,08\n01,09\n01,10\n01,11\n01,12\n"]
-],"X\tshoujo☆kageki revue starlight - §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]]}`,
+[["","1080"],["\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"X\t[asakura] net-juu no susume § [§]":[["",""],["\n01,2bfe2a67\n02,db239e85\n03,43ce2554\n04,22ba7511\n05,4f3d1c15\n06,2eef6631\n07,bf0d5783\n08,3060f6b1\n09,c0f77e41\n10,0597b1bd\n11,9f919fe0\n"]],"X\t[grimf] ichigo mashimaro encore §":[[""],["\n01\n02\n"]],"X\t[mtbb] owarimonogatari s§ - § [§]":[["","",""],["\n1,01,03068297\n1,02,34928138\n1,03,06526260\n1,04,75444542\n1,05,58503611\n1,06,84511396\n1,07,31640454\n1,08,5662596f\n1,09,d62023ef\n1,10,7f2c0d52\n1,11,5f598565\n1,12,52a76a1f\n1,13,5f220e13\n2,01,ecae6601\n2,02,2be5bc77\n2,03,426ff49c\n2,04,968ae43f\n2,05,3d923345\n2,06,664b876b\n2,07,5d508221\n"]
+],"X\t[yuri] oniai-s§e§ [bd §p x§ flac]":[["","","1080","264"],["\n00,01\n00,02\n00,03\n00,04\n00,05\n00,06\n01,01\n01,02\n01,03\n01,04\n01,05\n01,06\n01,07\n01,08\n01,09\n01,10\n01,11\n01,12\n"]],"X\tshoujo☆kageki revue starlight - §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]]}`,
   "36": `{"B\t[jackoneill] dai mahou touge § [§]":[["",""],["\n1,696a844c\n2,31d50270\n3,386c9853\n4,9d8398c6\n"]],"B\t[pog§] two car - § (bd §p x§ flac)":[["42","","1080","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\t[sam] deaimon - § [bd §p flac] [§]":[["","1080",""],["\n01,ff723f66\n02,14cf4fed\n03,376db401\n04,2f8f8351\n05,3d7c7ca2\n06,c9247f5d\n07,311f47e9\n08,f3e89090\n09,36eb6aca\n10,8632e13f\n11,a13baa84\n12,32f3b528\n"]],"L\t[arienai]_hataraki_man_-_§[§x§][§]":[
 ["","1280","720",""],["\n01,8e378651\n02,715dd4fa\n03,327cdb3f\n04,b8534d3a\n05,91cbef16\n06,e44df24f\n07,bc99cf5c\n08,b5bc6303\n09,e07f6573\n10,cc463819\n11,7c41d988\n"]],"L\t[cdl] holmes of kyoto - § [§p] [§]":[["","1080",""],["\n01,1c7c3466\n02,5abedd6c\n03,c28b222e\n04,7b9fcc58\n05,86853e72\n06,181fd854\n07,af6030b1\n08,a8644e64\n09,014bfb0b\n10,54358a3e\n11,9721f83c\n12,354d5011\n"]],"L\t[coldhell]_vampire_knight_§_v§_[§]":[["","2",""],["\n01,bbe5306a\n06,4699f261\n11,5297441d\n"]],"L\t[commie] free! - § [bd §p aac] [§]":
 [["","1080",""],["\n01,8d38f559\n02,dc679b26\n03,ba1f2707\n04,97111fef\n05,a1b718e5\n06,7cd6c879\n07,fa44ba6d\n08,b0546c9b\n09,1afa1ea4\n10,0295cc72\n11,5917cb7c\n12,ccab1a41\n"]],"L\t[ham] sorairo utility - § (web §p)":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\t[horriblesubs] baby steps - § [§p]":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\t[horriblesubs] sket dance - § [§p]":[["",
@@ -26028,17 +25919,16 @@ strict_template_routes := {
 "\n0540,2,f6d3e11b\n0541,2,94318fe0\n0542,2,a060715e\n0543,2,958fdfe3\n0544,2,9c69880b\n0545,2,80a14b4e\n0546,2,0eb2d582\n0547,2,0d78a198\n0548,2,358df6e6\n0549,2,5f5c1a65\n0550,2,1de00e5a\n0551,2,61624bda\n0552,2,37e110fd\n0553,2,c0a9a846\n0554,2,360b1457\n0555,2,c900b4db\n0556,2,ed4283dd\n0557,2,ccf47fa2\n0558,2,ef7b565c\n0559,2,4cb7fe2f\n0560,2,ad787c8c\n0561,2,7d9b0756\n0562,2,3deaac93\n0563,2,2578dd3f\n","\n0564,2,342fdc8b\n0565,2,2e7dac08\n0566,2,83908e0f\n0567,2,59b89356\n0568,2,753006d4\n0569,2,3823d6ed\n0570,2,89330f08\n0571,2,0ed13607\n0572,2,62dfdd03\n0573,2,db5d8564\n0574,2,f7bbc63b\n"]
 ],"L\ts§e§-wizard of far east (case §.§)":[["01","","4",""],["\n15,1\n16,2\n17,3\n18,4\n19,5\n20,6\n21,7\n22,8\n23,9\n"]],"L\ttate no yuusha no nariagari nced §":[[""],["\n01\n02\n"]],"L\ttate no yuusha no nariagari ncop §":[[""],["\n01\n02\n"]],"X\t[mtbb] steins;gate - § (bd §p) [§]":[["","1080",""],["\n01,d97a3da3\n02,14e3d06f\n03,204c4a4e\n04,086e6d98\n05,bc6e4bab\n06,6e153edc\n07,ba0067e6\n08,28fb7b8a\n09,126d3fdd\n10,89e9381c\n11,a3e51d65\n12,078ee48f\n13,b2d4368d\n14,30adbd53\n15,a295f2ba\n16,7a200d46\n17,e757b935\n18,3476f3f1\n19,ec1ef645\n20,b6f4dc50\n21,35aae7e0\n22,ccdc6304\n23,a4d9ec3d\n24,ab112c3e\n25,2529ffcc\n"]
 ],"X\t[pog§] bakuman - § (bd §p x§ flac)":[["42","","1080","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]]}`,
-  "37": `{"B\t[aergia] gosick § [bdremux §p flac]":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"B\t[izu] number§ - § [us bd-remux] [§]":[["24","",""],["\n01,3a816038\n02,25925925\n03,c2d120b4\n04,99dad2a8\n05,d62f5ca7\n06,1943c6c2\n07,25cebcc6\n08,20e5ddb6\n09,c0cd4650\n10,e200f22a\n11,b8b4d8a6\n12,a049cccf\n"]],"B\t[jysze] naruto shippuden - § [v§.§]":[["","2","5"],["\n047\n104\n"]],"B\t[mtbb] hibike! euphonium s§ - § [§]":
-[["2","",""],["\n01,a603352e\n02,eebb2a75\n03,511c7d27\n04,727e5f0e\n05,4d08d3bf\n06,fb2b986d\n07,5d80f491\n08,463ec77c\n09,8689c935\n10,39c01b34\n11,81478a63\n12,362cc37b\n13,15d111de\n"]],"B\t[reza] my senpai is annoying - s§e§":[["01",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\t[sam] gate - nced§ [bd §p flac] [§]":[["","1080",""],["\n1,8040c132\n2,54b6b164\n"]],"B\t[sam] gate - ncop§ [bd §p flac] [§]":[["","1080",""],["\n1,03d15a74\n2,09c090a8\n"]],"B\t[sam] mf ghost - § [bd §p flac] [§]":
-[["","1080",""],["\n01,c45b2478\n02,348c55a4\n03,837d9bbd\n04,ede344da\n05,3abc492c\n06,923b5203\n07,af5f05e8\n08,9f385331\n09,015b69fe\n10,429435f1\n11,a0aa18c8\n12,30bae527\n13,68fddb91\n14,d895db71\n15,a0951c9e\n16,64e65a9d\n17,f3519af2\n18,aba8f3f0\n19,0027125e\n20,be4b8e2e\n21,94c8c628\n22,326223c4\n23,0bfa968f\n24,442e735d\n"]],"B\t[sam] overlord - § [bd §p flac] [§]":[["","1080",""],["\n01,42bcc4ee\n02,d4e14f78\n03,81e84525\n04,7a0d9622\n05,6c02fee5\n06,a252275c\n07,92930476\n08,7dab8407\n09,371c81ce\n10,f2058a6d\n11,a1bc191d\n12,24de26fc\n13,9beae54e\n"]
-],"B\t[virtuality] uchi no musume - § [§]":[["",""],["\n01,c665485c\n02,325752f6\n03,e6635097\n05,06d4eed4\n07,9cf5d9f1\n08,3b69e8c9\n09,b49f6785\n10,0bb0b3fc\n"]],"B\t[vodes] tower of god - s§e§ (bd §p)":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\t[yuri] gj club-s§e§ [bd §p x§ flac]":[["01","","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tdbgt § short nep + dr slump preview":[[""],["\n061\n062\n063\n"]],"B\thajime no ippo - new challenger - §":
-[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"B\tnced § (bd remux §p avc flac) [pmr]":[["","1080"],["\n10\n11\n12\n4\n5\n6\n7\n8\n9\n"]],"L\t[bbt-rmx] slam dunk - § (bd §p) [§]":[["","1080",""],["\n001,87cc624a\n002,e57a9d9d\n003,f29b9323\n004,82e91377\n005,65d8d836\n006,b70b2243\n007,ed5c7519\n008,72750486\n009,e72e74f9\n010,9a134393\n011,c30389c0\n012,9c5ed4cc\n013,60e65ca1\n014,adb7a36a\n015,434ddd91\n016,9e2ba745\n017,08c3b0fe\n018,1b5f6006\n019,5cee3093\n020,b8fd8c0a\n021,f89fa6c4\n022,61423e05\n023,41d71712\n024,9e74081a\n025,94c588a9\n026,eb9ba171\n027,bf093662\n028,59e73b37\n029,bd426532\n030,6d05cdcd\n",
+  "37": `{"B\t[aergia] gosick § [bdremux §p flac]":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"B\t[arid] sound! euphonium § - sp§ [§]":[["2","",""],["\n01,4406713c\n02,193ac435\n03,deeba8bb\n04,fb93b3fe\n05,b6b56e2a\n06,596d49ae\n07,3f3b9bf7\n"]],"B\t[izu] number§ - § [us bd-remux] [§]":[["24","",""],["\n01,3a816038\n02,25925925\n03,c2d120b4\n04,99dad2a8\n05,d62f5ca7\n06,1943c6c2\n07,25cebcc6\n08,20e5ddb6\n09,c0cd4650\n10,e200f22a\n11,b8b4d8a6\n12,a049cccf\n"]
+],"B\t[jysze] naruto shippuden - § [v§.§]":[["","2","5"],["\n047\n104\n"]],"B\t[mtbb] hibike! euphonium s§ - § [§]":[["2","",""],["\n01,a603352e\n02,eebb2a75\n03,511c7d27\n04,727e5f0e\n05,4d08d3bf\n06,fb2b986d\n07,5d80f491\n08,463ec77c\n09,8689c935\n10,39c01b34\n11,81478a63\n12,362cc37b\n13,15d111de\n"]],"B\t[reza] my senpai is annoying - s§e§":[["01",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\t[sam] gate - nced§ [bd §p flac] [§]":[["","1080",""],["\n1,8040c132\n2,54b6b164\n"]
+],"B\t[sam] gate - ncop§ [bd §p flac] [§]":[["","1080",""],["\n1,03d15a74\n2,09c090a8\n"]],"B\t[sam] mf ghost - § [bd §p flac] [§]":[["","1080",""],["\n01,c45b2478\n02,348c55a4\n03,837d9bbd\n04,ede344da\n05,3abc492c\n06,923b5203\n07,af5f05e8\n08,9f385331\n09,015b69fe\n10,429435f1\n11,a0aa18c8\n12,30bae527\n13,68fddb91\n14,d895db71\n15,a0951c9e\n16,64e65a9d\n17,f3519af2\n18,aba8f3f0\n19,0027125e\n20,be4b8e2e\n21,94c8c628\n22,326223c4\n23,0bfa968f\n24,442e735d\n"]],"B\t[sam] overlord - § [bd §p flac] [§]":
+[["","1080",""],["\n01,42bcc4ee\n02,d4e14f78\n03,81e84525\n04,7a0d9622\n05,6c02fee5\n06,a252275c\n07,92930476\n08,7dab8407\n09,371c81ce\n10,f2058a6d\n11,a1bc191d\n12,24de26fc\n13,9beae54e\n"]],"B\t[virtuality] uchi no musume - § [§]":[["",""],["\n01,c665485c\n02,325752f6\n03,e6635097\n05,06d4eed4\n07,9cf5d9f1\n08,3b69e8c9\n09,b49f6785\n10,0bb0b3fc\n"]],"B\t[vodes] tower of god - s§e§ (bd §p)":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\t[yuri] gj club-s§e§ [bd §p x§ flac]":
+[["01","","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tdbgt § short nep + dr slump preview":[[""],["\n061\n062\n063\n"]],"B\thajime no ippo - new challenger - §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"B\tnced § (bd remux §p avc flac) [pmr]":[["","1080"],["\n10\n11\n12\n4\n5\n6\n7\n8\n9\n"]],"L\t[bbt-rmx] slam dunk - § (bd §p) [§]":[["","1080",""],["\n001,87cc624a\n002,e57a9d9d\n003,f29b9323\n004,82e91377\n005,65d8d836\n006,b70b2243\n007,ed5c7519\n008,72750486\n009,e72e74f9\n010,9a134393\n011,c30389c0\n012,9c5ed4cc\n013,60e65ca1\n014,adb7a36a\n015,434ddd91\n016,9e2ba745\n017,08c3b0fe\n018,1b5f6006\n019,5cee3093\n020,b8fd8c0a\n021,f89fa6c4\n022,61423e05\n023,41d71712\n024,9e74081a\n025,94c588a9\n026,eb9ba171\n027,bf093662\n028,59e73b37\n029,bd426532\n030,6d05cdcd\n",
 "\n031,686a1036\n032,54dcdc92\n033,2aea00b5\n034,6da1b5c9\n035,566047be\n036,4638bb56\n037,b04b5c6b\n038,8bdf9d9e\n039,7bf7d973\n040,05972758\n041,d70b5e59\n042,24e43410\n043,afbc6673\n044,7570c38a\n045,d69f05b2\n046,5d8525c3\n047,fd7c5c68\n048,88ffef24\n049,0547c9c9\n050,a93ed9d9\n051,19af4e99\n052,1dac226a\n053,deba993a\n054,aa80b3ea\n055,7bb8f099\n056,abdd93f1\n057,8565e9f0\n058,bb3e5d89\n059,809cc887\n060,ea868b21\n","\n061,c0dfdbaa\n062,d6252a64\n063,f423f5bc\n064,1df8c919\n065,1e11b4b0\n066,7c370b55\n067,c3917bfd\n068,29da62f7\n069,1a1ff000\n070,e7a0912c\n071,4f363161\n072,6b53ff6c\n073,c847b908\n074,da82af07\n075,fe7204d0\n076,dab235f1\n077,aac8b593\n078,431a2d12\n079,0516fccb\n080,a2af224b\n081,b2e5a410\n082,34fe1a55\n083,f2c624d1\n084,87b16a8d\n085,8bb115c7\n086,aa166aa1\n087,88d3115f\n088,053cf21c\n089,ce862c05\n090,ef1d8aef\n",
 "\n091,6f785506\n092,fcfdab97\n093,903c9f55\n094,4f3005da\n095,65ebc5d6\n096,1de0a9d2\n097,e2fa6a58\n098,e34b7f24\n099,de7d9738\n100,47d1cdcd\n101,6011e8e2\n"]],"L\t[cry] fractale - § [bd §p flac] [§]":[["","1080",""],["\n01,13cd662b\n02,15f6e12c\n03,f7ca8a7c\n04,416ac6df\n05,69d7ec3c\n06,6b880f0d\n07,38e9e268\n08,e4c00329\n09,c10a835d\n10,307874e0\n11,94910198\n"]],"L\t[dekinai] uchuu kyoudai - nced§ [§]":[["",""],["\n01,13322817\n02,221f4053\n03,8c8e56d5\n04,5dffb149\n05,ef207b2b\n06,705554dc\n07,8d24a96b\n08,fdeea584\n"]
 ],"L\t[dekinai] uchuu kyoudai - ncop§ [§]":[["",""],["\n01,8d0d1355\n03,e708f84f\n04,3cb82fdf\n05,48ffa8e0\n06,16e2dd5b\n07,174ccf39\n08,76c47e8a\n"]],"L\t[mtbb] mob psycho § - § (bd §p) [§]":[["100","","1080",""],["\n01,56325022\n02,bf7648cf\n03,9efd5ea0\n04,4b5533dc\n05,1c2b6d89\n06,035af159\n07,378707ef\n08,802fa88e\n09,cff35594\n10,a219cde8\n11,f0eede39\n12,93522484\n"]],"L\t[pog§] beatless - § (bd §p x§ flac)":[["42","","1080","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]
-],"L\t[polished] mahoromatic § [bd §p][§]":[["","720",""],["\n01,c31b0484\n02,7c2cff46\n03,e7a45c1b\n04,c73cd2cb\n05,e9a8b00b\n06,22d66bc2\n07,99cc2f3b\n08,504aa881\n09,abc90534\n10,a52de86e\n11,0f9f91d2\n"]],"L\tdragon ball - § - preliminary peril":[[""],["\n085\n134\n"]],"L\tmomo_kyun_sword_-_§v§_[bd_§p]_[fff]":[["","2","1080"],["\n01\n02\n03\n04\n"]],"X\t[arid] sound! euphonium § - sp§ [§]":[["2","",""],["\n01,4406713c\n02,193ac435\n03,deeba8bb\n04,fb93b3fe\n05,b6b56e2a\n06,596d49ae\n07,3f3b9bf7\n"]
-],"X\t[mtbb] amagi brilliant park - § [§]":[["",""],["\n01,8d66b30c\n02,c527018b\n03,71f8a6b9\n04,df116610\n05,693f8173\n06,1c0087b4\n07,d0977555\n08,fdb65661\n09,98a9bda3\n10,dcd52dad\n11,5e2eb837\n12,05300c8b\n13,40e3e700\n14,7c68709a\n"]],"X\t[wbdp] ed - § [bd][§p-ac§-flac] [§]":[["","1080","3",""],["\n1,112ad296\n10,f7b23078\n11,5f73f5a0\n12,74dad986\n13,0d9ab275\n2,04d56aa6\n3,949c7506\n4,0cd3e773\n5,9e30ae24\n6,6ab36836\n7,d148a355\n8,ad8eae86\n9,e6b0de7a\n"]],"X\tnced § (bd remux §p avc flac) [pmr]":
-[["","1080"],["\n01\n02\n1\n2\n3\n"]],"X\tncop § (bd remux §p avc flac) [pmr]":[["","1080"],["\n01\n02\n1\n2\n"]],"X\tshoujo☆kageki revue starlight - sp§":[[""],["\n01\n02\n03\n"]]}`,
+],"L\t[polished] mahoromatic § [bd §p][§]":[["","720",""],["\n01,c31b0484\n02,7c2cff46\n03,e7a45c1b\n04,c73cd2cb\n05,e9a8b00b\n06,22d66bc2\n07,99cc2f3b\n08,504aa881\n09,abc90534\n10,a52de86e\n11,0f9f91d2\n"]],"L\tdragon ball - § - preliminary peril":[[""],["\n085\n134\n"]],"L\tmomo_kyun_sword_-_§v§_[bd_§p]_[fff]":[["","2","1080"],["\n01\n02\n03\n04\n"]],"X\t[mtbb] amagi brilliant park - § [§]":[["",""],["\n01,8d66b30c\n02,c527018b\n03,71f8a6b9\n04,df116610\n05,693f8173\n06,1c0087b4\n07,d0977555\n08,fdb65661\n09,98a9bda3\n10,dcd52dad\n11,5e2eb837\n12,05300c8b\n13,40e3e700\n14,7c68709a\n"]
+],"X\t[wbdp] ed - § [bd][§p-ac§-flac] [§]":[["","1080","3",""],["\n1,112ad296\n10,f7b23078\n11,5f73f5a0\n12,74dad986\n13,0d9ab275\n2,04d56aa6\n3,949c7506\n4,0cd3e773\n5,9e30ae24\n6,6ab36836\n7,d148a355\n8,ad8eae86\n9,e6b0de7a\n"]],"X\tnced § (bd remux §p avc flac) [pmr]":[["","1080"],["\n01\n02\n1\n2\n3\n"]],"X\tncop § (bd remux §p avc flac) [pmr]":[["","1080"],["\n01\n02\n1\n2\n"]],"X\tshoujo☆kageki revue starlight - sp§":[[""],["\n01\n02\n03\n"]]}`,
   "38": `{"B\t[arid] hibike! euphonium § - sp§ [§]":[["2","",""],["\n01,4406713c\n02,193ac435\n03,deeba8bb\n04,fb93b3fe\n05,b6b56e2a\n06,596d49ae\n07,3f3b9bf7\n"]],"B\t[cbt] gintama § [dvdrip §x§ x§ flac]":[["","760","576","264"],["\n003\n004\n005\n006\n007\n008\n009\n010\n011\n012\n013\n014\n015\n016\n017\n018\n019\n020\n021\n022\n023\n024\n025\n026\n027\n028\n029\n030\n031\n032\n033\n034\n035\n036\n037\n038\n039\n040\n041\n042\n043\n044\n045\n046\n047\n048\n049\n050\n051\n052\n053\n054\n055\n056\n057\n058\n059\n060\n061\n062\n063\n064\n065\n066\n067\n068\n069\n070\n071\n072\n073\n074\n075\n076\n077\n078\n079\n080\n081\n082\n083\n084\n085\n086\n087\n088\n089\n090\n091\n092\n093\n094\n095\n096\n097\n098\n099\n100\n101\n",
 "\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n140\n141\n142\n143\n144\n145\n146\n147\n148\n149\n150\n151\n152\n153\n154\n155\n156\n157\n158\n159\n160\n161\n162\n163\n164\n165\n166\n167\n168\n169\n170\n171\n172\n173\n174\n175\n176\n177\n178\n179\n180\n181\n182\n183\n184\n185\n186\n187\n188\n189\n190\n191\n192\n193\n194\n195\n196\n197\n198\n199\n200\n",
 "\n201\n"]],"B\t[discotek bd] op§ version § ncop [§]":[["","",""],["\n2,1,b54c8952\n2,2,d6a49d73\n2,3,b68e6d01\n3,1,632e6924\n3,2,765478f6\n"]],"B\t[sam] barakamon - § [bd §p flac] [§]":[["","1080",""],["\n01,33eb2f8d\n02,dcd437ff\n03,bca76b4f\n04,4181481e\n05,74f91e25\n06,07a968d5\n07,c15484b2\n08,3a5f3830\n09,9e0a73ca\n10,6a5f2911\n11,7672ac1c\n12,55f4f294\n"]],"B\t[sam] haikyuu!! - § [bd §p flac] [§]":[["","1080",""],["\n01,90bc08ee\n02,daacfc65\n03,d6e33112\n04,ec1066d6\n05,e5696f92\n06,b9619855\n07,484f8b6e\n08,a6635f18\n09,b969eea4\n10,25f9063d\n11,79239be3\n12,ed7e6a4c\n13,348bade0\n14,a0a432d6\n15,30b89023\n16,3ce9340a\n17,de6f807f\n18,f6f92676\n19,6491e687\n20,ae406024\n21,238eada6\n22,2a5ce34c\n23,1544e413\n24,6688c0f6\n25,0d9a91b0\n"]
@@ -26298,8 +26188,8 @@ strict_template_routes := {
 [["01","","1080",""],["\n01,66d67f99\n02,d04dc641\n03,d8103511\n04,e9f9ad61\n05,628d01bc\n06,b22641eb\n07,22362963\n08,df06dec0\n09,e428cb49\n10,70bc4b46\n11,67a75e7e\n12,82720957\n"]],"B\t[subsplease] akuyaku reijou level § - § (§p) [§]":[["99","","1080",""],["\n01,54ed61d2\n02,8420f08b\n03,6bbfc350\n05,a032bdb6\n06,5a25a90b\n07,c6f69e19\n09,36a021ca\n10,c033c2a9\n11,fc9d16ed\n12,6285102e\n"]],"B\t[yuri] soul eater not! s§e§ [bd §p x§ §bit flac]":[["01","","1080","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
 ],"B\tcanaan.s§e§.v§.§p-hi§p.bluray.flac§.§.x§-ctr.[§]":[["01","","2","1080","10","5","1","264",""],["\n01,71fe8a88\n02,43aa01b9\n03,39e03124\n04,4d3613c1\n05,a9eccbc3\n06,ea5ea418\n07,488dbe5d\n08,8f7e4d98\n09,0e6fd71a\n10,3cc5f01f\n11,3b028091\n12,72a37de9\n13,7ae680d3\n"]],"B\tdorohedoro.nced§.§p.bluray.aac§.§.x§-hi§p-legion":[["","1080","2","0","264","10"],["\n01\n02\n03\n04\n05\n06\n"]],"B\tgintama.s§e§.§p.bluray.remux.avc.flac.§.§-sylvar":[["","","1080","2","0"],["\n07,01\n07,02\n07,03\n07,04\n07,05\n07,06\n07,07\n07,08\n07,09\n07,10\n07,11\n07,12\n07,13\n07,14\n07,15\n07,16\n07,17\n07,18\n07,19\n07,20\n07,21\n07,22\n07,23\n07,24\n07,25\n07,26\n07,27\n07,28\n07,29\n07,30\n07,31\n07,32\n07,33\n07,34\n07,35\n07,36\n07,37\n07,38\n07,39\n07,40\n07,41\n07,42\n07,43\n07,44\n07,45\n07,46\n07,47\n07,48\n07,49\n07,50\n07,51\n08,01\n08,02\n08,03\n08,04\n08,05\n08,06\n08,07\n08,08\n08,09\n08,10\n08,11\n08,12\n11,01\n11,02\n11,03\n",
 "\n11,04\n11,05\n11,06\n11,07\n11,08\n11,09\n11,10\n11,11\n11,12\n11,13\n11,14\n"]],"B\tkingdom.s§e§.§p.bluray.remux.avc.flac.§.§-sylvar":[["05","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\tseiren.s§e§.§p.bluray.remux.flac§.§.h.§-crucible":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\ttate no yuusha no nariagari nced § [bd §p remux]":[["","1080"],["\n01\n02\n"]],"B\ttate no yuusha no nariagari ncop § [bd §p remux]":
-[["","1080"],["\n01\n02\n"]],"B\twhite.album.§.s§e§.§p.bluray.flac§.§.x§-kawatare":[["2","01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\t[animorphs] blue box - s§e§ [web §p x§ eac§] [§]":[["01","","1080","265","3",""],["\n04,6961f804\n05,7c3248a8\n06,5df9e432\n07,7a2922d4\n08,d55be071\n09,0f7c01f0\n10,107c9115\n11,7bf6f55a\n12,a287f6d1\n13,82a01fab\n14,1e27f1eb\n15,cdf1226c\n"]],"L\t[cait-sidhe] super cub - § [bd §p][hevc][aac][§]":[[
-"","1080",""],["\n01,4ac7c6a9\n02,6d4ac4cf\n03,c3deee2b\n04,b7928c91\n05,db602eb2\n06,1abc8b9d\n07,7913d5db\n08,5ae42bcf\n09,cbbbfb51\n10,f9f43161\n11,5c61c7a7\n12,c5be91e1\n"]],"L\t[coalgirls]_ghost_hound_§_(§x§_blu-ray_flac)_[§]":[["","1280","720",""],["\n01,6906d581\n02,7d197082\n03,477acdac\n04,ab6e67f7\n05,d9c10e87\n06,f6844260\n07,7932d6f4\n08,1775c126\n09,f7ef9a3c\n10,81c01c10\n11,92015a75\n12,65855c3b\n13,19223d82\n14,ec409be1\n15,4e79c946\n16,8f757016\n17,06f231c2\n18,d59b312d\n19,aa9f1319\n20,68a38b77\n21,0217f0ce\n22,33482f2f\n"]
+[["","1080"],["\n01\n02\n"]],"B\ttona-gura!.s§e§.§p.bluray.opus.§.§.x§-headpatter":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\twhite.album.§.s§e§.§p.bluray.flac§.§.x§-kawatare":[["2","01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\t[animorphs] blue box - s§e§ [web §p x§ eac§] [§]":[["01","","1080","265","3",""],["\n04,6961f804\n05,7c3248a8\n06,5df9e432\n07,7a2922d4\n08,d55be071\n09,0f7c01f0\n10,107c9115\n11,7bf6f55a\n12,a287f6d1\n13,82a01fab\n14,1e27f1eb\n15,cdf1226c\n"]
+],"L\t[cait-sidhe] super cub - § [bd §p][hevc][aac][§]":[["","1080",""],["\n01,4ac7c6a9\n02,6d4ac4cf\n03,c3deee2b\n04,b7928c91\n05,db602eb2\n06,1abc8b9d\n07,7913d5db\n08,5ae42bcf\n09,cbbbfb51\n10,f9f43161\n11,5c61c7a7\n12,c5be91e1\n"]],"L\t[coalgirls]_ghost_hound_§_(§x§_blu-ray_flac)_[§]":[["","1280","720",""],["\n01,6906d581\n02,7d197082\n03,477acdac\n04,ab6e67f7\n05,d9c10e87\n06,f6844260\n07,7932d6f4\n08,1775c126\n09,f7ef9a3c\n10,81c01c10\n11,92015a75\n12,65855c3b\n13,19223d82\n14,ec409be1\n15,4e79c946\n16,8f757016\n17,06f231c2\n18,d59b312d\n19,aa9f1319\n20,68a38b77\n21,0217f0ce\n22,33482f2f\n"]
 ],"L\t[commie] bishounen tanteidan - § [bd §p aac] [§]":[["","1080",""],["\n01,1803a4c3\n02,78fb9eaf\n03,d8330a21\n04,5f15a099\n05,3f779348\n06,d8de7b91\n07,561134dd\n08,c63ba198\n09,f966f04a\n10,ffa7bea6\n11,605e5724\n12,8e2fbbaa\n"]],"L\t[cyc] mushishi special § (dvd §p hi§ x§ ac§) [§]":[["","480","10","264","3",""],["\n01,d119f02f\n02,3b98386d\n"]],"L\t[dmonhiro] koihime musou § (bluray, §p, aac) [§]":[["","720",""],["\n01,d0a9fa6d\n02,0b96eeb6\n04,e9d30100\n05,bc791be0\n06,31a46bb4\n07,f4254783\n08,4d15937e\n09,360ffbc1\n10,810d6ed4\n11,87fb9049\n12,215292f3\n"]
 ],"L\t[drag] aku no hana - § (bd §p x§ §-bit flac) [§]":[["","1080","265","10",""],["\n01,a07fef05\n02,55927601\n03,81d02c1a\n04,9e406e61\n05,05932dfa\n06,77384718\n07,eac32747\n08,7f8d8b6e\n09,eed0080f\n10,478838c6\n11,be8790ac\n12,c35c7d89\n13,f82e8d72\n"]],"L\t[gg]_corpse_party_tortured_souls_-_§_(bd,§p)_[§]":[["","1080",""],["\n01,776fdb82\n02,d575766a\n03,a92d0ec8\n04,0fde71b6\n"]],"L\t[gs] isshuukan friends - § [bd §p §bit flac] [§]":[["","1080","10",""],["\n01,95023cbf\n02,a5f3f529\n03,ab3c8347\n04,db19ea47\n05,6c0fb342\n06,e6d2bd9d\n07,233cd002\n08,10b63aa2\n09,f654917d\n10,f217955d\n11,509a4581\n12,75440645\n"]
 ],"L\t[gsk_kun] ao haru ride § [bdrip §x§ x§ flac] [§]":[["","1920","1080","264",""],["\n01,a1cee1eb\n02,c700167a\n03,44bb9801\n04,e8106e24\n05,7330821f\n06,a399dd59\n07,b3034b45\n08,e3529fd5\n09,2b4f37d7\n10,23f9b87d\n11,4686b677\n12,cc8a6098\n"]],"L\t[gsk_kun] sagrada reset [§] [§p] [x§] [flac] [§]":[["","1080","265",""],["\n01,3a90a390\n02,a134ca3c\n03,f41b184d\n04,b03ede9a\n05,136c66c0\n06,5698930f\n07,9b5b6bcf\n08,1e093e58\n09,e8aa97fe\n10,56038bb8\n11,66bdcd8d\n12,b75b87c8\n13,34ae04d4\n14,e805c531\n15,3d701569\n16,8c3d6930\n17,7555e1de\n18,6cebf26b\n19,23602844\n20,05c795a6\n21,3ae99c57\n22,bcd2ca2c\n23,886c78ab\n24,e01b412a\n"]
@@ -26750,12 +26640,11 @@ strict_template_routes := {
 "\n091,f13b156f\n092,ce2705ae\n093,6413429f\n094,aa353310\n095,101e3221\n096,e33bc88b\n097,ed2cdc9c\n098,a8c0145b\n099,2b281216\n100,ae4d38ca\n101,b21306f3\n102,440b1887\n103,2eac9202\n104,068329d5\n105,3d681656\n106,6d655ebb\n107,a8c74c09\n108,d41d784b\n109,b71fcd91\n110,7c838543\n111,c34a02c4\n112,17be7b1e\n"]],"L\t[jumonji-giri]_[himitsu]_akahori_gedou_hour_rabuge_ep§v§_(§)":[["","2",""],["\n01,41998a83\n02,9a102c9b\n03,94dcc689\n04,39de2179\n05,d054a6c2\n"]],"L\t[jumonji-giri]_[himitsu]_akahori_gedou_hour_rabuge_ncop§_(§)":
 [["",""],["\n1,eb6e7790\n2,7fcd7858\n"]],"L\t[lostyears] otherside picnic - s§e§ (bd §p x§ §-bit aac) [§]":[["01","","1080","264","10",""],["\n01,d752ddb5\n02,47962942\n03,8599457f\n04,2b857cad\n05,3ca11f53\n06,67f2feea\n07,e6ace8d5\n08,b8b883f5\n09,fbd32e68\n10,0a7bb9aa\n11,a043e258\n12,1993387a\n"]],"L\t[lostyears] spy x family - s§e§ (web §p hevc aac e-ac-§) [§]":[["01","","1080","3",""],["\n01,056cc0db\n02,f5f65913\n03,3ab2d616\n04,cdd0f677\n05,e2415590\n06,bf9fb54b\n07,c14bdf5c\n08,fafdb0b6\n09,ba0e7102\n10,33018e55\n11,7a731790\n12,91c81a1c\n13,c14012f0\n14,b5428ee3\n15,18fcde1c\n16,1c845fb2\n17,5f0b7ea2\n18,0d13ccdb\n19,d54480f7\n20,77661756\n21,6794ced3\n22,af9d8b17\n23,ec49ed22\n24,3a1fee3b\n25,a3aedeb7\n"]
 ],"L\t[lostyears] vinland saga - s§e§ (web §p hevc e-ac-§ aac) [§]":[["02","","1080","3",""],["\n01,b86e9a90\n02,effc4b34\n03,c61d8f5b\n04,43e1008b\n05,fb69ec26\n06,007781eb\n07,cd7a1229\n08,c837740a\n09,cd204b35\n10,4a3adf26\n11,256a7177\n12,b413dfcd\n15,5480266e\n"]],"L\t[lulu] goblin slayer - §v§ (bdrip §x§ hevc flac)[dual-audio]":[["","2","1920","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\t[mottoj-edited] kyou kara ore wa!! - § (bdrip §x§ hevc flac)":[["","1440",
-"1080"],["\n02\n10\n"]],"L\t[okay-subs] doukyonin wa hiza, tokidoki, atama no ue - § [§]":[["",""],["\n01,156eb452\n02,fac5aead\n03,e12f4610\n04,1adf1270\n05,1b94dce4\n06,895469c3\n07,f2725934\n08,85444cf9\n09,40f2824e\n10,d23eb334\n11,cbbe97ac\n12,a8bc3f2f\n"]],"L\t[ozc]mobile suit gundam wing blu-ray box 'clean op § ver. a'":[[""],["\n1\n2\n"]],"L\t[ozc]mobile suit gundam wing blu-ray box 'clean op § ver. b'":[[""],["\n1\n2\n"]],"L\t[ozr] demon slayer - s§e§ (bd §p hevc opus) [dual-audio] [§]":
-[["02","","1080",""],["\n01,0cb70aca\n02,612d388a\n03,a5807f08\n04,a31b54b6\n05,41490337\n06,a0456807\n07,65e61c9b\n"]],"L\t[o§] danganronpa the animation - § (bd §p x§ §-bit flac) [§]":[["7","","1080","264","10",""],["\n01,761f64e4\n02,4db3ebd6\n03,5dcc2447\n04,9ddb431e\n05,edcc34ce\n06,73401039\n07,a28a7e55\n08,7d39a7e9\n09,3eb570ef\n10,7d867680\n11,4f118e52\n12,399f2ab5\n13,51aff0b2\n"]],"L\t[philosophy-raws][sengoku basara][sp§][bdrip][hi§p ac§][§x§]":[["","10","3","1920","1080"],
-["\n1\n2\n3\n4\n5\n6\n7\n"]],"L\t[p§-yuki] kaze ga tsuyoku fuiteiru - § (bd §p hi§p flac) [§]":[["9","","1080","10",""],["\n01,1a52956e\n02,6d1b30ee\n03,89b734a9\n04,ce3ab013\n05,ee5ba6b5\n06,26421887\n07,4e19dad9\n08,54a87a95\n09,76758aaf\n10,dbf2aa8c\n11,9edda398\n12,e09a6e61\n13,d65ca2dc\n14,0c3fbac0\n15,c3f3e14e\n16,c27e2511\n17,e2d635db\n18,cf6604a2\n19,5aefb5ad\n20,e36a1290\n21,1411f9f9\n22,a3cc24ec\n23,848bfecc\n"]],"L\t[starbez] tomo-chan is a girl - §e§ [bd §p x§ §bit flac] [§]":
-[["01","","1080","265","10",""],["\n01,99568175\n02,2b5416f7\n03,683dffc0\n04,a533e666\n05,ddffa96d\n06,e69ee83f\n07,e9bcfe83\n08,fcba1251\n09,2e6f1a96\n10,7389d84e\n11,ababd327\n12,d9f079d9\n13,b70a0f00\n"]],"L\t[subsplease] isekai wa smartphone to tomo ni s§ - § (§p) [§]":[["2","","1080",""],["\n01,ebc6b5e1\n02,70b655b4\n03,7f5be72a\n04,f0f162bb\n05,691f14da\n06,05203a5b\n07,7e8b11ea\n08,8d269945\n09,b01fcbdb\n10,b1ddc9db\n11,f83fd3a0\n12,da17a5a0\n"]],"L\t[subsplease] yasei no last boss ga arawareta! - §v§ (§p) [§]":
-[["","","1080",""],["\n01,3,98fdf639\n02,2,e17649d8\n03,3,de686f33\n04,2,546ad997\n05,2,7ead3103\n06,2,171d9064\n07,3,911d13c7\n08,2,66132cce\n09,2,89f8da55\n10,2,57bff851\n12,2,2679f8bf\n"]],"L\t[tlacatlc§] ao no exorcist vol. § omake (bd §x§ x§ flac) [§]":[["6","","1920","1080","264",""],["\n07,8df11768\n08,b53428e3\n09,c8f4ecb8\n10,28270d1e\n"]],"L\t[wham] summer time rendering - nced§ (bd §p .x§ §-bits flac)":[["","1080","265","10"],["\n01\n02\n"]],"L\t[wham] summer time rendering - ncop§ (bd §p .x§ §-bits flac)":
-[["","1080","265","10"],["\n01\n02\n03\n"]],"L\t[yousei-raws] seikimatsu occult gakuin § [bdrip §x§ x§ flac]":[["","1920","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\t[yumeko] kakegurui - s§e§ (bd §p hevc flac) [dual-audio] [§]":[["","","1080",""],["\n01,01,60d9d539\n01,02,5591076f\n01,03,11b5face\n01,04,58ecf762\n01,05,095c8689\n01,06,07f754aa\n01,07,3662255c\n01,08,b03529d7\n01,09,be94857d\n01,10,6664841e\n01,11,08076834\n01,12,73965394\n02,01,9b8246d8\n02,02,1a34b33a\n02,03,39708fe9\n02,04,b7262bd7\n02,05,a6970dd1\n02,06,08179d2b\n02,07,628fc7dc\n02,08,686c7dfd\n02,09,67a45d0f\n02,10,5851705d\n02,11,225e116a\n02,12,a05ac346\n"]
+"1080"],["\n02\n10\n"]],"L\t[okay-subs] doukyonin wa hiza, tokidoki, atama no ue - § [§]":[["",""],["\n01,156eb452\n02,fac5aead\n03,e12f4610\n04,1adf1270\n05,1b94dce4\n06,895469c3\n07,f2725934\n08,85444cf9\n09,40f2824e\n10,d23eb334\n11,cbbe97ac\n12,a8bc3f2f\n"]],"L\t[ozr] demon slayer - s§e§ (bd §p hevc opus) [dual-audio] [§]":[["02","","1080",""],["\n01,0cb70aca\n02,612d388a\n03,a5807f08\n04,a31b54b6\n05,41490337\n06,a0456807\n07,65e61c9b\n"]],"L\t[o§] danganronpa the animation - § (bd §p x§ §-bit flac) [§]":
+[["7","","1080","264","10",""],["\n01,761f64e4\n02,4db3ebd6\n03,5dcc2447\n04,9ddb431e\n05,edcc34ce\n06,73401039\n07,a28a7e55\n08,7d39a7e9\n09,3eb570ef\n10,7d867680\n11,4f118e52\n12,399f2ab5\n13,51aff0b2\n"]],"L\t[philosophy-raws][sengoku basara][sp§][bdrip][hi§p ac§][§x§]":[["","10","3","1920","1080"],["\n1\n2\n3\n4\n5\n6\n7\n"]],"L\t[p§-yuki] kaze ga tsuyoku fuiteiru - § (bd §p hi§p flac) [§]":[["9","","1080","10",""],["\n01,1a52956e\n02,6d1b30ee\n03,89b734a9\n04,ce3ab013\n05,ee5ba6b5\n06,26421887\n07,4e19dad9\n08,54a87a95\n09,76758aaf\n10,dbf2aa8c\n11,9edda398\n12,e09a6e61\n13,d65ca2dc\n14,0c3fbac0\n15,c3f3e14e\n16,c27e2511\n17,e2d635db\n18,cf6604a2\n19,5aefb5ad\n20,e36a1290\n21,1411f9f9\n22,a3cc24ec\n23,848bfecc\n"]
+],"L\t[starbez] tomo-chan is a girl - §e§ [bd §p x§ §bit flac] [§]":[["01","","1080","265","10",""],["\n01,99568175\n02,2b5416f7\n03,683dffc0\n04,a533e666\n05,ddffa96d\n06,e69ee83f\n07,e9bcfe83\n08,fcba1251\n09,2e6f1a96\n10,7389d84e\n11,ababd327\n12,d9f079d9\n13,b70a0f00\n"]],"L\t[subsplease] isekai wa smartphone to tomo ni s§ - § (§p) [§]":[["2","","1080",""],["\n01,ebc6b5e1\n02,70b655b4\n03,7f5be72a\n04,f0f162bb\n05,691f14da\n06,05203a5b\n07,7e8b11ea\n08,8d269945\n09,b01fcbdb\n10,b1ddc9db\n11,f83fd3a0\n12,da17a5a0\n"]
+],"L\t[subsplease] yasei no last boss ga arawareta! - §v§ (§p) [§]":[["","","1080",""],["\n01,3,98fdf639\n02,2,e17649d8\n03,3,de686f33\n04,2,546ad997\n05,2,7ead3103\n06,2,171d9064\n07,3,911d13c7\n08,2,66132cce\n09,2,89f8da55\n10,2,57bff851\n12,2,2679f8bf\n"]],"L\t[tlacatlc§] ao no exorcist vol. § omake (bd §x§ x§ flac) [§]":[["6","","1920","1080","264",""],["\n07,8df11768\n08,b53428e3\n09,c8f4ecb8\n10,28270d1e\n"]],"L\t[wham] summer time rendering - nced§ (bd §p .x§ §-bits flac)":[
+["","1080","265","10"],["\n01\n02\n"]],"L\t[wham] summer time rendering - ncop§ (bd §p .x§ §-bits flac)":[["","1080","265","10"],["\n01\n02\n03\n"]],"L\t[yousei-raws] seikimatsu occult gakuin § [bdrip §x§ x§ flac]":[["","1920","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\t[yumeko] kakegurui - s§e§ (bd §p hevc flac) [dual-audio] [§]":[["","","1080",""],["\n01,01,60d9d539\n01,02,5591076f\n01,03,11b5face\n01,04,58ecf762\n01,05,095c8689\n01,06,07f754aa\n01,07,3662255c\n01,08,b03529d7\n01,09,be94857d\n01,10,6664841e\n01,11,08076834\n01,12,73965394\n02,01,9b8246d8\n02,02,1a34b33a\n02,03,39708fe9\n02,04,b7262bd7\n02,05,a6970dd1\n02,06,08179d2b\n02,07,628fc7dc\n02,08,686c7dfd\n02,09,67a45d0f\n02,10,5851705d\n02,11,225e116a\n02,12,a05ac346\n"]
 ],"L\ta couple of cuckoos - s§e§ [bd §p x§ §bit flac] [dual-audio]":[["01","","1080","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"L\tarmor.hunter.mellowlink.s§e§.§p.bluray.opus§.§.x§-headpatter":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tas.miss.beelzebub.likes.s§e§.§p.bluray.opus§.§.x§-headpatter":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
 ],"L\tas.the.moon.so.beautiful.s§e§.bluray.§p.opus§.§.h.§-lys§th§a":[["01","","1080","2","0","264","1","3"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tblack.clover.s§e§.§p.blu-ray.§-bit.dual-audio.truehd.x§-iahd":[["01","","1080","10","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n11\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n12\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n13\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n14\n140\n141\n142\n143\n144\n145\n146\n147\n148\n149\n15\n150\n151\n152\n153\n154\n155\n156\n157\n158\n159\n16\n160\n161\n162\n163\n164\n165\n166\n167\n168\n169\n17\n170\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n",
 "\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n"]],"L\tgolden.kamuy.s§e§.§p.bluray.dual-audio.opus§.§.x§-headpatter":[["","","1080","2","0","264"],["\n01,01\n01,02\n01,03\n01,04\n01,05\n01,06\n01,07\n01,08\n01,09\n01,10\n01,11\n01,12\n02,01\n02,02\n02,03\n02,04\n02,05\n02,06\n02,07\n02,08\n02,09\n02,10\n02,11\n02,12\n"]
@@ -27108,10 +26997,10 @@ strict_template_routes := {
 ],"L\t[kawasubs] orb on the movements of the earth - s§e§ (nf web §p avc aac)":[["01","","1080"],["\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\t[nks] gundam build fighters try - episode § [english] [dual-audio] [§p]":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\t[philosophy-raws][dramatical murder][cm§][bdrip][hevc main§p flac][§x§]":[["","10","1920","1080"],["\n1\n2\n"]],"L\t[philosophy-raws][dramatical murder][pv§][bdrip][hevc main§p flac][§x§]":
 [["","10","1920","1080"],["\n1\n2\n"]],"L\t[smol] monogatari - s§ ncop § - renai circulation (bd §p hevc opus) [§]":[["01","","1080",""],["\n04,309059c4\n05,4e7e481f\n"]],"L\t[starbez] combatants will be dispatched - s§e§ [bd §p x§ §bit flac] [§]":[["01","","1080","265","10",""],["\n01,ecb4cecd\n02,a848ebd6\n03,621e9da5\n04,a5854f89\n05,f7602498\n06,46f6c756\n07,a9a00d5b\n08,d5abd25e\n09,639a2299\n10,83f4b8af\n11,ade4b0c9\n12,16ee195f\n"]],"L\t[tsundere] itsuka tenma no kuro usagi - §v§ [bdrip h§ §x§ §bit flac][§]":
 [["","1","264","1920","1080","10",""],["\n01,1bf40f2e\n03,e397e7ad\n04,abc1c2d0\n05,9e3201b7\n06,61d52df5\n"]],"L\t[wham] bna brand new animal s§e§ (bd §p .x§ §-bits flac aac dual audio)":[["01","","1080","265","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\t[zurako] super robot taisen og - the inspector - nced § (bd §p aac) [§]":[["","1080",""],["\n01,61b0be07\n02,47035493\n03,9aacad36\n"]],"L\t[zurako] super robot taisen og - the inspector - ncop § (bd §p aac) [§]":
-[["","1080",""],["\n01,28fbd75e\n02,e1a64f98\n"]],"L\ta.sign.of.affection.s§e§.§p.bluray.§-bit.dual-audio.flac§.§.x§-yurasuka":[["01","","1080","10","5","1","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tgo.for.it.nakamura-kun.s§e§.§p.cr.web-dl.dual.ddp§.§.h.§.msubs-toonshub":[["01","","1080","2","0","264"],["\n01\n10\n11\n"]],"L\tsecrets of the silent witch s§e§ §p bluray dual-audio opus §.§ x§-sneed":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]
-],"L\tshikimori's not just a cutie - s§e§ [bd §p hevc §bit flac] [dual-audio]":[["01","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tstar.driver.takuto.of.the.radiance.s§e§.§p.bluray.opus§.§.x§-headpatter":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\ttokyo 卍 revengers - episode § - break up §p bdrip x§ pcm §.§ kira [sev]":[["","1080","265","2","0"],["\n14\n15\n"]
-],"L\twelcome to the n.h.k. - s§e§ - (dvdrip §p x§ opus) [dual audio] [§]-udf":[["01","","720","264",""],["\n01,e030063d\n02,acdec957\n03,b94f0d19\n04,6d153e6d\n05,a78ac943\n06,5f20e12e\n07,e63d5629\n08,ae2a4543\n09,87c9cc37\n10,fce103b0\n11,e8eb6f96\n12,258ac603\n13,4b3e5d09\n14,269853e0\n15,eeeefdf0\n16,c638f409\n17,bc59e5df\n18,af1a5d2f\n19,e71fce83\n20,ec42f9ed\n21,810f6219\n22,706d2d42\n23,704964be\n24,e0954c15\n"]],"X\t[drag] moyashimon꞉ microbe theatre deluxe - § (bd §p x§ §-bit flac) [§]":
-[["","1080","264","10",""],["\n01,78acc1fc\n02,dcc7684a\n03,bff0afb1\n04,a4b0313e\n"]],"X\t[neko-kbaraka] overlord iii - ple ple pleiades § - § [bd][§p][flac] [§]":[["3","","1080",""],["\n01,cf47cccc\n02,7e4287ca\n03,7fe55bca\n04,ec80105e\n05,e222612e\n06,b9c2b349\n07,0de0137b\n08,452df82a\n09,f64d1028\n10,bd303c1c\n11,28f92f1d\n12,e8c6b52e\n13,ba2f6253\n"]]}`,
+[["","1080",""],["\n01,28fbd75e\n02,e1a64f98\n"]],"L\ta.sign.of.affection.s§e§.§p.bluray.§-bit.dual-audio.flac§.§.x§-yurasuka":[["01","","1080","10","5","1","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tgo.for.it.nakamura-kun.s§e§.§p.cr.web-dl.dual.ddp§.§.h.§.msubs-toonshub":[["01","","1080","2","0","264"],["\n01\n10\n11\n"]],"L\tmobile.suit.gundam.wing.s§e§.§p.bluray.dual-audio.opus§.§.x§-headpatter":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n"]
+],"L\tsecrets of the silent witch s§e§ §p bluray dual-audio opus §.§ x§-sneed":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tshikimori's not just a cutie - s§e§ [bd §p hevc §bit flac] [dual-audio]":[["01","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tstar.driver.takuto.of.the.radiance.s§e§.§p.bluray.opus§.§.x§-headpatter":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]
+],"L\ttokyo 卍 revengers - episode § - break up §p bdrip x§ pcm §.§ kira [sev]":[["","1080","265","2","0"],["\n14\n15\n"]],"L\twelcome to the n.h.k. - s§e§ - (dvdrip §p x§ opus) [dual audio] [§]-udf":[["01","","720","264",""],["\n01,e030063d\n02,acdec957\n03,b94f0d19\n04,6d153e6d\n05,a78ac943\n06,5f20e12e\n07,e63d5629\n08,ae2a4543\n09,87c9cc37\n10,fce103b0\n11,e8eb6f96\n12,258ac603\n13,4b3e5d09\n14,269853e0\n15,eeeefdf0\n16,c638f409\n17,bc59e5df\n18,af1a5d2f\n19,e71fce83\n20,ec42f9ed\n21,810f6219\n22,706d2d42\n23,704964be\n24,e0954c15\n"]
+],"X\t[drag] moyashimon꞉ microbe theatre deluxe - § (bd §p x§ §-bit flac) [§]":[["","1080","264","10",""],["\n01,78acc1fc\n02,dcc7684a\n03,bff0afb1\n04,a4b0313e\n"]],"X\t[neko-kbaraka] overlord iii - ple ple pleiades § - § [bd][§p][flac] [§]":[["3","","1080",""],["\n01,cf47cccc\n02,7e4287ca\n03,7fe55bca\n04,ec80105e\n05,e222612e\n06,b9c2b349\n07,0de0137b\n08,452df82a\n09,f64d1028\n10,bd303c1c\n11,28f92f1d\n12,e8c6b52e\n13,ba2f6253\n"]]}`,
   "74": `{"B\t[asakura] maou gakuin no futekigousha - §v§ [bdrip §x§ x§ §bit flac] [§]":[["","2","1920","1080","265","10",""],["\n07,60af8783\n09,d98d4c08\n11,5b5a4db5\n"]],"B\t[bolshevik] stella jogakuin koutouka c§-bu - § [bd §p x§ §-bit flac] [§]":[["3","","1080","264","10",""],["\n01,ff751291\n02,0aeedf0a\n03,77cc4daf\n04,2b125ea0\n05,f4d55cb4\n06,945d2072\n07,cbd14dab\n08,9b75a807\n09,0f5f4d81\n10,8875275a\n11,7f57cae4\n12,ae84bbc9\n13,0ba01f75\n"]],"B\t[erai-raws] yakunara mug cup mo nibangama - § [§p][multiple subtitle][§]":
 [["","1080",""],["\n01,177b7e27\n02,e8cf6622\n03,0a0658e7\n04,a57792ab\n05,d21254ca\n06,a51877e8\n07,219c808f\n08,5a0467a6\n09,c3dc6e36\n10,4550096a\n11,15b22b9a\n12,cf843ff8\n"]],"B\t[hchcsen] gundam build fighters s§e§ [bd remux dual audio §p avc §xflac]":[["","","1080","2"],["\n01,01\n01,02\n01,03\n01,04\n01,05\n01,06\n01,07\n01,08\n01,09\n01,10\n01,11\n01,12\n01,13\n01,14\n01,15\n01,16\n01,17\n01,18\n01,19\n01,20\n01,21\n01,22\n01,23\n01,24\n01,25\n02,01\n02,02\n02,03\n02,04\n02,05\n02,06\n02,07\n02,08\n02,09\n02,10\n02,11\n02,12\n02,13\n02,14\n02,15\n02,16\n02,17\n02,18\n02,19\n02,20\n02,21\n02,22\n02,23\n02,24\n02,25\n"]
 ],"B\t[hchcsen] sd gundam world sangoku soketsuden s§e§ [bd remux §p avc flac]":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n"]],"B\t[hchcsen] the melancholy of haruhi suzumiya s§e§ [bd §p x§ §-bit §xopus]":[["01","","1080","265","10","2"],["\n08\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"B\t[lostyears] rurouni kenshin (§) - s§e§ v§ (web §p x§ §-bit aac eac§) [§]":[["2023","01","","2","1080","265","10","3",""],["\n01,5881f3c8\n02,aa0655c1\n03,5cfbeec6\n"]
@@ -27631,6 +27520,8 @@ Lzetarebel|mobile suit gundam zz 24 sibling love blooms in the southern seas bd 
   "101": `
 Barg0|kurokos basketball the movie last game 2017 hybrid 1080p blu ray remux avc dual audio truehd 5 1
 
+Barid|sound euphonium s00e04 the everyday life of band part 4 all hail king tuba bdrip 1080p hevc opus
+
 Bb00ba|amagami ss 2010 s01e09 nakata sae arc chapter 1 junior 1080p bluray remux avc lpcm 2 0 japanese
 
 Bb00ba|amagami ss 2010 s01e11 nakata sae arc chapter 3 change 1080p bluray remux avc lpcm 2 0 japanese
@@ -27983,6 +27874,8 @@ Lzetarebel|mobile fighter g gundam 41 battle royal begins devil gundam revived b
 Lzetarebel|mobile fighter g gundam 46 rain s crisis return of the devil gundam bd x264 1080p 8 bit flac
 `,
   "103": `
+Barid|sound euphonium s00e01 the everyday life of band part 1 cleaning instruments bdrip 1080p hevc opus
+
 Bb00ba|amagami ss 2010 s01e10 nakata sae arc chapter 2 training 1080p bluray remux avc lpcm 2 0 japanese
 
 Bb00ba|black bullet 2014 s01e04 black bullet 1080p bluray hybrid remux avc dts hdma 2 0 japanese english
@@ -28402,6 +28295,8 @@ Lzetarebel|mobile fighter g gundam 27 hang on domon triumph of the restored fait
   "106": `
 B12gaugeshotgun|my hero academia s08e02 the end of an era and the beginning 1080p bluray remux avc flac 2 0
 
+Barid|sound euphonium s00e06 the everyday life of band part 6 professor taki s secret bdrip 1080p hevc opus
+
 Bb00ba|amagami ss 2010 s01e23 ayatsuji tsukasa arc chapter 3 pride 1080p bluray remux avc lpcm 2 0 japanese
 
 Bb00ba|hajime no ippo the fighting rising 2013 s03e16 golden eagle 1080p bluray remux avc lpcm 2 0 japanese
@@ -28775,6 +28670,8 @@ Lvaryg|why does nobody remember me in this world s01e05 to the east of the world
 Lzetarebel|mobile fighter g gundam 43 royal counterattack ambush of the grand gundam bd x264 1080p 8 bit flac
 `,
   "109": `
+Barid|sound euphonium s00e05 the everyday life of band part 5 lots of problems every day bdrip 1080p hevc opus
+
 Bb00ba|amagami ss 2010 s01e03 morishima haruka arc chapter 3 jealousy 1080p bluray remux avc lpcm 2 0 japanese
 
 Bb00ba|amagami ss 2010 s01e04 morishima haruka arc final chapter love 1080p bluray remux avc lpcm 2 0 japanese
@@ -28912,6 +28809,8 @@ Lvaryg|why does nobody remember me in this world s01e10 the prophet of this worl
 Lvaryg|witch watch s01e14 the phasey hunt part 4 diary of my favorite artist 1080p cr web dl dual aac2 0 h 264
 `,
   "110": `
+Barid|sound euphonium s00e02 the everyday life of band part 2 i can t stand this nickname bdrip 1080p hevc opus
+
 Bb00ba|amagami ss 2010 s01e06 tanamachi kaoru arc chapter 2 hesitation 1080p bluray remux avc lpcm 2 0 japanese
 
 Bb00ba|amagami ss 2010 s01e15 nanasaki ai arc chapter 3 transformation 1080p bluray remux avc lpcm 2 0 japanese
@@ -29318,6 +29217,8 @@ Lzetarebel|mobile fighter g gundam 12 he s the undefeated of the east master asi
   "114": `
 B12gaugeshotgun|love live nijigasaki high school idol club final chapter part 2 2025 bluray remux avc dts hd ma 5 1
 
+Barid|sound euphonium s00e03 the everyday life of band part 3 the everyday life of band dudes bdrip 1080p hevc opus
+
 Bb00ba|clean freak aoyama kun 2017 s01e03 the reason aoyama kun isn t here 1080p bluray remux avc lpcm 2 0 japanese
 
 Bb00ba|from today it s my turn 1993 s01e08 bombing on a dojo challenge 1080p bluray remux avc dts hdma 2 0 japanese
@@ -29382,6 +29283,8 @@ Lzetarebel|mobile fighter g gundam 49 god gundam s great triumph a hopeful futur
 `,
   "115": `
 B12gaugeshotgun|thus spoke kishibe rohan s01e02 episode 2 mutsu kabe hill 1080p bluray remux avc dual audio flac 2 0
+
+Barid|sound euphonium s00e07 the everyday life of band part 7 what is a transposing instrument bdrip 1080p hevc opus
 
 Bb00ba|amagami ss 2010 s01e02 morishima haruka arc chapter 2 getting closer 1080p bluray remux avc lpcm 2 0 japanese
 
@@ -31776,6 +31679,10 @@ Lsenjou|s01e18 expeditionary force
 Lsenjou|s01e23 student of the mage
 `,
   "34": `
+Barid|sound euphonium creditless ed
+
+Barid|sound euphonium creditless op
+
 Bjackoneill|dai mahou touge credits
 
 Bkh|ssss gridman 11 decisive battle
@@ -31946,6 +31853,8 @@ Lwbdp|05 eternal rival bd 1080p flac
 Lwbdp|10 blooming fans bd 1080p flac
 `,
   "36": `
+Barid|sound euphonium 12 my euphonium
+
 Bcappybara|harmony 2015 bd 1080p hevc
 
 Blns|knights of sidonia nced bd 1080p
@@ -32108,6 +32017,10 @@ Lpog42|heya camp sp bd 1080p x265 flac
 Lpolished|mahoromatic 12 final bd 720p
 `,
   "38": `
+Barid|sound euphonium 03 first ensemble
+
+Barid|sound euphonium 04 sing solfeggio
+
 Bmetal|suzuka ncop dvd x264 768x576 ac3
 
 Bmtbb|hibike euphonium chikai no finale
@@ -32204,6 +32117,10 @@ Lyuri|harmonie bd 1080p x264 10bit flac
 `,
   "39": `
 Barid|hinamatsuri 10 like a river stream
+
+Barid|sound euphonium 02 hello euphonium
+
+Barid|sound euphonium 09 please audition
 
 Bazd|zombie land saga nced bd 1080p opus
 
@@ -32318,6 +32235,10 @@ Lyuri|umaru chan r ed bd 1080p hevc flac
 Lyuri|umaru chan r op bd 1080p hevc flac
 `,
   "40": `
+Barid|sound euphonium 05 now the festival
+
+Barid|sound euphonium 10 straight trumpet
+
 Bbaws|flcl s01e06 flclimax 720p hi10 flac
 
 Bbaws|tokyo godfathers bd 1080p hi10 opus
@@ -32397,6 +32318,10 @@ Banozu|x 1996 1080p cr web dl ddp2 0 h 264
 
 Barid|hinamatsuri 07 anzu is a greeter now
 
+Barid|sound euphonium 07 crybaby saxophone
+
+Barid|sound euphonium 08 festival triangle
+
 Barid|the place promised in our early days
 
 Bayashii|kud wafter bd 1080p hevc flac 5 1
@@ -32464,8 +32389,6 @@ Lkh|the sacred blacksmith 05 bond together
 Lkuraze|hon ran dvd 706x480 h264 hi10p ac3
 
 Lo7|eiyuu kaitai bd 1080p x264 10 bit flac
-
-Lozc|mobile suit gundam wing toonami promo
 
 Lpog42|akudama drive ed bd 1080p hevc flac
 
@@ -32631,6 +32554,8 @@ Lzang|flip flappers ncop bd 1080p hevc opus
   "43": `
 Barid|miss hokusai bdrip 1920x1080 hevc flac
 
+Barid|sound euphonium 13 goodbye competition
+
 Bbaws|flcl s01e01 fooly cooly 720p hi10 flac
 
 Bfaketaxi|oddtaxi s01nced bd 1080p hevc opus
@@ -32738,6 +32663,8 @@ Lsubsmix|kancolle s01e11 operation mi begins
 Lwbdp|12 pale white graduation bd 1080p flac
 `,
   "44": `
+Barid|sound euphonium 14 ova ready set monaka
+
 Bbaws|flcl s01e02 fire starter 720p hi10 flac
 
 Bbbtrmx|macross frontier the false songstress
@@ -32895,6 +32822,8 @@ Barid|hinamatsuri 06 nitta san has a dandy dad
 
 Barid|ride your wave bdrip 1920x1080 x264 flac
 
+Barid|sound euphonium 11 welcome back audition
+
 Bbkc|death billiards bdrip 1920x1080 x264 flac
 
 Bdatte13|my love story nced bd 1080p hi10 flac
@@ -33029,6 +32958,8 @@ Lyuri|ishuzoku reviewers op bd 1080p hevc flac
 `,
   "46": `
 Barid|hinamatsuri 08 and it s the same old hina
+
+Barid|sound euphonium 01 welcome to high school
 
 Bbaws|flcl s01e05 brittle bullet 720p hi10 flac
 
@@ -33333,8 +33264,6 @@ Lkh|the sacred blacksmith 08 departure resolution
 Lmottoj|dimension w ova bdrip 1920x1080 hevc flac
 
 Lokaysubs|the boy and the heron 2023 uhd bd 1108p
-
-Lozc|mobile suit gundam wing blu ray box clean ed
 
 Lrevo|ponyo on the cliff by the sea bd 1080p flac
 
@@ -33691,6 +33620,8 @@ Lwbdp|07 the pop quizzing new teacher bd 1080p flac
   "51": `
 Barid|hinamatsuri 05 three heads are better than one
 
+Barid|sound euphonium 06 twinkle twinkle little tuba
+
 Bcunnysseur|black fox 2019 bd remux 1080p avc 2xflac
 
 Bexperimental|paprika 2006 1080p bdrip opus 5 1 x265
@@ -33883,6 +33814,8 @@ Bsmol|yuruyuri s00e09 yuruyuri ten bd 1080p hevc opus
 Bspirale|spice and wolf ii nced bdrip 1080p hevc flac
 
 Bspirale|spice and wolf ii ncop bdrip 1080p hevc flac
+
+Bsubsmix|look back 2024 bd 1080p dual audio eac3 opus
 
 Bvodes|ping pong the animation s01 nced bd 1080p hevc
 
@@ -34175,8 +34108,6 @@ Lkm|ijigen no sekai el hazard ncop dvd x264 768x576 ac3
 Llulu|code geass lelouch of the rebellion 01x09 refrain
 
 Lmd|arpeggio of blue steel ncop01 1920x1080 blu ray aac
-
-Lozc|mobile suit gundam wing blu ray box toonami ver ed
 
 Ltasokare|gnosia s01e10 citizen slime bd 1080p opus av1
 
@@ -34606,8 +34537,6 @@ Lm74|saraba uchuu senkan yamato ai no senshi tachi bd 720p
 Lmd|arpeggio of blue steel 06 friend 1920x1080 blu ray aac
 
 Lorz|nobunagun ncop respect for the dead man bd 1080p flac
-
-Lozc|mobile suit gundam wing blu ray box episode 1 preview
 
 Lozr|demon slayer mugen train arc nced1 bd 1080p hevc opus
 
@@ -35323,8 +35252,6 @@ Lozc|gundam reconguista in g e03 the pressure of montero 1080p
 
 Lozc|gundam reconguista in g e11 charge in the space war 1080p
 
-Lozc|mobile suit gundam wing blu ray box e06 party night 1080p
-
 Lozc|sd gundam sangokuden brave battle warriors e32 kan u roar
 
 Lozc|sd gundam sangokuden brave battle warriors e37 separation
@@ -35505,10 +35432,6 @@ Llulu|code geass lelouch of the rebellion 01x06 the stolen mask
 Llulu|code geass lelouch of the rebellion 01x07 attack cornelia
 
 Lozc|gundam reconguista in g e06 dellensen a fearsome foe 1080p
-
-Lozc|mobile suit gundam wing blu ray box e40 a new leader 1080p
-
-Lozc|mobile suit gundam wing blu ray box e43 target earth 1080p
 
 Lozc|sd gundam sangokuden brave battle warriors e17 a new world
 
@@ -35728,8 +35651,6 @@ Lozc|gundam reconguista in g e09 the megafauna heads south 1080p
 Lozc|gundam reconguista in g e10 escape from the territory 1080p
 
 Lozc|gundam reconguista in g e18 ride the crescent moon 1080p v2
-
-Lozc|mobile suit gundam wing blu ray box e37 zero vs epyon 1080p
 
 Lozc|sd gundam sangokuden brave battle warriors clean ed e51 ver
 
@@ -36207,10 +36128,6 @@ Lo7|danganronpa the animation ed credits bd 1080p x264 10 bit flac
 
 Lo7|kouya no kotobuki hikoutai kanzenban bd 1080p x265 10 bit flac
 
-Lozc|mobile suit gundam wing blu ray box e05 relena s secret 1080p
-
-Lozc|mobile suit gundam wing blu ray box e25 quatre vs heero 1080p
-
 Lozc|sd gundam sangokuden brave battle warriors e29 ryu bi returns
 
 Lsev|aoashi episode 19 what we lack 1080p bdrip x265 flac 2 0 kira
@@ -36433,14 +36350,6 @@ Lo7|gekijouban kantai collection kancolle bd 1080p x264 10 bit flac
 Lozc|gundam reconguista in g e13 those who came from the moon 1080p
 
 Lozc|gundam reconguista in g e22 reunions in the earth sphere 1080p
-
-Lozc|mobile suit gundam wing blu ray box blu ray box 2 minute promo
-
-Lozc|mobile suit gundam wing blu ray box e19 assault on barge 1080p
-
-Lozc|mobile suit gundam wing blu ray box e42 battleship libra 1080p
-
-Lozc|mobile suit gundam wing blu ray box e49 the final victor 1080p
 
 Lozc|sd gundam sangokuden brave battle warriors e14 ryu bi sets off
 
@@ -36675,12 +36584,6 @@ Lozc|gundam reconguista in g e07 the mask corps fierce assault 1080p
 
 Lozc|gundam reconguista in g e14 space and mobile suit battles 1080p
 
-Lozc|mobile suit gundam wing blu ray box e13 catherine s tears 1080p
-
-Lozc|mobile suit gundam wing blu ray box e28 passing destinies 1080p
-
-Lozc|mobile suit gundam wing blu ray box e31 the glass kingdom 1080p
-
 Lozc|sd gundam sangokuden brave battle warriors e02 the encounter v2
 
 Lozc|sd gundam sangokuden brave battle warriors e22 city of betrayal
@@ -36893,10 +36796,6 @@ Lnaiyas|irozuku sekai no ashita kara iroduku the world in colors ncop
 Lntb|macross 7 s01e15 a girls jealousy 1080p dsnp web dl aac2 0 h 264
 
 Lntb|macross 7 s01e28 new sound weapon 1080p dsnp web dl aac2 0 h 264
-
-Lozc|mobile suit gundam wing blu ray box e41 crossfire at barge 1080p
-
-Lozc|mobile suit gundam wing blu ray box e47 collision in space 1080p
 
 Lozc|sd gundam sangokuden brave battle warriors e01 dawn of a hero v2
 
@@ -37152,10 +37051,6 @@ Lnekotan|weathering with you 2019 bd 1080p x265 10 bit opus dual audio
 Lntb|macross 7 s01e36 mens blazing song 1080p dsnp web dl aac2 0 h 264
 
 Lokaysubs|uma musume pretty derby beginning of a new era 2024 bd 1080p
-
-Lozc|mobile suit gundam wing blu ray box e12 bewildered warriors 1080p
-
-Lozc|mobile suit gundam wing blu ray box e18 tallgeese destroyed 1080p
 
 Lozc|sd gundam sangokuden brave battle warriors clean op christmas ver
 
@@ -37444,16 +37339,6 @@ Lntrm|fullmetal alchemist the conqueror of shamballa bd 1080p hi10 flac
 
 Lo7|danganronpa the animation ncop episode 01 bd 1080p x264 10 bit flac
 
-Lozc|mobile suit gundam wing blu ray box broadcast premiere commercials
-
-Lozc|mobile suit gundam wing blu ray box e16 the sorrowful battle 1080p
-
-Lozc|mobile suit gundam wing blu ray box e35 the return of wu fei 1080p
-
-Lozc|mobile suit gundam wing blu ray box e44 go forth gundam team 1080p
-
-Lozc|mobile suit gundam wing blu ray box e46 milliardo s decision 1080p
-
 Lozc|sd gundam sangokuden brave battle warriors e05 heroes congregation
 
 Lozc|sd gundam sangokuden brave battle warriors e09 the burning capital
@@ -37709,10 +37594,6 @@ Lmk|love chunibyo other delusions rikka version bd 1080p hi10 dual audio
 
 Lntb|macross 7 s01e47 the death of basara 1080p dsnp web dl aac2 0 h 264
 
-Lozc|mobile suit gundam wing blu ray box e21 grief stricken quatre 1080p
-
-Lozc|mobile suit gundam wing blu ray box e34 and its name is epyon 1080p
-
 Lozc|sd gundam sangokuden brave battle warriors e27 we are marine outlaw
 
 Lozc|sd gundam sangokuden brave battle warriors e33 kisyu military might
@@ -37933,18 +37814,6 @@ Lmcballs|neon genesis evangelion s01e19 a man s battle bd 1080p hi10 flac
 Lnan0|the elusive samurai s01e01 may 22nd 1080p bluray remux avc flac 2 0
 
 Lntb|macross 7 s01e18 falling little devil 1080p dsnp web dl aac2 0 h 264
-
-Lozc|mobile suit gundam wing blu ray box e02 the gundam deathscythe 1080p
-
-Lozc|mobile suit gundam wing blu ray box e03 five gundams confirmed 1080p
-
-Lozc|mobile suit gundam wing blu ray box e04 the victoria nightmare 1080p
-
-Lozc|mobile suit gundam wing blu ray box e07 scenario for bloodshed 1080p
-
-Lozc|mobile suit gundam wing blu ray box e33 the lonely battlefield 1080p
-
-Lozc|mobile suit gundam wing blu ray box e48 takeoff into confusion 1080p
 
 Lozc|sd gundam sangokuden brave battle warriors e06 capture of kou ro kan
 
@@ -38170,12 +38039,6 @@ Lmcballs|neon genesis evangelion s01e10 the magma diver bd 1080p hi10 flac
 Lnan0|the elusive samurai s01e09 my buddha 1080p bluray remux avc flac 2 0
 
 Lntb|macross 7 s01e45 ambition on varauta 4 1080p dsnp web dl aac2 0 h 264
-
-Lozc|mobile suit gundam wing blu ray box e30 the reunion with relena 1080p
-
-Lozc|mobile suit gundam wing blu ray box e36 sanc kingdom s collapse 1080p
-
-Lozc|mobile suit gundam wing blu ray box home video commercials collection
 
 Lozc|sd gundam sangokuden brave battle warriors e41 fukuryu fly in the sky
 
@@ -38482,8 +38345,6 @@ Lntb|macross 7 s01e22 men of burning passion 1080p dsnp web dl aac2 0 h 264
 
 Lntb|macross 7 s01e48 mylenes emotional song 1080p dsnp web dl aac2 0 h 264
 
-Lozc|mobile suit gundam wing blu ray box e08 the treize assassination 1080p
-
 Lozc|sd gundam sangokuden brave battle warriors e07 crash sou sou vs ryo fu
 
 Lozc|sd gundam sangokuden brave battle warriors e15 the strong and the weak
@@ -38756,14 +38617,6 @@ Lmcballs|neon genesis evangelion s01e12 a miracle s worth bd 1080p hi10 flac
 Lmd|arpeggio of blue steel 12 the power to open a path 1920x1080 blu ray aac
 
 Lmira|tatsuki fujimoto 17 26 s01e07 nayuta of the prophecy bd 1080p opus av1
-
-Lozc|mobile suit gundam wing blu ray box e01 the shooting star she saw 1080p
-
-Lozc|mobile suit gundam wing blu ray box e17 betrayed by home far away 1080p
-
-Lozc|mobile suit gundam wing blu ray box e38 the birth of queen relena 1080p
-
-Lozc|mobile suit gundam wing blu ray box e45 signs of the final battle 1080p
 
 Lozc|sd gundam sangokuden brave battle warriors e34 twilight in eki kyou rou
 
@@ -39041,14 +38894,6 @@ Lmd|arpeggio of blue steel 12b the power to open a path 1920x1080 blu ray aac
 Lmira|tatsuki fujimoto 17 26 s01e02 sasaki stopped a bullet bd 1080p opus av1
 
 Lmrmanager|metal skin panic madox 01 1987 restored version bdremux dual audio
-
-Lozc|mobile suit gundam wing blu ray box e10 heero distracted by defeat 1080p
-
-Lozc|mobile suit gundam wing blu ray box e14 the order to destroy 01 1080p v2
-
-Lozc|mobile suit gundam wing blu ray box e22 the fight for independence 1080p
-
-Lozc|mobile suit gundam wing frozen teardrop picture drama a new battle 1080p
 
 Lozc|sd gundam sangokuden brave battle warriors e18 little emperor of kou tou
 
@@ -39347,14 +39192,6 @@ Lmcballs|neon genesis evangelion s01e02 unfamiliar ceilings bd 1080p hi10 flac
 
 Lmcballs|neon genesis evangelion s01e06 showdown in tokyo 3 bd 1080p hi10 flac
 
-Lozc|mobile suit gundam wing blu ray box e20 the lunar base infiltration 1080p
-
-Lozc|mobile suit gundam wing blu ray box e23 duo god of death once again 1080p
-
-Lozc|mobile suit gundam wing blu ray box e24 the gundam they called zero 1080p
-
-Lozc|mobile suit gundam wing blu ray box e32 the god of death meets zero 1080p
-
 Lozc|sd gundam sangokuden brave battle warriors e12 eve of the decisive battle
 
 Lozc|sd gundam sangokuden brave battle warriors e28 blue eyed tiger of kou tou
@@ -39647,10 +39484,6 @@ Lmcballs|neon genesis evangelion s01e21 the birth of nerv dc bd 1080p hi10 flac
 Lntb|macross 7 s01e14 fighting woman mayor milia 1080p dsnp web dl aac2 0 h 264
 
 Lntb|macross 7 s01e33 betrayal and a girls tears 1080p dsnp web dl aac2 0 h 264
-
-Lozc|mobile suit gundam wing blu ray box e09 portrait of a ruined country 1080p
-
-Lozc|mobile suit gundam wing blu ray box e11 the whereabouts of happiness 1080p
 
 Lpatchedtab|serial experiments lain s01e12 landscape 1080p bluray flac 2 0 x264
 
@@ -40190,10 +40023,6 @@ Lntb|macross 7 s01e40 a message that pierces stars 1080p dsnp web dl aac2 0 h 26
 
 Lntb|macross 7 s01e44 nightmarish strike operation 1080p dsnp web dl aac2 0 h 264
 
-Lozc|mobile suit gundam wing blu ray box e15 to the battleground antarctica 1080p
-
-Lozc|mobile suit gundam wing blu ray box e29 the heroine of the battlefield 1080p
-
 Lozc|sd gundam sangokuden brave battle warriors e39 challenging the heaven s will
 
 Lozc|sd gundam sangokuden brave battle warriors e51 romance of the three kingdoms
@@ -40481,8 +40310,6 @@ Lmcballs|neon genesis evangelion s01e04 rain after running away bd 1080p hi10 fl
 
 Lntb|macross 7 s01e38 sivil of the forbidden planet 1080p dsnp web dl aac2 0 h 264
 
-Lozc|mobile suit gundam wing blu ray box e27 the locus of victory and defeat 1080p
-
 Lozr|deadman wonderland creditless op director s edition bdrip 1920x1080 x264 flac
 
 Lphilosophyraws|la storia della arcana famiglia menujp bdremux h264 flac 1920x1080
@@ -40713,6 +40540,8 @@ Bnan0|viral hit s01e11 a tight feeling in the chest 1080p bluray remux avc flac 
 Bnan0|wixoss diva a live s01e02 there are no limits 1080p bluray remux avc flac 2 0
 
 Bnan0|yuri is my job s01e07 it s called gyaru right 1080p bluray remux avc flac 2 0
+
+Breisun|legend of the galactic heroes golden wings 1992 bd remux 1080p avc flac 2 0
 
 Bstafer|miru tights s01e11 valentine day and tights 1080p bluray remux avc flac 2 0
 
@@ -41072,8 +40901,6 @@ Lkitsune|to be hero x s01e10 the truth behind luck 1080p cr web dl dual aac2 0 h
 Lkitsune|wind breaker s02e09 shall we dance repack 1080p cr web dl dual ddp2 0 h 264
 
 Lmira|goodbye lara s01e07 meet me at biwako terrace saturday at 10 bd 1080p opus av1
-
-Lozc|mobile suit gundam wing blu ray box e39 trowa s return to the battlefield 1080p
 
 Lpyon|rascal does not dream of bunny girl senpai nced a bdrip 1080p hevc opus e ac 3
 
@@ -41680,6 +41507,8 @@ Lvaryg|toilet bound hanako kun s02e03 lost and found 1080p cr web dl aac2 0 h 26
 Lvaryg|toilet bound hanako kun s02e09 make it secret 1080p cr web dl aac2 0 h 264 dual
 
 Lvaryg|trigun stampede s02e05 what a wonderful world 1080p cr web dl dual aac2 0 h 264
+
+Lzetarebel|legend of the galactic heroes movie 2 golden wings bd x264 1080p 8 bit flac
 
 Lzetarebel|mobile fighter g gundam 11 reunion in falling rain bd x264 1080p 8 bit flac
 
@@ -42574,8 +42403,6 @@ Lkitsune|mazinger z s01e92 death match resurrect our mazinger z 1080p bluray fla
 Lnan0|scott pilgrim takes off s01e07 2 scott 2 pilgrim 1080p bluray remux avc dts hd ma5 1
 
 Lnekotan|the labyrinth of grisaia the cocoon of caprice 0 s00e07 bd 1080p x264 10 bit opus
-
-Lozc|mobile suit gundam wing blu ray box e26 the eternal flame of the shooting stars 1080p
 
 Lsev|aoashi episode 03 the final stage of assessment begins 1080p bdrip x265 flac 2 0 kira
 
@@ -44823,18 +44650,18 @@ tolerant_template_routes := {
   "25": `{"B\tjysze|cowboy bebop § v§":[["","3"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n21\n22\n24\n25\n26\n"]],"B\tmtbb|oshi no ko § bd §p":[["","1080"],["\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n"]],"B\tscoot|lupin the third §":[[""],["\n01\n02\n03\n04\n05\n06\n08\n09\n10\n11\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"L\taomundson|needless ed §":[[""],["\n01\n02\n"]],"L\taomundson|needless op §":[[""],["\n01\n02\n"]],"L\tatlassubbed|mini yuri §":
 [[""],["\n01\n02\n03\n04\n"]],"L\tbeta|ergo proxy § bd §p":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n"]],"L\tcommie|free § bd §p aac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tdekinai|uchuu kyoudai §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n"]
 ],"L\theroine|divine gate §v§":[["","2"],["\n01\n02\n"]],"L\tmtbb|asobi asobase ova§":[[""],["\n1\n2\n"]],"L\tmysteria|black bullet §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]]}`,
-  "26": `{"B\tcyc|r § § bd §x§ x§ flac":[["15","","1920","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tmtbb|sirius the jaeger §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tokaysubs|tamako market §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\towo|zipang § dvd x§ §bit":[["","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"B\tsam|deaimon § bd §p flac":
-[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tsam|haikyuu § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\tbbtrmx|slam dunk § bd §p":[["","1080"],["\n001\n002\n003\n004\n005\n006\n007\n008\n009\n010\n011\n012\n013\n014\n015\n016\n017\n018\n019\n020\n021\n022\n023\n024\n025\n026\n027\n028\n029\n030\n031\n032\n033\n034\n035\n036\n037\n038\n039\n040\n041\n042\n043\n044\n045\n046\n047\n048\n049\n050\n051\n052\n053\n054\n055\n056\n057\n058\n059\n060\n061\n062\n063\n064\n065\n066\n067\n068\n069\n070\n071\n072\n073\n074\n075\n076\n077\n078\n079\n080\n081\n082\n083\n084\n085\n086\n087\n088\n089\n090\n091\n092\n093\n094\n095\n096\n097\n098\n099\n",
+  "26": `{"B\tarid|sound euphonium sp§":[[""],["\n01\n02\n03\n04\n05\n06\n07\n"]],"B\tarid|sound euphonium § §":[["2",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\tcyc|r § § bd §x§ x§ flac":[["15","","1920","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tmtbb|sirius the jaeger §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tokaysubs|tamako market §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\towo|zipang § dvd x§ §bit":
+[["","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"B\tsam|deaimon § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tsam|haikyuu § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\tbbtrmx|slam dunk § bd §p":[["","1080"],["\n001\n002\n003\n004\n005\n006\n007\n008\n009\n010\n011\n012\n013\n014\n015\n016\n017\n018\n019\n020\n021\n022\n023\n024\n025\n026\n027\n028\n029\n030\n031\n032\n033\n034\n035\n036\n037\n038\n039\n040\n041\n042\n043\n044\n045\n046\n047\n048\n049\n050\n051\n052\n053\n054\n055\n056\n057\n058\n059\n060\n061\n062\n063\n064\n065\n066\n067\n068\n069\n070\n071\n072\n073\n074\n075\n076\n077\n078\n079\n080\n081\n082\n083\n084\n085\n086\n087\n088\n089\n090\n091\n092\n093\n094\n095\n096\n097\n098\n099\n",
 "\n100\n101\n"]],"L\tcdl|holmes of kyoto § §p":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\treza|kuzu no honkai s§e§":[["01",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tsdm|servamp s§e§ §p flac":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tsubsplease|noblesse § §p":[["","1080"],["\n07\n08\n10\n11\n12\n13\n"]],"L\tuwu|gekidol § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
 ]}`,
   "27": `{"B\tizu|number§ § us bd remux":[["24",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tl§t|eiken s§e§ dvd §p ac§":[["33","01","","576","3"],["\n01\n02\n"]],"B\tsam|gate nced§ bd §p flac":[["","1080"],["\n1\n2\n"]],"B\tsam|gate ncop§ bd §p flac":[["","1080"],["\n1\n2\n"]],"B\tsam|mf ghost § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"B\tsam|overlord § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]
 ],"B\tscoot|lupin the third §v§":[["","2"],["\n07\n12\n"]],"L\tbolshevik|killing bites §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tcoalgirls|aikatsu stars §":[[""],["\n001\n002\n003\n004\n005\n006\n007\n008\n009\n010\n011\n012\n013\n014\n015\n016\n017\n018\n019\n020\n021\n022\n023\n024\n025\n026\n027\n028\n029\n030\n031\n032\n033\n034\n035\n036\n037\n038\n039\n040\n041\n042\n043\n044\n045\n046\n047\n048\n049\n050\n051\n052\n053\n054\n055\n056\n057\n058\n059\n060\n061\n062\n063\n064\n065\n066\n067\n068\n069\n070\n071\n072\n073\n074\n075\n076\n077\n078\n079\n080\n081\n082\n083\n084\n085\n086\n087\n088\n089\n090\n091\n092\n093\n094\n095\n096\n097\n098\n099\n",
 "\n100\n"]],"L\tcoldhell|vampire knight §":[[""],["\n02\n03\n04\n05\n07\n08\n09\n10\n12\n13\n"]],"L\tcry|fractale § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n"]],"L\tmrr|idolish§ nced § bd §p":[["7","","1080"],["\n01\n02\n"]],"L\tmrr|idolish§ ncop § bd §p":[["7","","1080"],["\n01\n02\n"]],"L\tmtbb|mob psycho § § bd §p":[["100","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tvodes|hunter x hunter § §":[["2011",""],["\n001\n002\n003\n004\n005\n006\n007\n008\n009\n010\n011\n012\n014\n015\n016\n017\n018\n019\n020\n021\n022\n023\n024\n025\n027\n028\n029\n030\n031\n032\n033\n034\n035\n036\n037\n038\n039\n040\n041\n042\n043\n044\n045\n046\n047\n048\n049\n050\n051\n052\n053\n054\n055\n056\n057\n058\n059\n060\n061\n062\n063\n064\n065\n066\n067\n068\n069\n070\n071\n072\n073\n074\n075\n076\n077\n078\n079\n080\n081\n082\n083\n084\n085\n086\n087\n088\n089\n090\n091\n092\n093\n094\n095\n096\n097\n098\n099\n100\n101\n",
 "\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n140\n141\n142\n143\n144\n145\n146\n147\n148\n"]]}`,
-  "28": `{"B\tmtbb|hibike euphonium s§ §":[["2",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\tsam|barakamon § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tsam|skip beat § bd §p flac":[["","720"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\tarienai|hataraki man § §x§":[["","1280","720"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n"]],"L\tfff|photokano § bd §p flac":
-[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tlce|hentatsu § § bd §p aac":[["2020","","900"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tnotvodes|vinland saga s§e§":[["01",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"L\tpizza|future boy conan §v§":[["","1"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"L\tsam|heroic age § bd §p ac§":
-[["","720","3"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"L\tsubsplease|hazurewaku § §p":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tsubsplease|noblesse §v§ §p":[["","2","1080"],["\n01\n02\n03\n04\n05\n06\n09\n"]],"L\tsubsplus|helck s§e§ web §p":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"L\tthighura|aiura § bd §p aac":
-[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]]}`,
+  "28": `{"B\tarid|sound euphonium § sp§":[["2",""],["\n01\n02\n03\n04\n05\n06\n07\n"]],"B\tmtbb|hibike euphonium s§ §":[["2",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\tsam|barakamon § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tsam|skip beat § bd §p flac":[["","720"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\tarienai|hataraki man § §x§":[["","1280","720"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n"]
+],"L\tfff|photokano § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tlce|hentatsu § § bd §p aac":[["2020","","900"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tnotvodes|vinland saga s§e§":[["01",""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"L\tpizza|future boy conan §v§":[["","1"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]
+],"L\tsam|heroic age § bd §p ac§":[["","720","3"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"L\tsubsplease|hazurewaku § §p":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tsubsplease|noblesse §v§ §p":[["","2","1080"],["\n01\n02\n03\n04\n05\n06\n09\n"]],"L\tsubsplus|helck s§e§ web §p":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]
+],"L\tthighura|aiura § bd §p aac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]]}`,
   "29": `{"B\tarid|hibike euphonium § sp§":[["2",""],["\n01\n02\n03\n04\n05\n06\n07\n"]],"B\tdrag|ryuu no haisha § bd §p":[["","1080"],["\n01\n02\n"]],"B\tjysze|naruto shippuden § v§":[["","2"],["\n001\n002\n003\n004\n005\n006\n007\n008\n009\n010\n011\n012\n013\n014\n015\n016\n017\n018\n019\n020\n021\n022\n023\n024\n025\n026\n027\n028\n029\n030\n031\n032\n033\n034\n035\n036\n037\n038\n039\n040\n041\n042\n043\n044\n045\n046\n047\n048\n049\n050\n051\n052\n053\n054\n055\n056\n057\n058\n059\n060\n061\n062\n063\n064\n065\n066\n067\n068\n069\n070\n071\n072\n073\n074\n075\n076\n077\n078\n079\n080\n081\n082\n083\n084\n085\n086\n087\n088\n089\n090\n091\n092\n093\n094\n095\n096\n097\n098\n099\n",
 "\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n140\n141\n142\n143\n144\n145\n146\n147\n148\n149\n150\n151\n152\n153\n154\n155\n156\n157\n158\n159\n160\n161\n162\n163\n164\n165\n166\n167\n168\n169\n170\n171\n172\n173\n174\n175\n176\n177\n178\n179\n180\n181\n182\n183\n184\n185\n186\n187\n188\n189\n190\n191\n192\n193\n194\n195\n196\n197\n198\n",
 "\n199\n200\n201\n202\n203\n204\n205\n206\n207\n208\n209\n210\n211\n212\n213\n214\n215\n216\n217\n218\n219\n220\n221\n222\n223\n224\n225\n226\n227\n228\n229\n230\n231\n232\n233\n234\n235\n236\n237\n238\n239\n240\n241\n242\n243\n244\n245\n246\n247\n248\n249\n250\n251\n252\n253\n254\n255\n256\n257\n258\n259\n260\n261\n262\n263\n264\n265\n266\n267\n268\n269\n270\n271\n272\n273\n274\n275\n276\n277\n278\n279\n280\n281\n282\n283\n284\n285\n286\n287\n288\n289\n290\n291\n292\n293\n294\n295\n296\n297\n",
@@ -45086,19 +44913,20 @@ tolerant_template_routes := {
   "49": `{"B\tarmx|gochuumon wa usagi desu ka § bd §p x§ flac":[["","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tcalizuanime|hitorijime my hero § us jp bd remux":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tchaos|haiyore nyaruko san § bd §p x§ § bit flac":[["","1080","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tchika|mayonaka punch § s§e§ bdremux §p avc flac":[["2024","01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
 ],"B\tcyan|maiko san chi no makanai san §v§ §p x§ aac":[["","2","1080","264"],["\n01\n02\n05\n06\n"]],"B\tdrag|denpa teki na kanojo § bd §p x§ § bit flac":[["","1080","264","10"],["\n01\n02\n"]],"B\tegaad|a lull in the sea s§e§ bdrip §p hevc opus":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"B\terairaws|nanare hananare § §p multiple subtitle":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
 ],"B\tfoxtrot|vinland saga s§ § bd §p flac dual audio":[["2","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"B\tgetittwisted|senran kagura nced§ bd §p avc opus":[["","1080"],["\n1\n2\n3\n"]],"B\thchcsen|turn a gundam s§e§ bd remux §p avc flac":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n"]
-],"B\theadpatter|kodomo no jikan s§e§ §p dvd ac§ § x§":[["01","","720","32","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\theadpatter|punch line s§e§ §p bluray opus§ § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tkametsu|alderamin on the sky §v§ bd §p hi§ flac":[["","2","1080","10"],["\n10\n11\n"]],"B\tkawatare|guilty crown s§e§ §p bluray flac§ § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n"]
-],"B\tkoala|no rin s§e§ §p blu ray remux avc flac § §":[["01","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tlulu|yesterday wo utatte nced § bd §p hevc flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n"]],"B\tmarche|kemono no souja erin § bdrip §x§ x§ flac":[["","1920","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n"]
-],"B\tmoxie|denki gai no honya san § bd remux §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tmoxie|nana maru san batsu s§e§ bd remux §p flac":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tmoxie|uchouten kazoku s§e§ bd remux §p flac § §":[["","","1080","2","0"],["\n01,01\n01,02\n01,03\n01,04\n01,05\n01,06\n01,07\n01,08\n01,09\n01,10\n01,11\n01,12\n01,13\n02,01\n02,02\n02,03\n02,04\n02,05\n02,06\n02,07\n02,08\n02,09\n02,10\n02,11\n02,12\n"]
-],"B\tokaysubs|le portrait de petit cossette § dvd §p":[["","480"],["\n01\n02\n03\n"]],"B\tp§|rainbow § s§e§ §p blu ray remux avc flac § §":[["9","2010","01","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"B\tsam|densetsu no yuusha no densetsu § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"B\tshimatta|kimi ni todoke §nd season § bd §p flac":
-[["2","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n12\n"]],"B\tsneedentric|slow loop s§e§ cr web dl §p x§ opus":[["01","","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\ttrashenthusiast|aho girl nced § bdremux §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\ttrashenthusiast|aho girl ncop § bdremux §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n"]],"B\tvanilla|sukasuka creditless ed§ bd §p hevc flac":
-[["","1080"],["\n01\n03\n"]],"B\tvanilla|sukasuka creditless op§ bd §p hevc flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tvirtuality|sengoku youko senma konton hen nced§":[[""],["\n1\n2\n"]],"B\tvirtuality|sengoku youko yonaoshi kyoudai hen §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tac|kamisama kiss s§ § bd §p hi§ flac dual audio":[["2","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tav§ary|shiroi suna no aquatope § web §p av§ aac":
-[["1","","1080","1"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"L\tdoki|shakugan no shana special § §x§ h§ dvd ac§":[["","848","480","264","3"],["\n01\n02\n03\n"]],"L\terairaws|romantic killer § §p multiple subtitle":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\texileddestiny|ouran high school host club ep§ §":[["",""],["\n01,d1ab439e\n02,cd37c396\n03,5ae03aab\n04,1ca9518e\n05,c4c3bc8a\n06,1dfb3698\n07,8b127a68\n08,3b1c3575\n09,2679bbd3\n10,ff2d2f40\n11,ab20a074\n12,459b45d8\n13,d9de1587\n14,bc25ec5d\n15,e05481d5\n16,3a58cf6e\n17,819ae8a2\n18,b3178a9b\n19,0e4569c0\n20,42f88e0d\n21,c52f82af\n22,534ce67b\n23,fa5702a1\n24,e2d3e71d\n25,4ba502d3\n26,bddf19db\n"]
-],"L\tfinal§|servant x service § bd § bit §x§ x§ flac":[["8","","10","1920","1080","264"],["\n01\n02\n03\n04\n05\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tgetittwisted|samurai girls nced§ bd §p avc opus":[["","1080"],["\n1\n2\n3\n4\n5\n6\n7\n"]],"L\tgetittwisted|samurai girls ncop§ bd §p avc opus":[["","1080"],["\n1\n2\n3\n"]],"L\tghs|tenpuru § bdrip hevc §p flac aac dual audio":[["","1080"],["\n01\n02\n03\n05\n07\n08\n09\n10\n11\n12\n"]],"L\tgjm|mahou shoujo ikusei keikaku special § bd §p":
-[["","720"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tgyuunyuu|active raid s§ § bd §p hevc § bit flac":[["2","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tgyuunyuu|kuutei dragons § bd §p hevc § bit flac":[["","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\theadpatter|kiss x sis s§e§ §p bluray opus§ § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tkotengars|kanokon sp§ jp dvd § bit hevc §p flac":
-[["","10","480"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tlulu|gangsta creditless op ver § bd §p hi§ flac":[["","1080","10"],["\n1\n2\n"]],"L\tlulu|heavy object creditless ed§ bd §p hi§ flac":[["","1080","10"],["\n1\n2\n"]],"L\tmd|arpeggio of blue steel nced§ §x§ blu ray aac":[["","1920","1080"],["\n01\n02\n03\n04\n"]],"L\tmottoj|ballroom e youkoso § bdrip §x§ hevc flac":[["","1920","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]
-],"L\tsaizen|kuroko s basketball bloopers s§ vol § §p":[["","","1080"],["\n1,1\n1,2\n1,3\n1,4\n1,5\n1,6\n1,7\n1,8\n1,9\n2,1\n"]],"L\tsplitterusneedo|www working s§e§ bd §p hi§ flac":[["01","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tsubsplease|nanatsu no maken ga shihai suru § §p":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n"]],"L\tsxales|dirty pair § bdrip §x§p x§ hevc flac § §":[["","1440","1080","265","2","0"]
-,["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\ttenb|xam d lost memories nced § §x§ hi§p bd ac§":[["","1280","720","10","3"],["\n01\n02\n03\n"]],"L\ttenb|xam d lost memories ncop § §x§ hi§p bd ac§":[["","1280","720","10","3"],["\n01\n02\n"]],"L\ttsundere|zero no tsukaima f § bdrip h§ §x§ flac":[["","264","1920","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tudf|tokyo ghoul § bdrip §p x§ flacx§ dual audio":
-[["","1080","264","2"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tuqw|jigoku shoujo ep§ dvdrip §p avc yuv§p§ flac":[["","576","420","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"L\tuqw|world trigger ep§ bdrip §p hevc yuv§p§ flac":[["","1080","420","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n"]
+],"B\theadpatter|kodomo no jikan s§e§ §p dvd ac§ § x§":[["01","","720","32","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\theadpatter|punch line s§e§ §p bluray opus§ § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\theadpatter|tona gura s§e§ §p bluray opus § § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\tkametsu|alderamin on the sky §v§ bd §p hi§ flac":
+[["","2","1080","10"],["\n10\n11\n"]],"B\tkawatare|guilty crown s§e§ §p bluray flac§ § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n"]],"B\tkoala|no rin s§e§ §p blu ray remux avc flac § §":[["01","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tlulu|yesterday wo utatte nced § bd §p hevc flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n"]],"B\tmarche|kemono no souja erin § bdrip §x§ x§ flac":
+[["","1920","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n"]],"B\tmoxie|denki gai no honya san § bd remux §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tmoxie|nana maru san batsu s§e§ bd remux §p flac":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tmoxie|uchouten kazoku s§e§ bd remux §p flac § §":
+[["","","1080","2","0"],["\n01,01\n01,02\n01,03\n01,04\n01,05\n01,06\n01,07\n01,08\n01,09\n01,10\n01,11\n01,12\n01,13\n02,01\n02,02\n02,03\n02,04\n02,05\n02,06\n02,07\n02,08\n02,09\n02,10\n02,11\n02,12\n"]],"B\tokaysubs|le portrait de petit cossette § dvd §p":[["","480"],["\n01\n02\n03\n"]],"B\tp§|rainbow § s§e§ §p blu ray remux avc flac § §":[["9","2010","01","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]
+],"B\tsam|densetsu no yuusha no densetsu § bd §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"B\tshimatta|kimi ni todoke §nd season § bd §p flac":[["2","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n12\n"]],"B\tsneedentric|slow loop s§e§ cr web dl §p x§ opus":[["01","","1080","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\ttrashenthusiast|aho girl nced § bdremux §p flac":[["","1080"]
+,["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\ttrashenthusiast|aho girl ncop § bdremux §p flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n"]],"B\tvanilla|sukasuka creditless ed§ bd §p hevc flac":[["","1080"],["\n01\n03\n"]],"B\tvanilla|sukasuka creditless op§ bd §p hevc flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tvirtuality|sengoku youko senma konton hen nced§":[[""],["\n1\n2\n"]],"B\tvirtuality|sengoku youko yonaoshi kyoudai hen §":
+[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tac|kamisama kiss s§ § bd §p hi§ flac dual audio":[["2","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tav§ary|shiroi suna no aquatope § web §p av§ aac":[["1","","1080","1"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"L\tdoki|shakugan no shana special § §x§ h§ dvd ac§":[["","848","480","264","3"],["\n01\n02\n03\n"]],"L\terairaws|romantic killer § §p multiple subtitle":
+[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\texileddestiny|ouran high school host club ep§ §":[["",""],["\n01,d1ab439e\n02,cd37c396\n03,5ae03aab\n04,1ca9518e\n05,c4c3bc8a\n06,1dfb3698\n07,8b127a68\n08,3b1c3575\n09,2679bbd3\n10,ff2d2f40\n11,ab20a074\n12,459b45d8\n13,d9de1587\n14,bc25ec5d\n15,e05481d5\n16,3a58cf6e\n17,819ae8a2\n18,b3178a9b\n19,0e4569c0\n20,42f88e0d\n21,c52f82af\n22,534ce67b\n23,fa5702a1\n24,e2d3e71d\n25,4ba502d3\n26,bddf19db\n"]],"L\tfinal§|servant x service § bd § bit §x§ x§ flac":
+[["8","","10","1920","1080","264"],["\n01\n02\n03\n04\n05\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tgetittwisted|samurai girls nced§ bd §p avc opus":[["","1080"],["\n1\n2\n3\n4\n5\n6\n7\n"]],"L\tgetittwisted|samurai girls ncop§ bd §p avc opus":[["","1080"],["\n1\n2\n3\n"]],"L\tghs|tenpuru § bdrip hevc §p flac aac dual audio":[["","1080"],["\n01\n02\n03\n05\n07\n08\n09\n10\n11\n12\n"]],"L\tgjm|mahou shoujo ikusei keikaku special § bd §p":[["","720"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]
+],"L\tgyuunyuu|active raid s§ § bd §p hevc § bit flac":[["2","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tgyuunyuu|kuutei dragons § bd §p hevc § bit flac":[["","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\theadpatter|kiss x sis s§e§ §p bluray opus§ § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tkotengars|kanokon sp§ jp dvd § bit hevc §p flac":[["","10","480"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
+],"L\tlulu|gangsta creditless op ver § bd §p hi§ flac":[["","1080","10"],["\n1\n2\n"]],"L\tlulu|heavy object creditless ed§ bd §p hi§ flac":[["","1080","10"],["\n1\n2\n"]],"L\tmd|arpeggio of blue steel nced§ §x§ blu ray aac":[["","1920","1080"],["\n01\n02\n03\n04\n"]],"L\tmottoj|ballroom e youkoso § bdrip §x§ hevc flac":[["","1920","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"L\tsaizen|kuroko s basketball bloopers s§ vol § §p":
+[["","","1080"],["\n1,1\n1,2\n1,3\n1,4\n1,5\n1,6\n1,7\n1,8\n1,9\n2,1\n"]],"L\tsplitterusneedo|www working s§e§ bd §p hi§ flac":[["01","","1080","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tsubsplease|nanatsu no maken ga shihai suru § §p":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n"]],"L\tsxales|dirty pair § bdrip §x§p x§ hevc flac § §":[["","1440","1080","265","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]
+],"L\ttenb|xam d lost memories nced § §x§ hi§p bd ac§":[["","1280","720","10","3"],["\n01\n02\n03\n"]],"L\ttenb|xam d lost memories ncop § §x§ hi§p bd ac§":[["","1280","720","10","3"],["\n01\n02\n"]],"L\ttsundere|zero no tsukaima f § bdrip h§ §x§ flac":[["","264","1920","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tudf|tokyo ghoul § bdrip §p x§ flacx§ dual audio":[["","1080","264","2"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tuqw|jigoku shoujo ep§ dvdrip §p avc yuv§p§ flac":
+[["","576","420","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]],"L\tuqw|world trigger ep§ bdrip §p hevc yuv§p§ flac":[["","1080","420","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n"]
 ],"L\twrathmonth|the most heretical last boss queen §":[[""],["\n10\n11\n12\n"]],"L\tyuri|himouto umaru chan s§e§ bd §p x§ §bit flac":[["01","","1080","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tyuri|vividred operation s§e§ bd §p x§ §bit flac":[["01","","1080","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\t§volt|ookami to koushinryou § § s§e§ dual audio":[["9","2024","","01",""],["\n01,01\n02,02\n03,03\n04,04\n05,05\n06,06\n07,07\n08,08\n09,09\n10,10\n11,11\n12,12\n13,13\n14,14\n15,15\n16,16\n17,17\n18,18\n19,19\n20,20\n21,21\n22,22\n23,23\n24,24\n25,25\n"]
 ]}`,
   "50": `{"B\tac|one piece s§e§ § web hevc §p multi audio subs":[["","","","1080"],["\n07,12,0207\n07,13,0208\n07,14,0209\n07,15,0210\n07,16,0211\n07,17,0212\n07,18,0213\n07,19,0214\n07,20,0215\n07,21,0216\n07,22,0217\n07,23,0218\n07,24,0219\n07,25,0220\n07,26,0221\n07,27,0222\n07,28,0223\n07,29,0224\n07,30,0225\n07,31,0226\n07,32,0227\n07,33,0228\n08,01,0229\n08,02,0230\n08,03,0231\n08,04,0232\n08,05,0233\n08,06,0234\n08,07,0235\n08,08,0236\n08,09,0237\n08,10,0238\n08,11,0239\n08,12,0240\n08,13,0241\n08,14,0242\n",
@@ -45265,9 +45093,9 @@ tolerant_template_routes := {
 [["","1080","3"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tdragonreleases|seitokai yakuindomo § § § bit bdrip hd §p":[["","2010","10","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\teldon|clean freak aoyama kun s§e§ §p cr web dl aac§ § x§":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\terairaws|kengan ashura §nd season § §p multiple subtitle":[["2","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
 ],"L\tfle|witch hat atelier s§e§ web §p hevc e ac § dual audio":[["01","","1080","3"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tgetittwisted|hozuki s coolheadedness s§e§ bd §p avc opus":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tgetittwisted|sakugan s§e§ bd §p hevc opus aac dual audio":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tghs|tenpuru specials § bdrip hevc §p flac aac dual audio":[["",
 "1080"],["\n01\n02\n"]],"L\theadpatter|the price of smiles s§e§ §p bluray opus§ § x§":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tinid§c|jojo s bizarre adventure golden wind § bd §p flac":[["4","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n"]],"L\tirizaraws|a i c o incarnation § bdrip §x§ x§ §bit flacx§":[["","1920",
-"1080","264","10","2"],["\n01\n04\n08\n12\n"]],"L\tkawatare|cleopatra d c s§e§ repack§ §p bluray flac§ § x§":[["01","","2","1080","2","0","265"],["\n02\n03\n"]],"L\tnekotan|kaguya sama love is war s§e§ bd §p x§ § bit opus":[["00","","1080","264","10"],["\n15\n16\n"]],"L\torz|nobunagun § operation stone forest part § bd §p flac":[["","","1080"],["\n11,1\n12,2\n"]],"L\tozc|mobile suit gundam wing blu ray box clean op § ver a":[[""],["\n1\n2\n"]],"L\tozc|mobile suit gundam wing blu ray box clean op § ver b":
-[[""],["\n1\n2\n"]],"L\tozc|sd gundam sangokuden brave battle warriors clean ed§":[[""],["\n1\n2\n3\n4\n"]],"L\tozc|sd gundam sangokuden brave battle warriors clean op§":[[""],["\n1\n2\n3\n4\n"]],"L\trawsmaji|rifle is beautiful bdmenu § bdrip §x§ ffv§ flac":[["","3840","2160","1"],["\n01\n02\n03\n04\n"]],"L\tredone|toheart remember my memories heart fighters § dvd":[[""],["\n01\n02\n03\n04\n05\n06\n07\n"]],"L\tsxales|dirty pair bd box cm§ bdrip §x§p x§ hevc flac § §":[["","1440","1080",
-"265","2","0"],["\n01\n02\n03\n04\n"]],"L\tvanilla|bloom into you § s§e§ bd §p hevc flac dual audio":[["2018","01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tyurasuka|magical girl site s§e§ v§ §p bluray opus § § x§":[["01","","","1080","2","0","265"],["\n01,3\n02,2\n03,2\n04,2\n05,3\n06,3\n07,2\n08,2\n09,2\n10,2\n11,2\n12,2\n"]]}`,
+"1080","264","10","2"],["\n01\n04\n08\n12\n"]],"L\tkawatare|cleopatra d c s§e§ repack§ §p bluray flac§ § x§":[["01","","2","1080","2","0","265"],["\n02\n03\n"]],"L\tnekotan|kaguya sama love is war s§e§ bd §p x§ § bit opus":[["00","","1080","264","10"],["\n15\n16\n"]],"L\torz|nobunagun § operation stone forest part § bd §p flac":[["","","1080"],["\n11,1\n12,2\n"]],"L\tozc|sd gundam sangokuden brave battle warriors clean ed§":[[""],["\n1\n2\n3\n4\n"]],"L\tozc|sd gundam sangokuden brave battle warriors clean op§":
+[[""],["\n1\n2\n3\n4\n"]],"L\trawsmaji|rifle is beautiful bdmenu § bdrip §x§ ffv§ flac":[["","3840","2160","1"],["\n01\n02\n03\n04\n"]],"L\tredone|toheart remember my memories heart fighters § dvd":[[""],["\n01\n02\n03\n04\n05\n06\n07\n"]],"L\tsxales|dirty pair bd box cm§ bdrip §x§p x§ hevc flac § §":[["","1440","1080","265","2","0"],["\n01\n02\n03\n04\n"]],"L\tvanilla|bloom into you § s§e§ bd §p hevc flac dual audio":[["2018","01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]
+],"L\tyurasuka|magical girl site s§e§ v§ §p bluray opus § § x§":[["01","","","1080","2","0","265"],["\n01,3\n02,2\n03,2\n04,2\n05,3\n06,3\n07,2\n08,2\n09,2\n10,2\n11,2\n12,2\n"]]}`,
   "59": `{"B\tanozu|dropkick on my devil § s§e§ §p cr web dl h§ aac § §":[["2018","01","","1080","264","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n"]],"B\tblackrose|elfen lied s§e§ §p bluray dual audio opus§ § x§":[["","","1080","2","0","265"],["\n00,01\n01,01\n01,02\n01,03\n01,04\n01,05\n01,06\n01,07\n01,08\n01,09\n01,10\n01,11\n01,12\n01,13\n"]],"B\tcaitsidhe|boku no kokoro no yabai yatsu § bd §p hevc opus":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]]
 ,"B\tcrucible|tokyo revengers s§e§ §p bluray remux flac§ § h §":[["03","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"B\terairaws|kanojo mo kanojo season § § §p multiple subtitle":[["2","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tfle|lycoris recoil s§edv§ §p bluray dual audio opus§ § x§":[["01","","1080","2","0","265"],["\n1\n10\n11\n12\n13\n2\n3\n4\n5\n6\n7\n8\n9\n"]],"B\tgetittwisted|kampfer s§e§ bd remux §p avc flac dual audio":
 [["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tgetittwisted|magical destroyers s§e§ bd remux §p avc flac":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tgetittwisted|senran kagura s§e§ bd §p avc opus dual audio":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\thchcsen|gundam reconguista in g s§e§ bd remux §p avc flac":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]
@@ -45505,9 +45333,10 @@ tolerant_template_routes := {
 ],"B\theadpatter|senryu girl s§e§ repack §p bluray dual audio opus§ § §bit x§":[["01","","1080","2","0","10","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\theadpatter|twin angel twinkle paradise s§e§ §p bluray remux avc flac§ §":[["01","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tkoala|legend of the galactic heroes § s§e§ repack §p blu ray opus§ § x§":[["1988","01","","720","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n"]
 ],"B\tmcballs|fullmetal alchemist brotherhood s§e§ bd §p hevc opus dual audio":[["01","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n"]],"B\tmikugang|the quintessential quintuplets s§e§ bd §p hevc flac dual audio":[["02","","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
 ],"B\tpmr|fate kaleid liner prisma illya s§e§ bd remux §p avc flac dual audio":[["","","1080"],["\n02,01\n02,02\n02,03\n02,04\n02,05\n02,06\n02,07\n02,08\n02,09\n02,10\n03,01\n03,02\n03,03\n03,04\n03,05\n03,06\n03,07\n03,08\n03,09\n03,10\n"]],"L\terairaws|enen no shouboutai san no shou § §p cr web dl avc aac multisub":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n09\n10\n11\n12\n"]],"L\terairaws|sengoku youko senma konton hen § §p cr web dl avc aac multisub":[["","1080"],["\n18\n19\n20\n22\n"]
-],"L\theadpatter|star driver takuto of the radiance s§e§ §p bluray opus§ § x§":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]],"L\tmoe|atelier escha logy alchemists of the dusk sky § bd §p x§ § bit flac":[["","1080","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tpasta|kimi to boku no saigo no senjou aruiwa sekai ga hajimaru seisen §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
-],"L\tsneed|secrets of the silent witch s§e§ §p bluray dual audio opus § § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tsomestuffs|jojo s bizarre adventure stone ocean ncop§a §x§ blu ray opus":[["","1920","1080"],["\n1\n3\n"]],"L\tsomestuffs|jojo s bizarre adventure stone ocean ncop§b §x§ blu ray opus":[["","1920","1080"],["\n1\n3\n"]],"L\tsubsplease|cheat kusushi no slow life isekai ni tsukurou drugstore § §p":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]
-],"L\ttoonshub|go for it nakamura kun s§e§ §p cr web dl dual ddp§ § h § msubs":[["01","","1080","2","0","264"],["\n01\n10\n11\n"]],"L\tyurasuka|a sign of affection s§e§ §p bluray § bit dual audio flac§ § x§":[["01","","1080","10","5","1","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tzetarebel|mobile suit gundam zz § blue corps part § bd x§ §p § bit flac":[["","","264","1080","8"],["\n30,1\n31,2\n"]]}`,
+],"L\theadpatter|mobile suit gundam wing s§e§ §p bluray dual audio opus§ § x§":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n"]],"L\theadpatter|star driver takuto of the radiance s§e§ §p bluray opus§ § x§":[["01","","1080","2","0","264"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]
+],"L\tmoe|atelier escha logy alchemists of the dusk sky § bd §p x§ § bit flac":[["","1080","264","10"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tpasta|kimi to boku no saigo no senjou aruiwa sekai ga hajimaru seisen §":[[""],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tsneed|secrets of the silent witch s§e§ §p bluray dual audio opus § § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n"]],"L\tsomestuffs|jojo s bizarre adventure stone ocean ncop§a §x§ blu ray opus":
+[["","1920","1080"],["\n1\n3\n"]],"L\tsomestuffs|jojo s bizarre adventure stone ocean ncop§b §x§ blu ray opus":[["","1920","1080"],["\n1\n3\n"]],"L\tsubsplease|cheat kusushi no slow life isekai ni tsukurou drugstore § §p":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\ttoonshub|go for it nakamura kun s§e§ §p cr web dl dual ddp§ § h § msubs":[["01","","1080","2","0","264"],["\n01\n10\n11\n"]],"L\tyurasuka|a sign of affection s§e§ §p bluray § bit dual audio flac§ § x§":
+[["01","","1080","10","5","1","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tzetarebel|mobile suit gundam zz § blue corps part § bd x§ §p § bit flac":[["","","264","1080","8"],["\n30,1\n31,2\n"]]}`,
   "74": `{"B\tcrucible|asobi asobase workshop of fun s§e§ §p bluray remux avc flac § §":[["01","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tcryooon|gakusen toshi asterisk § s§e§ §p bd remux avc pcm § § dual audio":[["2015","01","","1080","2","0"],["\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n"]],"B\tfig|my hero academia s§e§ repack §p bluray remux dual audio flac § § avc":[["06","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n"]
 ],"B\tgskkun|monster musume no iru nichijou ova § bdrip §x§ x§ flac dual audio":[["","1920","1080","264"],["\n1\n2\n"]],"B\theadpatter|darker than black s§e§ §p bluray remux avc dual audio flac§ §":[["00","","1080","2","0"],["\n02\n03\n04\n05\n"]],"B\theadpatter|private tutor to the dukes daughter s§e§ §p bluray opus§ § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n09\n10\n11\n12\n"]],"B\theadpatter|rwby ice queendom s§e§ §p bluray remux avc dual audio flac§ §":
 [["01","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tkaleidosubs|blue archive the animation s§e§ bd §p hevc x§ § bit opus § §":[["01","","1080","265","10","2","0"],["\n01\n02\n03\n05\n06\n07\n08\n09\n"]],"B\tmehul|the dreaming boy is a realist s§e§ §p bluray dual audio opus§ § x§":[["01","","1080","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"B\tmottoj|koukaku no regios nced§ feat leerin marfes r§dvd §x§ x§ hi§p flac":
