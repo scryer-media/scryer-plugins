@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.67",
-  "snapshot_sha256": "f273ab75f3e76f0f404b976131e0bf8fdb7fb9df99875ad3d6be0c057a7feae8",
+  "pack_version": "1.0.68",
+  "snapshot_sha256": "adc41fd734e73fc0ddbf51e8fbe41b5694e87a4cab4fc3252943d492504d93d7",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -5489,7 +5489,7 @@
       "alias_sources": 0,
       "entry_id": "37cmg84yfoww1yl",
       "file_sources": 1,
-      "release_id": "c8xfdpcb53woo51",
+      "release_id": "o92gxrhfh67v3n3",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -5497,7 +5497,7 @@
       "alias_sources": 0,
       "entry_id": "37cmg84yfoww1yl",
       "file_sources": 1,
-      "release_id": "f0b8xeohk8mx37b",
+      "release_id": "p3w998mb2bsgoru",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -15369,6 +15369,22 @@
       "alias_sources": 0,
       "entry_id": "8e642x06t4i5w8j",
       "file_sources": 1,
+      "release_id": "buu9wv1zl0xzxav",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8e642x06t4i5w8j",
+      "file_sources": 1,
+      "release_id": "ilpuq4imh4p47hy",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8e642x06t4i5w8j",
+      "file_sources": 1,
       "release_id": "sk9mlhxv81uj6iv",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -20081,7 +20097,23 @@
       "alias_sources": 0,
       "entry_id": "b7h7j9ti3tt87mg",
       "file_sources": 1,
+      "release_id": "8rc83w7rphzgcsx",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "b7h7j9ti3tt87mg",
+      "file_sources": 1,
       "release_id": "ykcyd7xkxtgb3zs",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "b7h7j9ti3tt87mg",
+      "file_sources": 1,
+      "release_id": "z2wqu1oxsgbe3sr",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -21153,7 +21185,23 @@
       "alias_sources": 0,
       "entry_id": "boitwyvejhlg1hx",
       "file_sources": 1,
+      "release_id": "n6lztvv9onw4yaz",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "boitwyvejhlg1hx",
+      "file_sources": 1,
       "release_id": "uix05os9nsgdbyb",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "boitwyvejhlg1hx",
+      "file_sources": 1,
+      "release_id": "vbqrtxsokbzozfy",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -29345,7 +29393,23 @@
       "alias_sources": 0,
       "entry_id": "gmpkpgbj2n3qxyx",
       "file_sources": 1,
+      "release_id": "35k6w2ew6kquzif",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "gmpkpgbj2n3qxyx",
+      "file_sources": 1,
       "release_id": "4ylxyxnb0pvgvaw",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "gmpkpgbj2n3qxyx",
+      "file_sources": 1,
+      "release_id": "mlu4pslm4dt9tkl",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -30209,7 +30273,23 @@
       "alias_sources": 0,
       "entry_id": "ha95cy74xu01oue",
       "file_sources": 1,
+      "release_id": "r8507fauvwpxzkm",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "ha95cy74xu01oue",
+      "file_sources": 1,
       "release_id": "rp1ixjwr7urmynu",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "ha95cy74xu01oue",
+      "file_sources": 1,
+      "release_id": "vw4jwdylnk9cvq3",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -44161,6 +44241,14 @@
       "alias_sources": 0,
       "entry_id": "of68jl1zrg7zzx2",
       "file_sources": 1,
+      "release_id": "0dr50tbe1vvdikp",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "of68jl1zrg7zzx2",
+      "file_sources": 1,
       "release_id": "86vmfvyqmbfekm2",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -44170,6 +44258,14 @@
       "entry_id": "of68jl1zrg7zzx2",
       "file_sources": 1,
       "release_id": "n1r9u1xqxlq7pv3",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "of68jl1zrg7zzx2",
+      "file_sources": 1,
+      "release_id": "xzqfrb1yv8uzr00",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -51655,6 +51751,118 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 12,
+      "release_id": "5bfuuf1hkmakfdw",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "5si52d6nv40wtze",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "6l4b6q65qa2x165",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "7ipkp0wv43xx77n",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "96uan9e346qbnsu",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "9god0yttzq999r0",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "bbfipfe942iwvkl",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "cc1o5jiqipt7gu3",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 12,
+      "release_id": "h5o7s8j3tvy5ght",
+      "strict_keys": 12,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "kd0xme4hf18mc0i",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "mphpo5yzdai6iqw",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "nwm9v11kqz3iff8",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "p0vhozaq1exufrl",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "s9qgx4dvrolgpo7",
+      "file_sources": 1,
+      "release_id": "xv7lorwp7lq9bh2",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "sa5croahyngeuwn",
       "file_sources": 1,
       "release_id": "0qqzj49f19akex8",
@@ -58113,7 +58321,7 @@
       "alias_sources": 0,
       "entry_id": "vw0m7ncv7733x52",
       "file_sources": 12,
-      "release_id": "0pky8w3171bvqhq",
+      "release_id": "fae4a7zhoke3fxb",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -58121,7 +58329,7 @@
       "alias_sources": 0,
       "entry_id": "vw0m7ncv7733x52",
       "file_sources": 12,
-      "release_id": "4o9ld2mq1b1f8r5",
+      "release_id": "kqgn8e70y0t8c5r",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -61593,6 +61801,14 @@
       "alias_sources": 0,
       "entry_id": "xfx6pgqngrd4ynv",
       "file_sources": 1,
+      "release_id": "bs1pdz02x4xfo4o",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xfx6pgqngrd4ynv",
+      "file_sources": 1,
       "release_id": "lsz3w8f40uocsxx",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -61602,6 +61818,14 @@
       "entry_id": "xfx6pgqngrd4ynv",
       "file_sources": 1,
       "release_id": "sjnkci87z7ke7h6",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xfx6pgqngrd4ynv",
+      "file_sources": 1,
+      "release_id": "utiulvo2ovgy6es",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -240392,6 +240616,78 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "z2bvbgij7vg2jzn",
       "source_name": "Good.Luck.Girl!.S01E13.1080p-Hi10p.BluRay.FLAC5.1.x264-MC [422CD35B].mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E01 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E02 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E03 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E04 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E05 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E06 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E07 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E08 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E09 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E10 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E11 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "s9qgx4dvrolgpo7",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "h5o7s8j3tvy5ght",
+      "source_name": "Legend of the Galactic Heroes Die Neue These S04E12 2022 1080p Bluray REMUX AVC DTS HD MA 3.1 English Subbed -ZR-.mkv"
     },
     {
       "entry_id": "sbkv8zs1merg32c",
@@ -733966,29 +734262,50 @@
   "changes": {
     "entries": {
       "added": [
-        "7cvo3c4bbfa4gkj",
-        "ki0rn4yncb02rkk"
+        "s9qgx4dvrolgpo7"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "0qx70ou3ueulzfr",
-        "9skzfzgq43rxnhm",
-        "dtwiyckz4vkwlfg",
-        "hql26eazwmueja9",
-        "ldzhf54utgv5qq9",
-        "p866yv29x0skfjf",
-        "svt2bikof8k1vw9",
-        "sy240jg16xgubvo",
-        "tt387q1kvu3hq0y",
-        "udv2fauvbcrmk0s",
-        "v6fe7wxrkhnuedx"
+        "0dr50tbe1vvdikp",
+        "35k6w2ew6kquzif",
+        "5bfuuf1hkmakfdw",
+        "5si52d6nv40wtze",
+        "6l4b6q65qa2x165",
+        "7ipkp0wv43xx77n",
+        "8rc83w7rphzgcsx",
+        "96uan9e346qbnsu",
+        "9god0yttzq999r0",
+        "bbfipfe942iwvkl",
+        "bs1pdz02x4xfo4o",
+        "buu9wv1zl0xzxav",
+        "cc1o5jiqipt7gu3",
+        "fae4a7zhoke3fxb",
+        "h5o7s8j3tvy5ght",
+        "ilpuq4imh4p47hy",
+        "kd0xme4hf18mc0i",
+        "kqgn8e70y0t8c5r",
+        "mlu4pslm4dt9tkl",
+        "mphpo5yzdai6iqw",
+        "n6lztvv9onw4yaz",
+        "nwm9v11kqz3iff8",
+        "o92gxrhfh67v3n3",
+        "p0vhozaq1exufrl",
+        "p3w998mb2bsgoru",
+        "r8507fauvwpxzkm",
+        "utiulvo2ovgy6es",
+        "vbqrtxsokbzozfy",
+        "vw4jwdylnk9cvq3",
+        "xv7lorwp7lq9bh2",
+        "xzqfrb1yv8uzr00",
+        "z2wqu1oxsgbe3sr"
       ],
       "removed": [
-        "4bwukaluo2askq0",
-        "fvswsnb19y3h20y",
-        "gnqia840cxl6f0g"
+        "0pky8w3171bvqhq",
+        "4o9ld2mq1b1f8r5",
+        "c8xfdpcb53woo51",
+        "f0b8xeohk8mx37b"
       ]
     }
   },
@@ -733996,26 +734313,26 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21316,
+        "key_count": 21332,
         "max_keys": 228,
-        "mean_keys": 60.55681818181818
+        "mean_keys": 60.60227272727273
       },
-      "direct_entries": 21316,
+      "direct_entries": 21332,
       "route_buckets": 262,
-      "source_bytes": 3055148,
-      "source_lines": 45697,
+      "source_bytes": 3057169,
+      "source_lines": 45730,
       "template_buckets": {
         "bucket_count": 262,
-        "key_count": 6760,
+        "key_count": 6763,
         "max_keys": 127,
-        "mean_keys": 25.801526717557252
+        "mean_keys": 25.81297709923664
       },
-      "template_groups": 6760,
-      "tuple_chunks": 6970
+      "template_groups": 6763,
+      "tuple_chunks": 6973
     },
     "provenance": {
-      "strict_keys": 58459,
-      "tolerant_keys": 47851
+      "strict_keys": 58490,
+      "tolerant_keys": 47870
     },
     "stale_overrides": []
   }
