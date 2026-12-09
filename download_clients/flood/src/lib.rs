@@ -78,12 +78,12 @@ struct TorrentListSummary {
 #[derive(Default, Deserialize, Clone)]
 struct FloodTorrent {
     #[serde(default, rename = "bytesDone")]
-    bytes_done: i64,
+    bytes_done: f64,
     #[serde(default)]
     directory: String,
     /// Seconds, `-1` for "infinity" (`shared/types/Torrent.ts`).
     #[serde(default)]
-    eta: i64,
+    eta: f64,
     /// The torrent's own hash as Flood knows it; the list is also keyed by it.
     #[serde(default)]
     hash: Option<String>,
@@ -94,7 +94,7 @@ struct FloodTorrent {
     #[serde(default)]
     ratio: f64,
     #[serde(default, rename = "sizeBytes")]
-    size_bytes: i64,
+    size_bytes: f64,
     #[serde(default, rename = "percentComplete")]
     percent_complete: Option<f64>,
     #[serde(default)]
@@ -102,17 +102,17 @@ struct FloodTorrent {
     #[serde(default)]
     tags: Vec<String>,
     #[serde(default, rename = "dateFinished")]
-    date_finished: Option<i64>,
+    date_finished: Option<f64>,
     #[serde(default, rename = "dateAdded")]
-    date_added: Option<i64>,
+    date_added: Option<f64>,
     #[serde(default, rename = "upTotal")]
-    up_total: Option<i64>,
+    up_total: Option<f64>,
     #[serde(default, rename = "downTotal")]
-    down_total: Option<i64>,
+    down_total: Option<f64>,
     #[serde(default, rename = "upRate")]
-    up_rate: Option<i64>,
+    up_rate: Option<f64>,
     #[serde(default, rename = "downRate")]
-    down_rate: Option<i64>,
+    down_rate: Option<f64>,
     /// Flood surfaces libtorrent's private flag as `isPrivate`; `None` when the
     /// running Flood build does not report it.
     #[serde(default, rename = "isPrivate")]
@@ -1354,9 +1354,15 @@ fn slug_tag(value: &str) -> String {
 // Item mapping
 // ---------------------------------------------------------------------------
 
+fn round_i64(value: f64) -> Option<i64> {
+    value.is_finite().then(|| value.round() as i64)
+}
+
 fn torrent_to_item(client_hash: &str, torrent: FloodTorrent, now: i64) -> PluginDownloadItem {
     let hash = normalize_hash(client_hash);
-    let remaining = (torrent.size_bytes - torrent.bytes_done).max(0);
+    let size_bytes = round_i64(torrent.size_bytes).unwrap_or(0).max(0);
+    let bytes_done = round_i64(torrent.bytes_done).unwrap_or(0).max(0);
+    let remaining = (size_bytes - bytes_done).max(0);
     let state = map_state(&torrent);
     let can_remove = derive_can_remove_with_config(&torrent, state, seed_config(&hash), now);
     let message = trimmed_non_empty(&torrent.message);
@@ -1380,10 +1386,10 @@ fn torrent_to_item(client_hash: &str, torrent: FloodTorrent, now: i64) -> Plugin
             // torrent and are only resolved for finished downloads, where they
             // matter. The download directory is not a content path.
             content_paths: Vec::new(),
-            uploaded_bytes: torrent.up_total,
-            downloaded_bytes: torrent.down_total.or(Some(torrent.bytes_done)),
-            upload_rate_bytes_per_second: torrent.up_rate,
-            download_rate_bytes_per_second: torrent.down_rate,
+            uploaded_bytes: torrent.up_total.and_then(round_i64),
+            downloaded_bytes: torrent.down_total.and_then(round_i64).or(Some(bytes_done)),
+            upload_rate_bytes_per_second: torrent.up_rate.and_then(round_i64),
+            download_rate_bytes_per_second: torrent.down_rate.and_then(round_i64),
             seed_ratio: Some(torrent.ratio),
             seed_time_seconds: seed_time_seconds(&torrent, now),
             is_private: torrent.is_private,
@@ -1391,10 +1397,10 @@ fn torrent_to_item(client_hash: &str, torrent: FloodTorrent, now: i64) -> Plugin
             status_reason: message,
             ..PluginTorrentItem::default()
         }),
-        total_size_bytes: Some(torrent.size_bytes),
+        total_size_bytes: Some(size_bytes),
         remaining_size_bytes: Some(remaining),
         // `-1` is Flood's "infinity" (`shared/types/Torrent.ts`).
-        eta_seconds: (torrent.eta > 0).then_some(torrent.eta),
+        eta_seconds: round_i64(torrent.eta).filter(|eta| *eta > 0),
         progress_percent: progress_percent(&torrent),
         // Data completeness only; whether a move is safe while seeding is
         // decided Scryer-side.
@@ -1416,6 +1422,7 @@ fn torrent_to_completed(
     let hash = normalize_hash(client_hash);
     let dest_dir = derive_import_path(&torrent, &content_paths);
     let completed_at = completed_at(&torrent);
+    let size_bytes = round_i64(torrent.size_bytes).unwrap_or(0).max(0);
     PluginCompletedDownload {
         client_item_id: hash.clone(),
         download_id: None,
@@ -1432,7 +1439,7 @@ fn torrent_to_completed(
             .iter()
             .map(|path| join_path(&torrent.directory, path))
             .collect(),
-        size_bytes: Some(torrent.size_bytes),
+        size_bytes: Some(size_bytes),
         completed_at,
         parameters: Vec::new(),
         release_name: None,
@@ -1483,6 +1490,7 @@ fn join_path(directory: &str, path: &str) -> String {
 fn added_at(torrent: &FloodTorrent) -> Option<String> {
     torrent
         .date_added
+        .and_then(round_i64)
         .filter(|added| *added > 0)
         .map(|added| added.to_string())
 }
@@ -1490,6 +1498,7 @@ fn added_at(torrent: &FloodTorrent) -> Option<String> {
 fn completed_at(torrent: &FloodTorrent) -> Option<String> {
     torrent
         .date_finished
+        .and_then(round_i64)
         .filter(|finished| *finished > 0)
         .map(|finished| finished.to_string())
 }
@@ -1500,8 +1509,8 @@ fn progress_percent(torrent: &FloodTorrent) -> Option<u8> {
         .filter(|value| value.is_finite())
         .map(|value| value.round().clamp(0.0, 100.0) as u8)
         .or_else(|| {
-            (torrent.size_bytes > 0).then(|| {
-                ((torrent.bytes_done as f64 / torrent.size_bytes as f64) * 100.0)
+            (torrent.size_bytes.is_finite() && torrent.size_bytes > 0.0).then(|| {
+                ((torrent.bytes_done / torrent.size_bytes) * 100.0)
                     .round()
                     .clamp(0.0, 100.0) as u8
             })
@@ -1598,7 +1607,10 @@ fn derive_can_remove_with_config(
     }
 
     if let (Some(finished), Some(seed_time)) = (
-        torrent.date_finished.filter(|value| *value > 0),
+        torrent
+            .date_finished
+            .and_then(round_i64)
+            .filter(|value| *value > 0),
         seed_config.seed_time_seconds,
     ) {
         return Some(now.saturating_sub(finished) >= seed_time);
@@ -1615,6 +1627,7 @@ fn derive_can_remove_with_config(
 fn seed_time_seconds(torrent: &FloodTorrent, now: i64) -> Option<i64> {
     torrent
         .date_finished
+        .and_then(round_i64)
         .filter(|finished| *finished > 0)
         .map(|finished| now.saturating_sub(finished).max(0))
 }
@@ -2131,10 +2144,10 @@ mod tests {
 
     fn torrent(status: &[&str]) -> FloodTorrent {
         FloodTorrent {
-            bytes_done: 1_000,
+            bytes_done: 1_000.0,
             directory: "/downloads".to_string(),
             name: "Movie".to_string(),
-            size_bytes: 1_000,
+            size_bytes: 1_000.0,
             status: status.iter().map(|value| (*value).to_string()).collect(),
             tags: vec!["scryer".to_string()],
             ..FloodTorrent::default()
@@ -2144,7 +2157,7 @@ mod tests {
     fn seeding_torrent(ratio: f64) -> FloodTorrent {
         FloodTorrent {
             ratio,
-            date_finished: Some(NOW - 600),
+            date_finished: Some((NOW - 600) as f64),
             ..torrent(&["complete", "seeding"])
         }
     }
@@ -2296,7 +2309,7 @@ mod tests {
     #[test]
     fn can_remove_is_false_while_downloading() {
         let item = FloodTorrent {
-            bytes_done: 400,
+            bytes_done: 400.0,
             ..torrent(&["downloading"])
         };
         assert_eq!(
@@ -2406,7 +2419,7 @@ mod tests {
     fn a_zero_finish_timestamp_is_not_a_finish_timestamp() {
         // `Flood.cs:173` guards on `DateFinished is > 0`.
         let item = FloodTorrent {
-            date_finished: Some(0),
+            date_finished: Some(0.0),
             ..seeding_torrent(0.1)
         };
         assert_eq!(completed_at(&item), None);
@@ -2436,7 +2449,7 @@ mod tests {
     #[test]
     fn seed_time_is_derived_from_date_finished() {
         let item = FloodTorrent {
-            date_finished: Some(NOW - 900),
+            date_finished: Some((NOW - 900) as f64),
             ..seeding_torrent(0.1)
         };
         assert_eq!(seed_time_seconds(&item, NOW), Some(900));
@@ -2468,12 +2481,12 @@ mod tests {
     #[test]
     fn an_infinite_eta_is_not_reported() {
         let item = FloodTorrent {
-            eta: -1,
+            eta: -1.0,
             ..torrent(&["downloading"])
         };
         assert_eq!(torrent_to_item("ABC", item, NOW).eta_seconds, None);
         let item = FloodTorrent {
-            eta: 120,
+            eta: 120.0,
             ..torrent(&["downloading"])
         };
         assert_eq!(torrent_to_item("ABC", item, NOW).eta_seconds, Some(120));
@@ -2482,18 +2495,56 @@ mod tests {
     #[test]
     fn progress_prefers_floods_own_percent_complete() {
         let item = FloodTorrent {
-            bytes_done: 0,
+            bytes_done: 0.0,
             percent_complete: Some(37.4),
             ..torrent(&["downloading"])
         };
         assert_eq!(torrent_to_item("ABC", item, NOW).progress_percent, Some(37));
         let item = FloodTorrent {
-            bytes_done: 500,
-            size_bytes: 1_000,
+            bytes_done: 500.0,
+            size_bytes: 1_000.0,
             percent_complete: None,
             ..torrent(&["downloading"])
         };
         assert_eq!(torrent_to_item("ABC", item, NOW).progress_percent, Some(50));
+    }
+
+    #[test]
+    fn fractional_numeric_fields_from_flood_gateways_parse_cleanly() {
+        // rTorrent's gateway computes `percentComplete = bytesDone / sizeBytes * 100`
+        // and `eta = (sizeBytes - bytesDone) / downRate` without rounding
+        // (`server/services/rTorrent/constants/methodCallConfigs/torrentList.ts:127-146`),
+        // and Deluge's gateway returns `dateAdded`/`dateFinished` and `eta` as raw
+        // floats (`server/services/Deluge/clientGatewayService.ts:389-424`).
+        let summary: TorrentListSummary = serde_json::from_str(
+            r#"{"id":1700000000000,"torrents":{"ABC":{
+                "bytesDone":1503238553.6,
+                "dateAdded":1700000000.25,
+                "dateFinished":1700000600.75,
+                "directory":"/downloads",
+                "downRate":1048576.5,
+                "downTotal":1503238553.6,
+                "eta":42.7,
+                "hash":"ABC",
+                "isPrivate":true,
+                "message":"",
+                "name":"Show.S01E01",
+                "percentComplete":51.116025782464615,
+                "ratio":0.25,
+                "sizeBytes":2940836352.0,
+                "status":["downloading","active"],
+                "tags":["scryer"],
+                "upRate":512.2,
+                "upTotal":375809638.4
+            }}}"#,
+        )
+        .expect("fractional Flood torrent summary must deserialize");
+        let parsed = summary.torrents.get("ABC").cloned().expect("torrent ABC");
+        let item = torrent_to_item("ABC", parsed, NOW);
+        assert_eq!(item.progress_percent, Some(51));
+        assert_eq!(item.eta_seconds, Some(43));
+        assert_eq!(item.added_at.as_deref(), Some("1700000000"));
+        assert_eq!(item.completed_at.as_deref(), Some("1700000601"));
     }
 
     #[test]
