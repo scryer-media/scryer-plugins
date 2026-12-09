@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "0ecc2efc9f2434e2390c30aa75805cf233e785dc",
+  "source_revision": "d65a3014a7e46ca11a22d6f528dc92f7a9c2638d",
   "files": [
     {
       "path": "docs/json/guide-only/language-german-and-original.json",
@@ -18226,8 +18226,8 @@
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-rlsgrp-sqp-4-ma.json",
-      "sha256": "abb1e77a765fba00bd6f9dfc76d08ed49764f7d5f9984a33539de30b87d28884",
-      "canonical_sha256": "92a87e1fd3dc53e5326b92b87cbb8036d5399055cb9d1b5ff5c83e6eaa75cbe6",
+      "sha256": "3c1dd7f27be848a2a5a3ac84e5515318a1d956c7a5473efe793280e80d596f42",
+      "canonical_sha256": "623ffe4a416e7521964c70b3960c59296becd51837c3868ea63997983f5efb97",
       "records": [
         {
           "name": "UHD Bluray RlsGrp (SQP-4 MA)",
@@ -18279,6 +18279,15 @@
               "negate": false,
               "fields": {
                 "value": "^(CtrlHD)$"
+              }
+            },
+            {
+              "name": "ATELiER",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(ATELiER)$"
               }
             },
             {
@@ -18341,8 +18350,8 @@
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-tier-01.json",
-      "sha256": "95b62d6c9ae90f3a53294cc53227e78b1534e6a42e433e3f4c3d42bbde1b6183",
-      "canonical_sha256": "b802ee819a9a72f16966194c14e2558e63f7c43529b26b669d7f8c29385720f6",
+      "sha256": "98d115d7cd3ed0ce9833c0e3266c836c8cdc13846b6066b86c1265739911aa9f",
+      "canonical_sha256": "7af43ad35fc1d8a7fb8935996dec40116332d3bde542ef9484d50cd0e7184fef",
       "records": [
         {
           "name": "UHD Bluray Tier 01",
@@ -18390,6 +18399,15 @@
               "negate": false,
               "fields": {
                 "value": 2160
+              }
+            },
+            {
+              "name": "ATELiER",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(ATELiER)$"
               }
             },
             {
@@ -19865,32 +19883,6 @@
               "negate": false,
               "fields": {
                 "value": "\\b((WiTH)[ ._-](BSL))\\b"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "path": "docs/json/radarr/cf/wrong-language.json",
-      "sha256": "428cb8a5aa0d5b4f74ac025316b50fa5858c41ab35d0486da2770b78a6ccbd0b",
-      "canonical_sha256": "eacbbf801b95d01d5d9bc0b2331f9e027977761d4e46a4084447088ccdef65a6",
-      "records": [
-        {
-          "name": "Wrong Language",
-          "trash_id": "2051402ee9ca81162017d98cbe1dff2c",
-          "trash_scores": {
-            "default": -10000
-          },
-          "specifications": [
-            {
-              "name": "Wrong Language",
-              "implementation": "LanguageSpecification",
-              "required": true,
-              "negate": true,
-              "fields": {
-                "value": -2,
-                "exceptLanguage": false
               }
             }
           ]
@@ -38178,32 +38170,6 @@
               "negate": false,
               "fields": {
                 "value": "\\b((WiTH)[ ._-](BSL))\\b"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "path": "docs/json/sonarr/cf/wrong-language.json",
-      "sha256": "f65cac1665fd14191ed58ea47fcc8c76265ebe235b46c2d1672480646c32057a",
-      "canonical_sha256": "1b24010b9b11711d2e1ce60b2e76dfe01607ee051a986b35973ad3135339f7dc",
-      "records": [
-        {
-          "name": "Wrong Language",
-          "trash_id": "1fb6283bd05ab5c6a728cb213e5d07d8",
-          "trash_scores": {
-            "default": -10000
-          },
-          "specifications": [
-            {
-              "name": "Wrong Language",
-              "implementation": "LanguageSpecification",
-              "required": true,
-              "negate": true,
-              "fields": {
-                "value": -2,
-                "exceptLanguage": false
               }
             }
           ]

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "0ecc2efc9f2434e2390c30aa75805cf233e785dc",
+  "source_revision": "d65a3014a7e46ca11a22d6f528dc92f7a9c2638d",
   "input_files": [
     {
       "path": "docs/json/guide-only/language-german-and-original.json",
@@ -856,11 +856,11 @@
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-rlsgrp-sqp-4-ma.json",
-      "sha256": "abb1e77a765fba00bd6f9dfc76d08ed49764f7d5f9984a33539de30b87d28884"
+      "sha256": "3c1dd7f27be848a2a5a3ac84e5515318a1d956c7a5473efe793280e80d596f42"
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-tier-01.json",
-      "sha256": "95b62d6c9ae90f3a53294cc53227e78b1534e6a42e433e3f4c3d42bbde1b6183"
+      "sha256": "98d115d7cd3ed0ce9833c0e3266c836c8cdc13846b6066b86c1265739911aa9f"
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-tier-02.json",
@@ -965,10 +965,6 @@
     {
       "path": "docs/json/radarr/cf/with-bsl.json",
       "sha256": "52eed4bffbcba9f93320c5eb04b4ca11daf61875292f5eec2ce958ba60f6e776"
-    },
-    {
-      "path": "docs/json/radarr/cf/wrong-language.json",
-      "sha256": "428cb8a5aa0d5b4f74ac025316b50fa5858c41ab35d0486da2770b78a6ccbd0b"
     },
     {
       "path": "docs/json/radarr/cf/x264.json",
@@ -1911,10 +1907,6 @@
       "sha256": "13ca5ded055f6717871b67c96a9cd6d0f5db7f411219ce5f476558fa3ba3f8d9"
     },
     {
-      "path": "docs/json/sonarr/cf/wrong-language.json",
-      "sha256": "f65cac1665fd14191ed58ea47fcc8c76265ebe235b46c2d1672480646c32057a"
-    },
-    {
       "path": "docs/json/sonarr/cf/x264.json",
       "sha256": "f5ecfe4d9e25cad773ddf7ef6b989f7e222224b99b3cb432221511db72b7f44f"
     },
@@ -1947,8 +1939,8 @@
     "service_alias_rules": 106,
     "token_signal_rules": 49
   },
-  "core_sha256": "a608eef74e7f657da5d72f48b5c49186979abd3b1d6ca80a98ef35473d484068",
-  "detection_sha256": "eec7cea0d24420f1097ad63d6053b102c5278c8879bce1301a2923da8f75474a",
+  "core_sha256": "29bad4a2eebe233ecf9bcc408ed021d6a6966a3c8af89e6dc0e4c37b05e41d1c",
+  "detection_sha256": "9524475c0a142ccf28ddc1f12119ac304af2fce229f152d5ef2c071f6b4c2f88",
   "ignored_records": [
     "docs/json/radarr/cf/amzn.json:WEBDL:requires_positive_title",
     "docs/json/radarr/cf/amzn.json:WEBRIP:requires_positive_title",
