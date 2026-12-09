@@ -19,7 +19,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "amenzb-subtitles"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "base64",
  "newznab-common",
@@ -929,7 +929,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "newznab-common"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "httpdate",
  "quick-xml",
