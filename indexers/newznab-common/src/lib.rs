@@ -4581,7 +4581,10 @@ fn apply_provider_extra_fields(result: &mut SearchResult) {
         result.minimum_seed_ratio = extra_f64(&result.provider_extra, "minimumratio");
     }
     if result.minimum_seed_time_minutes.is_none() {
-        result.minimum_seed_time_minutes = extra_i64(&result.provider_extra, "minimumseedtime");
+        // Torznab carries the minimum seed time in seconds; the result field
+        // is minutes. Round up, so a goal is never shorter than the tracker's.
+        result.minimum_seed_time_minutes = extra_i64(&result.provider_extra, "minimumseedtime")
+            .map(|seconds| seconds.saturating_add(59).div_euclid(60));
     }
     if result.info_hash_v1.is_none() {
         result.info_hash_v1 = extra_string(&result.provider_extra, "info_hash");
@@ -7447,7 +7450,7 @@ mod tests {
             ("downloadvolumefactor", "0"),
             ("uploadvolumefactor", "2"),
             ("minimumratio", "1.5"),
-            ("minimumseedtime", "60"),
+            ("minimumseedtime", "3600"),
             ("infohash", "ABCDEF1234567890ABCDEF1234567890ABCDEF12"),
             (
                 "magneturl",
@@ -8104,6 +8107,22 @@ mod tests {
     }
 
     #[test]
+    fn minimum_seed_time_seconds_round_up_to_whole_minutes() {
+        for (seconds, minutes) in [("0", 0), ("1", 1), ("60", 1), ("61", 2), ("604800", 10_080)] {
+            let pairs = vec![("minimumseedtime".to_string(), seconds.to_string())];
+            let mut result = make_result();
+            let mut usenet_date = None;
+            apply_standard_attrs(&pairs, &mut result, &mut usenet_date);
+            apply_provider_extra_fields(&mut result);
+            assert_eq!(
+                result.minimum_seed_time_minutes,
+                Some(minutes),
+                "{seconds}s"
+            );
+        }
+    }
+
+    #[test]
     fn xml_maps_torrent_extra_to_typed_fields() {
         let body = r#"<?xml version="1.0"?>
 <rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
@@ -8116,7 +8135,7 @@ mod tests {
     <newznab:attr name="downloadvolumefactor" value="0.5"/>
     <newznab:attr name="uploadvolumefactor" value="2"/>
     <newznab:attr name="minimumratio" value="1.5"/>
-    <newznab:attr name="minimumseedtime" value="60"/>
+    <newznab:attr name="minimumseedtime" value="604800"/>
     <newznab:attr name="infohash" value="ABCDEF1234567890ABCDEF1234567890ABCDEF12"/>
     <newznab:attr name="magneturl" value="magnet:?xt=urn:btih:abcdef"/>
     <newznab:attr name="tag" value="internal"/>
@@ -8133,7 +8152,12 @@ mod tests {
         assert_eq!(r.download_volume_factor, Some(0.5));
         assert_eq!(r.upload_volume_factor, Some(2.0));
         assert_eq!(r.minimum_seed_ratio, Some(1.5));
-        assert_eq!(r.minimum_seed_time_minutes, Some(60));
+        // Seven days in seconds, as Torznab sends it, is seven days in minutes.
+        assert_eq!(r.minimum_seed_time_minutes, Some(10_080));
+        assert_eq!(
+            r.provider_extra.get("minimumseedtime"),
+            Some(&serde_json::Value::from(604_800))
+        );
         assert_eq!(
             r.info_hash_v1.as_deref(),
             Some("abcdef1234567890abcdef1234567890abcdef12")
