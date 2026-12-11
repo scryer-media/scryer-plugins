@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.69",
-  "snapshot_sha256": "3d6404464b153f0c8fcabce69a6103a2251079731b71b2660eb5622545641955",
+  "pack_version": "1.0.70",
+  "snapshot_sha256": "c7b16338d50c53ed1aed681466746ed5390ccf93beacf0116f37b31723fe9bcc",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -16999,6 +16999,38 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "9ejz6j9euh9zpj0",
+      "file_sources": 12,
+      "release_id": "144qcgbhlwmcv1e",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "9ejz6j9euh9zpj0",
+      "file_sources": 12,
+      "release_id": "42kjq5qr4wbjb84",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "9ejz6j9euh9zpj0",
+      "file_sources": 12,
+      "release_id": "vp1veohalmk75at",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "9ejz6j9euh9zpj0",
+      "file_sources": 12,
+      "release_id": "zg3icyx47ignbq2",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "9f2lu66snjmresm",
       "file_sources": 11,
       "release_id": "kp6z5i0i5bj12m0",
@@ -23153,7 +23185,7 @@
       "alias_sources": 0,
       "entry_id": "cxbs0rkm75hmxb3",
       "file_sources": 1,
-      "release_id": "8mz3m9ww6xtce4b",
+      "release_id": "1o0lhvxtaax1bsw",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -23161,7 +23193,7 @@
       "alias_sources": 0,
       "entry_id": "cxbs0rkm75hmxb3",
       "file_sources": 1,
-      "release_id": "hmqeg4wfq5ck6f3",
+      "release_id": "qdphv513rlzejhk",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -55578,6 +55610,14 @@
       "entry_id": "u7cf1qrxnug3oxg",
       "file_sources": 13,
       "release_id": "89yltxys7mkk4t6",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "u7cf1qrxnug3oxg",
+      "file_sources": 13,
+      "release_id": "hmrlrh3ab94z09l",
       "strict_keys": 13,
       "tolerant_keys": 13
     },
@@ -222852,20 +222892,20 @@
     {
       "entry_id": "pzs7yj99mnna3fj",
       "reason": "non_release_file",
-      "release_id": "ae931hj87b9lcl7",
-      "source_name": "Extras/[FLE] Sakamoto Days - S01NCED1 (BD 1080p HEVC FLAC) [309DFF04].mkv"
+      "release_id": "dgznfqn31ogt0cm",
+      "source_name": "Extras/[FLE] Sakamoto Days - S01NCED1v2 (BD 1080p HEVC Opus) [B102D577].mkv"
     },
     {
       "entry_id": "pzs7yj99mnna3fj",
       "reason": "non_release_file",
-      "release_id": "ae931hj87b9lcl7",
-      "source_name": "Extras/[FLE] Sakamoto Days - S01NCED2 (BD 1080p HEVC FLAC) [3A4C59CC].mkv"
+      "release_id": "dgznfqn31ogt0cm",
+      "source_name": "Extras/[FLE] Sakamoto Days - S01NCED2v2 (BD 1080p HEVC Opus) [423F15AC].mkv"
     },
     {
       "entry_id": "pzs7yj99mnna3fj",
       "reason": "non_release_file",
-      "release_id": "ae931hj87b9lcl7",
-      "source_name": "Extras/[FLE] Sakamoto Days - S01NCOP1 (BD 1080p HEVC FLAC) [C6187A2F].mkv"
+      "release_id": "dgznfqn31ogt0cm",
+      "source_name": "Extras/[FLE] Sakamoto Days - S01NCOP1v2 (BD 1080p HEVC Opus) [DBC18A88].mkv"
     },
     {
       "entry_id": "q38cgqxu0o1rwys",
@@ -242040,14 +242080,14 @@
     {
       "entry_id": "skeutvu7pb5fxyu",
       "reason": "non_release_file",
-      "release_id": "yqbfl6zddcsetvb",
-      "source_name": "Extras/[FLE] Sakamoto Days - S01NCED3 (BD 1080p HEVC FLAC) [189565EC].mkv"
+      "release_id": "kofnnnhsdmh7wsj",
+      "source_name": "Extras/[FLE] Sakamoto Days - S01NCED3v2 (BD 1080p HEVC Opus) [BC502276].mkv"
     },
     {
       "entry_id": "skeutvu7pb5fxyu",
       "reason": "non_release_file",
-      "release_id": "yqbfl6zddcsetvb",
-      "source_name": "Extras/[FLE] Sakamoto Days - S01NCOP2 (BD 1080p HEVC FLAC) [008DEE0C].mkv"
+      "release_id": "kofnnnhsdmh7wsj",
+      "source_name": "Extras/[FLE] Sakamoto Days - S01NCOP2v2 (BD 1080p HEVC Opus) [83372F42].mkv"
     },
     {
       "entry_id": "smla4ytl4nocbg8",
@@ -330267,26 +330307,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E01 (BD 1080p HEVC FLAC) [Dual Audio] [0D24865C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E01v2 (BD 1080p HEVC Opus) [Dual Audio] [B29371A1].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E01 (BD 1080p HEVC FLAC) [Dual Audio] [0D24865C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E01v2 (BD 1080p HEVC Opus) [Dual Audio] [B29371A1].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E01 (BD 1080p HEVC FLAC) [Dual Audio] [0D24865C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E01v2 (BD 1080p HEVC Opus) [Dual Audio] [B29371A1].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e01 (bd 1080p hevc flac) [dual audio] [0d24865c]",
+      "key": "[fle] sakamoto days - s01e01v2 (bd 1080p hevc opus) [dual audio] [b29371a1]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330295,26 +330335,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E02 (BD 1080p HEVC FLAC) [Dual Audio] [588447F8].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E02v2 (BD 1080p HEVC Opus) [Dual Audio] [D9146510].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E02 (BD 1080p HEVC FLAC) [Dual Audio] [588447F8].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E02v2 (BD 1080p HEVC Opus) [Dual Audio] [D9146510].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E02 (BD 1080p HEVC FLAC) [Dual Audio] [588447F8].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E02v2 (BD 1080p HEVC Opus) [Dual Audio] [D9146510].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e02 (bd 1080p hevc flac) [dual audio] [588447f8]",
+      "key": "[fle] sakamoto days - s01e02v2 (bd 1080p hevc opus) [dual audio] [d9146510]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330323,26 +330363,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E03 (BD 1080p HEVC FLAC) [Dual Audio] [8B6005C4].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E03v2 (BD 1080p HEVC Opus) [Dual Audio] [7E0A37D6].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E03 (BD 1080p HEVC FLAC) [Dual Audio] [8B6005C4].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E03v2 (BD 1080p HEVC Opus) [Dual Audio] [7E0A37D6].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E03 (BD 1080p HEVC FLAC) [Dual Audio] [8B6005C4].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E03v2 (BD 1080p HEVC Opus) [Dual Audio] [7E0A37D6].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e03 (bd 1080p hevc flac) [dual audio] [8b6005c4]",
+      "key": "[fle] sakamoto days - s01e03v2 (bd 1080p hevc opus) [dual audio] [7e0a37d6]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330351,26 +330391,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E04 (BD 1080p HEVC FLAC) [Dual Audio] [E2D14FCF].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E04v2 (BD 1080p HEVC Opus) [Dual Audio] [9721A733].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E04 (BD 1080p HEVC FLAC) [Dual Audio] [E2D14FCF].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E04v2 (BD 1080p HEVC Opus) [Dual Audio] [9721A733].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E04 (BD 1080p HEVC FLAC) [Dual Audio] [E2D14FCF].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E04v2 (BD 1080p HEVC Opus) [Dual Audio] [9721A733].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e04 (bd 1080p hevc flac) [dual audio] [e2d14fcf]",
+      "key": "[fle] sakamoto days - s01e04v2 (bd 1080p hevc opus) [dual audio] [9721a733]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330379,26 +330419,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E05 (BD 1080p HEVC FLAC) [Dual Audio] [27090275].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E05v2 (BD 1080p HEVC Opus) [Dual Audio] [BE12F409].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E05 (BD 1080p HEVC FLAC) [Dual Audio] [27090275].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E05v2 (BD 1080p HEVC Opus) [Dual Audio] [BE12F409].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E05 (BD 1080p HEVC FLAC) [Dual Audio] [27090275].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E05v2 (BD 1080p HEVC Opus) [Dual Audio] [BE12F409].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e05 (bd 1080p hevc flac) [dual audio] [27090275]",
+      "key": "[fle] sakamoto days - s01e05v2 (bd 1080p hevc opus) [dual audio] [be12f409]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330407,26 +330447,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E06 (BD 1080p HEVC FLAC) [Dual Audio] [A9F07EB0].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E06v2 (BD 1080p HEVC Opus) [Dual Audio] [01043982].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E06 (BD 1080p HEVC FLAC) [Dual Audio] [A9F07EB0].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E06v2 (BD 1080p HEVC Opus) [Dual Audio] [01043982].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E06 (BD 1080p HEVC FLAC) [Dual Audio] [A9F07EB0].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E06v2 (BD 1080p HEVC Opus) [Dual Audio] [01043982].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e06 (bd 1080p hevc flac) [dual audio] [a9f07eb0]",
+      "key": "[fle] sakamoto days - s01e06v2 (bd 1080p hevc opus) [dual audio] [01043982]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330435,26 +330475,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E07 (BD 1080p HEVC FLAC) [Dual Audio] [BDA3D75F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E07v2 (BD 1080p HEVC Opus) [Dual Audio] [B1193E9A].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E07 (BD 1080p HEVC FLAC) [Dual Audio] [BDA3D75F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E07v2 (BD 1080p HEVC Opus) [Dual Audio] [B1193E9A].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E07 (BD 1080p HEVC FLAC) [Dual Audio] [BDA3D75F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E07v2 (BD 1080p HEVC Opus) [Dual Audio] [B1193E9A].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e07 (bd 1080p hevc flac) [dual audio] [bda3d75f]",
+      "key": "[fle] sakamoto days - s01e07v2 (bd 1080p hevc opus) [dual audio] [b1193e9a]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330463,26 +330503,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E08 (BD 1080p HEVC FLAC) [Dual Audio] [0A891B9B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E08v2 (BD 1080p HEVC Opus) [Dual Audio] [D47383B2].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E08 (BD 1080p HEVC FLAC) [Dual Audio] [0A891B9B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E08v2 (BD 1080p HEVC Opus) [Dual Audio] [D47383B2].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E08 (BD 1080p HEVC FLAC) [Dual Audio] [0A891B9B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E08v2 (BD 1080p HEVC Opus) [Dual Audio] [D47383B2].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e08 (bd 1080p hevc flac) [dual audio] [0a891b9b]",
+      "key": "[fle] sakamoto days - s01e08v2 (bd 1080p hevc opus) [dual audio] [d47383b2]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330491,26 +330531,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E09 (BD 1080p HEVC FLAC) [Dual Audio] [C1C399A5].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E09v2 (BD 1080p HEVC Opus) [Dual Audio] [9A55FB15].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E09 (BD 1080p HEVC FLAC) [Dual Audio] [C1C399A5].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E09v2 (BD 1080p HEVC Opus) [Dual Audio] [9A55FB15].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E09 (BD 1080p HEVC FLAC) [Dual Audio] [C1C399A5].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E09v2 (BD 1080p HEVC Opus) [Dual Audio] [9A55FB15].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e09 (bd 1080p hevc flac) [dual audio] [c1c399a5]",
+      "key": "[fle] sakamoto days - s01e09v2 (bd 1080p hevc opus) [dual audio] [9a55fb15]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330519,26 +330559,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E10 (BD 1080p HEVC FLAC) [Dual Audio] [37A46177].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E10v2 (BD 1080p HEVC Opus) [Dual Audio] [79671DC9].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E10 (BD 1080p HEVC FLAC) [Dual Audio] [37A46177].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E10v2 (BD 1080p HEVC Opus) [Dual Audio] [79671DC9].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E10 (BD 1080p HEVC FLAC) [Dual Audio] [37A46177].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E10v2 (BD 1080p HEVC Opus) [Dual Audio] [79671DC9].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e10 (bd 1080p hevc flac) [dual audio] [37a46177]",
+      "key": "[fle] sakamoto days - s01e10v2 (bd 1080p hevc opus) [dual audio] [79671dc9]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330547,26 +330587,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E11 (BD 1080p HEVC FLAC) [Dual Audio] [5DBBA2FC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E11v2 (BD 1080p HEVC Opus) [Dual Audio] [30864EA1].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E11 (BD 1080p HEVC FLAC) [Dual Audio] [5DBBA2FC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E11v2 (BD 1080p HEVC Opus) [Dual Audio] [30864EA1].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E11 (BD 1080p HEVC FLAC) [Dual Audio] [5DBBA2FC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E11v2 (BD 1080p HEVC Opus) [Dual Audio] [30864EA1].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e11 (bd 1080p hevc flac) [dual audio] [5dbba2fc]",
+      "key": "[fle] sakamoto days - s01e11v2 (bd 1080p hevc opus) [dual audio] [30864ea1]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330575,26 +330615,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E12 (BD 1080p HEVC FLAC) [Dual Audio] [E7DC1BF3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E12v2 (BD 1080p HEVC Opus) [Dual Audio] [320F3D09].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E12 (BD 1080p HEVC FLAC) [Dual Audio] [E7DC1BF3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E12v2 (BD 1080p HEVC Opus) [Dual Audio] [320F3D09].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E12 (BD 1080p HEVC FLAC) [Dual Audio] [E7DC1BF3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E12v2 (BD 1080p HEVC Opus) [Dual Audio] [320F3D09].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e12 (bd 1080p hevc flac) [dual audio] [e7dc1bf3]",
+      "key": "[fle] sakamoto days - s01e12v2 (bd 1080p hevc opus) [dual audio] [320f3d09]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330603,26 +330643,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E13 (BD 1080p HEVC FLAC) [Dual Audio] [B1A28DC3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E13v2 (BD 1080p HEVC Opus) [Dual Audio] [234A3DD6].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E13 (BD 1080p HEVC FLAC) [Dual Audio] [B1A28DC3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E13v2 (BD 1080p HEVC Opus) [Dual Audio] [234A3DD6].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E13 (BD 1080p HEVC FLAC) [Dual Audio] [B1A28DC3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E13v2 (BD 1080p HEVC Opus) [Dual Audio] [234A3DD6].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e13 (bd 1080p hevc flac) [dual audio] [b1a28dc3]",
+      "key": "[fle] sakamoto days - s01e13v2 (bd 1080p hevc opus) [dual audio] [234a3dd6]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330631,26 +330671,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E14 (BD 1080p HEVC FLAC) [Dual Audio] [705252B7].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E14v2 (BD 1080p HEVC Opus) [Dual Audio] [14B3FE9B].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E14 (BD 1080p HEVC FLAC) [Dual Audio] [705252B7].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E14v2 (BD 1080p HEVC Opus) [Dual Audio] [14B3FE9B].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E14 (BD 1080p HEVC FLAC) [Dual Audio] [705252B7].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E14v2 (BD 1080p HEVC Opus) [Dual Audio] [14B3FE9B].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e14 (bd 1080p hevc flac) [dual audio] [705252b7]",
+      "key": "[fle] sakamoto days - s01e14v2 (bd 1080p hevc opus) [dual audio] [14b3fe9b]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330659,26 +330699,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E15 (BD 1080p HEVC FLAC) [Dual Audio] [D24C911B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E15v2 (BD 1080p HEVC Opus) [Dual Audio] [F670B023].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E15 (BD 1080p HEVC FLAC) [Dual Audio] [D24C911B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E15v2 (BD 1080p HEVC Opus) [Dual Audio] [F670B023].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E15 (BD 1080p HEVC FLAC) [Dual Audio] [D24C911B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E15v2 (BD 1080p HEVC Opus) [Dual Audio] [F670B023].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e15 (bd 1080p hevc flac) [dual audio] [d24c911b]",
+      "key": "[fle] sakamoto days - s01e15v2 (bd 1080p hevc opus) [dual audio] [f670b023]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330687,26 +330727,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E16 (BD 1080p HEVC FLAC) [Dual Audio] [1F2C57DA].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E16v2 (BD 1080p HEVC Opus) [Dual Audio] [0C705FC9].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E16 (BD 1080p HEVC FLAC) [Dual Audio] [1F2C57DA].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E16v2 (BD 1080p HEVC Opus) [Dual Audio] [0C705FC9].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E16 (BD 1080p HEVC FLAC) [Dual Audio] [1F2C57DA].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E16v2 (BD 1080p HEVC Opus) [Dual Audio] [0C705FC9].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e16 (bd 1080p hevc flac) [dual audio] [1f2c57da]",
+      "key": "[fle] sakamoto days - s01e16v2 (bd 1080p hevc opus) [dual audio] [0c705fc9]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330715,26 +330755,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E17 (BD 1080p HEVC FLAC) [Dual Audio] [03FCF620].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E17v2 (BD 1080p HEVC Opus) [Dual Audio] [905BDE8E].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E17 (BD 1080p HEVC FLAC) [Dual Audio] [03FCF620].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E17v2 (BD 1080p HEVC Opus) [Dual Audio] [905BDE8E].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E17 (BD 1080p HEVC FLAC) [Dual Audio] [03FCF620].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E17v2 (BD 1080p HEVC Opus) [Dual Audio] [905BDE8E].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e17 (bd 1080p hevc flac) [dual audio] [03fcf620]",
+      "key": "[fle] sakamoto days - s01e17v2 (bd 1080p hevc opus) [dual audio] [905bde8e]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330743,26 +330783,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E18 (BD 1080p HEVC FLAC) [Dual Audio] [CFB07211].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E18v2 (BD 1080p HEVC Opus) [Dual Audio] [C999F8F8].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E18 (BD 1080p HEVC FLAC) [Dual Audio] [CFB07211].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E18v2 (BD 1080p HEVC Opus) [Dual Audio] [C999F8F8].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E18 (BD 1080p HEVC FLAC) [Dual Audio] [CFB07211].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E18v2 (BD 1080p HEVC Opus) [Dual Audio] [C999F8F8].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e18 (bd 1080p hevc flac) [dual audio] [cfb07211]",
+      "key": "[fle] sakamoto days - s01e18v2 (bd 1080p hevc opus) [dual audio] [c999f8f8]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330771,26 +330811,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E19 (BD 1080p HEVC FLAC) [Dual Audio] [20747451].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E19v2 (BD 1080p HEVC Opus) [Dual Audio] [FCD1EE01].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E19 (BD 1080p HEVC FLAC) [Dual Audio] [20747451].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E19v2 (BD 1080p HEVC Opus) [Dual Audio] [FCD1EE01].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E19 (BD 1080p HEVC FLAC) [Dual Audio] [20747451].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E19v2 (BD 1080p HEVC Opus) [Dual Audio] [FCD1EE01].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e19 (bd 1080p hevc flac) [dual audio] [20747451]",
+      "key": "[fle] sakamoto days - s01e19v2 (bd 1080p hevc opus) [dual audio] [fcd1ee01]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330799,26 +330839,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E20 (BD 1080p HEVC FLAC) [Dual Audio] [49083FD2].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E20v2 (BD 1080p HEVC Opus) [Dual Audio] [C4CA4622].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E20 (BD 1080p HEVC FLAC) [Dual Audio] [49083FD2].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E20v2 (BD 1080p HEVC Opus) [Dual Audio] [C4CA4622].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E20 (BD 1080p HEVC FLAC) [Dual Audio] [49083FD2].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E20v2 (BD 1080p HEVC Opus) [Dual Audio] [C4CA4622].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e20 (bd 1080p hevc flac) [dual audio] [49083fd2]",
+      "key": "[fle] sakamoto days - s01e20v2 (bd 1080p hevc opus) [dual audio] [c4ca4622]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330827,26 +330867,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E21 (BD 1080p HEVC FLAC) [Dual Audio] [DA846C21].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E21v2 (BD 1080p HEVC Opus) [Dual Audio] [5181D4EA].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E21 (BD 1080p HEVC FLAC) [Dual Audio] [DA846C21].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E21v2 (BD 1080p HEVC Opus) [Dual Audio] [5181D4EA].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E21 (BD 1080p HEVC FLAC) [Dual Audio] [DA846C21].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E21v2 (BD 1080p HEVC Opus) [Dual Audio] [5181D4EA].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e21 (bd 1080p hevc flac) [dual audio] [da846c21]",
+      "key": "[fle] sakamoto days - s01e21v2 (bd 1080p hevc opus) [dual audio] [5181d4ea]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330855,26 +330895,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E22 (BD 1080p HEVC FLAC) [Dual Audio] [50DA293F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E22v2 (BD 1080p HEVC Opus) [Dual Audio] [C2E6DC38].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E22 (BD 1080p HEVC FLAC) [Dual Audio] [50DA293F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E22v2 (BD 1080p HEVC Opus) [Dual Audio] [C2E6DC38].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E22 (BD 1080p HEVC FLAC) [Dual Audio] [50DA293F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E22v2 (BD 1080p HEVC Opus) [Dual Audio] [C2E6DC38].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01e22 (bd 1080p hevc flac) [dual audio] [50da293f]",
+      "key": "[fle] sakamoto days - s01e22v2 (bd 1080p hevc opus) [dual audio] [c2e6dc38]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330883,19 +330923,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED1 (BD 1080p HEVC FLAC) [309DFF04].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED1v2 (BD 1080p HEVC Opus) [B102D577].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED1 (BD 1080p HEVC FLAC) [309DFF04].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED1v2 (BD 1080p HEVC Opus) [B102D577].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01nced1 (bd 1080p hevc flac) [309dff04]",
+      "key": "[fle] sakamoto days - s01nced1v2 (bd 1080p hevc opus) [b102d577]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330904,19 +330944,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED2 (BD 1080p HEVC FLAC) [3A4C59CC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED2v2 (BD 1080p HEVC Opus) [423F15AC].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED2 (BD 1080p HEVC FLAC) [3A4C59CC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED2v2 (BD 1080p HEVC Opus) [423F15AC].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01nced2 (bd 1080p hevc flac) [3a4c59cc]",
+      "key": "[fle] sakamoto days - s01nced2v2 (bd 1080p hevc opus) [423f15ac]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330925,19 +330965,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED3 (BD 1080p HEVC FLAC) [189565EC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED3v2 (BD 1080p HEVC Opus) [BC502276].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED3 (BD 1080p HEVC FLAC) [189565EC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED3v2 (BD 1080p HEVC Opus) [BC502276].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01nced3 (bd 1080p hevc flac) [189565ec]",
+      "key": "[fle] sakamoto days - s01nced3v2 (bd 1080p hevc opus) [bc502276]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330946,19 +330986,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCOP1 (BD 1080p HEVC FLAC) [C6187A2F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCOP1v2 (BD 1080p HEVC Opus) [DBC18A88].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCOP1 (BD 1080p HEVC FLAC) [C6187A2F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCOP1v2 (BD 1080p HEVC Opus) [DBC18A88].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01ncop1 (bd 1080p hevc flac) [c6187a2f]",
+      "key": "[fle] sakamoto days - s01ncop1v2 (bd 1080p hevc opus) [dbc18a88]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -330967,19 +331007,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCOP2 (BD 1080p HEVC FLAC) [008DEE0C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCOP2v2 (BD 1080p HEVC Opus) [83372F42].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCOP2 (BD 1080p HEVC FLAC) [008DEE0C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCOP2v2 (BD 1080p HEVC Opus) [83372F42].mkv"
         }
       ],
-      "key": "[fle] sakamoto days - s01ncop2 (bd 1080p hevc flac) [008dee0c]",
+      "key": "[fle] sakamoto days - s01ncop2v2 (bd 1080p hevc opus) [83372f42]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578599,26 +578639,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E01 (BD 1080p HEVC FLAC) [Dual Audio] [0D24865C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E01v2 (BD 1080p HEVC Opus) [Dual Audio] [B29371A1].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E01 (BD 1080p HEVC FLAC) [Dual Audio] [0D24865C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E01v2 (BD 1080p HEVC Opus) [Dual Audio] [B29371A1].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E01 (BD 1080p HEVC FLAC) [Dual Audio] [0D24865C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E01v2 (BD 1080p HEVC Opus) [Dual Audio] [B29371A1].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e01 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e01v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578627,26 +578667,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E02 (BD 1080p HEVC FLAC) [Dual Audio] [588447F8].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E02v2 (BD 1080p HEVC Opus) [Dual Audio] [D9146510].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E02 (BD 1080p HEVC FLAC) [Dual Audio] [588447F8].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E02v2 (BD 1080p HEVC Opus) [Dual Audio] [D9146510].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E02 (BD 1080p HEVC FLAC) [Dual Audio] [588447F8].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E02v2 (BD 1080p HEVC Opus) [Dual Audio] [D9146510].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e02 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e02v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578655,26 +578695,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E03 (BD 1080p HEVC FLAC) [Dual Audio] [8B6005C4].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E03v2 (BD 1080p HEVC Opus) [Dual Audio] [7E0A37D6].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E03 (BD 1080p HEVC FLAC) [Dual Audio] [8B6005C4].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E03v2 (BD 1080p HEVC Opus) [Dual Audio] [7E0A37D6].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E03 (BD 1080p HEVC FLAC) [Dual Audio] [8B6005C4].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E03v2 (BD 1080p HEVC Opus) [Dual Audio] [7E0A37D6].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e03 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e03v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578683,26 +578723,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E04 (BD 1080p HEVC FLAC) [Dual Audio] [E2D14FCF].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E04v2 (BD 1080p HEVC Opus) [Dual Audio] [9721A733].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E04 (BD 1080p HEVC FLAC) [Dual Audio] [E2D14FCF].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E04v2 (BD 1080p HEVC Opus) [Dual Audio] [9721A733].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E04 (BD 1080p HEVC FLAC) [Dual Audio] [E2D14FCF].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E04v2 (BD 1080p HEVC Opus) [Dual Audio] [9721A733].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e04 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e04v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578711,26 +578751,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E05 (BD 1080p HEVC FLAC) [Dual Audio] [27090275].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E05v2 (BD 1080p HEVC Opus) [Dual Audio] [BE12F409].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E05 (BD 1080p HEVC FLAC) [Dual Audio] [27090275].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E05v2 (BD 1080p HEVC Opus) [Dual Audio] [BE12F409].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E05 (BD 1080p HEVC FLAC) [Dual Audio] [27090275].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E05v2 (BD 1080p HEVC Opus) [Dual Audio] [BE12F409].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e05 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e05v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578739,26 +578779,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E06 (BD 1080p HEVC FLAC) [Dual Audio] [A9F07EB0].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E06v2 (BD 1080p HEVC Opus) [Dual Audio] [01043982].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E06 (BD 1080p HEVC FLAC) [Dual Audio] [A9F07EB0].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E06v2 (BD 1080p HEVC Opus) [Dual Audio] [01043982].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E06 (BD 1080p HEVC FLAC) [Dual Audio] [A9F07EB0].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E06v2 (BD 1080p HEVC Opus) [Dual Audio] [01043982].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e06 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e06v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578767,26 +578807,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E07 (BD 1080p HEVC FLAC) [Dual Audio] [BDA3D75F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E07v2 (BD 1080p HEVC Opus) [Dual Audio] [B1193E9A].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E07 (BD 1080p HEVC FLAC) [Dual Audio] [BDA3D75F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E07v2 (BD 1080p HEVC Opus) [Dual Audio] [B1193E9A].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E07 (BD 1080p HEVC FLAC) [Dual Audio] [BDA3D75F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E07v2 (BD 1080p HEVC Opus) [Dual Audio] [B1193E9A].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e07 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e07v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578795,26 +578835,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E08 (BD 1080p HEVC FLAC) [Dual Audio] [0A891B9B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E08v2 (BD 1080p HEVC Opus) [Dual Audio] [D47383B2].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E08 (BD 1080p HEVC FLAC) [Dual Audio] [0A891B9B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E08v2 (BD 1080p HEVC Opus) [Dual Audio] [D47383B2].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E08 (BD 1080p HEVC FLAC) [Dual Audio] [0A891B9B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E08v2 (BD 1080p HEVC Opus) [Dual Audio] [D47383B2].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e08 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e08v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578823,26 +578863,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E09 (BD 1080p HEVC FLAC) [Dual Audio] [C1C399A5].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E09v2 (BD 1080p HEVC Opus) [Dual Audio] [9A55FB15].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E09 (BD 1080p HEVC FLAC) [Dual Audio] [C1C399A5].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E09v2 (BD 1080p HEVC Opus) [Dual Audio] [9A55FB15].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E09 (BD 1080p HEVC FLAC) [Dual Audio] [C1C399A5].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E09v2 (BD 1080p HEVC Opus) [Dual Audio] [9A55FB15].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e09 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e09v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578851,26 +578891,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E10 (BD 1080p HEVC FLAC) [Dual Audio] [37A46177].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E10v2 (BD 1080p HEVC Opus) [Dual Audio] [79671DC9].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E10 (BD 1080p HEVC FLAC) [Dual Audio] [37A46177].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E10v2 (BD 1080p HEVC Opus) [Dual Audio] [79671DC9].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E10 (BD 1080p HEVC FLAC) [Dual Audio] [37A46177].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E10v2 (BD 1080p HEVC Opus) [Dual Audio] [79671DC9].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e10 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e10v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578879,26 +578919,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "ae931hj87b9lcl7",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E11 (BD 1080p HEVC FLAC) [Dual Audio] [5DBBA2FC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E11v2 (BD 1080p HEVC Opus) [Dual Audio] [30864EA1].mkv"
         },
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "dgznfqn31ogt0cm",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E11 (BD 1080p HEVC FLAC) [Dual Audio] [5DBBA2FC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E11v2 (BD 1080p HEVC Opus) [Dual Audio] [30864EA1].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E11 (BD 1080p HEVC FLAC) [Dual Audio] [5DBBA2FC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E11v2 (BD 1080p HEVC Opus) [Dual Audio] [30864EA1].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e11 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e11v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578907,26 +578947,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E12 (BD 1080p HEVC FLAC) [Dual Audio] [E7DC1BF3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E12v2 (BD 1080p HEVC Opus) [Dual Audio] [320F3D09].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E12 (BD 1080p HEVC FLAC) [Dual Audio] [E7DC1BF3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E12v2 (BD 1080p HEVC Opus) [Dual Audio] [320F3D09].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E12 (BD 1080p HEVC FLAC) [Dual Audio] [E7DC1BF3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E12v2 (BD 1080p HEVC Opus) [Dual Audio] [320F3D09].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e12 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e12v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578935,26 +578975,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E13 (BD 1080p HEVC FLAC) [Dual Audio] [B1A28DC3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E13v2 (BD 1080p HEVC Opus) [Dual Audio] [234A3DD6].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E13 (BD 1080p HEVC FLAC) [Dual Audio] [B1A28DC3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E13v2 (BD 1080p HEVC Opus) [Dual Audio] [234A3DD6].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E13 (BD 1080p HEVC FLAC) [Dual Audio] [B1A28DC3].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E13v2 (BD 1080p HEVC Opus) [Dual Audio] [234A3DD6].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e13 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e13v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578963,26 +579003,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E14 (BD 1080p HEVC FLAC) [Dual Audio] [705252B7].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E14v2 (BD 1080p HEVC Opus) [Dual Audio] [14B3FE9B].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E14 (BD 1080p HEVC FLAC) [Dual Audio] [705252B7].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E14v2 (BD 1080p HEVC Opus) [Dual Audio] [14B3FE9B].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E14 (BD 1080p HEVC FLAC) [Dual Audio] [705252B7].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E14v2 (BD 1080p HEVC Opus) [Dual Audio] [14B3FE9B].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e14 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e14v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -578991,26 +579031,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E15 (BD 1080p HEVC FLAC) [Dual Audio] [D24C911B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E15v2 (BD 1080p HEVC Opus) [Dual Audio] [F670B023].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E15 (BD 1080p HEVC FLAC) [Dual Audio] [D24C911B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E15v2 (BD 1080p HEVC Opus) [Dual Audio] [F670B023].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E15 (BD 1080p HEVC FLAC) [Dual Audio] [D24C911B].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E15v2 (BD 1080p HEVC Opus) [Dual Audio] [F670B023].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e15 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e15v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579019,26 +579059,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E16 (BD 1080p HEVC FLAC) [Dual Audio] [1F2C57DA].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E16v2 (BD 1080p HEVC Opus) [Dual Audio] [0C705FC9].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E16 (BD 1080p HEVC FLAC) [Dual Audio] [1F2C57DA].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E16v2 (BD 1080p HEVC Opus) [Dual Audio] [0C705FC9].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E16 (BD 1080p HEVC FLAC) [Dual Audio] [1F2C57DA].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E16v2 (BD 1080p HEVC Opus) [Dual Audio] [0C705FC9].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e16 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e16v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579047,26 +579087,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E17 (BD 1080p HEVC FLAC) [Dual Audio] [03FCF620].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E17v2 (BD 1080p HEVC Opus) [Dual Audio] [905BDE8E].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E17 (BD 1080p HEVC FLAC) [Dual Audio] [03FCF620].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E17v2 (BD 1080p HEVC Opus) [Dual Audio] [905BDE8E].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E17 (BD 1080p HEVC FLAC) [Dual Audio] [03FCF620].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E17v2 (BD 1080p HEVC Opus) [Dual Audio] [905BDE8E].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e17 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e17v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579075,26 +579115,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E18 (BD 1080p HEVC FLAC) [Dual Audio] [CFB07211].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E18v2 (BD 1080p HEVC Opus) [Dual Audio] [C999F8F8].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E18 (BD 1080p HEVC FLAC) [Dual Audio] [CFB07211].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E18v2 (BD 1080p HEVC Opus) [Dual Audio] [C999F8F8].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E18 (BD 1080p HEVC FLAC) [Dual Audio] [CFB07211].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E18v2 (BD 1080p HEVC Opus) [Dual Audio] [C999F8F8].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e18 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e18v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579103,26 +579143,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E19 (BD 1080p HEVC FLAC) [Dual Audio] [20747451].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E19v2 (BD 1080p HEVC Opus) [Dual Audio] [FCD1EE01].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E19 (BD 1080p HEVC FLAC) [Dual Audio] [20747451].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E19v2 (BD 1080p HEVC Opus) [Dual Audio] [FCD1EE01].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E19 (BD 1080p HEVC FLAC) [Dual Audio] [20747451].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E19v2 (BD 1080p HEVC Opus) [Dual Audio] [FCD1EE01].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e19 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e19v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579131,26 +579171,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E20 (BD 1080p HEVC FLAC) [Dual Audio] [49083FD2].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E20v2 (BD 1080p HEVC Opus) [Dual Audio] [C4CA4622].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E20 (BD 1080p HEVC FLAC) [Dual Audio] [49083FD2].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E20v2 (BD 1080p HEVC Opus) [Dual Audio] [C4CA4622].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E20 (BD 1080p HEVC FLAC) [Dual Audio] [49083FD2].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E20v2 (BD 1080p HEVC Opus) [Dual Audio] [C4CA4622].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e20 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e20v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579159,26 +579199,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E21 (BD 1080p HEVC FLAC) [Dual Audio] [DA846C21].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E21v2 (BD 1080p HEVC Opus) [Dual Audio] [5181D4EA].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E21 (BD 1080p HEVC FLAC) [Dual Audio] [DA846C21].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E21v2 (BD 1080p HEVC Opus) [Dual Audio] [5181D4EA].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E21 (BD 1080p HEVC FLAC) [Dual Audio] [DA846C21].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E21v2 (BD 1080p HEVC Opus) [Dual Audio] [5181D4EA].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e21 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e21v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579187,26 +579227,26 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E22 (BD 1080p HEVC FLAC) [Dual Audio] [50DA293F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E22v2 (BD 1080p HEVC Opus) [Dual Audio] [C2E6DC38].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E22 (BD 1080p HEVC FLAC) [Dual Audio] [50DA293F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E22v2 (BD 1080p HEVC Opus) [Dual Audio] [C2E6DC38].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "yqbfl6zddcsetvb",
+          "release_id": "kofnnnhsdmh7wsj",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01E22 (BD 1080p HEVC FLAC) [Dual Audio] [50DA293F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01E22v2 (BD 1080p HEVC Opus) [Dual Audio] [C2E6DC38].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01e22 bd 1080p hevc flac dual audio",
+      "key": "fle|sakamoto days s01e22v2 bd 1080p hevc opus dual audio",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579215,19 +579255,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED1 (BD 1080p HEVC FLAC) [309DFF04].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED1v2 (BD 1080p HEVC Opus) [B102D577].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED1 (BD 1080p HEVC FLAC) [309DFF04].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED1v2 (BD 1080p HEVC Opus) [B102D577].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01nced1 bd 1080p hevc flac",
+      "key": "fle|sakamoto days s01nced1v2 bd 1080p hevc opus",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579236,19 +579276,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED2 (BD 1080p HEVC FLAC) [3A4C59CC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED2v2 (BD 1080p HEVC Opus) [423F15AC].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED2 (BD 1080p HEVC FLAC) [3A4C59CC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED2v2 (BD 1080p HEVC Opus) [423F15AC].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01nced2 bd 1080p hevc flac",
+      "key": "fle|sakamoto days s01nced2v2 bd 1080p hevc opus",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579257,19 +579297,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED3 (BD 1080p HEVC FLAC) [189565EC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED3v2 (BD 1080p HEVC Opus) [BC502276].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCED3 (BD 1080p HEVC FLAC) [189565EC].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCED3v2 (BD 1080p HEVC Opus) [BC502276].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01nced3 bd 1080p hevc flac",
+      "key": "fle|sakamoto days s01nced3v2 bd 1080p hevc opus",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579278,19 +579318,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCOP1 (BD 1080p HEVC FLAC) [C6187A2F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCOP1v2 (BD 1080p HEVC Opus) [DBC18A88].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCOP1 (BD 1080p HEVC FLAC) [C6187A2F].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCOP1v2 (BD 1080p HEVC Opus) [DBC18A88].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01ncop1 bd 1080p hevc flac",
+      "key": "fle|sakamoto days s01ncop1v2 bd 1080p hevc opus",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -579299,19 +579339,19 @@
         {
           "anilist_id": 177709,
           "entry_id": "pzs7yj99mnna3fj",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCOP2 (BD 1080p HEVC FLAC) [008DEE0C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCOP2v2 (BD 1080p HEVC Opus) [83372F42].mkv"
         },
         {
           "anilist_id": 184237,
           "entry_id": "skeutvu7pb5fxyu",
-          "release_id": "drt2foph5iuemni",
+          "release_id": "ad56f0as0ufrlt4",
           "source": "file",
-          "source_name": "[FLE] Sakamoto Days - S01NCOP2 (BD 1080p HEVC FLAC) [008DEE0C].mkv"
+          "source_name": "[FLE] Sakamoto Days - S01NCOP2v2 (BD 1080p HEVC Opus) [83372F42].mkv"
         }
       ],
-      "key": "fle|sakamoto days s01ncop2 bd 1080p hevc flac",
+      "key": "fle|sakamoto days s01ncop2v2 bd 1080p hevc opus",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -734020,52 +734060,29 @@
   "changes": {
     "entries": {
       "added": [
-        "0os5l8el8gapf87",
-        "9vb2rn40e0te951",
-        "jerqt9psmaz9sa6"
+        "9ejz6j9euh9zpj0"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "3g9ol0cq57c5ewe",
-        "3x8qcnm32a0a95g",
-        "4p5yvtc8pvqu9x9",
-        "6dyp16hh4xpdojf",
-        "b4zas473urd50wm",
-        "kwkn6y4ucv75hb8",
-        "l2bkepsb624qpe3",
-        "li205u79tw0i6xz",
-        "lolzhwi7o501psx",
-        "m2mkoqhzf6uj7np",
-        "p0v8vbbc4y66eaf",
-        "tgz1bxnwtksze83",
-        "vn76doqfu982s16",
-        "x6qk8f35kepwjow",
-        "x8arq0c31wccmpu"
+        "144qcgbhlwmcv1e",
+        "1o0lhvxtaax1bsw",
+        "42kjq5qr4wbjb84",
+        "ad56f0as0ufrlt4",
+        "dgznfqn31ogt0cm",
+        "hmrlrh3ab94z09l",
+        "kofnnnhsdmh7wsj",
+        "qdphv513rlzejhk",
+        "vp1veohalmk75at",
+        "zg3icyx47ignbq2"
       ],
       "removed": [
-        "02yimhtgmio2guj",
-        "0eelppripy9dvp2",
-        "4jo0vjozqgucqhd",
-        "67jeqaum62yrx2t",
-        "70jj9ht5owihbb8",
-        "95g5gg40c77xkqc",
-        "bzoutajz52nkkek",
-        "e8amjtoivs7u816",
-        "frio9fk48jaduiy",
-        "g0chb4crsat8c6q",
-        "i0vsf71dcyvlbh7",
-        "k7b24w99t8fcxg1",
-        "kl72k7jyz8hlfk6",
-        "qgqs8eeduo88hpb",
-        "ssc1tkhiebj38ha",
-        "t4cm8a5ccbcll4n",
-        "txk9x7v14m5cbn8",
-        "tze3bo2ckamyh1u",
-        "uz6gv0d0gf2beux",
-        "x4wpf1q19j52649",
-        "zw84vx96v84vee4"
+        "8mz3m9ww6xtce4b",
+        "ae931hj87b9lcl7",
+        "drt2foph5iuemni",
+        "hmqeg4wfq5ck6f3",
+        "yqbfl6zddcsetvb"
       ]
     }
   },
@@ -734073,26 +734090,26 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21339,
-        "max_keys": 228,
-        "mean_keys": 60.62215909090909
+        "key_count": 21387,
+        "max_keys": 229,
+        "mean_keys": 60.75852272727273
       },
-      "direct_entries": 21339,
+      "direct_entries": 21387,
       "route_buckets": 262,
-      "source_bytes": 3059011,
-      "source_lines": 45746,
+      "source_bytes": 3064909,
+      "source_lines": 45841,
       "template_buckets": {
         "bucket_count": 262,
-        "key_count": 6760,
-        "max_keys": 127,
-        "mean_keys": 25.801526717557252
+        "key_count": 6762,
+        "max_keys": 125,
+        "mean_keys": 25.80916030534351
       },
-      "template_groups": 6760,
-      "tuple_chunks": 6970
+      "template_groups": 6762,
+      "tuple_chunks": 6972
     },
     "provenance": {
-      "strict_keys": 58474,
-      "tolerant_keys": 47879
+      "strict_keys": 58511,
+      "tolerant_keys": 47916
     },
     "stale_overrides": []
   }
