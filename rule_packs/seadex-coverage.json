@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.70",
-  "snapshot_sha256": "c7b16338d50c53ed1aed681466746ed5390ccf93beacf0116f37b31723fe9bcc",
+  "pack_version": "1.0.71",
+  "snapshot_sha256": "a55a453a66c6d6dd7eb6749b39f39d0992fb379e78af1d543da3dc1764d1a8e9",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -8700,6 +8700,22 @@
       "release_id": "jd82xo2fwe5srsr",
       "strict_keys": 13,
       "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "4tqfd6jc8s8yelt",
+      "file_sources": 12,
+      "release_id": "ito3jrdthv03xjz",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "4tqfd6jc8s8yelt",
+      "file_sources": 12,
+      "release_id": "oe1m7jenqiw2uyt",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -19463,6 +19479,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "albx90zi1gvbg5m",
+      "file_sources": 1,
+      "release_id": "7cuzuvmajvkvgx7",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "albx90zi1gvbg5m",
+      "file_sources": 1,
+      "release_id": "jpx8pp3h0wt3a2c",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "alhun9bd93k0ky9",
       "file_sources": 12,
       "release_id": "0tnsby75q7bhnf8",
@@ -22876,6 +22908,30 @@
       "release_id": "mp320mhjqqlqw1f",
       "strict_keys": 1,
       "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "cnejw3qr73s30rj",
+      "file_sources": 12,
+      "release_id": "hka7j8b640c6scl",
+      "strict_keys": 12,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "cnejw3qr73s30rj",
+      "file_sources": 12,
+      "release_id": "xbn14ez56h5f01q",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "cnejw3qr73s30rj",
+      "file_sources": 26,
+      "release_id": "zwe9af9noobfn6o",
+      "strict_keys": 26,
+      "tolerant_keys": 26
     },
     {
       "alias_sources": 0,
@@ -55602,6 +55658,14 @@
       "entry_id": "u6yoo8ajfglsjt9",
       "file_sources": 13,
       "release_id": "olci0acmkjuva55",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "u7cf1qrxnug3oxg",
+      "file_sources": 13,
+      "release_id": "3u9v9a39hir3esm",
       "strict_keys": 13,
       "tolerant_keys": 13
     },
@@ -135102,6 +135166,102 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "90tj47vu1yfiqdt",
       "source_name": "Chaika.the.Coffin.Princess.S00E01.The.Coffin.Hunt.1080p-Hi10p.BluRay.FLAC2.0.x264-CTR.[FDD523DB].mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "NCED #01.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "NCOP #01.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E01 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E02 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E03 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E04 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E05 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E06 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E07 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E08 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E09 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E10 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E11 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "hka7j8b640c6scl",
+      "source_name": "Peach Boy Riverside S01E12 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "non_release_file",
+      "release_id": "xbn14ez56h5f01q",
+      "source_name": "Extras/[Almighty] Peach Boy Riverside - NCED [BD 1920x1080 x264 10bit FLAC].mkv"
+    },
+    {
+      "entry_id": "cnejw3qr73s30rj",
+      "reason": "non_release_file",
+      "release_id": "xbn14ez56h5f01q",
+      "source_name": "Extras/[Almighty] Peach Boy Riverside - NCOP [BD 1920x1080 x264 10bit FLAC].mkv"
     },
     {
       "entry_id": "cpzjl0j8f3aclf6",
@@ -508840,6 +509000,13 @@
           "source_name": "NCED #01.mkv"
         },
         {
+          "anilist_id": 122441,
+          "entry_id": "cnejw3qr73s30rj",
+          "release_id": "hka7j8b640c6scl",
+          "source": "file",
+          "source_name": "NCED #01.mkv"
+        },
+        {
           "anilist_id": 114340,
           "entry_id": "e34r7odofyaicq0",
           "release_id": "3q5vtbryc2c5d6t",
@@ -514625,6 +514792,13 @@
           "anilist_id": 108388,
           "entry_id": "cixhrqfhiqedn1q",
           "release_id": "e73uydk6oq4ybzb",
+          "source": "file",
+          "source_name": "NCOP #01.mkv"
+        },
+        {
+          "anilist_id": 122441,
+          "entry_id": "cnejw3qr73s30rj",
+          "release_id": "hka7j8b640c6scl",
           "source": "file",
           "source_name": "NCOP #01.mkv"
         },
@@ -734060,56 +734234,50 @@
   "changes": {
     "entries": {
       "added": [
-        "9ejz6j9euh9zpj0"
+        "4tqfd6jc8s8yelt",
+        "albx90zi1gvbg5m",
+        "cnejw3qr73s30rj"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "144qcgbhlwmcv1e",
-        "1o0lhvxtaax1bsw",
-        "42kjq5qr4wbjb84",
-        "ad56f0as0ufrlt4",
-        "dgznfqn31ogt0cm",
-        "hmrlrh3ab94z09l",
-        "kofnnnhsdmh7wsj",
-        "qdphv513rlzejhk",
-        "vp1veohalmk75at",
-        "zg3icyx47ignbq2"
+        "3u9v9a39hir3esm",
+        "7cuzuvmajvkvgx7",
+        "hka7j8b640c6scl",
+        "ito3jrdthv03xjz",
+        "jpx8pp3h0wt3a2c",
+        "oe1m7jenqiw2uyt",
+        "xbn14ez56h5f01q",
+        "zwe9af9noobfn6o"
       ],
-      "removed": [
-        "8mz3m9ww6xtce4b",
-        "ae931hj87b9lcl7",
-        "drt2foph5iuemni",
-        "hmqeg4wfq5ck6f3",
-        "yqbfl6zddcsetvb"
-      ]
+      "removed": []
     }
   },
   "matching": {
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21387,
+        "key_count": 21393,
         "max_keys": 229,
-        "mean_keys": 60.75852272727273
+        "mean_keys": 60.77556818181818
       },
-      "direct_entries": 21387,
+      "direct_entries": 21393,
       "route_buckets": 262,
-      "source_bytes": 3064909,
-      "source_lines": 45841,
+      "source_bytes": 3066527,
+      "source_lines": 45855,
       "template_buckets": {
         "bucket_count": 262,
-        "key_count": 6762,
+        "key_count": 6769,
         "max_keys": 125,
-        "mean_keys": 25.80916030534351
+        "mean_keys": 25.83587786259542
       },
-      "template_groups": 6762,
-      "tuple_chunks": 6972
+      "template_groups": 6769,
+      "tuple_chunks": 6979
     },
     "provenance": {
-      "strict_keys": 58511,
-      "tolerant_keys": 47916
+      "strict_keys": 58562,
+      "tolerant_keys": 47955
     },
     "stale_overrides": []
   }
