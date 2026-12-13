@@ -2,7 +2,7 @@ package scryer.user.trash_guides_unwanted
 import rego.v1
 
 
-# Generated from parser snapshot d65a3014a7e46ca11a22d6f528dc92f7a9c2638d.
+# Generated from parser snapshot 6056d757c128dceb22449a9c002b53334798e7de.
 trash_detection_tables := {
   "blocked_title_rules_by_anchor": {
     "1XBET": [
@@ -886,6 +886,54 @@ trash_detection_tables := {
             "D34P",
             "HEVC",
             "AI"
+          ]
+        }
+      }
+    ],
+    "AIUP": [
+      {
+        "category": "any",
+        "code": "trash.ai_enhanced",
+        "facet": "movie",
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUP"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.ai_enhanced",
+        "facet": "series",
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUP"
+          ]
+        }
+      }
+    ],
+    "AIUPS": [
+      {
+        "category": "any",
+        "code": "trash.ai_enhanced",
+        "facet": "movie",
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUPS"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.ai_enhanced",
+        "facet": "series",
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUPS"
           ]
         }
       }
@@ -2303,6 +2351,46 @@ trash_detection_tables := {
             "D34P",
             "HEVC",
             "AI"
+          ]
+        }
+      }
+    ],
+    "AIUP": [
+      {
+        "kind": "ai_enhanced",
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUP"
+          ]
+        }
+      },
+      {
+        "kind": "ai_enhanced",
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUP"
+          ]
+        }
+      }
+    ],
+    "AIUPS": [
+      {
+        "kind": "ai_enhanced",
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUPS"
+          ]
+        }
+      },
+      {
+        "kind": "ai_enhanced",
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUPS"
           ]
         }
       }

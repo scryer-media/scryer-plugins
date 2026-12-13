@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "source_revision": "d65a3014a7e46ca11a22d6f528dc92f7a9c2638d",
+  "source_revision": "6056d757c128dceb22449a9c002b53334798e7de",
   "counts": {
     "blocked_title_rules": 56,
-    "fact_rules": 132,
+    "fact_rules": 136,
     "locale_group_fact_rules": 1275,
     "no_release_group_fact_facets": 2,
     "service_alias_rules": 106,
-    "token_signal_rules": 49
+    "token_signal_rules": 53
   },
   "tables": {
     "blocked_title_rules": [
@@ -772,7 +772,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "AIUS"
+            "AIUP"
           ]
         }
       },
@@ -784,7 +784,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "GUYZO"
+            "AIUPS"
           ]
         }
       },
@@ -796,7 +796,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REGRADE"
+            "AIUS"
           ]
         }
       },
@@ -808,7 +808,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REGRADED"
+            "GUYZO"
           ]
         }
       },
@@ -820,7 +820,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "RW"
+            "REGRADE"
           ]
         }
       },
@@ -829,6 +829,30 @@
         "code": "trash.ai_enhanced",
         "facet": "movie",
         "order": 8,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "REGRADED"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.ai_enhanced",
+        "facet": "movie",
+        "order": 9,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "RW"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.ai_enhanced",
+        "facet": "movie",
+        "order": 10,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -841,7 +865,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "movie",
-        "order": 9,
+        "order": 11,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -853,7 +877,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "movie",
-        "order": 10,
+        "order": 12,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -865,7 +889,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "movie",
-        "order": 11,
+        "order": 13,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -877,7 +901,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "movie",
-        "order": 12,
+        "order": 14,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -889,7 +913,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "movie",
-        "order": 13,
+        "order": 15,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -901,7 +925,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 14,
+        "order": 16,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -914,7 +938,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 15,
+        "order": 17,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -928,7 +952,31 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 16,
+        "order": 18,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUP"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.ai_enhanced",
+        "facet": "series",
+        "order": 19,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUPS"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.ai_enhanced",
+        "facet": "series",
+        "order": 20,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -940,7 +988,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 17,
+        "order": 21,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -961,7 +1009,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 18,
+        "order": 22,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -973,7 +1021,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 19,
+        "order": 23,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -985,7 +1033,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 20,
+        "order": 24,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -997,7 +1045,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 21,
+        "order": 25,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1010,7 +1058,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 22,
+        "order": 26,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1022,7 +1070,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 23,
+        "order": 27,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1034,7 +1082,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 24,
+        "order": 28,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1046,7 +1094,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 25,
+        "order": 29,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1058,7 +1106,7 @@
         "category": "any",
         "code": "trash.ai_enhanced",
         "facet": "series",
-        "order": 26,
+        "order": 30,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1070,7 +1118,7 @@
         "category": "any",
         "code": "trash.dubs_only",
         "facet": "anime",
-        "order": 27,
+        "order": 31,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -1083,7 +1131,7 @@
         "category": "any",
         "code": "trash.dubs_only",
         "facet": "anime",
-        "order": 28,
+        "order": 32,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -1096,7 +1144,7 @@
         "category": "any",
         "code": "trash.dubs_only",
         "facet": "anime",
-        "order": 29,
+        "order": 33,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1108,7 +1156,7 @@
         "category": "any",
         "code": "trash.dubs_only",
         "facet": "anime",
-        "order": 30,
+        "order": 34,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1120,7 +1168,7 @@
         "category": "anime",
         "code": "trash.fansub",
         "facet": "anime",
-        "order": 31,
+        "order": 35,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1132,7 +1180,7 @@
         "category": "anime",
         "code": "trash.fastsub",
         "facet": "anime",
-        "order": 32,
+        "order": 36,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1144,7 +1192,7 @@
         "category": "anime",
         "code": "trash.hardcoded_subs",
         "facet": "anime",
-        "order": 33,
+        "order": 37,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1156,7 +1204,7 @@
         "category": "anime",
         "code": "trash.hardcoded_subs",
         "facet": "anime",
-        "order": 34,
+        "order": 38,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1168,7 +1216,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.adn",
         "facet": "series",
-        "order": 35,
+        "order": 39,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1180,59 +1228,11 @@
         "category": "any",
         "code": "trash.locale.french.marker.anime_fansub",
         "facet": "movie",
-        "order": 36,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "ANIMEHEART"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.locale.french.marker.anime_fansub",
-        "facet": "movie",
-        "order": 37,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "ARCEDO"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.locale.french.marker.anime_fansub",
-        "facet": "movie",
-        "order": 38,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "KAERIZAKIFANSUB"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.locale.french.marker.anime_fansub",
-        "facet": "movie",
-        "order": 39,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "NATSUMINOSEKAI"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.locale.french.marker.anime_fansub",
-        "facet": "movie",
         "order": 40,
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "NEKOYU"
+            "ANIMEHEART"
           ]
         }
       },
@@ -1244,7 +1244,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "ONIICHANSUB"
+            "ARCEDO"
           ]
         }
       },
@@ -1256,7 +1256,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "OWLOLF"
+            "KAERIZAKIFANSUB"
           ]
         }
       },
@@ -1268,7 +1268,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "PIKARITESHIMA"
+            "NATSUMINOSEKAI"
           ]
         }
       },
@@ -1280,7 +1280,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "SEIMEISEN"
+            "NEKOYU"
           ]
         }
       },
@@ -1292,7 +1292,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "YANGIRERAWS"
+            "ONIICHANSUB"
           ]
         }
       },
@@ -1304,55 +1304,55 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "YARASHII"
+            "OWLOLF"
           ]
         }
       },
       {
         "category": "any",
         "code": "trash.locale.french.marker.anime_fansub",
-        "facet": "series",
+        "facet": "movie",
         "order": 47,
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "ANIMEHEART"
+            "PIKARITESHIMA"
           ]
         }
       },
       {
         "category": "any",
         "code": "trash.locale.french.marker.anime_fansub",
-        "facet": "series",
+        "facet": "movie",
         "order": 48,
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "ARCEDO"
+            "SEIMEISEN"
           ]
         }
       },
       {
         "category": "any",
         "code": "trash.locale.french.marker.anime_fansub",
-        "facet": "series",
+        "facet": "movie",
         "order": 49,
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "KAERIZAKIFANSUB"
+            "YANGIRERAWS"
           ]
         }
       },
       {
         "category": "any",
         "code": "trash.locale.french.marker.anime_fansub",
-        "facet": "series",
+        "facet": "movie",
         "order": 50,
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "KHFR"
+            "YARASHII"
           ]
         }
       },
@@ -1364,7 +1364,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "NATSUMINOSEKAI"
+            "ANIMEHEART"
           ]
         }
       },
@@ -1376,7 +1376,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "NEKOYU"
+            "ARCEDO"
           ]
         }
       },
@@ -1388,7 +1388,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "ONIICHANSUB"
+            "KAERIZAKIFANSUB"
           ]
         }
       },
@@ -1400,7 +1400,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "OWLOLF"
+            "KHFR"
           ]
         }
       },
@@ -1412,7 +1412,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "PIKARITESHIMA"
+            "NATSUMINOSEKAI"
           ]
         }
       },
@@ -1424,7 +1424,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "SEIMEISEN"
+            "NEKOYU"
           ]
         }
       },
@@ -1436,7 +1436,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "YANGIRERAWS"
+            "ONIICHANSUB"
           ]
         }
       },
@@ -1448,6 +1448,54 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
+            "OWLOLF"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.locale.french.marker.anime_fansub",
+        "facet": "series",
+        "order": 59,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "PIKARITESHIMA"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.locale.french.marker.anime_fansub",
+        "facet": "series",
+        "order": 60,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "SEIMEISEN"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.locale.french.marker.anime_fansub",
+        "facet": "series",
+        "order": 61,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "YANGIRERAWS"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.locale.french.marker.anime_fansub",
+        "facet": "series",
+        "order": 62,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
             "YARASHII"
           ]
         }
@@ -1456,7 +1504,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.auvio",
         "facet": "series",
-        "order": 59,
+        "order": 63,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1468,7 +1516,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.auvio",
         "facet": "series",
-        "order": 60,
+        "order": 64,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1480,7 +1528,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.salto",
         "facet": "series",
-        "order": 61,
+        "order": 65,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1492,7 +1540,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vf2",
         "facet": "movie",
-        "order": 62,
+        "order": 66,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1504,7 +1552,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vf2",
         "facet": "series",
-        "order": 63,
+        "order": 67,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1516,7 +1564,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vfb",
         "facet": "movie",
-        "order": 64,
+        "order": 68,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1528,7 +1576,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vfb",
         "facet": "series",
-        "order": 65,
+        "order": 69,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1540,7 +1588,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vff",
         "facet": "movie",
-        "order": 66,
+        "order": 70,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1552,7 +1600,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vff",
         "facet": "movie",
-        "order": 67,
+        "order": 71,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1564,7 +1612,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vff",
         "facet": "series",
-        "order": 68,
+        "order": 72,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1576,7 +1624,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vff",
         "facet": "series",
-        "order": 69,
+        "order": 73,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1588,7 +1636,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vfi",
         "facet": "movie",
-        "order": 70,
+        "order": 74,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1600,7 +1648,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vfi",
         "facet": "series",
-        "order": 71,
+        "order": 75,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1612,7 +1660,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vfq",
         "facet": "movie",
-        "order": 72,
+        "order": 76,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1624,7 +1672,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vfq",
         "facet": "series",
-        "order": 73,
+        "order": 77,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1636,7 +1684,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vof",
         "facet": "movie",
-        "order": 74,
+        "order": 78,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1648,7 +1696,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vof",
         "facet": "series",
-        "order": 75,
+        "order": 79,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1660,7 +1708,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.voq",
         "facet": "movie",
-        "order": 76,
+        "order": 80,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1672,7 +1720,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.voq",
         "facet": "series",
-        "order": 77,
+        "order": 81,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1684,7 +1732,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vostfr",
         "facet": "movie",
-        "order": 78,
+        "order": 82,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1696,7 +1744,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vostfr",
         "facet": "movie",
-        "order": 79,
+        "order": 83,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1708,7 +1756,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vostfr",
         "facet": "movie",
-        "order": 80,
+        "order": 84,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1720,7 +1768,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vostfr",
         "facet": "series",
-        "order": 81,
+        "order": 85,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1732,7 +1780,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vostfr",
         "facet": "series",
-        "order": 82,
+        "order": 86,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1744,7 +1792,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vostfr",
         "facet": "series",
-        "order": 83,
+        "order": 87,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1756,7 +1804,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vq",
         "facet": "movie",
-        "order": 84,
+        "order": 88,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1768,7 +1816,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.vq",
         "facet": "series",
-        "order": 85,
+        "order": 89,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1780,7 +1828,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.wkn",
         "facet": "series",
-        "order": 86,
+        "order": 90,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1792,7 +1840,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.wkn",
         "facet": "series",
-        "order": 87,
+        "order": 91,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1804,7 +1852,7 @@
         "category": "any",
         "code": "trash.locale.french.marker.wkn",
         "facet": "series",
-        "order": 88,
+        "order": 92,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -1816,63 +1864,11 @@
         "category": "any",
         "code": "trash.locale.german.marker.subbed",
         "facet": "movie",
-        "order": 89,
-        "pattern": {
-          "kind": "required_tokens",
-          "tokens": [
-            "GER",
-            "OMU"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.locale.german.marker.subbed",
-        "facet": "movie",
-        "order": 90,
-        "pattern": {
-          "kind": "required_tokens",
-          "tokens": [
-            "GER",
-            "SUB"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.locale.german.marker.subbed",
-        "facet": "movie",
-        "order": 91,
-        "pattern": {
-          "kind": "required_tokens",
-          "tokens": [
-            "GER",
-            "SUBBED"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.locale.german.marker.subbed",
-        "facet": "movie",
-        "order": 92,
-        "pattern": {
-          "kind": "required_tokens",
-          "tokens": [
-            "GER",
-            "SUBS"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.locale.german.marker.subbed",
-        "facet": "movie",
         "order": 93,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GERMAN",
+            "GER",
             "OMU"
           ]
         }
@@ -1885,7 +1881,7 @@
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GERMAN",
+            "GER",
             "SUB"
           ]
         }
@@ -1898,7 +1894,7 @@
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GERMAN",
+            "GER",
             "SUBBED"
           ]
         }
@@ -1911,7 +1907,7 @@
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GERMAN",
+            "GER",
             "SUBS"
           ]
         }
@@ -1919,12 +1915,12 @@
       {
         "category": "any",
         "code": "trash.locale.german.marker.subbed",
-        "facet": "series",
+        "facet": "movie",
         "order": 97,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GER",
+            "GERMAN",
             "OMU"
           ]
         }
@@ -1932,12 +1928,12 @@
       {
         "category": "any",
         "code": "trash.locale.german.marker.subbed",
-        "facet": "series",
+        "facet": "movie",
         "order": 98,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GER",
+            "GERMAN",
             "SUB"
           ]
         }
@@ -1945,12 +1941,12 @@
       {
         "category": "any",
         "code": "trash.locale.german.marker.subbed",
-        "facet": "series",
+        "facet": "movie",
         "order": 99,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GER",
+            "GERMAN",
             "SUBBED"
           ]
         }
@@ -1958,12 +1954,12 @@
       {
         "category": "any",
         "code": "trash.locale.german.marker.subbed",
-        "facet": "series",
+        "facet": "movie",
         "order": 100,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GER",
+            "GERMAN",
             "SUBS"
           ]
         }
@@ -1976,7 +1972,7 @@
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GERMAN",
+            "GER",
             "OMU"
           ]
         }
@@ -1989,7 +1985,7 @@
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GERMAN",
+            "GER",
             "SUB"
           ]
         }
@@ -2002,7 +1998,7 @@
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
-            "GERMAN",
+            "GER",
             "SUBBED"
           ]
         }
@@ -2015,6 +2011,58 @@
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
+            "GER",
+            "SUBS"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.locale.german.marker.subbed",
+        "facet": "series",
+        "order": 105,
+        "pattern": {
+          "kind": "required_tokens",
+          "tokens": [
+            "GERMAN",
+            "OMU"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.locale.german.marker.subbed",
+        "facet": "series",
+        "order": 106,
+        "pattern": {
+          "kind": "required_tokens",
+          "tokens": [
+            "GERMAN",
+            "SUB"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.locale.german.marker.subbed",
+        "facet": "series",
+        "order": 107,
+        "pattern": {
+          "kind": "required_tokens",
+          "tokens": [
+            "GERMAN",
+            "SUBBED"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.locale.german.marker.subbed",
+        "facet": "series",
+        "order": 108,
+        "pattern": {
+          "kind": "required_tokens",
+          "tokens": [
             "GERMAN",
             "SUBS"
           ]
@@ -2024,61 +2072,12 @@
         "category": "any",
         "code": "trash.proper",
         "facet": "movie",
-        "order": 105,
-        "pattern": {
-          "kind": "required_tokens",
-          "tokens": [
-            "REAL",
-            "PROPER"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.proper",
-        "facet": "movie",
-        "order": 106,
-        "pattern": {
-          "kind": "required_tokens",
-          "tokens": [
-            "REAL",
-            "REPACK"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.proper",
-        "facet": "movie",
-        "order": 107,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "PROPER"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.proper",
-        "facet": "movie",
-        "order": 108,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "PROPER2"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.proper",
-        "facet": "movie",
         "order": 109,
         "pattern": {
-          "kind": "sequence",
+          "kind": "required_tokens",
           "tokens": [
-            "PROPER3"
+            "REAL",
+            "PROPER"
           ]
         }
       },
@@ -2088,8 +2087,9 @@
         "facet": "movie",
         "order": 110,
         "pattern": {
-          "kind": "sequence",
+          "kind": "required_tokens",
           "tokens": [
+            "REAL",
             "REPACK"
           ]
         }
@@ -2102,7 +2102,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REPACK2"
+            "PROPER"
           ]
         }
       },
@@ -2114,7 +2114,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REPACK3"
+            "PROPER2"
           ]
         }
       },
@@ -2126,32 +2126,18 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "RERIP"
+            "PROPER3"
           ]
         }
       },
       {
         "category": "any",
         "code": "trash.proper",
-        "facet": "series",
+        "facet": "movie",
         "order": 114,
         "pattern": {
-          "kind": "required_tokens",
+          "kind": "sequence",
           "tokens": [
-            "REAL",
-            "PROPER"
-          ]
-        }
-      },
-      {
-        "category": "any",
-        "code": "trash.proper",
-        "facet": "series",
-        "order": 115,
-        "pattern": {
-          "kind": "required_tokens",
-          "tokens": [
-            "REAL",
             "REPACK"
           ]
         }
@@ -2159,24 +2145,36 @@
       {
         "category": "any",
         "code": "trash.proper",
-        "facet": "series",
-        "order": 116,
+        "facet": "movie",
+        "order": 115,
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "PROPER"
+            "REPACK2"
           ]
         }
       },
       {
         "category": "any",
         "code": "trash.proper",
-        "facet": "series",
+        "facet": "movie",
+        "order": 116,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "REPACK3"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.proper",
+        "facet": "movie",
         "order": 117,
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "PROPER2"
+            "RERIP"
           ]
         }
       },
@@ -2186,9 +2184,10 @@
         "facet": "series",
         "order": 118,
         "pattern": {
-          "kind": "sequence",
+          "kind": "required_tokens",
           "tokens": [
-            "PROPER3"
+            "REAL",
+            "PROPER"
           ]
         }
       },
@@ -2198,8 +2197,9 @@
         "facet": "series",
         "order": 119,
         "pattern": {
-          "kind": "sequence",
+          "kind": "required_tokens",
           "tokens": [
+            "REAL",
             "REPACK"
           ]
         }
@@ -2212,7 +2212,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REPACK2"
+            "PROPER"
           ]
         }
       },
@@ -2224,7 +2224,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REPACK3"
+            "PROPER2"
           ]
         }
       },
@@ -2236,31 +2236,67 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "RERIP"
+            "PROPER3"
           ]
         }
       },
       {
         "category": "any",
-        "code": "trash.repack",
-        "facet": "movie",
+        "code": "trash.proper",
+        "facet": "series",
         "order": 123,
         "pattern": {
-          "kind": "required_tokens",
+          "kind": "sequence",
           "tokens": [
-            "REAL",
             "REPACK"
           ]
         }
       },
       {
         "category": "any",
-        "code": "trash.repack",
-        "facet": "movie",
+        "code": "trash.proper",
+        "facet": "series",
         "order": 124,
         "pattern": {
           "kind": "sequence",
           "tokens": [
+            "REPACK2"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.proper",
+        "facet": "series",
+        "order": 125,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "REPACK3"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.proper",
+        "facet": "series",
+        "order": 126,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "RERIP"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.repack",
+        "facet": "movie",
+        "order": 127,
+        "pattern": {
+          "kind": "required_tokens",
+          "tokens": [
+            "REAL",
             "REPACK"
           ]
         }
@@ -2269,7 +2305,19 @@
         "category": "any",
         "code": "trash.repack",
         "facet": "movie",
-        "order": 125,
+        "order": 128,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "REPACK"
+          ]
+        }
+      },
+      {
+        "category": "any",
+        "code": "trash.repack",
+        "facet": "movie",
+        "order": 129,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -2281,7 +2329,7 @@
         "category": "any",
         "code": "trash.repack",
         "facet": "series",
-        "order": 126,
+        "order": 130,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -2294,7 +2342,7 @@
         "category": "any",
         "code": "trash.repack",
         "facet": "series",
-        "order": 127,
+        "order": 131,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -2306,7 +2354,7 @@
         "category": "any",
         "code": "trash.repack",
         "facet": "series",
-        "order": 128,
+        "order": 132,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -2318,7 +2366,7 @@
         "category": "any",
         "code": "trash.retagged",
         "facet": "movie",
-        "order": 129,
+        "order": 133,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -2333,7 +2381,7 @@
         "category": "any",
         "code": "trash.retagged",
         "facet": "movie",
-        "order": 130,
+        "order": 134,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -2345,7 +2393,7 @@
         "category": "any",
         "code": "trash.retagged",
         "facet": "series",
-        "order": 131,
+        "order": 135,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13255,7 +13303,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "AIUS"
+            "AIUP"
           ]
         }
       },
@@ -13266,7 +13314,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "GUYZO"
+            "AIUPS"
           ]
         }
       },
@@ -13277,7 +13325,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REGRADE"
+            "AIUS"
           ]
         }
       },
@@ -13288,7 +13336,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REGRADED"
+            "GUYZO"
           ]
         }
       },
@@ -13299,7 +13347,7 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "RW"
+            "REGRADE"
           ]
         }
       },
@@ -13307,6 +13355,28 @@
         "facet": "movie",
         "kind": "ai_enhanced",
         "order": 8,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "REGRADED"
+          ]
+        }
+      },
+      {
+        "facet": "movie",
+        "kind": "ai_enhanced",
+        "order": 9,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "RW"
+          ]
+        }
+      },
+      {
+        "facet": "movie",
+        "kind": "ai_enhanced",
+        "order": 10,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13318,7 +13388,7 @@
       {
         "facet": "movie",
         "kind": "ai_enhanced",
-        "order": 9,
+        "order": 11,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13329,7 +13399,7 @@
       {
         "facet": "movie",
         "kind": "ai_enhanced",
-        "order": 10,
+        "order": 12,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13340,7 +13410,7 @@
       {
         "facet": "movie",
         "kind": "ai_enhanced",
-        "order": 11,
+        "order": 13,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13351,7 +13421,7 @@
       {
         "facet": "movie",
         "kind": "ai_enhanced",
-        "order": 12,
+        "order": 14,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13362,7 +13432,7 @@
       {
         "facet": "movie",
         "kind": "ai_enhanced",
-        "order": 13,
+        "order": 15,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13373,7 +13443,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 14,
+        "order": 16,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -13385,7 +13455,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 15,
+        "order": 17,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -13398,7 +13468,29 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 16,
+        "order": 18,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUP"
+          ]
+        }
+      },
+      {
+        "facet": "series",
+        "kind": "ai_enhanced",
+        "order": 19,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "AIUPS"
+          ]
+        }
+      },
+      {
+        "facet": "series",
+        "kind": "ai_enhanced",
+        "order": 20,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13409,7 +13501,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 17,
+        "order": 21,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13429,7 +13521,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 18,
+        "order": 22,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13440,7 +13532,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 19,
+        "order": 23,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13451,7 +13543,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 20,
+        "order": 24,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13462,7 +13554,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 21,
+        "order": 25,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13474,7 +13566,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 22,
+        "order": 26,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13485,7 +13577,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 23,
+        "order": 27,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13496,7 +13588,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 24,
+        "order": 28,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13507,7 +13599,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 25,
+        "order": 29,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13518,7 +13610,7 @@
       {
         "facet": "series",
         "kind": "ai_enhanced",
-        "order": 26,
+        "order": 30,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13529,7 +13621,7 @@
       {
         "facet": "anime",
         "kind": "dubs_only",
-        "order": 27,
+        "order": 31,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -13541,7 +13633,7 @@
       {
         "facet": "anime",
         "kind": "dubs_only",
-        "order": 28,
+        "order": 32,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -13553,7 +13645,7 @@
       {
         "facet": "anime",
         "kind": "dubs_only",
-        "order": 29,
+        "order": 33,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13564,7 +13656,7 @@
       {
         "facet": "anime",
         "kind": "dubs_only",
-        "order": 30,
+        "order": 34,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13575,56 +13667,12 @@
       {
         "facet": "movie",
         "kind": "proper",
-        "order": 31,
+        "order": 35,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
             "REAL",
             "PROPER"
-          ]
-        }
-      },
-      {
-        "facet": "movie",
-        "kind": "proper",
-        "order": 32,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "PROPER"
-          ]
-        }
-      },
-      {
-        "facet": "movie",
-        "kind": "proper",
-        "order": 33,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "PROPER2"
-          ]
-        }
-      },
-      {
-        "facet": "movie",
-        "kind": "proper",
-        "order": 34,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "PROPER3"
-          ]
-        }
-      },
-      {
-        "facet": "movie",
-        "kind": "proper",
-        "order": 35,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "REPACK2"
           ]
         }
       },
@@ -13635,37 +13683,14 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
-            "REPACK3"
+            "PROPER"
           ]
         }
       },
       {
-        "facet": "series",
+        "facet": "movie",
         "kind": "proper",
         "order": 37,
-        "pattern": {
-          "kind": "required_tokens",
-          "tokens": [
-            "REAL",
-            "PROPER"
-          ]
-        }
-      },
-      {
-        "facet": "series",
-        "kind": "proper",
-        "order": 38,
-        "pattern": {
-          "kind": "sequence",
-          "tokens": [
-            "PROPER"
-          ]
-        }
-      },
-      {
-        "facet": "series",
-        "kind": "proper",
-        "order": 39,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13674,9 +13699,9 @@
         }
       },
       {
-        "facet": "series",
+        "facet": "movie",
         "kind": "proper",
-        "order": 40,
+        "order": 38,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13685,13 +13710,36 @@
         }
       },
       {
-        "facet": "series",
+        "facet": "movie",
         "kind": "proper",
-        "order": 41,
+        "order": 39,
         "pattern": {
           "kind": "sequence",
           "tokens": [
             "REPACK2"
+          ]
+        }
+      },
+      {
+        "facet": "movie",
+        "kind": "proper",
+        "order": 40,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "REPACK3"
+          ]
+        }
+      },
+      {
+        "facet": "series",
+        "kind": "proper",
+        "order": 41,
+        "pattern": {
+          "kind": "required_tokens",
+          "tokens": [
+            "REAL",
+            "PROPER"
           ]
         }
       },
@@ -13702,6 +13750,50 @@
         "pattern": {
           "kind": "sequence",
           "tokens": [
+            "PROPER"
+          ]
+        }
+      },
+      {
+        "facet": "series",
+        "kind": "proper",
+        "order": 43,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "PROPER2"
+          ]
+        }
+      },
+      {
+        "facet": "series",
+        "kind": "proper",
+        "order": 44,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "PROPER3"
+          ]
+        }
+      },
+      {
+        "facet": "series",
+        "kind": "proper",
+        "order": 45,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
+            "REPACK2"
+          ]
+        }
+      },
+      {
+        "facet": "series",
+        "kind": "proper",
+        "order": 46,
+        "pattern": {
+          "kind": "sequence",
+          "tokens": [
             "REPACK3"
           ]
         }
@@ -13709,7 +13801,7 @@
       {
         "facet": "movie",
         "kind": "repack",
-        "order": 43,
+        "order": 47,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -13721,7 +13813,7 @@
       {
         "facet": "movie",
         "kind": "repack",
-        "order": 44,
+        "order": 48,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13732,7 +13824,7 @@
       {
         "facet": "movie",
         "kind": "repack",
-        "order": 45,
+        "order": 49,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13743,7 +13835,7 @@
       {
         "facet": "series",
         "kind": "repack",
-        "order": 46,
+        "order": 50,
         "pattern": {
           "kind": "required_tokens",
           "tokens": [
@@ -13755,7 +13847,7 @@
       {
         "facet": "series",
         "kind": "repack",
-        "order": 47,
+        "order": 51,
         "pattern": {
           "kind": "sequence",
           "tokens": [
@@ -13766,7 +13858,7 @@
       {
         "facet": "series",
         "kind": "repack",
-        "order": 48,
+        "order": 52,
         "pattern": {
           "kind": "sequence",
           "tokens": [

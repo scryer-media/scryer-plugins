@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "d65a3014a7e46ca11a22d6f528dc92f7a9c2638d",
+  "source_revision": "6056d757c128dceb22449a9c002b53334798e7de",
   "input_files": [
     {
       "path": "docs/json/guide-only/language-german-and-original.json",
@@ -876,7 +876,7 @@
     },
     {
       "path": "docs/json/radarr/cf/upscaled.json",
-      "sha256": "9b8615d516130a5eb937be8d1a5455f41c2651c79ddcdc64c3355e92add420a2"
+      "sha256": "380fa7f50a608a0eb21e630421b82ef59a45e248805da8e915f328cf77242b85"
     },
     {
       "path": "docs/json/radarr/cf/v0.json",
@@ -1820,7 +1820,7 @@
     },
     {
       "path": "docs/json/sonarr/cf/upscaled.json",
-      "sha256": "f66dea049b5ec7076d19d08bb983be17324980aa5f253218b266436de06ecacd"
+      "sha256": "74d481f758f82dd16a701e064baf1dfbb7014a0c229554c1f2ab017751be82e1"
     },
     {
       "path": "docs/json/sonarr/cf/v0.json",
@@ -1933,14 +1933,14 @@
   ],
   "table_counts": {
     "blocked_title_rules": 56,
-    "fact_rules": 132,
+    "fact_rules": 136,
     "locale_group_fact_rules": 1275,
     "no_release_group_fact_facets": 2,
     "service_alias_rules": 106,
-    "token_signal_rules": 49
+    "token_signal_rules": 53
   },
-  "core_sha256": "29bad4a2eebe233ecf9bcc408ed021d6a6966a3c8af89e6dc0e4c37b05e41d1c",
-  "detection_sha256": "9524475c0a142ccf28ddc1f12119ac304af2fce229f152d5ef2c071f6b4c2f88",
+  "core_sha256": "cd8e3adfdfd65bd0f661fadade92a18cd80b74ecce6971ad1dd957263dd5e698",
+  "detection_sha256": "e4a36cbf702df87af076c31a48955db0fa05bf0a4e502eadd95a984a8f4041e9",
   "ignored_records": [
     "docs/json/radarr/cf/amzn.json:WEBDL:requires_positive_title",
     "docs/json/radarr/cf/amzn.json:WEBRIP:requires_positive_title",
