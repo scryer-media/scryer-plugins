@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.71",
-  "snapshot_sha256": "a55a453a66c6d6dd7eb6749b39f39d0992fb379e78af1d543da3dc1764d1a8e9",
+  "pack_version": "1.0.72",
+  "snapshot_sha256": "196eca84617e41cafea58d41087a78472cf908a6c7d5fd248270332cd0d3a3b8",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -24284,6 +24284,22 @@
       "release_id": "wnu8jkx9flf6jck",
       "strict_keys": 6,
       "tolerant_keys": 6
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "dnkp77cf7vj96ca",
+      "file_sources": 12,
+      "release_id": "guyfe7xyhtaiciy",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "dnkp77cf7vj96ca",
+      "file_sources": 12,
+      "release_id": "x4sddmk6opa1ohl",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -734234,22 +734250,14 @@
   "changes": {
     "entries": {
       "added": [
-        "4tqfd6jc8s8yelt",
-        "albx90zi1gvbg5m",
-        "cnejw3qr73s30rj"
+        "dnkp77cf7vj96ca"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "3u9v9a39hir3esm",
-        "7cuzuvmajvkvgx7",
-        "hka7j8b640c6scl",
-        "ito3jrdthv03xjz",
-        "jpx8pp3h0wt3a2c",
-        "oe1m7jenqiw2uyt",
-        "xbn14ez56h5f01q",
-        "zwe9af9noobfn6o"
+        "guyfe7xyhtaiciy",
+        "x4sddmk6opa1ohl"
       ],
       "removed": []
     }
@@ -734264,20 +734272,20 @@
       },
       "direct_entries": 21393,
       "route_buckets": 262,
-      "source_bytes": 3066527,
+      "source_bytes": 3066906,
       "source_lines": 45855,
       "template_buckets": {
         "bucket_count": 262,
-        "key_count": 6769,
+        "key_count": 6771,
         "max_keys": 125,
-        "mean_keys": 25.83587786259542
+        "mean_keys": 25.84351145038168
       },
-      "template_groups": 6769,
-      "tuple_chunks": 6979
+      "template_groups": 6771,
+      "tuple_chunks": 6981
     },
     "provenance": {
-      "strict_keys": 58562,
-      "tolerant_keys": 47955
+      "strict_keys": 58574,
+      "tolerant_keys": 47967
     },
     "stale_overrides": []
   }
