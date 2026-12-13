@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "d65a3014a7e46ca11a22d6f528dc92f7a9c2638d",
+  "source_revision": "6056d757c128dceb22449a9c002b53334798e7de",
   "files": [
     {
       "path": "docs/json/guide-only/language-german-and-original.json",
@@ -18678,8 +18678,8 @@
     },
     {
       "path": "docs/json/radarr/cf/upscaled.json",
-      "sha256": "9b8615d516130a5eb937be8d1a5455f41c2651c79ddcdc64c3355e92add420a2",
-      "canonical_sha256": "936c247185d883eb7b444f54ce92c9d426587f57f22ee16a06f0c94f867d3e60",
+      "sha256": "380fa7f50a608a0eb21e630421b82ef59a45e248805da8e915f328cf77242b85",
+      "canonical_sha256": "10c81bf0ef2bc1db15fb1291fa2894b7c79f4ed706b72ef9ba560d64d312c1d6",
       "records": [
         {
           "name": "Upscaled",
@@ -18705,7 +18705,7 @@
               "required": false,
               "negate": false,
               "fields": {
-                "value": "\\b(AIUS)\\b"
+                "value": "\\b(AIU(P|S|PS))\\b"
               }
             },
             {
@@ -36734,8 +36734,8 @@
     },
     {
       "path": "docs/json/sonarr/cf/upscaled.json",
-      "sha256": "f66dea049b5ec7076d19d08bb983be17324980aa5f253218b266436de06ecacd",
-      "canonical_sha256": "74625e399370dd41183a7773cc6842d15f326c0ecb0c98574168a94fb81eb0b6",
+      "sha256": "74d481f758f82dd16a701e064baf1dfbb7014a0c229554c1f2ab017751be82e1",
+      "canonical_sha256": "759714756c19629254c98f3909fda160e7cf279cacb6e1b29317e05516f796fb",
       "records": [
         {
           "name": "Upscaled",
@@ -36761,7 +36761,7 @@
               "required": false,
               "negate": false,
               "fields": {
-                "value": "\\b(AIUS)\\b"
+                "value": "\\b(AIU(P|S|PS))\\b"
               }
             },
             {
