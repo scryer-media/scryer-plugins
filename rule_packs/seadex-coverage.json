@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.72",
-  "snapshot_sha256": "196eca84617e41cafea58d41087a78472cf908a6c7d5fd248270332cd0d3a3b8",
+  "pack_version": "1.0.73",
+  "snapshot_sha256": "b444976e35c32545e8fe15bbfc072895af67a5497be898fea3e758aec8ba9a86",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -988,6 +988,22 @@
       "release_id": "zay9ma27nmqmkvu",
       "strict_keys": 1,
       "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "0boh720ar6ubz6y",
+      "file_sources": 2,
+      "release_id": "ciwt7ozqrtcqr4q",
+      "strict_keys": 2,
+      "tolerant_keys": 2
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "0boh720ar6ubz6y",
+      "file_sources": 6,
+      "release_id": "pzwd10o2cwelz3k",
+      "strict_keys": 6,
+      "tolerant_keys": 6
     },
     {
       "alias_sources": 0,
@@ -7775,6 +7791,30 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "4fhr2qmyixedhpa",
+      "file_sources": 1,
+      "release_id": "cjsuaf2awyis5bg",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "4fhr2qmyixedhpa",
+      "file_sources": 1,
+      "release_id": "es5w3ub7b2m3qww",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "4fhr2qmyixedhpa",
+      "file_sources": 7,
+      "release_id": "v8u9cz6i286e9ya",
+      "strict_keys": 7,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "4flz0nz21ipp48j",
       "file_sources": 12,
       "release_id": "4u124k1dm23sdyz",
@@ -11583,6 +11623,30 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "69r4hmmy53ttle2",
+      "file_sources": 1,
+      "release_id": "089lqqodtmjykf5",
+      "strict_keys": 1,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "69r4hmmy53ttle2",
+      "file_sources": 1,
+      "release_id": "edc86483ma44f8q",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "69r4hmmy53ttle2",
+      "file_sources": 6,
+      "release_id": "rnhtggw6gtnyb1j",
+      "strict_keys": 6,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "69xyuqew7r8tayl",
       "file_sources": 24,
       "release_id": "ecky1yhi8e5uk6o",
@@ -15004,6 +15068,22 @@
       "release_id": "ukpw4nu0dcz2ly8",
       "strict_keys": 11,
       "tolerant_keys": 11
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "86nqvlt56lbwzbs",
+      "file_sources": 16,
+      "release_id": "gjlw5nfi4glxvdk",
+      "strict_keys": 16,
+      "tolerant_keys": 16
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "86nqvlt56lbwzbs",
+      "file_sources": 16,
+      "release_id": "z5gz7co7y9y6m8b",
+      "strict_keys": 16,
+      "tolerant_keys": 16
     },
     {
       "alias_sources": 0,
@@ -19407,6 +19487,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "ai7in8eg000y4gf",
+      "file_sources": 2,
+      "release_id": "1j2uqmm3i7lpb5l",
+      "strict_keys": 2,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "ai7in8eg000y4gf",
+      "file_sources": 1,
+      "release_id": "at400sgxu47hztc",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "aiym9me7qk2qijx",
       "file_sources": 12,
       "release_id": "6s9us3ijkuqzyt4",
@@ -21562,6 +21658,30 @@
       "entry_id": "bwr45eprn04nzvj",
       "file_sources": 1,
       "release_id": "rracr8g0r2ug4sh",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "bx9bysoevmcf6z5",
+      "file_sources": 5,
+      "release_id": "6oezjqgs6idm83j",
+      "strict_keys": 5,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "bx9bysoevmcf6z5",
+      "file_sources": 1,
+      "release_id": "bucf9jdhhurwx53",
+      "strict_keys": 1,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "bx9bysoevmcf6z5",
+      "file_sources": 1,
+      "release_id": "e29mj1kjgw6le6j",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -36748,6 +36868,14 @@
       "release_id": "vzcneo2e3xtrj2k",
       "strict_keys": 12,
       "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "ki0rn4yncb02rkk",
+      "file_sources": 1,
+      "release_id": "c6il4mwnvpdbfsb",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -55681,6 +55809,14 @@
       "alias_sources": 0,
       "entry_id": "u7cf1qrxnug3oxg",
       "file_sources": 13,
+      "release_id": "0ly9ybknzp7cfwx",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "u7cf1qrxnug3oxg",
+      "file_sources": 13,
       "release_id": "3u9v9a39hir3esm",
       "strict_keys": 13,
       "tolerant_keys": 13
@@ -55689,7 +55825,7 @@
       "alias_sources": 0,
       "entry_id": "u7cf1qrxnug3oxg",
       "file_sources": 13,
-      "release_id": "89yltxys7mkk4t6",
+      "release_id": "agdfkkqs4di2y99",
       "strict_keys": 13,
       "tolerant_keys": 13
     },
@@ -55698,14 +55834,6 @@
       "entry_id": "u7cf1qrxnug3oxg",
       "file_sources": 13,
       "release_id": "hmrlrh3ab94z09l",
-      "strict_keys": 13,
-      "tolerant_keys": 13
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "u7cf1qrxnug3oxg",
-      "file_sources": 13,
-      "release_id": "rmq2lzp0a5q5r8q",
       "strict_keys": 13,
       "tolerant_keys": 13
     },
@@ -56844,6 +56972,110 @@
       "release_id": "wnjlp4v00vdp0h8",
       "strict_keys": 11,
       "tolerant_keys": 11
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "4nfiascfn33c6fq",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "5kbb177n48k0up2",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "9zxuwmfxru2h7sm",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "c1ydykm7tvcq49i",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "co57okcf38zcv3o",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 12,
+      "release_id": "eoi8dyn5jstxhum",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "i9lkmhiu1a67alo",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "j8kt7dz6aelr2jb",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "lxz0i55m21gjj9n",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "n465vwydaup90p6",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "vqa513qrd1kcgfz",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "wx9rli2e1757bed",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uxipi3ryjqdnk0n",
+      "file_sources": 1,
+      "release_id": "xnlpomcumfzi9ry",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -62703,6 +62935,70 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "xrysb3nityujn92",
+      "file_sources": 1,
+      "release_id": "2dmct5az6cbhpzu",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xrysb3nityujn92",
+      "file_sources": 1,
+      "release_id": "3biusvfnn3ldgkj",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xrysb3nityujn92",
+      "file_sources": 1,
+      "release_id": "4rmvvrwbtuay68q",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xrysb3nityujn92",
+      "file_sources": 5,
+      "release_id": "m663otp38bpef05",
+      "strict_keys": 5,
+      "tolerant_keys": 5
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xrysb3nityujn92",
+      "file_sources": 1,
+      "release_id": "mq1oiu1otsiqr8z",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xrysb3nityujn92",
+      "file_sources": 1,
+      "release_id": "r2fjm4uoc374qur",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xrysb3nityujn92",
+      "file_sources": 1,
+      "release_id": "tmc90oacj04paaz",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "xrysb3nityujn92",
+      "file_sources": 1,
+      "release_id": "ye9k54nv3q4ggti",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "xss6euy3evdar2c",
       "file_sources": 1,
       "release_id": "103cnmwtxt17052",
@@ -65023,6 +65319,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "z4vy7lki9i4ixm1",
+      "file_sources": 1,
+      "release_id": "48k8gktnsia89c2",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "z4vy7lki9i4ixm1",
+      "file_sources": 1,
+      "release_id": "ue3r6jej1zla03s",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "z589zu6ehmmq12k",
       "file_sources": 26,
       "release_id": "qwgjeqtq5hobb1c",
@@ -65298,6 +65610,14 @@
       "entry_id": "za9k3dcuj82wif0",
       "file_sources": 25,
       "release_id": "3x8qcnm32a0a95g",
+      "strict_keys": 25,
+      "tolerant_keys": 25
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "za9k3dcuj82wif0",
+      "file_sources": 25,
+      "release_id": "9ytd4v0bjw00inj",
       "strict_keys": 25,
       "tolerant_keys": 25
     },
@@ -95476,6 +95796,54 @@
       "source_name": "18if.S01E10.Dream.Dimension.α.1080p.BluRay.REMUX.AVC.FLAC.2.0-NAN0.mkv"
     },
     {
+      "entry_id": "4fhr2qmyixedhpa",
+      "reason": "non_release_file",
+      "release_id": "v8u9cz6i286e9ya",
+      "source_name": "A-ko Festival Trailer.mkv"
+    },
+    {
+      "entry_id": "4fhr2qmyixedhpa",
+      "reason": "non_release_file",
+      "release_id": "v8u9cz6i286e9ya",
+      "source_name": "Love and Robots Trailer.mkv"
+    },
+    {
+      "entry_id": "4fhr2qmyixedhpa",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "v8u9cz6i286e9ya",
+      "source_name": "Custom LaserDisc Flip Animation.mkv"
+    },
+    {
+      "entry_id": "4fhr2qmyixedhpa",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "v8u9cz6i286e9ya",
+      "source_name": "Digest Film Special Preview.mkv"
+    },
+    {
+      "entry_id": "4fhr2qmyixedhpa",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "v8u9cz6i286e9ya",
+      "source_name": "My Heart Jumps Music Video.mkv"
+    },
+    {
+      "entry_id": "4fhr2qmyixedhpa",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "v8u9cz6i286e9ya",
+      "source_name": "Spring Break Campaign Announcement.mkv"
+    },
+    {
+      "entry_id": "4fhr2qmyixedhpa",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "v8u9cz6i286e9ya",
+      "source_name": "Taiwan Version Special Announcement.mkv"
+    },
+    {
+      "entry_id": "4fhr2qmyixedhpa",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "v8u9cz6i286e9ya",
+      "source_name": "Vintage Credit Sequence.mkv"
+    },
+    {
       "entry_id": "4hqhfk16tzeajtz",
       "reason": "non_release_file",
       "release_id": "tm9bw4xny1up1au",
@@ -104108,6 +104476,48 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "tmhtdf7w15a9mnn",
       "source_name": "Obsolete S01E12 2020 1080p Bluray REMUX AVC DTS-HD MA 5.1 Dual Audio -ZR-.mkv"
+    },
+    {
+      "entry_id": "69r4hmmy53ttle2",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "089lqqodtmjykf5",
+      "source_name": "Project.A-Ko.3.Cinderella.Rhapsody.1988.1080p.BluRay-x264.mkv"
+    },
+    {
+      "entry_id": "69r4hmmy53ttle2",
+      "reason": "non_release_file",
+      "release_id": "rnhtggw6gtnyb1j",
+      "source_name": "Love and Robots Trailer.mkv"
+    },
+    {
+      "entry_id": "69r4hmmy53ttle2",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "rnhtggw6gtnyb1j",
+      "source_name": "Get a Chance Music Video [Enhanced Version].mkv"
+    },
+    {
+      "entry_id": "69r4hmmy53ttle2",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "rnhtggw6gtnyb1j",
+      "source_name": "Get a Chance Music Video [Vintage Version].mkv"
+    },
+    {
+      "entry_id": "69r4hmmy53ttle2",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "rnhtggw6gtnyb1j",
+      "source_name": "Modern Credits.mkv"
+    },
+    {
+      "entry_id": "69r4hmmy53ttle2",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "rnhtggw6gtnyb1j",
+      "source_name": "Otakon 2022 Teaser.mkv"
+    },
+    {
+      "entry_id": "69r4hmmy53ttle2",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "rnhtggw6gtnyb1j",
+      "source_name": "Vintage Credits.mkv"
     },
     {
       "entry_id": "6ci2r8kl2rkzkmr",
@@ -126610,6 +127020,18 @@
       "source_name": "Extras/My.Dress-Up.Darling.NCOP.1080p.BluRay.Remux.FLAC.2.0.AVC-DemiHuman.mkv"
     },
     {
+      "entry_id": "ai7in8eg000y4gf",
+      "reason": "non_release_file",
+      "release_id": "1j2uqmm3i7lpb5l",
+      "source_name": "Theatrical Trailer (Widescreen Version).mkv"
+    },
+    {
+      "entry_id": "ai7in8eg000y4gf",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "1j2uqmm3i7lpb5l",
+      "source_name": "Theatrical Teaser (Widescreen Version).mkv"
+    },
+    {
       "entry_id": "akanw0mhevpsnr3",
       "reason": "non_release_file",
       "release_id": "6nhn0s7duzt5xl5",
@@ -132446,6 +132868,48 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "cwsndq07045h1ov",
       "source_name": "Paranoia Agent 13 - The Final Episode.mkv"
+    },
+    {
+      "entry_id": "bx9bysoevmcf6z5",
+      "reason": "non_release_file",
+      "release_id": "6oezjqgs6idm83j",
+      "source_name": "A-ko 4+1 Theatrical Trailer.mkv"
+    },
+    {
+      "entry_id": "bx9bysoevmcf6z5",
+      "reason": "non_release_file",
+      "release_id": "6oezjqgs6idm83j",
+      "source_name": "Love and Robots Trailer.mkv"
+    },
+    {
+      "entry_id": "bx9bysoevmcf6z5",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "6oezjqgs6idm83j",
+      "source_name": "Original Opening Logos.mkv"
+    },
+    {
+      "entry_id": "bx9bysoevmcf6z5",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "6oezjqgs6idm83j",
+      "source_name": "Remaster Music Video.mkv"
+    },
+    {
+      "entry_id": "bx9bysoevmcf6z5",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "6oezjqgs6idm83j",
+      "source_name": "Titleless Opening Sequence.mkv"
+    },
+    {
+      "entry_id": "bx9bysoevmcf6z5",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "6oezjqgs6idm83j",
+      "source_name": "Vintage English Credits.mkv"
+    },
+    {
+      "entry_id": "bx9bysoevmcf6z5",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "bucf9jdhhurwx53",
+      "source_name": "Project.A-Ko.4.Final.1989.1080p.BluRay-x264.mkv"
     },
     {
       "entry_id": "bz5k1nrq99trpb8",
@@ -734250,42 +734714,93 @@
   "changes": {
     "entries": {
       "added": [
-        "dnkp77cf7vj96ca"
+        "0boh720ar6ubz6y",
+        "4fhr2qmyixedhpa",
+        "69r4hmmy53ttle2",
+        "86nqvlt56lbwzbs",
+        "ai7in8eg000y4gf",
+        "bx9bysoevmcf6z5",
+        "uxipi3ryjqdnk0n",
+        "xrysb3nityujn92",
+        "z4vy7lki9i4ixm1"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "guyfe7xyhtaiciy",
-        "x4sddmk6opa1ohl"
+        "089lqqodtmjykf5",
+        "0ly9ybknzp7cfwx",
+        "1j2uqmm3i7lpb5l",
+        "2dmct5az6cbhpzu",
+        "3biusvfnn3ldgkj",
+        "48k8gktnsia89c2",
+        "4nfiascfn33c6fq",
+        "4rmvvrwbtuay68q",
+        "5kbb177n48k0up2",
+        "6oezjqgs6idm83j",
+        "9ytd4v0bjw00inj",
+        "9zxuwmfxru2h7sm",
+        "agdfkkqs4di2y99",
+        "at400sgxu47hztc",
+        "bucf9jdhhurwx53",
+        "c1ydykm7tvcq49i",
+        "c6il4mwnvpdbfsb",
+        "ciwt7ozqrtcqr4q",
+        "cjsuaf2awyis5bg",
+        "co57okcf38zcv3o",
+        "e29mj1kjgw6le6j",
+        "edc86483ma44f8q",
+        "eoi8dyn5jstxhum",
+        "es5w3ub7b2m3qww",
+        "gjlw5nfi4glxvdk",
+        "i9lkmhiu1a67alo",
+        "j8kt7dz6aelr2jb",
+        "lxz0i55m21gjj9n",
+        "m663otp38bpef05",
+        "mq1oiu1otsiqr8z",
+        "n465vwydaup90p6",
+        "pzwd10o2cwelz3k",
+        "r2fjm4uoc374qur",
+        "rnhtggw6gtnyb1j",
+        "tmc90oacj04paaz",
+        "ue3r6jej1zla03s",
+        "v8u9cz6i286e9ya",
+        "vqa513qrd1kcgfz",
+        "wx9rli2e1757bed",
+        "xnlpomcumfzi9ry",
+        "ye9k54nv3q4ggti",
+        "z5gz7co7y9y6m8b"
       ],
-      "removed": []
+      "removed": [
+        "89yltxys7mkk4t6",
+        "rmq2lzp0a5q5r8q"
+      ]
     }
   },
   "matching": {
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21393,
-        "max_keys": 229,
-        "mean_keys": 60.77556818181818
+        "key_count": 21431,
+        "max_keys": 231,
+        "mean_keys": 60.88352272727273
       },
-      "direct_entries": 21393,
+      "direct_entries": 21431,
       "route_buckets": 262,
-      "source_bytes": 3066906,
-      "source_lines": 45855,
+      "source_bytes": 3070572,
+      "source_lines": 45930,
       "template_buckets": {
         "bucket_count": 262,
-        "key_count": 6771,
-        "max_keys": 125,
-        "mean_keys": 25.84351145038168
+        "key_count": 6783,
+        "max_keys": 124,
+        "mean_keys": 25.889312977099237
       },
-      "template_groups": 6771,
-      "tuple_chunks": 6981
+      "template_groups": 6783,
+      "tuple_chunks": 6993
     },
     "provenance": {
-      "strict_keys": 58574,
-      "tolerant_keys": 47967
+      "strict_keys": 58645,
+      "tolerant_keys": 48020
     },
     "stale_overrides": []
   }
