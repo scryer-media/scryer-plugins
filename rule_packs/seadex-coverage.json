@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.73",
-  "snapshot_sha256": "b444976e35c32545e8fe15bbfc072895af67a5497be898fea3e758aec8ba9a86",
+  "pack_version": "1.0.74",
+  "snapshot_sha256": "3ff9ba78bd5bb75fa6a0905634e03d4760df661477b3207bc8029c6a9e23e68c",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -23033,6 +23033,14 @@
       "alias_sources": 0,
       "entry_id": "cnejw3qr73s30rj",
       "file_sources": 12,
+      "release_id": "5j4f38uoviyefxm",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "cnejw3qr73s30rj",
+      "file_sources": 12,
       "release_id": "hka7j8b640c6scl",
       "strict_keys": 12,
       "tolerant_keys": 0
@@ -23041,17 +23049,9 @@
       "alias_sources": 0,
       "entry_id": "cnejw3qr73s30rj",
       "file_sources": 12,
-      "release_id": "xbn14ez56h5f01q",
+      "release_id": "nog8n3dqbip0kah",
       "strict_keys": 12,
       "tolerant_keys": 12
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "cnejw3qr73s30rj",
-      "file_sources": 26,
-      "release_id": "zwe9af9noobfn6o",
-      "strict_keys": 26,
-      "tolerant_keys": 26
     },
     {
       "alias_sources": 0,
@@ -135730,18 +135730,6 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "hka7j8b640c6scl",
       "source_name": "Peach Boy Riverside S01E12 2021 1080p Bluray REMUX AVC LPCM 2.0 English Subbed -ZR-.mkv"
-    },
-    {
-      "entry_id": "cnejw3qr73s30rj",
-      "reason": "non_release_file",
-      "release_id": "xbn14ez56h5f01q",
-      "source_name": "Extras/[Almighty] Peach Boy Riverside - NCED [BD 1920x1080 x264 10bit FLAC].mkv"
-    },
-    {
-      "entry_id": "cnejw3qr73s30rj",
-      "reason": "non_release_file",
-      "release_id": "xbn14ez56h5f01q",
-      "source_name": "Extras/[Almighty] Peach Boy Riverside - NCOP [BD 1920x1080 x264 10bit FLAC].mkv"
     },
     {
       "entry_id": "cpzjl0j8f3aclf6",
@@ -332654,6 +332642,370 @@
         }
       ],
       "key": "[geonope] bakuon!! oad - 02 [a27240bd]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E01 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [71FC80B0].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E01 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [71FC80B0].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E01 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [71FC80B0].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e01 [bd remux 1080p avc flac truehd dual-audio] [71fc80b0]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E02 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [F202033A].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E02 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [F202033A].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E02 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [F202033A].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e02 [bd remux 1080p avc flac truehd dual-audio] [f202033a]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E03 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [1A63CD18].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E03 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [1A63CD18].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E03 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [1A63CD18].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e03 [bd remux 1080p avc flac truehd dual-audio] [1a63cd18]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E04 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [595660E0].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E04 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [595660E0].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E04 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [595660E0].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e04 [bd remux 1080p avc flac truehd dual-audio] [595660e0]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E05 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [5D61B032].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E05 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [5D61B032].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E05 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [5D61B032].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e05 [bd remux 1080p avc flac truehd dual-audio] [5d61b032]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E06 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [380A1E41].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E06 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [380A1E41].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E06 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [380A1E41].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e06 [bd remux 1080p avc flac truehd dual-audio] [380a1e41]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E07 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [D7790944].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E07 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [D7790944].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E07 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [D7790944].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e07 [bd remux 1080p avc flac truehd dual-audio] [d7790944]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E08 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [33EB3BF5].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E08 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [33EB3BF5].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E08 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [33EB3BF5].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e08 [bd remux 1080p avc flac truehd dual-audio] [33eb3bf5]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E09 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [3797E473].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E09 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [3797E473].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E09 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [3797E473].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e09 [bd remux 1080p avc flac truehd dual-audio] [3797e473]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E10 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [00D52A90].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E10 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [00D52A90].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E10 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [00D52A90].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e10 [bd remux 1080p avc flac truehd dual-audio] [00d52a90]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E11 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [455C000C].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E11 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [455C000C].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E11 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [455C000C].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e11 [bd remux 1080p avc flac truehd dual-audio] [455c000c]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E12 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [90D6E5AE].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E12 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [90D6E5AE].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E12 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [90D6E5AE].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e12 [bd remux 1080p avc flac truehd dual-audio] [90d6e5ae]",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "euc52oupbby9j62",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E13 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [9D35C43F].mkv"
+        },
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E13 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [9D35C43F].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E13 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [9D35C43F].mkv"
+        }
+      ],
+      "key": "[getittwisted] hyperdimension neptunia - s01e13 [bd remux 1080p avc flac truehd dual-audio] [9d35c43f]",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -582322,6 +582674,370 @@
     {
       "candidates": [
         {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E01 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [71FC80B0].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E01 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [71FC80B0].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E01 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [71FC80B0].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e01 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E02 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [F202033A].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E02 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [F202033A].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E02 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [F202033A].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e02 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E03 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [1A63CD18].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E03 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [1A63CD18].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E03 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [1A63CD18].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e03 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E04 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [595660E0].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E04 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [595660E0].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E04 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [595660E0].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e04 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E05 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [5D61B032].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E05 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [5D61B032].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E05 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [5D61B032].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e05 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E06 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [380A1E41].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E06 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [380A1E41].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E06 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [380A1E41].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e06 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E07 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [D7790944].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E07 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [D7790944].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E07 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [D7790944].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e07 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E08 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [33EB3BF5].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E08 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [33EB3BF5].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E08 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [33EB3BF5].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e08 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E09 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [3797E473].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E09 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [3797E473].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E09 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [3797E473].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e09 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E10 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [00D52A90].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E10 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [00D52A90].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E10 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [00D52A90].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e10 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E11 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [455C000C].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E11 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [455C000C].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E11 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [455C000C].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e11 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E12 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [90D6E5AE].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "na35ewq0ghbj68b",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E12 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [90D6E5AE].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E12 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [90D6E5AE].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e12 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "euc52oupbby9j62",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E13 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [9D35C43F].mkv"
+        },
+        {
+          "anilist_id": 20472,
+          "entry_id": "3eyaspuvvnckyk0",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E13 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [9D35C43F].mkv"
+        },
+        {
+          "anilist_id": 16157,
+          "entry_id": "7xkby1mv1gpioew",
+          "release_id": "qn28onhr3q68ixe",
+          "source": "file",
+          "source_name": "[GetItTwisted] Hyperdimension Neptunia - S01E13 [BD Remux 1080p AVC FLAC TrueHD Dual-Audio] [9D35C43F].mkv"
+        }
+      ],
+      "key": "getittwisted|hyperdimension neptunia s01e13 bd remux 1080p avc flac truehd dual audio",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
           "anilist_id": 102649,
           "entry_id": "92tmbf2361bawlf",
           "release_id": "3b4s6sqj36tpgzs",
@@ -734713,67 +735429,20 @@
   "stale_overrides": [],
   "changes": {
     "entries": {
-      "added": [
-        "0boh720ar6ubz6y",
-        "4fhr2qmyixedhpa",
-        "69r4hmmy53ttle2",
-        "86nqvlt56lbwzbs",
-        "ai7in8eg000y4gf",
-        "bx9bysoevmcf6z5",
-        "uxipi3ryjqdnk0n",
-        "xrysb3nityujn92",
-        "z4vy7lki9i4ixm1"
-      ],
+      "added": [],
       "removed": []
     },
     "releases": {
       "added": [
-        "089lqqodtmjykf5",
-        "0ly9ybknzp7cfwx",
-        "1j2uqmm3i7lpb5l",
-        "2dmct5az6cbhpzu",
-        "3biusvfnn3ldgkj",
-        "48k8gktnsia89c2",
-        "4nfiascfn33c6fq",
-        "4rmvvrwbtuay68q",
-        "5kbb177n48k0up2",
-        "6oezjqgs6idm83j",
-        "9ytd4v0bjw00inj",
-        "9zxuwmfxru2h7sm",
-        "agdfkkqs4di2y99",
-        "at400sgxu47hztc",
-        "bucf9jdhhurwx53",
-        "c1ydykm7tvcq49i",
-        "c6il4mwnvpdbfsb",
-        "ciwt7ozqrtcqr4q",
-        "cjsuaf2awyis5bg",
-        "co57okcf38zcv3o",
-        "e29mj1kjgw6le6j",
-        "edc86483ma44f8q",
-        "eoi8dyn5jstxhum",
-        "es5w3ub7b2m3qww",
-        "gjlw5nfi4glxvdk",
-        "i9lkmhiu1a67alo",
-        "j8kt7dz6aelr2jb",
-        "lxz0i55m21gjj9n",
-        "m663otp38bpef05",
-        "mq1oiu1otsiqr8z",
-        "n465vwydaup90p6",
-        "pzwd10o2cwelz3k",
-        "r2fjm4uoc374qur",
-        "rnhtggw6gtnyb1j",
-        "tmc90oacj04paaz",
-        "ue3r6jej1zla03s",
-        "v8u9cz6i286e9ya",
-        "vqa513qrd1kcgfz",
-        "wx9rli2e1757bed",
-        "xnlpomcumfzi9ry",
-        "ye9k54nv3q4ggti",
-        "z5gz7co7y9y6m8b"
+        "5j4f38uoviyefxm",
+        "euc52oupbby9j62",
+        "na35ewq0ghbj68b",
+        "nog8n3dqbip0kah",
+        "qn28onhr3q68ixe"
       ],
       "removed": [
-        "89yltxys7mkk4t6",
-        "rmq2lzp0a5q5r8q"
+        "xbn14ez56h5f01q",
+        "zwe9af9noobfn6o"
       ]
     }
   },
@@ -734781,26 +735450,26 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21431,
+        "key_count": 21427,
         "max_keys": 231,
-        "mean_keys": 60.88352272727273
+        "mean_keys": 60.87215909090909
       },
-      "direct_entries": 21431,
+      "direct_entries": 21427,
       "route_buckets": 262,
-      "source_bytes": 3070572,
-      "source_lines": 45930,
+      "source_bytes": 3070285,
+      "source_lines": 45923,
       "template_buckets": {
         "bucket_count": 262,
-        "key_count": 6783,
+        "key_count": 6782,
         "max_keys": 124,
-        "mean_keys": 25.889312977099237
+        "mean_keys": 25.885496183206108
       },
-      "template_groups": 6783,
-      "tuple_chunks": 6993
+      "template_groups": 6782,
+      "tuple_chunks": 6992
     },
     "provenance": {
-      "strict_keys": 58645,
-      "tolerant_keys": 48020
+      "strict_keys": 58631,
+      "tolerant_keys": 48006
     },
     "stale_overrides": []
   }
