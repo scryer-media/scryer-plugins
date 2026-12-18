@@ -202,7 +202,11 @@ fn control_download(config: &BlackholeConfig, input: &str) -> FnResult<String> {
                     "Blackhole cannot remove a download item without deleting data",
                 ))?);
             }
-            remove_watch_folder_item(&config.watch_folder, &request.client_item_id)?;
+            remove_watch_folder_item(
+                &config.watch_folder,
+                &config.nzb_folder,
+                &request.client_item_id,
+            )?;
         }
         DownloadControlAction::Pause
         | DownloadControlAction::Resume
@@ -359,6 +363,7 @@ fn scan_watch_folder(config: &BlackholeConfig) -> Vec<WatchFolderEntry> {
     entries
         .flatten()
         .map(|entry| entry.path())
+        .filter(|path| !is_drop_folder(path, &config.nzb_folder))
         .filter(|path| is_watch_folder_download_path(path))
         .map(|path| WatchFolderEntry {
             remaining_grace_seconds: remaining_grace_seconds(&path),
@@ -532,20 +537,19 @@ fn latest_modified(path: &Path) -> Option<SystemTime> {
 /// The id must name a direct child of the configured Watch Folder: an absolute
 /// path whose parent is that folder and whose last part is an ordinary name
 /// the listing would report. A relative path, a `..` or `.` part, the Watch
-/// Folder itself, anything in the NZB Folder or elsewhere, and hidden or
-/// partial entries delete nothing. A symbolic link is removed as a link; what
-/// it points at is left alone.
-fn remove_watch_folder_item(watch_folder: &str, client_item_id: &str) -> Result<(), Error> {
-    let item = watch_folder_item_path(watch_folder, client_item_id)?;
+/// Folder itself, the NZB Folder when it sits inside the Watch Folder,
+/// anything in the NZB Folder or elsewhere, and hidden or partial entries
+/// delete nothing. A symbolic link is removed as a link; what it points at is
+/// left alone. An item that is already gone counts as removed.
+fn remove_watch_folder_item(
+    watch_folder: &str,
+    drop_folder: &str,
+    client_item_id: &str,
+) -> Result<(), Error> {
+    let item = watch_folder_item_path(watch_folder, drop_folder, client_item_id)?;
     let metadata = match fs::symlink_metadata(&item) {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(plugin_error(
-                codes::ITEM_NOT_FOUND,
-                "The download is no longer in the Watch Folder.",
-            )
-            .into_error());
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(io_failure(&error, "Scryer could not remove the download.")),
     };
     let removed = if metadata.is_dir() {
@@ -559,7 +563,11 @@ fn remove_watch_folder_item(watch_folder: &str, client_item_id: &str) -> Result<
 /// The path of the watch-folder item an id names, or a refusal when the id is
 /// not exactly one item of the Watch Folder. Purely lexical: no filesystem
 /// call.
-fn watch_folder_item_path(watch_folder: &str, client_item_id: &str) -> Result<PathBuf, Error> {
+fn watch_folder_item_path(
+    watch_folder: &str,
+    drop_folder: &str,
+    client_item_id: &str,
+) -> Result<PathBuf, Error> {
     let watch_folder = watch_folder.trim();
     if watch_folder.is_empty() {
         return Err(plugin_error(
@@ -576,16 +584,10 @@ fn watch_folder_item_path(watch_folder: &str, client_item_id: &str) -> Result<Pa
         .into_error()
     };
     let watch = Path::new(watch_folder);
-    let item = Path::new(client_item_id);
-    let lexical = |path: &Path| {
-        path.is_absolute()
-            && path
-                .components()
-                .all(|part| !matches!(part, Component::ParentDir | Component::CurDir))
-    };
-    if !lexical(watch) || !lexical(item) {
+    if !is_plain_absolute(watch_folder) || !is_plain_absolute(client_item_id) {
         return Err(not_an_item());
     }
+    let item = Path::new(client_item_id);
     let mut parts = item.components().collect::<Vec<_>>();
     let Some(Component::Normal(name)) = parts.pop() else {
         return Err(not_an_item());
@@ -596,7 +598,40 @@ fn watch_folder_item_path(watch_folder: &str, client_item_id: &str) -> Result<Pa
     if is_special_folder_name(name) || !parts.iter().copied().eq(watch.components()) {
         return Err(not_an_item());
     }
-    Ok(watch.join(name))
+    let item = watch.join(name);
+    if is_drop_folder(&item, drop_folder) {
+        return Err(not_an_item());
+    }
+    Ok(item)
+}
+
+/// An absolute path with no `.` or `..` part, as written: `components()`
+/// quietly drops a `.` after the first part, so the parts are read raw.
+fn is_plain_absolute(path: &str) -> bool {
+    Path::new(path).is_absolute()
+        && !path
+            .split(std::path::is_separator)
+            .any(|part| part == "." || part == "..")
+}
+
+/// Whether `path` is the NZB Folder, compared part by part so repeated or
+/// trailing separators and `..` in the setting do not hide it. Lexical only.
+fn is_drop_folder(path: &Path, drop_folder: &str) -> bool {
+    let drop_folder = drop_folder.trim();
+    if drop_folder.is_empty() {
+        return false;
+    }
+    let mut drop = PathBuf::new();
+    for part in Path::new(drop_folder).components() {
+        match part {
+            Component::ParentDir => {
+                drop.pop();
+            }
+            Component::CurDir => {}
+            other => drop.push(other),
+        }
+    }
+    path.components().eq(drop.components())
 }
 
 fn ensure_directory(path: &str, key: &str, label: &str) -> Result<(), Error> {
@@ -800,6 +835,10 @@ mod tests {
             self.path("watch").to_string_lossy().into_owned()
         }
 
+        fn drop(&self) -> String {
+            self.path("drop").to_string_lossy().into_owned()
+        }
+
         fn path(&self, relative: &str) -> PathBuf {
             self.root.join(relative)
         }
@@ -851,12 +890,17 @@ mod tests {
     fn removing_an_item_deletes_that_item_and_leaves_its_neighbours() {
         let fixture = Fixture::new("own-items");
 
-        remove_watch_folder_item(&fixture.watch(), &fixture.id("watch/Fixture.Show.S01E01"))
-            .expect("a folder item is removed");
+        remove_watch_folder_item(
+            &fixture.watch(),
+            &fixture.drop(),
+            &fixture.id("watch/Fixture.Show.S01E01"),
+        )
+        .expect("a folder item is removed");
         fixture.assert_intact_except(&["watch/Fixture.Show.S01E01"]);
 
         remove_watch_folder_item(
             &fixture.watch(),
+            &fixture.drop(),
             &fixture.id("watch/Fixture.Movie.2001.mkv"),
         )
         .expect("a file item is removed");
@@ -869,8 +913,12 @@ mod tests {
         let fixture = Fixture::new("trailing-separator");
         let watch = format!("{}/", fixture.watch());
 
-        remove_watch_folder_item(&watch, &fixture.id("watch/Fixture.Movie.2001.mkv"))
-            .expect("the item is removed");
+        remove_watch_folder_item(
+            &watch,
+            &fixture.drop(),
+            &fixture.id("watch/Fixture.Movie.2001.mkv"),
+        )
+        .expect("the item is removed");
         fixture.assert_intact_except(&["watch/Fixture.Movie.2001.mkv"]);
     }
 
@@ -904,7 +952,7 @@ mod tests {
         ];
         for id in refused {
             let failure = report(
-                &remove_watch_folder_item(&watch, &id)
+                &remove_watch_folder_item(&watch, &fixture.drop(), &id)
                     .expect_err(&format!("{id:?} must be refused")),
             );
             assert_eq!(failure.code, PluginErrorCode::Permanent, "{id:?}");
@@ -912,17 +960,116 @@ mod tests {
         }
     }
 
+    /// Removal is idempotent: an item that is already gone counts as removed,
+    /// and nothing else is touched.
     #[test]
-    fn an_id_that_names_nothing_is_an_error_and_removes_nothing() {
+    fn an_item_that_is_already_gone_counts_as_removed() {
         let fixture = Fixture::new("names-nothing");
 
-        let failure = report(
-            &remove_watch_folder_item(&fixture.watch(), &fixture.id("watch/Fixture.Gone"))
-                .unwrap_err(),
-        );
+        remove_watch_folder_item(
+            &fixture.watch(),
+            &fixture.drop(),
+            &fixture.id("watch/Fixture.Gone"),
+        )
+        .expect("a gone item is already removed");
 
-        assert_eq!(failure.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
         fixture.assert_intact_except(&[]);
+    }
+
+    /// A Watch Folder setting with a `.` or `..` part removes nothing, even for
+    /// an id spelled with the same parts.
+    #[test]
+    fn a_watch_folder_with_dot_parts_removes_nothing() {
+        let fixture = Fixture::new("dotted-watch");
+        for watch in [
+            format!("{}/../watch", fixture.watch()),
+            format!("{}/./", fixture.watch()),
+        ] {
+            let id = format!("{watch}/Fixture.Movie.2001.mkv");
+            let failure = report(
+                &remove_watch_folder_item(&watch, &fixture.drop(), &id)
+                    .expect_err(&format!("{watch:?} must be refused")),
+            );
+            assert_eq!(failure.code, PluginErrorCode::Permanent, "{watch:?}");
+            fixture.assert_intact_except(&[]);
+        }
+        let failure = report(
+            &remove_watch_folder_item(
+                &fixture.watch(),
+                &fixture.drop(),
+                &format!("{}/./Fixture.Movie.2001.mkv", fixture.watch()),
+            )
+            .expect_err("a `.` part in the id is refused"),
+        );
+        assert_eq!(failure.code, PluginErrorCode::Permanent);
+        fixture.assert_intact_except(&[]);
+    }
+
+    /// A drop folder kept inside the Watch Folder is neither listed nor
+    /// removable, in any spelling, and what it holds survives.
+    #[test]
+    fn a_drop_folder_inside_the_watch_folder_is_not_an_item() {
+        let fixture = Fixture::new("nested-drop");
+        let nested = fixture.path("watch/Fixture.Drop");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("Fixture.Queued.nzb"), b"q").unwrap();
+        let nested_id = nested.to_string_lossy().into_owned();
+        let mut config = BlackholeConfig {
+            nzb_folder: String::new(),
+            watch_folder: fixture.watch(),
+        };
+
+        for drop in [
+            nested_id.clone(),
+            format!("{nested_id}/"),
+            format!("{}//Fixture.Drop", fixture.watch()),
+            format!("{}/../watch/Fixture.Drop", fixture.watch()),
+        ] {
+            config.nzb_folder = drop.clone();
+            let listed = scan_watch_folder(&config)
+                .into_iter()
+                .map(|entry| entry.path)
+                .collect::<Vec<_>>();
+            assert!(!listed.contains(&nested), "{drop:?} must not be listed");
+            assert!(
+                listed.contains(&fixture.path("watch/Fixture.Movie.2001.mkv")),
+                "the real items are still listed"
+            );
+
+            for id in [nested_id.clone(), format!("{nested_id}/")] {
+                let failure = report(
+                    &remove_watch_folder_item(&fixture.watch(), &drop, &id)
+                        .expect_err(&format!("{id:?} with drop {drop:?} must be refused")),
+                );
+                assert_eq!(failure.code, PluginErrorCode::Permanent);
+            }
+            assert!(nested.join("Fixture.Queued.nzb").exists());
+            fixture.assert_intact_except(&[]);
+        }
+    }
+
+    /// When the Watch Folder is also the drop folder, a queued file is only
+    /// removed by its own exact id, and removing an item leaves it alone.
+    #[test]
+    fn in_a_shared_folder_a_queued_file_goes_only_by_its_own_id() {
+        let fixture = Fixture::new("shared-folder");
+        let queued = fixture.path("watch/Fixture.Queued.nzb");
+        fs::write(&queued, b"q").unwrap();
+        let shared = fixture.watch();
+
+        remove_watch_folder_item(
+            &shared,
+            &shared,
+            &fixture.id("watch/Fixture.Movie.2001.mkv"),
+        )
+        .expect("the item is removed");
+        assert!(queued.exists(), "the queued file stays");
+        fixture.assert_intact_except(&["watch/Fixture.Movie.2001.mkv"]);
+
+        remove_watch_folder_item(&shared, &shared, &queued.to_string_lossy())
+            .expect("the queued file goes by its own id");
+        assert!(!queued.exists());
+        fixture.assert_intact_except(&["watch/Fixture.Movie.2001.mkv"]);
     }
 
     #[test]
@@ -930,8 +1077,12 @@ mod tests {
         let fixture = Fixture::new("no-watch-folder");
 
         let failure = report(
-            &remove_watch_folder_item("  ", &fixture.id("watch/Fixture.Movie.2001.mkv"))
-                .unwrap_err(),
+            &remove_watch_folder_item(
+                "  ",
+                &fixture.drop(),
+                &fixture.id("watch/Fixture.Movie.2001.mkv"),
+            )
+            .unwrap_err(),
         );
 
         assert_eq!(failure.code, PluginErrorCode::InvalidConfig);
@@ -966,8 +1117,12 @@ mod tests {
         let link = fixture.path("watch/Fixture.Linked");
         std::os::unix::fs::symlink(fixture.path("drop"), &link).unwrap();
 
-        remove_watch_folder_item(&fixture.watch(), &fixture.id("watch/Fixture.Linked"))
-            .expect("the link is removed");
+        remove_watch_folder_item(
+            &fixture.watch(),
+            &fixture.drop(),
+            &fixture.id("watch/Fixture.Linked"),
+        )
+        .expect("the link is removed");
 
         assert!(fs::symlink_metadata(&link).is_err(), "the link is gone");
         fixture.assert_intact_except(&[]);
@@ -982,8 +1137,18 @@ mod tests {
         let locked = fixture.path("watch/Fixture.Show.S01E01/Subs");
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
 
-        let outcome =
-            remove_watch_folder_item(&fixture.watch(), &fixture.id("watch/Fixture.Show.S01E01"));
+        // Permissions do not stop a superuser. When this process can still
+        // write into the locked folder, the failure cannot be staged here.
+        if fs::write(locked.join("Fixture.Probe"), b"p").is_ok() {
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+            eprintln!("skipped: permissions do not stop this process from writing");
+            return;
+        }
+        let outcome = remove_watch_folder_item(
+            &fixture.watch(),
+            &fixture.drop(),
+            &fixture.id("watch/Fixture.Show.S01E01"),
+        );
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
 
         let failure = report(&outcome.expect_err("a locked folder cannot be emptied"));
