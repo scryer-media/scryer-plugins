@@ -83,6 +83,8 @@ const MIN_SEARCH_TERM_CHARS: usize = 3;
 /// Subvault ids are base62, and season-pack ids add `sp_`, `_entry_` and
 /// `_ep_` parts. Anything else is not a reference this plugin issued.
 const MAX_REFERENCE_CHARS: usize = 128;
+/// Scryer sends the series and the episode TVDB id at most.
+const MAX_TVDB_IDS: usize = 2;
 const UNCATALOGED_PACK_MARKER: &str = "_ep_";
 const MAX_DEBUG_BODY_CHARS: usize = 240;
 
@@ -409,8 +411,11 @@ fn episode_numbers(request: &SubtitlePluginSearchRequest) -> Option<(u32, u32)> 
 async fn resolve_show(
     request: &SubtitlePluginSearchRequest,
 ) -> Result<Option<ResolvedShow>, Failure> {
-    let tvdb_id = tvdb_id(request);
-    if let Some(tvdb_id) = tvdb_id {
+    // Scryer's `tvdb` list holds the series id and, for an episode, the
+    // episode's own id, without saying which is which. Each is tried in turn;
+    // only the series id resolves to a show.
+    let tvdb_ids = tvdb_ids(request);
+    for &tvdb_id in &tvdb_ids {
         let url = format!("{API_BASE}/shows/external/tvdb/{tvdb_id}");
         match get_json::<ShowSearchResponse>(&url).await {
             Ok(response) => {
@@ -421,8 +426,8 @@ async fn resolve_show(
                     }));
                 }
             }
-            // Subvault does not know this TVDB id; its name search may still
-            // find the show.
+            // Subvault does not know this TVDB id; the next one, or its name
+            // search, may still find the show.
             Err(Failure::NotFound { .. }) => {}
             Err(failure) => return Err(failure),
         }
@@ -438,19 +443,28 @@ async fn resolve_show(
         Err(failure) => return Err(failure),
     };
     Ok(
-        select_title_show(&shows, request, tvdb_id).map(|show| ResolvedShow {
+        select_title_show(&shows, request, &tvdb_ids).map(|show| ResolvedShow {
             id: show.id.clone(),
             matched_by: ShowMatch::Title(show.name.clone()),
         }),
     )
 }
 
-fn tvdb_id(request: &SubtitlePluginSearchRequest) -> Option<u64> {
-    ["tvdb", "tvdb_id"]
+/// The TVDB ids Scryer sent, in order, without duplicates, at most
+/// [`MAX_TVDB_IDS`].
+fn tvdb_ids(request: &SubtitlePluginSearchRequest) -> Vec<u64> {
+    let mut ids = Vec::new();
+    for id in ["tvdb", "tvdb_id"]
         .iter()
         .filter_map(|key| request.external_ids.get(*key))
         .flatten()
-        .find_map(|value| value.trim().parse::<u64>().ok().filter(|id| *id > 0))
+        .filter_map(|value| value.trim().parse::<u64>().ok().filter(|id| *id > 0))
+    {
+        if !ids.contains(&id) && ids.len() < MAX_TVDB_IDS {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 fn select_tvdb_show(shows: &[ShowDto], tvdb_id: u64) -> Option<&ShowDto> {
@@ -491,7 +505,7 @@ fn search_term(request: &SubtitlePluginSearchRequest) -> Option<String> {
 fn select_title_show<'a>(
     shows: &'a [ShowDto],
     request: &SubtitlePluginSearchRequest,
-    tvdb_id: Option<u64>,
+    tvdb_ids: &[u64],
 ) -> Option<&'a ShowDto> {
     let mut wanted = BTreeSet::new();
     for title in std::iter::once(&request.title)
@@ -512,10 +526,13 @@ fn select_title_show<'a>(
         .iter()
         .filter(|show| is_valid_show_id(&show.id))
         .filter(|show| wanted.contains(&normalize_title(&show.name)))
-        .filter(|show| match (tvdb_id, show.tv_db_id) {
-            (Some(wanted), Some(found)) => u64::try_from(found).ok() == Some(wanted),
-            _ => true,
-        })
+        // A show carrying a TVDB id none of Scryer's ids name is another show.
+        .filter(
+            |show| match show.tv_db_id.and_then(|id| u64::try_from(id).ok()) {
+                Some(found) if !tvdb_ids.is_empty() => tvdb_ids.contains(&found),
+                _ => true,
+            },
+        )
         .collect();
     match matches.as_slice() {
         [show] => Some(show),
@@ -1213,16 +1230,23 @@ mod tests {
     }
 
     #[test]
-    fn tvdb_id_reads_either_key_and_skips_junk() {
+    fn tvdb_ids_read_either_key_and_skip_junk() {
         let mut request = episode_request();
-        assert_eq!(tvdb_id(&request), Some(424242));
+        assert_eq!(tvdb_ids(&request), vec![424242]);
         request.external_ids = BTreeMap::from([
             ("tvdb".to_string(), vec!["not-a-number".to_string()]),
             ("tvdb_id".to_string(), vec!["77".to_string()]),
         ]);
-        assert_eq!(tvdb_id(&request), Some(77));
+        assert_eq!(tvdb_ids(&request), vec![77]);
         request.external_ids = BTreeMap::from([("tvdb".to_string(), vec!["0".to_string()])]);
-        assert_eq!(tvdb_id(&request), None);
+        assert!(tvdb_ids(&request).is_empty());
+        // The series id and the episode id arrive in one list; both are kept,
+        // in order, and a third is dropped.
+        request.external_ids = BTreeMap::from([(
+            "tvdb".to_string(),
+            vec!["73739".into(), "127131".into(), "73739".into(), "5".into()],
+        )]);
+        assert_eq!(tvdb_ids(&request), vec![73739, 127131]);
     }
 
     #[test]
@@ -1253,25 +1277,25 @@ mod tests {
             show("ShowB2", "Synthetic Harbor (2011)", None),
         ];
         assert_eq!(
-            select_title_show(&shows, &request, None).map(|s| s.id.as_str()),
+            select_title_show(&shows, &request, &[]).map(|s| s.id.as_str()),
             Some("ShowB2")
         );
 
         // A show that names a different TVDB id is not this show.
         let wrong_tvdb = vec![show("ShowB2", "Synthetic Harbor", Some(1))];
-        assert!(select_title_show(&wrong_tvdb, &request, Some(424242)).is_none());
+        assert!(select_title_show(&wrong_tvdb, &request, &[424242, 99]).is_none());
 
         // Two equally good names are ambiguous.
         let twins = vec![
             show("ShowA1", "Synthetic Harbor", None),
             show("ShowB2", "Synthetic Harbor (2011)", None),
         ];
-        assert!(select_title_show(&twins, &request, None).is_none());
+        assert!(select_title_show(&twins, &request, &[]).is_none());
 
         request.title = "Harbor".to_string();
         request.title_aliases = vec!["Synthetic Harbor".to_string()];
         assert_eq!(
-            select_title_show(&shows, &request, None).map(|s| s.id.as_str()),
+            select_title_show(&shows, &request, &[]).map(|s| s.id.as_str()),
             Some("ShowB2")
         );
     }
