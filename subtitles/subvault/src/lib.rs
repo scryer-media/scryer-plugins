@@ -320,6 +320,7 @@ struct ShowSearchResponse {
 #[serde(rename_all = "camelCase")]
 struct ShowDto {
     id: String,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     tv_db_id: Option<i64>,
@@ -411,15 +412,20 @@ fn episode_numbers(request: &SubtitlePluginSearchRequest) -> Option<(u32, u32)> 
 async fn resolve_show(
     request: &SubtitlePluginSearchRequest,
 ) -> Result<Option<ResolvedShow>, Failure> {
-    // Scryer's `tvdb` list holds the series id and, for an episode, the
-    // episode's own id, without saying which is which. Each is tried in turn;
-    // only the series id resolves to a show.
+    // Scryer's `tvdb` list holds the series id first and, for an episode, the
+    // episode's own id after it, without saying which is which. The first id
+    // is taken as the series. A later id shares its number space with other
+    // shows' series ids, so the show it finds is accepted only when its name
+    // is also the requested title.
     let tvdb_ids = tvdb_ids(request);
-    for &tvdb_id in &tvdb_ids {
+    let wanted = wanted_titles(request);
+    for (position, &tvdb_id) in tvdb_ids.iter().enumerate() {
         let url = format!("{API_BASE}/shows/external/tvdb/{tvdb_id}");
         match get_json::<ShowSearchResponse>(&url).await {
             Ok(response) => {
-                if let Some(show) = select_tvdb_show(&response.shows, tvdb_id) {
+                if let Some(show) = select_tvdb_show(&response.shows, tvdb_id, &wanted)
+                    && tvdb_show_is_trusted(position, show, &wanted)
+                {
                     return Ok(Some(ResolvedShow {
                         id: show.id.clone(),
                         matched_by: ShowMatch::Tvdb(tvdb_id),
@@ -467,7 +473,21 @@ fn tvdb_ids(request: &SubtitlePluginSearchRequest) -> Vec<u64> {
     ids
 }
 
-fn select_tvdb_show(shows: &[ShowDto], tvdb_id: u64) -> Option<&ShowDto> {
+/// Whether the show found for the TVDB id at `position` in Scryer's list is
+/// taken as the requested series: always for the first id, and for a later
+/// one only when the show is named like the request.
+fn tvdb_show_is_trusted(position: usize, show: &ShowDto, wanted: &BTreeSet<String>) -> bool {
+    position == 0 || wanted.contains(&normalize_title(&show.name))
+}
+
+/// The show a TVDB lookup answered with. Several shows carrying the id are
+/// the same series listed more than once: the one named like the request is
+/// preferred, else the first.
+fn select_tvdb_show<'a>(
+    shows: &'a [ShowDto],
+    tvdb_id: u64,
+    wanted: &BTreeSet<String>,
+) -> Option<&'a ShowDto> {
     let usable = |show: &&ShowDto| is_valid_show_id(&show.id);
     let exact: Vec<&ShowDto> = shows
         .iter()
@@ -482,8 +502,32 @@ fn select_tvdb_show(shows: &[ShowDto], tvdb_id: u64) -> Option<&ShowDto> {
             [show] if show.tv_db_id.is_none() => Some(show),
             _ => None,
         },
-        _ => None,
+        several => several
+            .iter()
+            .find(|show| wanted.contains(&normalize_title(&show.name)))
+            .or(several.first())
+            .copied(),
     }
+}
+
+/// The requested title, its aliases and candidates in normalized form, each
+/// also with the year appended (Addic7ed names remakes "Show (2005)").
+fn wanted_titles(request: &SubtitlePluginSearchRequest) -> BTreeSet<String> {
+    let mut wanted = BTreeSet::new();
+    for title in std::iter::once(&request.title)
+        .chain(request.title_aliases.iter())
+        .chain(request.title_candidates.iter())
+    {
+        let normalized = normalize_title(title);
+        if normalized.is_empty() {
+            continue;
+        }
+        if let Some(year) = request.year {
+            wanted.insert(format!("{normalized} {year}"));
+        }
+        wanted.insert(normalized);
+    }
+    wanted
 }
 
 /// The name to send to Subvault's show search: the title, else the first
@@ -507,20 +551,7 @@ fn select_title_show<'a>(
     request: &SubtitlePluginSearchRequest,
     tvdb_ids: &[u64],
 ) -> Option<&'a ShowDto> {
-    let mut wanted = BTreeSet::new();
-    for title in std::iter::once(&request.title)
-        .chain(request.title_aliases.iter())
-        .chain(request.title_candidates.iter())
-    {
-        let normalized = normalize_title(title);
-        if normalized.is_empty() {
-            continue;
-        }
-        if let Some(year) = request.year {
-            wanted.insert(format!("{normalized} {year}"));
-        }
-        wanted.insert(normalized);
-    }
+    let wanted = wanted_titles(request);
 
     let matches: Vec<&ShowDto> = shows
         .iter()
@@ -1255,18 +1286,60 @@ mod tests {
             show("ShowA1", "Synthetic Harbor", Some(424242)),
             show("ShowB2", "Synthetic Harbor (2011)", Some(9)),
         ];
+        let wanted = wanted_titles(&episode_request());
         assert_eq!(
-            select_tvdb_show(&shows, 424242).map(|s| s.id.as_str()),
+            select_tvdb_show(&shows, 424242, &wanted).map(|s| s.id.as_str()),
             Some("ShowA1")
         );
-        assert!(select_tvdb_show(&shows, 5).is_none());
+        assert!(select_tvdb_show(&shows, 5, &wanted).is_none());
         let lone = vec![show("ShowC3", "Synthetic Harbor", None)];
         assert_eq!(
-            select_tvdb_show(&lone, 5).map(|s| s.id.as_str()),
+            select_tvdb_show(&lone, 5, &wanted).map(|s| s.id.as_str()),
             Some("ShowC3")
         );
         let unsafe_id = vec![show("../x", "Synthetic Harbor", Some(424242))];
-        assert!(select_tvdb_show(&unsafe_id, 424242).is_none());
+        assert!(select_tvdb_show(&unsafe_id, 424242, &wanted).is_none());
+    }
+
+    #[test]
+    fn a_tvdb_id_listed_twice_takes_the_show_named_like_the_request() {
+        let wanted = wanted_titles(&episode_request());
+        let listed_twice = vec![
+            show("ShowA1", "Synthetic Harbour (UK)", Some(424242)),
+            show("ShowB2", "Synthetic Harbor", Some(424242)),
+        ];
+        assert_eq!(
+            select_tvdb_show(&listed_twice, 424242, &wanted).map(|s| s.id.as_str()),
+            Some("ShowB2")
+        );
+        let neither_named = vec![
+            show("ShowA1", "Harbour One", Some(424242)),
+            show("ShowB2", "Harbour Two", Some(424242)),
+        ];
+        assert_eq!(
+            select_tvdb_show(&neither_named, 424242, &wanted).map(|s| s.id.as_str()),
+            Some("ShowA1")
+        );
+    }
+
+    #[test]
+    fn a_later_tvdb_id_needs_the_requested_name() {
+        let wanted = wanted_titles(&episode_request());
+        let other_show = show("ShowZ9", "Unrelated Lighthouse", Some(127131));
+        let same_show = show("ShowA1", "Synthetic Harbor (2011)", Some(127131));
+        assert!(tvdb_show_is_trusted(0, &other_show, &wanted));
+        assert!(!tvdb_show_is_trusted(1, &other_show, &wanted));
+        assert!(tvdb_show_is_trusted(1, &same_show, &wanted));
+    }
+
+    #[test]
+    fn a_show_without_a_name_does_not_fail_the_answer() {
+        let response: ShowSearchResponse = serde_json::from_str(
+            r#"{"shows":[{"id":"ShowA1","tvDbId":424242},{"id":"ShowB2","name":"Synthetic Harbor","tvDbId":9}]}"#,
+        )
+        .expect("a show without a name still parses");
+        assert_eq!(response.shows.len(), 2);
+        assert_eq!(response.shows[0].name, "");
     }
 
     #[test]
