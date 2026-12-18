@@ -574,9 +574,13 @@ async fn title_search(key: &str, params: &[(&str, String)]) -> Result<Vec<TitleR
     Ok(get_json::<Envelope<TitleResult>>(key, &url).await?.data)
 }
 
-/// The SubSource id whose title or alternate title contains one of the
-/// requested titles. A movie also has to match the requested year. A lone
-/// result of an IMDb search is taken even when its title is localized.
+/// The SubSource id whose title or alternate title is one of the requested
+/// titles. A movie also has to match the requested year.
+///
+/// A text search answers with every title sharing a word, so only the exact
+/// name is taken there: "Synthetic Harbor Returns" is not "Synthetic Harbor".
+/// An IMDb search already names the title, so a result that merely contains
+/// the requested name is taken, and so is a lone result with a localized one.
 fn select_title(
     results: &[TitleResult],
     request: &SubtitlePluginSearchRequest,
@@ -594,18 +598,29 @@ fn select_title(
             || json_i64(result.release_year.as_ref()) == request.year.map(i64::from)
     };
 
-    let matched = results.iter().find(|result| {
-        let names: Vec<String> = [result.title.as_deref(), result.alternate_title.as_deref()]
+    let names = |result: &TitleResult| -> Vec<String> {
+        [result.title.as_deref(), result.alternate_title.as_deref()]
             .into_iter()
             .flatten()
             .map(normalize_title)
             .filter(|name| !name.is_empty())
-            .collect();
-        year_ok(result)
-            && wanted
-                .iter()
-                .any(|title| names.iter().any(|name| contains_words(name, title)))
-    });
+            .collect()
+    };
+    let find = |fits: &dyn Fn(&str, &str) -> bool| {
+        results.iter().find(|result| {
+            let names = names(result);
+            year_ok(result)
+                && wanted
+                    .iter()
+                    .any(|title| names.iter().any(|name| fits(name, title)))
+        })
+    };
+    let exact = find(&|name, title| name == title);
+    let matched = match exact {
+        Some(result) => Some(result),
+        None if by_imdb => find(&|name, title| contains_words(name, title)),
+        None => None,
+    };
     let chosen = match (matched, results) {
         (Some(result), _) => Some(result),
         (None, [only]) if by_imdb => Some(only),
@@ -1505,8 +1520,22 @@ mod tests {
             title(1, "Synthetic Harbor Returns", None, 2011),
             title(2, "Other", Some("Synthetic Harbor"), 2011),
         ];
-        // Whole words: "Synthetic Harbor Returns" holds the requested title.
-        assert_eq!(select_title(&results, &movie, false).as_deref(), Some("1"));
+        // A text search takes the exact name only: "Synthetic Harbor Returns"
+        // is another title, the alternate title of the second is this one.
+        assert_eq!(select_title(&results, &movie, false).as_deref(), Some("2"));
+        let sequel_only = vec![title(1, "Synthetic Harbor Returns", None, 2011)];
+        assert_eq!(select_title(&sequel_only, &movie, false), None);
+        // An IMDb search already names the title, so a longer name stands,
+        // but the exact one is still preferred.
+        let two_from_imdb = vec![
+            title(1, "Synthetic Harbor Returns", None, 2011),
+            title(6, "Unrelated", None, 2011),
+        ];
+        assert_eq!(
+            select_title(&two_from_imdb, &movie, true).as_deref(),
+            Some("1")
+        );
+        assert_eq!(select_title(&results, &movie, true).as_deref(), Some("2"));
 
         let wrong_year = vec![title(3, "Synthetic Harbor", None, 1999)];
         assert_eq!(select_title(&wrong_year, &movie, false), None);
