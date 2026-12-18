@@ -85,9 +85,12 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             ))
         }
         PluginSubtitleCommand::Sync(_) => PluginSubtitleCommandResult::Sync(PluginResult::Err(
-            plugin_error(PluginErrorCode::Unsupported, "Subs.ro cannot align subtitles")
-                .debug("SubtitleCapabilities::sync is None for this provider")
-                .build(),
+            plugin_error(
+                PluginErrorCode::Unsupported,
+                "Subs.ro cannot align subtitles",
+            )
+            .debug("SubtitleCapabilities::sync is None for this provider")
+            .build(),
         )),
     }
 }
@@ -166,21 +169,23 @@ enum Failure {
 impl Failure {
     fn into_plugin_error(self) -> PluginError {
         match self {
-            Self::MissingKey => {
-                plugin_error(PluginErrorCode::InvalidConfig, "A Subs.ro API key is required.")
-                    .build()
-            }
+            Self::MissingKey => plugin_error(
+                PluginErrorCode::InvalidConfig,
+                "A Subs.ro API key is required.",
+            )
+            .build(),
             Self::Transport { tls: true, detail } => plugin_error(
                 codes::TLS_ERROR,
                 "A secure connection to Subs.ro could not be established.",
             )
             .debug(detail)
             .build(),
-            Self::Transport { tls: false, detail } => {
-                plugin_error(PluginErrorCode::UpstreamUnavailable, "Subs.ro could not be reached.")
-                    .debug(detail)
-                    .build()
-            }
+            Self::Transport { tls: false, detail } => plugin_error(
+                PluginErrorCode::UpstreamUnavailable,
+                "Subs.ro could not be reached.",
+            )
+            .debug(detail)
+            .build(),
             Self::InvalidKey => {
                 plugin_error(codes::INVALID_API_KEY, "Subs.ro rejected the API key.").build()
             }
@@ -192,11 +197,12 @@ impl Failure {
             )
             .retry_after_seconds(retry_after_seconds)
             .build(),
-            Self::NotFound { detail } => {
-                plugin_error(codes::ITEM_NOT_FOUND, "The Subs.ro subtitle no longer exists.")
-                    .debug(detail)
-                    .build()
-            }
+            Self::NotFound { detail } => plugin_error(
+                codes::ITEM_NOT_FOUND,
+                "The Subs.ro subtitle no longer exists.",
+            )
+            .debug(detail)
+            .build(),
             Self::BadRequest { detail } => plugin_error(
                 PluginErrorCode::Temporary,
                 "Subs.ro could not complete the request.",
@@ -346,6 +352,7 @@ async fn search(
         Lookup::Imdb(id) => format!("imdbid/{id}"),
         Lookup::Tmdb(id) => format!("tmdbid/{id}"),
     };
+    let identity = identity_hint(&lookup, request.media_kind);
     let mut candidates = Vec::new();
     for language in languages {
         let url = format!(
@@ -357,7 +364,7 @@ async fn search(
             Err(Failure::NotFound { .. }) => Vec::new(),
             Err(failure) => return Err(failure),
         };
-        candidates.extend(to_candidates(&items, language, episode));
+        candidates.extend(to_candidates(&items, language, episode, &identity));
     }
     Ok(candidates)
 }
@@ -387,10 +394,29 @@ fn lookup(request: &SubtitlePluginSearchRequest) -> Option<Lookup> {
         .map(Lookup::Tmdb)
 }
 
+/// The hint that states the id the search was made by: every answer to an
+/// id search is that movie or series.
+fn identity_hint(lookup: &Lookup, media_kind: SubtitleQueryMediaKind) -> SubtitleMatchHint {
+    match lookup {
+        Lookup::Imdb(digits) => SubtitleMatchHint {
+            kind: match media_kind {
+                SubtitleQueryMediaKind::Episode => SubtitleMatchHintKind::SeriesImdbId,
+                SubtitleQueryMediaKind::Movie => SubtitleMatchHintKind::ImdbId,
+            },
+            value: Some(format!("tt{digits}")),
+        },
+        Lookup::Tmdb(id) => SubtitleMatchHint {
+            kind: SubtitleMatchHintKind::ExternalId,
+            value: Some(format!("tmdb:{id}")),
+        },
+    }
+}
+
 fn to_candidates(
     items: &[ItemDto],
     language: &'static str,
     episode: Option<(u32, u32)>,
+    identity: &SubtitleMatchHint,
 ) -> Vec<SubtitlePluginCandidate> {
     let mut seen = BTreeSet::new();
     let mut candidates = Vec::new();
@@ -406,13 +432,19 @@ fn to_candidates(
             .filter(|text| !text.is_empty());
         let mut season_episode_hint = None;
         if let Some((season, number)) = episode {
-            if item.kind.as_deref().is_some_and(|kind| kind.eq_ignore_ascii_case("movie")) {
+            if item
+                .kind
+                .as_deref()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("movie"))
+            {
                 continue;
             }
             let found = season_of(title).or_else(|| description.and_then(season_of));
             let found_episode = description.and_then(episode_of);
             match found {
                 Some((found_season, _)) if found_season != season => continue,
+                // A title that names an episode names this one or another.
+                Some((_, Some(found_number))) if found_number != number => continue,
                 _ => {}
             }
             if let Some((found_season, found_number)) = found_episode {
@@ -427,10 +459,13 @@ fn to_candidates(
         if !seen.insert(reference.clone()) {
             continue;
         }
-        let mut match_hints = vec![SubtitleMatchHint {
-            kind: SubtitleMatchHintKind::Language,
-            value: Some(language.to_string()),
-        }];
+        let mut match_hints = vec![
+            SubtitleMatchHint {
+                kind: SubtitleMatchHintKind::Language,
+                value: Some(language.to_string()),
+            },
+            identity.clone(),
+        ];
         if !title.is_empty() {
             match_hints.push(SubtitleMatchHint {
                 kind: SubtitleMatchHintKind::Title,
@@ -749,8 +784,8 @@ fn requested_languages(request: &SubtitlePluginSearchRequest) -> Vec<&'static st
     request
         .languages
         .iter()
-        .filter_map(|code| {
-            match code.trim().replace('_', "-").to_ascii_lowercase().as_str() {
+        .filter_map(
+            |code| match code.trim().replace('_', "-").to_ascii_lowercase().as_str() {
                 "ro" | "ron" | "rum" | "ro-ro" => Some("ron"),
                 "en" | "eng" | "en-us" | "en-gb" => Some("eng"),
                 "it" | "ita" => Some("ita"),
@@ -761,8 +796,8 @@ fn requested_languages(request: &SubtitlePluginSearchRequest) -> Vec<&'static st
                 "pt" | "por" | "pt-pt" => Some("por"),
                 "es" | "spa" => Some("spa"),
                 _ => None,
-            }
-        })
+            },
+        )
         .filter(|code| seen.insert(*code))
         .collect()
 }
@@ -838,9 +873,10 @@ mod tests {
         );
         let mut tmdb_only = request(SubtitleQueryMediaKind::Movie);
         tmdb_only.imdb_id = None;
-        tmdb_only
-            .external_ids
-            .insert("tmdb".to_string(), vec!["55001".to_string(), "55002".to_string()]);
+        tmdb_only.external_ids.insert(
+            "tmdb".to_string(),
+            vec!["55001".to_string(), "55002".to_string()],
+        );
         assert_eq!(lookup(&tmdb_only), Some(Lookup::Tmdb("55001".to_string())));
         tmdb_only.external_ids.clear();
         assert_eq!(lookup(&tmdb_only), None);
@@ -858,16 +894,62 @@ mod tests {
     #[test]
     fn episode_results_keep_the_season_and_episode() {
         let dto: SearchDto = parse_json(200, SEARCH_FIXTURE.as_bytes()).expect("parses");
-        let candidates = to_candidates(&dto.items, "ron", Some((2, 7)));
-        let ids: Vec<_> = candidates.iter().map(|c| c.provider_file_id.as_str()).collect();
+        let series = identity_hint(
+            &Lookup::Imdb("7000002".to_string()),
+            SubtitleQueryMediaKind::Episode,
+        );
+        let candidates = to_candidates(&dto.items, "ron", Some((2, 7)), &series);
+        assert!(candidates.iter().all(|candidate| {
+            candidate.match_hints.iter().any(|hint| {
+                hint.kind == SubtitleMatchHintKind::SeriesImdbId
+                    && hint.value.as_deref() == Some("tt7000002")
+            })
+        }));
+        let ids: Vec<_> = candidates
+            .iter()
+            .map(|c| c.provider_file_id.as_str())
+            .collect();
         assert_eq!(ids, vec!["800001", "800002"]);
         assert_eq!(candidates[0].uploader.as_deref(), Some("SyntheticSubs"));
         assert_eq!(
             candidates[0].release_info.as_deref(),
             Some("Synthetic.Harbor.S02E07.1080p.WEB")
         );
-        let movies = to_candidates(&dto.items, "eng", None);
+        let movie = identity_hint(
+            &Lookup::Tmdb("55001".to_string()),
+            SubtitleQueryMediaKind::Movie,
+        );
+        let movies = to_candidates(&dto.items, "eng", None, &movie);
         assert_eq!(movies.len(), 5);
+        assert!(movies[0].match_hints.iter().any(|hint| {
+            hint.kind == SubtitleMatchHintKind::ExternalId
+                && hint.value.as_deref() == Some("tmdb:55001")
+        }));
+    }
+
+    #[test]
+    fn a_title_naming_another_episode_is_dropped() {
+        let item = |id: u32, title: &str| ItemDto {
+            id: Some(serde_json::json!(id)),
+            title: Some(title.to_string()),
+            description: None,
+            translator: None,
+            kind: None,
+        };
+        let items = vec![
+            item(810001, "Synthetic Harbor S02E08"),
+            item(810002, "Synthetic Harbor S02E07"),
+            item(810003, "Synthetic Harbor - Sezonul 2"),
+        ];
+        let series = identity_hint(
+            &Lookup::Imdb("7000002".to_string()),
+            SubtitleQueryMediaKind::Episode,
+        );
+        let ids: Vec<String> = to_candidates(&items, "ron", Some((2, 7)), &series)
+            .into_iter()
+            .map(|candidate| candidate.provider_file_id)
+            .collect();
+        assert_eq!(ids, vec!["810002", "810003"]);
     }
 
     #[test]
