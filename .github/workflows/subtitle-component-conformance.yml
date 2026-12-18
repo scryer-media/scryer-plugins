@@ -21,6 +21,7 @@ on:
       - subtitles/subdl/**
       - subtitles/subsource/**
       - subtitles/subvault/**
+      - subtitles/titlovi/**
       - subtitles/tsukihime/**
       - subtitles/wizdom/**
       - indexers/newznab-common/**
@@ -86,6 +87,8 @@ jobs:
             manifest: subtitles/subsource/Cargo.toml
           - plugin: subvault
             manifest: subtitles/subvault/Cargo.toml
+          - plugin: titlovi
+            manifest: subtitles/titlovi/Cargo.toml
           - plugin: tsukihime-subtitles
             manifest: subtitles/tsukihime/Cargo.toml
           - plugin: wizdom
