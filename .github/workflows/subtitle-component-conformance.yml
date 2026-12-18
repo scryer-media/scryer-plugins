@@ -17,6 +17,7 @@ on:
       - subtitles/betaseries/**
       - subtitles/enhanced-sync/**
       - subtitles/jimaku/**
+      - subtitles/legendasnet/**
       - subtitles/opensubtitles/**
       - subtitles/subdl/**
       - subtitles/subsource/**
@@ -80,6 +81,8 @@ jobs:
             wasi_sdk: true
           - plugin: jimaku
             manifest: subtitles/jimaku/Cargo.toml
+          - plugin: legendasnet
+            manifest: subtitles/legendasnet/Cargo.toml
           - plugin: opensubtitles
             manifest: subtitles/opensubtitles/Cargo.toml
           - plugin: subdl
