@@ -682,10 +682,10 @@ fn season_episode(name: &str) -> Option<(u32, Option<u32>)> {
         if chars[index] == 's' && boundary_before(index) {
             let (season, end) = number_at(index + 1);
             if let Some(season) = season {
-                if chars.get(end) == Some(&'e') {
-                    if let (Some(episode), _) = number_at(end + 1) {
-                        return Some((season, Some(episode)));
-                    }
+                if chars.get(end) == Some(&'e')
+                    && let (Some(episode), _) = number_at(end + 1)
+                {
+                    return Some((season, Some(episode)));
                 }
                 if boundary_after(end) {
                     season_only.get_or_insert(season);
@@ -696,18 +696,17 @@ fn season_episode(name: &str) -> Option<(u32, Option<u32>)> {
                 while chars.get(cursor).is_some_and(|ch| *ch == ' ' || *ch == '.') {
                     cursor += 1;
                 }
-                if let (Some(season), end) = number_at(cursor) {
-                    if boundary_after(end) {
-                        season_only.get_or_insert(season);
-                    }
-                }
-            }
-        } else if chars[index] == '第' {
-            if let (Some(season), end) = number_at(index + 1) {
-                if chars.get(end) == Some(&'季') {
+                if let (Some(season), end) = number_at(cursor)
+                    && boundary_after(end)
+                {
                     season_only.get_or_insert(season);
                 }
             }
+        } else if chars[index] == '第'
+            && let (Some(season), end) = number_at(index + 1)
+            && chars.get(end) == Some(&'季')
+        {
+            season_only.get_or_insert(season);
         }
     }
     season_only.map(|season| (season, None))
@@ -859,7 +858,7 @@ async fn send(url: &str, token: Option<&str>) -> Result<HttpResponse, Failure> {
         .with_header("Accept", "application/json, */*")
         .with_header("User-Agent", USER_AGENT);
     if let Some(token) = token {
-        request = request.with_header("Authorization", &format!("Bearer {token}"));
+        request = request.with_header("Authorization", format!("Bearer {token}"));
     }
     http::request::<Vec<u8>>(&request, None).map_err(|error| {
         let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code

@@ -780,22 +780,21 @@ fn season_episode(release: &str) -> Option<(u32, Option<u32>)> {
         if bytes[index] == b's' && boundary(index) {
             let (season, end) = digits_at(index + 1);
             let Some(season) = season else { continue };
-            if bytes.get(end) == Some(&b'e') {
-                if let (Some(episode), _) = digits_at(end + 1) {
-                    return Some((season, Some(episode)));
-                }
+            if bytes.get(end) == Some(&b'e')
+                && let (Some(episode), _) = digits_at(end + 1)
+            {
+                return Some((season, Some(episode)));
             }
             if end == bytes.len() || !bytes[end].is_ascii_alphanumeric() {
                 season_only.get_or_insert(season);
             }
         } else if bytes[index].is_ascii_digit() && boundary(index) {
             let (season, end) = digits_at(index);
-            if let (Some(season), Some(b'x')) = (season, bytes.get(end)) {
-                if let (Some(episode), after) = digits_at(end + 1) {
-                    if after == bytes.len() || !bytes[after].is_ascii_alphanumeric() {
-                        return Some((season, Some(episode)));
-                    }
-                }
+            if let (Some(season), Some(b'x')) = (season, bytes.get(end))
+                && let (Some(episode), after) = digits_at(end + 1)
+                && (after == bytes.len() || !bytes[after].is_ascii_alphanumeric())
+            {
+                return Some((season, Some(episode)));
             }
         }
     }

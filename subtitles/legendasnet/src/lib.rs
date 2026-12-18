@@ -321,12 +321,12 @@ struct Session {
 }
 
 async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure> {
-    if !renew {
-        if let Ok(Some(saved)) = var::get::<Session>(TOKEN_STATE_KEY) {
-            if saved.email == credentials.email && !saved.token.is_empty() {
-                return Ok(saved.token);
-            }
-        }
+    if !renew
+        && let Ok(Some(saved)) = var::get::<Session>(TOKEN_STATE_KEY)
+        && saved.email == credentials.email
+        && !saved.token.is_empty()
+    {
+        return Ok(saved.token);
     }
     let body = serde_json::json!({
         "email": credentials.email,

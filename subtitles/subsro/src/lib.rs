@@ -447,10 +447,10 @@ fn to_candidates(
                 Some((_, Some(found_number))) if found_number != number => continue,
                 _ => {}
             }
-            if let Some((found_season, found_number)) = found_episode {
-                if found_season != season || found_number != number {
-                    continue;
-                }
+            if let Some((found_season, found_number)) = found_episode
+                && (found_season != season || found_number != number)
+            {
+                continue;
             }
             if found.is_some() || found_episode.is_some() {
                 season_episode_hint = Some(format!("S{season:02}E{number:02}"));
@@ -719,10 +719,9 @@ fn parse_json<T: serde::de::DeserializeOwned>(status: u16, body: &[u8]) -> Resul
         .get("status")
         .and_then(serde_json::Value::as_u64)
         .and_then(|inner| u16::try_from(inner).ok())
+        && let Some(failure) = http_failure(inner, body)
     {
-        if let Some(failure) = http_failure(inner, body) {
-            return Err(failure);
-        }
+        return Err(failure);
     }
     serde_json::from_value(value).map_err(|error| Failure::InvalidResponse {
         detail: error.to_string(),

@@ -344,14 +344,12 @@ struct TokenDto {
 }
 
 async fn session(credentials: &Credentials, renew: bool) -> Result<Session, Failure> {
-    if !renew {
-        if let Ok(Some(saved)) = var::get::<Session>(TOKEN_STATE_KEY) {
-            if saved.username == credentials.username
-                && runtime::wall_now_ms() + TOKEN_MARGIN_MS < saved.expires_ms
-            {
-                return Ok(saved);
-            }
-        }
+    if !renew
+        && let Ok(Some(saved)) = var::get::<Session>(TOKEN_STATE_KEY)
+        && saved.username == credentials.username
+        && runtime::wall_now_ms() + TOKEN_MARGIN_MS < saved.expires_ms
+    {
+        return Ok(saved);
     }
     let url = format!(
         "{API_BASE}/gettoken?username={}&password={}&json=True",
