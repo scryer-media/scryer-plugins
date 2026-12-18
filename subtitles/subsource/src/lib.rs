@@ -686,9 +686,9 @@ fn item_to_candidate(
         // which episode, or none for a season pack.
         let found = releases.iter().find_map(|release| season_episode(release));
         match found {
-            Some((found_season, found_episode))
+            Some((found_season, found_episodes))
                 if found_season == season
-                    && found_episode.is_none_or(|found| found == wanted_episode) =>
+                    && (found_episodes.is_empty() || found_episodes.contains(&wanted_episode)) =>
             {
                 season_episode_hint = Some(format!("S{season:02}E{wanted_episode:02}"));
             }
@@ -757,10 +757,10 @@ fn item_to_candidate(
     })
 }
 
-/// The season and, unless it is a season pack, the episode a release name
-/// carries: `S01E02`, `S01E02E03` and `1x02` give both, `S01` alone gives the
-/// season.
-fn season_episode(release: &str) -> Option<(u32, Option<u32>)> {
+/// The season and, unless it is a season pack, the episodes a release name
+/// carries: `S01E02` and `1x02` give one, `S01E02E03` and `S01E02-E03` give
+/// each episode named, and `S01` alone gives the season with none.
+fn season_episode(release: &str) -> Option<(u32, Vec<u32>)> {
     let lower = release.to_ascii_lowercase();
     let bytes = lower.as_bytes();
     let digits_at = |start: usize| -> (Option<u32>, usize) {
@@ -781,9 +781,22 @@ fn season_episode(release: &str) -> Option<(u32, Option<u32>)> {
             let (season, end) = digits_at(index + 1);
             let Some(season) = season else { continue };
             if bytes.get(end) == Some(&b'e')
-                && let (Some(episode), _) = digits_at(end + 1)
+                && let (Some(episode), mut after) = digits_at(end + 1)
             {
-                return Some((season, Some(episode)));
+                let mut episodes = vec![episode];
+                loop {
+                    let next = match bytes.get(after) {
+                        Some(b'e') => after + 1,
+                        Some(b'-') if bytes.get(after + 1) == Some(&b'e') => after + 2,
+                        _ => break,
+                    };
+                    let (Some(more), end) = digits_at(next) else {
+                        break;
+                    };
+                    episodes.push(more);
+                    after = end;
+                }
+                return Some((season, episodes));
             }
             if end == bytes.len() || !bytes[end].is_ascii_alphanumeric() {
                 season_only.get_or_insert(season);
@@ -794,11 +807,11 @@ fn season_episode(release: &str) -> Option<(u32, Option<u32>)> {
                 && let (Some(episode), after) = digits_at(end + 1)
                 && (after == bytes.len() || !bytes[after].is_ascii_alphanumeric())
             {
-                return Some((season, Some(episode)));
+                return Some((season, vec![episode]));
             }
         }
     }
-    season_only.map(|season| (season, None))
+    season_only.map(|season| (season, Vec::new()))
 }
 
 // ---------------------------------------------------------------------------
@@ -1682,10 +1695,12 @@ mod tests {
 
     #[test]
     fn release_names_give_season_and_episode() {
-        assert_eq!(season_episode("Show.S02E07.1080p"), Some((2, Some(7))));
-        assert_eq!(season_episode("show s02e07e08"), Some((2, Some(7))));
-        assert_eq!(season_episode("Show.2x07.HDTV"), Some((2, Some(7))));
-        assert_eq!(season_episode("Show.S02.COMPLETE"), Some((2, None)));
+        assert_eq!(season_episode("Show.S02E07.1080p"), Some((2, vec![7])));
+        assert_eq!(season_episode("show s02e07e08"), Some((2, vec![7, 8])));
+        assert_eq!(season_episode("Show.S02E07-E08.WEB"), Some((2, vec![7, 8])));
+        assert_eq!(season_episode("Show.S02E07-1080p"), Some((2, vec![7])));
+        assert_eq!(season_episode("Show.2x07.HDTV"), Some((2, vec![7])));
+        assert_eq!(season_episode("Show.S02.COMPLETE"), Some((2, vec![])));
         assert_eq!(season_episode("Show.2011.1080p.x264"), None);
         assert_eq!(season_episode("Show.Season.Finale"), None);
     }
