@@ -17,6 +17,7 @@ on:
       - subtitles/jimaku/**
       - subtitles/opensubtitles/**
       - subtitles/subdl/**
+      - subtitles/subsource/**
       - subtitles/subvault/**
       - subtitles/tsukihime/**
       - subtitles/wizdom/**
@@ -75,6 +76,8 @@ jobs:
             manifest: subtitles/opensubtitles/Cargo.toml
           - plugin: subdl
             manifest: subtitles/subdl/Cargo.toml
+          - plugin: subsource
+            manifest: subtitles/subsource/Cargo.toml
           - plugin: subvault
             manifest: subtitles/subvault/Cargo.toml
           - plugin: tsukihime-subtitles
