@@ -453,11 +453,12 @@ async fn search(
     };
     let titles = candidate_titles(request);
 
-    // "<title> SxxEyy" (or "<title> year") first, title by title.
+    // "<title> SxxEyy" (or "<title> year") first, title by title. A search
+    // whose results are all for other languages or episodes moves on.
     for title in &titles {
         let subs = search_subs(&token, &format!("{title} {suffix}")).await?;
         let candidates = to_candidates(&subs, &languages, episode, false);
-        if !subs.is_empty() {
+        if !candidates.is_empty() {
             return Ok(candidates);
         }
     }
@@ -466,8 +467,9 @@ async fn search(
     if episode.is_some() {
         for title in &titles {
             let subs = search_subs(&token, title).await?;
-            if !subs.is_empty() {
-                return Ok(to_candidates(&subs, &languages, episode, true));
+            let candidates = to_candidates(&subs, &languages, episode, true);
+            if !candidates.is_empty() {
+                return Ok(candidates);
             }
         }
     }
