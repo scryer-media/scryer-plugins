@@ -23,7 +23,11 @@ fn assrt_release_wasm_conforms_to_the_subtitle_host_contract() {
     SubtitleConformance::new(env!("CARGO_MANIFEST_DIR"), "assrt")
         .wasm("assrt_subtitle_provider.wasm")
         .config("api_token", TEST_TOKEN)
-        .validate_route("/user/quota", 200, br#"{"user":{"quota":20},"status":0}"#.to_vec())
+        .validate_route(
+            "/user/quota",
+            200,
+            br#"{"user":{"quota":20},"status":0}"#.to_vec(),
+        )
         .validate_reads_config("api_token")
         // The token travels as a bearer header, never in the URL.
         .validate_url(&format!("{API_BASE}/user/quota"))

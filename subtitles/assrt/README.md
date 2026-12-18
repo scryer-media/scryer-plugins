@@ -10,7 +10,7 @@ A catalog subtitle provider for movies and TV episodes from Assrt, which lists S
 
 ## Search and download behavior
 
-Searches use the title and `SxxEyy` for episodes, or the title and year for movies, with punctuation removed. Up to three titles are tried, the main title first, until one returns results. When an episode has no results of its own, the bare title is searched for season packs, and a pack is kept only when its season matches. Results naming a different episode are dropped.
+Searches use the title and `SxxEyy` for episodes, or the title and year for movies, with punctuation removed. Up to three titles are tried, the main title first, until one returns results. When an episode has no results of its own, the bare title is searched for season packs, and a pack is kept only when its season matches. Results naming a different episode are dropped, and a result whose name states no episode is listed without being counted as that episode.
 
 Languages come from Assrt's language flags: `chs` as Simplified Chinese (`zho`), `cht` as Traditional Chinese (`zht`), and `eng` as English. A bilingual result appears once per requested language it carries.
 

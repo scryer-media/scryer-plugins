@@ -197,36 +197,56 @@ fn descriptor() -> PluginDescriptor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Failure {
     MissingToken,
-    Transport { tls: bool, detail: String },
+    Transport {
+        tls: bool,
+        detail: String,
+    },
     InvalidToken,
-    QuotaExceeded { retry_after_seconds: i64 },
-    NotFound { detail: String },
+    QuotaExceeded {
+        retry_after_seconds: i64,
+    },
+    NotFound {
+        detail: String,
+    },
     /// A non-zero `status` this plugin does not act on.
-    ApiError { status: i64, http: u16 },
-    Upstream { http: u16, detail: String },
-    UnexpectedStatus { http: u16, detail: String },
-    InvalidResponse { detail: String },
+    ApiError {
+        status: i64,
+        http: u16,
+    },
+    Upstream {
+        http: u16,
+        detail: String,
+    },
+    UnexpectedStatus {
+        http: u16,
+        detail: String,
+    },
+    InvalidResponse {
+        detail: String,
+    },
     InvalidReference,
 }
 
 impl Failure {
     fn into_plugin_error(self) -> PluginError {
         match self {
-            Self::MissingToken => {
-                plugin_error(PluginErrorCode::InvalidConfig, "An Assrt API token is required.")
-                    .build()
-            }
+            Self::MissingToken => plugin_error(
+                PluginErrorCode::InvalidConfig,
+                "An Assrt API token is required.",
+            )
+            .build(),
             Self::Transport { tls: true, detail } => plugin_error(
                 codes::TLS_ERROR,
                 "A secure connection to Assrt could not be established.",
             )
             .debug(detail)
             .build(),
-            Self::Transport { tls: false, detail } => {
-                plugin_error(PluginErrorCode::UpstreamUnavailable, "Assrt could not be reached.")
-                    .debug(detail)
-                    .build()
-            }
+            Self::Transport { tls: false, detail } => plugin_error(
+                PluginErrorCode::UpstreamUnavailable,
+                "Assrt could not be reached.",
+            )
+            .debug(detail)
+            .build(),
             Self::InvalidToken => {
                 plugin_error(codes::INVALID_API_KEY, "Assrt rejected the API token.").build()
             }
@@ -238,11 +258,12 @@ impl Failure {
             )
             .retry_after_seconds(retry_after_seconds)
             .build(),
-            Self::NotFound { detail } => {
-                plugin_error(codes::ITEM_NOT_FOUND, "The Assrt subtitle no longer exists.")
-                    .debug(detail)
-                    .build()
-            }
+            Self::NotFound { detail } => plugin_error(
+                codes::ITEM_NOT_FOUND,
+                "The Assrt subtitle no longer exists.",
+            )
+            .debug(detail)
+            .build(),
             Self::ApiError { status, http } => plugin_error(
                 PluginErrorCode::Temporary,
                 "Assrt could not complete the request.",
@@ -399,6 +420,10 @@ enum EpisodeFit {
     Exact,
     /// A pack for the requested season.
     SeasonPack,
+    /// Found by the "<title> SxxEyy" search, but its own name states no
+    /// episode. Assrt's search is full text, so the words of the title alone
+    /// can find it: it is listed, without a claim to be the episode.
+    Unstated,
 }
 
 async fn search(
@@ -516,8 +541,7 @@ fn to_candidates(
                     }
                     // A bare-title pack naming no season is the first one.
                     Some(None) if from_bare_title && season == 1 => EpisodeFit::SeasonPack,
-                    // The "<title> SxxEyy" search already matched the episode.
-                    Some(None) | None if !from_bare_title => EpisodeFit::Exact,
+                    Some(None) | None if !from_bare_title => EpisodeFit::Unstated,
                     _ => continue,
                 }
             }
@@ -526,7 +550,14 @@ fn to_candidates(
             if !languages.contains(&language) {
                 continue;
             }
-            candidates.push(candidate(sub, &reference, language, name.as_deref(), episode, fit));
+            candidates.push(candidate(
+                sub,
+                &reference,
+                language,
+                name.as_deref(),
+                episode,
+                fit,
+            ));
         }
     }
     candidates
@@ -544,8 +575,7 @@ fn candidate(
         kind: SubtitleMatchHintKind::Language,
         value: Some(language.to_string()),
     }];
-    if let (Some((season, number)), EpisodeFit::Exact | EpisodeFit::SeasonPack) = (episode, fit)
-    {
+    if let (Some((season, number)), EpisodeFit::Exact | EpisodeFit::SeasonPack) = (episode, fit) {
         match_hints.push(SubtitleMatchHint {
             kind: SubtitleMatchHintKind::SeasonEpisode,
             value: Some(format!("S{season:02}E{number:02}")),
@@ -642,7 +672,8 @@ fn season_episode(name: &str) -> Option<(u32, Option<u32>)> {
         (value, end)
     };
     let boundary_before = |index: usize| index == 0 || !chars[index - 1].is_ascii_alphanumeric();
-    let boundary_after = |index: usize| index >= chars.len() || !chars[index].is_ascii_alphanumeric();
+    let boundary_after =
+        |index: usize| index >= chars.len() || !chars[index].is_ascii_alphanumeric();
 
     let mut season_only = None;
     for index in 0..chars.len() {
@@ -750,6 +781,11 @@ async fn download(
                 .to_string()
         })
         .filter(|name| !name.is_empty() && name != "." && name != "..");
+    if is_image_subtitle(filename.as_deref()) {
+        return Err(Failure::NotFound {
+            detail: "an image subtitle, which is not text".to_string(),
+        });
+    }
     let format = file_format(&body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("assrt-{reference}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
@@ -780,6 +816,13 @@ fn is_assrt_file_url(url: &str) -> bool {
     host == "assrt.net" || host.ends_with(".assrt.net")
 }
 
+/// A Blu-ray image subtitle (`.sup`): Scryer stores text subtitles only.
+fn is_image_subtitle(filename: Option<&str>) -> bool {
+    filename
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("sup"))
+}
+
 fn file_format(body: &[u8], filename: Option<&str>) -> &'static str {
     if body.starts_with(b"PK\x03\x04") || body.starts_with(b"PK\x05\x06") {
         return "zip";
@@ -799,7 +842,6 @@ fn file_format(body: &[u8], filename: Option<&str>) -> &'static str {
         Some("ssa") => "ssa",
         Some("vtt") => "vtt",
         Some("sub") => "sub",
-        Some("sup") => "sup",
         _ => "srt",
     }
 }
@@ -837,10 +879,14 @@ async fn pace() -> Result<(), Failure> {
         .wait()
         .await
         .map_err(deferred)?;
-    runtime::StartRateGate::new(REQUEST_GATE_KEY, 1, start_interval_ms(requests_per_minute()))
-        .acquire()
-        .await
-        .map_err(deferred)
+    runtime::StartRateGate::new(
+        REQUEST_GATE_KEY,
+        1,
+        start_interval_ms(requests_per_minute()),
+    )
+    .acquire()
+    .await
+    .map_err(deferred)
 }
 
 /// Milliseconds between request starts for a per-minute quota.
@@ -991,14 +1037,14 @@ fn requested_languages(request: &SubtitlePluginSearchRequest) -> Vec<&'static st
     request
         .languages
         .iter()
-        .filter_map(|code| {
-            match code.trim().replace('_', "-").to_ascii_lowercase().as_str() {
+        .filter_map(
+            |code| match code.trim().replace('_', "-").to_ascii_lowercase().as_str() {
                 "zh" | "zho" | "chi" | "zhs" | "zh-cn" | "zh-hans" | "zh-sg" => Some("zho"),
                 "zht" | "zh-tw" | "zh-hk" | "zh-hant" | "zh-mo" => Some("zht"),
                 "en" | "eng" | "en-us" | "en-gb" => Some("eng"),
                 _ => None,
-            }
-        })
+            },
+        )
         .filter(|code| seen.insert(*code))
         .collect()
 }
@@ -1066,7 +1112,10 @@ mod tests {
             subtitle.allowed_hosts,
             vec!["api.assrt.net".to_string(), "*.assrt.net".to_string()]
         );
-        assert_eq!(subtitle.capabilities.supported_languages, vec!["zho", "zht", "eng"]);
+        assert_eq!(
+            subtitle.capabilities.supported_languages,
+            vec!["zho", "zht", "eng"]
+        );
     }
 
     #[test]
@@ -1083,7 +1132,10 @@ mod tests {
 
     #[test]
     fn queries_keep_letters_and_digits_only() {
-        assert_eq!(search_query("Synthetic Harbor: Returns!! S02E07"), "Synthetic Harbor Returns S02E07");
+        assert_eq!(
+            search_query("Synthetic Harbor: Returns!! S02E07"),
+            "Synthetic Harbor Returns S02E07"
+        );
         assert_eq!(search_query("合成港 – 第二季"), "合成港 第二季");
         let titles = candidate_titles(&request(SubtitleQueryMediaKind::Episode));
         // The alias equal to the main title once punctuation goes is dropped.
@@ -1135,8 +1187,51 @@ mod tests {
             down_count: Some(12),
             release_site: None,
         }];
-        assert_eq!(to_candidates(&unnamed, &languages, Some((1, 3)), true).len(), 1);
+        assert_eq!(
+            to_candidates(&unnamed, &languages, Some((1, 3)), true).len(),
+            1
+        );
         assert!(to_candidates(&unnamed, &languages, Some((2, 3)), true).is_empty());
+    }
+
+    #[test]
+    fn a_result_that_states_no_episode_claims_none() {
+        let languages = requested_languages(&request(SubtitleQueryMediaKind::Episode));
+        let sub = |id: u32, name: &str| SubDto {
+            id: Some(serde_json::json!(id)),
+            videoname: Some(name.to_string()),
+            native_name: None,
+            lang: None,
+            m_langn: Some(serde_json::json!("langchs")),
+            filename: None,
+            url: None,
+            down_count: None,
+            release_site: None,
+        };
+        let subs = vec![
+            sub(700001, "Synthetic Harbor"),
+            sub(700002, "Synthetic.Harbor.S02E07.1080p"),
+        ];
+        let claims_episode = |candidate: &SubtitlePluginCandidate| {
+            candidate
+                .match_hints
+                .iter()
+                .any(|hint| hint.kind == SubtitleMatchHintKind::SeasonEpisode)
+        };
+        // Found by the "<title> SxxEyy" search: both are listed, and only the
+        // one whose own name states the episode claims it.
+        let candidates = to_candidates(&subs, &languages, Some((2, 7)), false);
+        assert_eq!(candidates.len(), 2);
+        assert!(!claims_episode(&candidates[0]));
+        assert!(claims_episode(&candidates[1]));
+    }
+
+    #[test]
+    fn an_image_subtitle_is_not_a_text_format() {
+        assert!(is_image_subtitle(Some("Synthetic.Harbor.chs.SUP")));
+        assert!(!is_image_subtitle(Some("Synthetic.Harbor.chs.ass")));
+        assert!(!is_image_subtitle(None));
+        assert_eq!(file_format(b"plain", Some("x.sup")), "srt");
     }
 
     #[test]
@@ -1213,14 +1308,19 @@ mod tests {
 
     #[test]
     fn download_links_stay_on_assrt() {
-        assert!(is_assrt_file_url("https://file0.assrt.net/download/600001/x.zip?_=1"));
+        assert!(is_assrt_file_url(
+            "https://file0.assrt.net/download/600001/x.zip?_=1"
+        ));
         assert!(is_assrt_file_url("http://assrt.net/download/1"));
         assert!(!is_assrt_file_url("https://assrt.net.example.com/x"));
         assert!(!is_assrt_file_url("https://user@file0.assrt.net/x"));
         assert!(!is_assrt_file_url("ftp://file0.assrt.net/x"));
         assert_eq!(file_format(b"PK\x03\x04", Some("x.srt")), "zip");
         assert_eq!(file_format(b"Rar!\x1a\x07\x00", None), "rar");
-        assert_eq!(file_format(b"[Script Info]", Some("Synthetic.chs.ass")), "ass");
+        assert_eq!(
+            file_format(b"[Script Info]", Some("Synthetic.chs.ass")),
+            "ass"
+        );
         assert!(is_valid_reference("600001"));
         assert!(!is_valid_reference("60/01"));
     }
