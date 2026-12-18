@@ -533,14 +533,14 @@ fn to_candidates(
             None => EpisodeFit::Exact,
             Some((season, number)) => {
                 match name.as_deref().map(season_episode) {
-                    Some(Some((found_season, Some(found_episode)))) => {
-                        if found_season == season && found_episode == number {
+                    Some(Some((found_season, found_episodes))) if !found_episodes.is_empty() => {
+                        if found_season == season && found_episodes.contains(&number) {
                             EpisodeFit::Exact
                         } else {
                             continue;
                         }
                     }
-                    Some(Some((found_season, None))) if found_season == season => {
+                    Some(Some((found_season, _))) if found_season == season => {
                         EpisodeFit::SeasonPack
                     }
                     // A bare-title pack naming no season is the first one.
@@ -659,9 +659,10 @@ fn subtitle_languages(sub: &SubDto) -> Vec<&'static str> {
         .collect()
 }
 
-/// The season and, unless the name is a season pack, the episode a release
-/// name carries: `S01E02`, `S01`, `Season 2`, `第2季`.
-fn season_episode(name: &str) -> Option<(u32, Option<u32>)> {
+/// The season and, unless the name is a season pack, the episodes a
+/// release name carries: `S01E02`, `S01E02E03` or `S01E02-E03` give each
+/// episode named; `S01`, `Season 2` and `第2季` give the season with none.
+fn season_episode(name: &str) -> Option<(u32, Vec<u32>)> {
     let lower = name.to_lowercase();
     let chars: Vec<char> = lower.chars().collect();
     let number_at = |start: usize| -> (Option<u32>, usize) {
@@ -685,9 +686,23 @@ fn season_episode(name: &str) -> Option<(u32, Option<u32>)> {
             let (season, end) = number_at(index + 1);
             if let Some(season) = season {
                 if chars.get(end) == Some(&'e')
-                    && let (Some(episode), _) = number_at(end + 1)
+                    && let (Some(episode), mut after) = number_at(end + 1)
                 {
-                    return Some((season, Some(episode)));
+                    // S02E07E08 and S02E07-E08 name each episode.
+                    let mut episodes = vec![episode];
+                    loop {
+                        let next = match chars.get(after) {
+                            Some('e') => after + 1,
+                            Some('-') if chars.get(after + 1) == Some(&'e') => after + 2,
+                            _ => break,
+                        };
+                        let (Some(more), end) = number_at(next) else {
+                            break;
+                        };
+                        episodes.push(more);
+                        after = end;
+                    }
+                    return Some((season, episodes));
                 }
                 if boundary_after(end) {
                     season_only.get_or_insert(season);
@@ -716,7 +731,7 @@ fn season_episode(name: &str) -> Option<(u32, Option<u32>)> {
             }
         }
     }
-    season_only.map(|season| (season, None))
+    season_only.map(|season| (season, Vec::new()))
 }
 
 /// A Chinese numeral from 1 to 99 at `start`, as in `第二季` or `第十二季`,
@@ -1293,14 +1308,20 @@ mod tests {
 
     #[test]
     fn season_and_episode_come_from_release_names() {
-        assert_eq!(season_episode("Show.S02E07.1080p"), Some((2, Some(7))));
-        assert_eq!(season_episode("Show.S02.Complete"), Some((2, None)));
-        assert_eq!(season_episode("Show Season 3 [1080p]"), Some((3, None)));
-        assert_eq!(season_episode("合成港 第2季"), Some((2, None)));
-        assert_eq!(season_episode("合成港 第二季"), Some((2, None)));
-        assert_eq!(season_episode("合成港 第十季"), Some((10, None)));
-        assert_eq!(season_episode("合成港 第十二季"), Some((12, None)));
-        assert_eq!(season_episode("合成港 第二十一季"), Some((21, None)));
+        assert_eq!(season_episode("Show.S02E07.1080p"), Some((2, vec![7])));
+        assert_eq!(
+            season_episode("Show.S02E07E08.1080p"),
+            Some((2, vec![7, 8]))
+        );
+        assert_eq!(season_episode("Show.S02E07-E08.WEB"), Some((2, vec![7, 8])));
+        assert_eq!(season_episode("Show.S02E07-1080p"), Some((2, vec![7])));
+        assert_eq!(season_episode("Show.S02.Complete"), Some((2, vec![])));
+        assert_eq!(season_episode("Show Season 3 [1080p]"), Some((3, vec![])));
+        assert_eq!(season_episode("合成港 第2季"), Some((2, vec![])));
+        assert_eq!(season_episode("合成港 第二季"), Some((2, vec![])));
+        assert_eq!(season_episode("合成港 第十季"), Some((10, vec![])));
+        assert_eq!(season_episode("合成港 第十二季"), Some((12, vec![])));
+        assert_eq!(season_episode("合成港 第二十一季"), Some((21, vec![])));
         assert_eq!(season_episode("合成港 第三四季"), None);
         assert_eq!(season_episode("Show.2011.1080p"), None);
     }
