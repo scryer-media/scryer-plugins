@@ -1,0 +1,27 @@
+[package]
+name = "ocr-cleanup"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "OCR error cleanup for subtitle text, from Subtitle Edit's OCR fix lists and a repository overlay"
+publish = false
+build = "build.rs"
+
+# Not a plugin: no `package.metadata.scryer`. The OCR subtitle plugin depends
+# on it by path.
+
+[dependencies]
+image-subtitles = { path = "../image-subtitles" }
+fancy-regex = "0.21"
+regex = "1.13"
+unicode-general-category = "1.1"
+
+[build-dependencies]
+fancy-regex = "0.21"
+regex = "1.13"
+roxmltree = "0.21"
+tar = "0.4"
+zstd = "0.14"
+
+[dev-dependencies]
+roxmltree = "0.21"

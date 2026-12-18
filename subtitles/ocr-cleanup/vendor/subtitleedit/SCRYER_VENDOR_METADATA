@@ -1,0 +1,9 @@
+repository=https://github.com/SubtitleEdit/subtitleedit.git
+commit=e99ac480117fab44619c8f326843f035f886cce7
+revision=git-e99ac480117fab44619c8f326843f035f886cce7
+source_date=2026-12-18
+contents=subtitleedit-e99ac480117f/{Dictionaries/*_OCRFixReplaceList.xml,LICENSE}
+source_sha256=79b82d03aa17ab245765f6e7156287e1c5c691af698e785c66a18b0bdbe037fd
+file_sha256=SHA256SUMS
+license=MIT
+license_file=subtitleedit-e99ac480117f/LICENSE

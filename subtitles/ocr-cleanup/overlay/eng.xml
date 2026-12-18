@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Repository overlay on Subtitle Edit's eng_OCRFixReplaceList.xml, for the
+  misreads Tesseract makes on subtitle images. Same sections and attributes as
+  the upstream list. An entry whose key is not upstream is added; one whose key
+  is upstream replaces that rule; disabled="true" switches an upstream rule off.
+-->
+<OCRFixReplaceList>
+  <PartialLines>
+    <!-- A capital I in a sans-serif subtitle font is read as a vertical bar.
+         As a whole word only ("|", "|'m", "-|"): inside a word it may be an l. -->
+    <LinePart from="|" to="I" />
+  </PartialLines>
+  <PartialLinesAlways>
+    <!-- Tesseract emits typographic quotes for the straight ones subtitles use. -->
+    <LinePart from="’" to="'" />
+    <LinePart from="‘" to="'" />
+    <LinePart from="“" to="&quot;" />
+    <LinePart from="”" to="&quot;" />
+  </PartialLinesAlways>
+</OCRFixReplaceList>

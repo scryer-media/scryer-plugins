@@ -1,0 +1,793 @@
+//! OCR error cleanup for subtitle text.
+//!
+//! The rules are Subtitle Edit's OCR fix replace lists
+//! (`vendor/subtitleedit`, MIT licence, Copyright (c) 2026 Nikolaj Olsson)
+//! with this repository's overlay files (`overlay/`) layered on top. Both are
+//! turned into static tables at build time.
+//!
+//! The engine follows Subtitle Edit's `OcrFixReplaceList2` and `OcrFixEngine`
+//! for the rule groups the lists define:
+//!
+//! 1. the line pass: `WholeLines`, `BeginLines`, `EndLines`, `PartialLines`
+//!    (word-bounded), `PartialLinesAlways` and `RegularExpressions`, in that
+//!    order;
+//! 2. the word pass: the text is split into tags, whitespace, words and other
+//!    characters, and each word goes through `WholeWords` and
+//!    `PartialWordsAlways`.
+//!
+//! Not ported, because they are not list data: Subtitle Edit's hard-coded
+//! rules (ligatures, `I`/`1`/`0` inside words, apostrophe normalisation),
+//! everything that needs a spell checker (`PartialWords`,
+//! `RegularExpressionsIfSpelledCorrectly`, guesses), and its skipping of URLs
+//! and paths.
+//!
+//! Expressions run on the `regex` crate when it can express them and on
+//! `fancy-regex`, with a backtracking limit, when they need lookaround.
+
+use std::cell::OnceCell;
+use std::sync::OnceLock;
+
+use image_subtitles::srt::Cue;
+use regex::Regex;
+use unicode_general_category::{GeneralCategory, get_general_category};
+
+mod engine;
+#[cfg(test)]
+mod lists;
+
+use engine::Compiled;
+
+/// Which engine a rule's pattern compiled on at build time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Engine {
+    Plain,
+    Fancy,
+}
+
+/// One regular expression rule. `pattern` carries the `(?m)` flag; the
+/// replacement is in `regex` crate syntax; `literal`, when set, is text every
+/// match contains, checked before the expression runs.
+struct RegexRule {
+    pattern: &'static str,
+    engine: Engine,
+    replacement: &'static str,
+    literal: Option<&'static str>,
+}
+
+/// One language's rules. `whole_words` and `whole_lines` are sorted by key;
+/// the other groups keep the list order.
+struct RuleSet {
+    whole_words: &'static [(&'static str, &'static str)],
+    partial_words_always: &'static [(&'static str, &'static str)],
+    whole_lines: &'static [(&'static str, &'static str)],
+    partial_lines_always: &'static [(&'static str, &'static str)],
+    partial_lines: &'static [(&'static str, &'static str)],
+    begin_lines: &'static [(&'static str, &'static str)],
+    end_lines: &'static [(&'static str, &'static str)],
+    regexes: &'static [RegexRule],
+}
+
+include!(concat!(env!("OUT_DIR"), "/rules.rs"));
+
+/// Longest cue text, in characters, the cleaner rewrites. Longer text is left
+/// as it is.
+pub const MAX_CUE_CHARS: usize = 4096;
+
+/// Language codes with rules, as Scryer subtitle search sends them.
+pub fn languages() -> impl Iterator<Item = &'static str> {
+    RULE_SETS.iter().map(|(code, _)| *code)
+}
+
+/// The cue after the one being cleaned, which decides whether an `EndLines`
+/// rule that adds a full stop applies.
+#[derive(Clone, Copy, Debug)]
+pub struct Following<'a> {
+    /// Next cue start minus this cue's end, in milliseconds.
+    pub gap_ms: i64,
+    pub text: &'a str,
+}
+
+/// Applies one language's rules.
+pub struct Cleaner {
+    rules: &'static RuleSet,
+    compiled: Vec<OnceCell<Option<Compiled>>>,
+}
+
+impl Cleaner {
+    /// The cleaner for a language code, or `None` when there are no rules for
+    /// it.
+    pub fn for_language(code: &str) -> Option<Self> {
+        let code = code.trim().to_ascii_lowercase();
+        let (_, rules) = RULE_SETS.iter().find(|(c, _)| *c == code)?;
+        Some(Self {
+            rules,
+            compiled: (0..rules.regexes.len()).map(|_| OnceCell::new()).collect(),
+        })
+    }
+
+    /// Clean every cue's text in place and return how many changed.
+    pub fn clean_cues(&self, cues: &mut [Cue]) -> usize {
+        let mut changes = 0;
+        for i in 0..cues.len() {
+            let cleaned = {
+                let following = cues.get(i + 1).map(|next| Following {
+                    gap_ms: i64::try_from(next.start_ms)
+                        .unwrap_or(i64::MAX)
+                        .saturating_sub(i64::try_from(cues[i].end_ms).unwrap_or(i64::MAX)),
+                    text: &next.text,
+                });
+                self.clean_text(&cues[i].text, following)
+            };
+            if cleaned != cues[i].text {
+                cues[i].text = cleaned;
+                changes += 1;
+            }
+        }
+        changes
+    }
+
+    /// Clean one cue's text.
+    pub fn clean_text(&self, text: &str, following: Option<Following<'_>>) -> String {
+        let length = text.chars().count();
+        if length == 0 || length > MAX_CUE_CHARS {
+            return text.to_string();
+        }
+        let lines = self.fix_lines(text, following);
+        let cleaned = self.fix_words(&lines);
+        // A rule set cannot make text grow without bound; if it ever does,
+        // keep the original.
+        if cleaned.chars().count() > length * 2 + 256 {
+            return text.to_string();
+        }
+        cleaned
+    }
+
+    fn regex(&self, index: usize) -> Option<&Compiled> {
+        self.compiled[index]
+            .get_or_init(|| {
+                let rule = &self.rules.regexes[index];
+                match rule.engine {
+                    Engine::Plain => engine::plain(rule.pattern).ok().map(Compiled::Plain),
+                    Engine::Fancy => engine::fancy(rule.pattern).ok().map(Compiled::Fancy),
+                }
+            })
+            .as_ref()
+    }
+
+    /// Subtitle Edit's `FixOcrErrorViaLineReplaceList`, without the
+    /// spell-checked expressions.
+    fn fix_lines(&self, input: &str, following: Option<Following<'_>>) -> String {
+        if let Some(to) = lookup(self.rules.whole_lines, input) {
+            return to.to_string();
+        }
+        let mut rest = input;
+        let mut pre = String::new();
+        if let Some(stripped) = rest.strip_prefix("<i>") {
+            pre.push_str("<i>");
+            rest = stripped;
+        }
+        while rest.chars().count() > 1 {
+            let first = rest.chars().next().expect("non-empty");
+            if !" -\"['¶(".contains(first) {
+                break;
+            }
+            pre.push(first);
+            rest = &rest[first.len_utf8()..];
+        }
+        if let Some(stripped) = rest.strip_prefix("<i>") {
+            pre.push_str("<i>");
+            rest = stripped;
+        }
+
+        let mut joined = String::with_capacity(input.len() + 2);
+        for line in split_to_lines(rest) {
+            let mut s = line.to_string();
+            for (from, to) in self.rules.begin_lines {
+                if !s.contains(from) {
+                    continue;
+                }
+                if let Some(tail) = s.strip_prefix(from) {
+                    s = format!("{to}{tail}");
+                }
+                for mark in [". ", "! ", "? "] {
+                    s = s.replace(&format!("{mark}{from}"), &format!("{mark}{to}"));
+                }
+                let quoted = format!("\"{from}");
+                if s.starts_with(&quoted) && !from.starts_with('"') {
+                    s = s.replace(&quoted, &format!("\"{to}"));
+                }
+            }
+            joined.push_str(&s);
+            joined.push('\n');
+        }
+        let mut text = pre + joined.trim_end_matches(['\r', '\n']);
+
+        let mut post = "";
+        if text.ends_with("</i>") {
+            text.truncate(text.len() - 4);
+            post = "</i>";
+        }
+        for (from, to) in self.rules.end_lines {
+            if text.ends_with(from) && !skip_add_line_ending(from, to, following) {
+                text.truncate(text.len() - from.len());
+                text.push_str(to);
+            }
+        }
+        text.push_str(post);
+
+        for (from, to) in self.rules.partial_lines {
+            if text.contains(from) {
+                text = replace_word(&text, from, to);
+            }
+        }
+        for (from, to) in self.rules.partial_lines_always {
+            if text.contains(from) {
+                text = text.replace(from, to);
+            }
+        }
+        for (index, rule) in self.rules.regexes.iter().enumerate() {
+            if rule.literal.is_some_and(|literal| !text.contains(literal)) {
+                continue;
+            }
+            let replaced = match self.regex(index) {
+                Some(Compiled::Plain(regex)) => regex.replace_all(&text, rule.replacement),
+                // Hitting the backtracking limit skips the rule for this text.
+                Some(Compiled::Fancy(regex)) => {
+                    match regex.try_replacen(&text, 0, rule.replacement) {
+                        Ok(replaced) => replaced,
+                        Err(_) => continue,
+                    }
+                }
+                None => continue,
+            };
+            if let std::borrow::Cow::Owned(replaced) = replaced {
+                text = replaced;
+            }
+        }
+        text
+    }
+
+    /// Subtitle Edit's word pass: split the text and run each word through
+    /// `FixCommonWordErrors`.
+    fn fix_words(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        for (kind, part) in split_line(text) {
+            if kind == Part::Word {
+                out.push_str(&self.fix_word(part));
+            } else {
+                out.push_str(part);
+            }
+        }
+        out
+    }
+
+    /// Subtitle Edit's `FixCommonWordErrors` without its hard-coded rules.
+    fn fix_word(&self, input: &str) -> String {
+        let (whole, whole_pre, whole_post) = strip_affixes(input);
+        if !whole.is_empty()
+            && let Some(result) = self.replace_word_lookup(&whole_pre, &whole, &whole_post)
+        {
+            return result;
+        }
+        let mut word = input.to_string();
+        for (from, to) in self.rules.partial_words_always {
+            if word.contains(from) {
+                word = word.replace(from, to);
+            }
+        }
+        let (mut word, pre, post) = strip_affixes(&word);
+        if word.is_empty() {
+            return format!("{pre}{word}{post}");
+        }
+        if word.contains('?')
+            && let Some(found) = question_regex().find(&word)
+        {
+            let first = word[found.start()..]
+                .chars()
+                .next()
+                .map_or(1, char::len_utf8);
+            word.insert(found.start() + first + 1, ' ');
+        }
+        if let Some(result) = self.replace_word_lookup(&pre, &word, &post) {
+            return result;
+        }
+        format!("{pre}{word}{post}")
+    }
+
+    /// Subtitle Edit's `GetReplaceWord`.
+    fn replace_word_lookup(&self, pre: &str, word: &str, post: &str) -> Option<String> {
+        let words = self.rules.whole_words;
+        if pre.is_empty() && post.is_empty() {
+            return lookup(words, word).map(str::to_string);
+        }
+        if let Some(to) = lookup(words, &format!("{pre}{word}{post}")) {
+            return Some(to.to_string());
+        }
+        if let Some(to) = lookup(words, &format!("{pre}{word}")) {
+            return Some(format!("{to}{post}"));
+        }
+        if let Some(to) = lookup(words, &format!("{word}{post}")) {
+            return Some(format!("{pre}{to}"));
+        }
+        lookup(words, word).map(|to| format!("{pre}{to}{post}"))
+    }
+}
+
+fn lookup(table: &'static [(&'static str, &'static str)], key: &str) -> Option<&'static str> {
+    table
+        .binary_search_by(|(k, _)| (*k).cmp(key))
+        .ok()
+        .map(|i| table[i].1)
+}
+
+fn question_regex() -> &'static Regex {
+    static REGEX: OnceLock<Regex> = OnceLock::new();
+    REGEX.get_or_init(|| {
+        Regex::new(r"\S\?[A-ZÆØÅÄÖÉÈÀÙÂÊÎÔÛËÏa-zæøåäöéèàùâêîôûëï]").expect("valid expression")
+    })
+}
+
+/// Lines split on `\r\n`, `\r` or `\n`.
+fn split_to_lines(text: &str) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\r' => {
+                lines.push(&text[start..i]);
+                i += if bytes.get(i + 1) == Some(&b'\n') {
+                    2
+                } else {
+                    1
+                };
+                start = i;
+            }
+            b'\n' => {
+                lines.push(&text[start..i]);
+                i += 1;
+                start = i;
+            }
+            _ => i += 1,
+        }
+    }
+    lines.push(&text[start..]);
+    lines
+}
+
+/// Subtitle Edit's `SkipAddLineEnding`: do not add a full stop when the next
+/// cue follows within 600 ms and starts with a lower-case letter, since the
+/// sentence runs on.
+fn skip_add_line_ending(from: &str, to: &str, following: Option<Following<'_>>) -> bool {
+    if !to.ends_with('.') || from.ends_with('.') {
+        return false;
+    }
+    let Some(next) = following else {
+        return false;
+    };
+    if next.gap_ms > 600 {
+        return false;
+    }
+    let Some(first) = remove_tags(next.text).chars().next() else {
+        return false;
+    };
+    is_letter(first) && first.to_lowercase().eq(std::iter::once(first))
+}
+
+/// Text without `<...>` and `{\...}` tags.
+fn remove_tags(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if c == '<'
+            && let Some(end) = rest.find('>')
+        {
+            rest = &rest[end + 1..];
+            continue;
+        }
+        if rest.starts_with("{\\")
+            && let Some(end) = rest.find('}')
+        {
+            rest = &rest[end + 1..];
+            continue;
+        }
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    out.trim_start().to_string()
+}
+
+fn is_letter(c: char) -> bool {
+    use GeneralCategory::*;
+    matches!(
+        get_general_category(c),
+        UppercaseLetter | LowercaseLetter | TitlecaseLetter | ModifierLetter | OtherLetter
+    )
+}
+
+/// .NET `char.IsLetterOrDigit`: a letter or a decimal digit.
+fn is_letter_or_digit(c: char) -> bool {
+    is_letter(c) || get_general_category(c) == GeneralCategory::DecimalNumber
+}
+
+/// .NET `char.IsPunctuation`: any punctuation category.
+fn is_punctuation(c: char) -> bool {
+    use GeneralCategory::*;
+    matches!(
+        get_general_category(c),
+        ConnectorPunctuation
+            | DashPunctuation
+            | OpenPunctuation
+            | ClosePunctuation
+            | InitialPunctuation
+            | FinalPunctuation
+            | OtherPunctuation
+    )
+}
+
+const WORD_SEPARATORS: &str = " ¡¿<>-\"”“()[]'‘`´¶♪¿¡.…—!?,:;/";
+
+fn is_boundary(c: char) -> bool {
+    is_punctuation(c) || c.is_whitespace() || WORD_SEPARATORS.contains(c)
+}
+
+/// Subtitle Edit's `ReplaceWord`: replace `word` with `new_word` where it
+/// stands as a whole word, a boundary being the text's start or end,
+/// punctuation, whitespace or one of Subtitle Edit's separators. A key that
+/// starts with a space needs no boundary before it, and a replacement that
+/// ends with a space needs none after.
+fn replace_word(text: &str, word: &str, new_word: &str) -> String {
+    if text.is_empty() || word.is_empty() || !text.contains(word) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut append_from = 0usize;
+    for (i, c) in text.char_indices() {
+        if i >= append_from && text[i..].starts_with(word) {
+            let start_ok = i == 0
+                || text[..i].chars().next_back().is_some_and(is_boundary)
+                || word.starts_with(' ');
+            let end = i + word.len();
+            let end_ok = end == text.len()
+                || text[end..].chars().next().is_some_and(is_boundary)
+                || new_word.ends_with(' ');
+            if start_ok && end_ok {
+                out.push_str(new_word);
+                append_from = end;
+            }
+        }
+        if i >= append_from {
+            out.push(c);
+        }
+    }
+    out
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    Tag,
+    Whitespace,
+    Word,
+    Special,
+}
+
+/// Subtitle Edit's `OcrFixEngine.SplitLine`.
+fn split_line(line: &str) -> Vec<(Part, &str)> {
+    let mut parts = Vec::new();
+    let mut i = 0;
+    while i < line.len() {
+        let rest = &line[i..];
+        let c = rest.chars().next().expect("in bounds");
+        if c == '<'
+            && let Some(end) = rest[1..].find('>')
+        {
+            let len = end + 2;
+            parts.push((Part::Tag, &rest[..len]));
+            i += len;
+            continue;
+        }
+        if rest.starts_with("{\\")
+            && let Some(end) = rest.find('}')
+        {
+            parts.push((Part::Tag, &rest[..=end]));
+            i += end + 1;
+            continue;
+        }
+        if c.is_whitespace() {
+            let len = rest
+                .find(|c: char| !c.is_whitespace())
+                .unwrap_or(rest.len());
+            parts.push((Part::Whitespace, &rest[..len]));
+            i += len;
+            continue;
+        }
+        if is_letter_or_digit(c) {
+            let len = rest
+                .find(|c: char| !(is_letter_or_digit(c) || c == '\'' || c == '’' || c == '-'))
+                .unwrap_or(rest.len());
+            parts.push((Part::Word, &rest[..len]));
+            i += len;
+            continue;
+        }
+        let mut len = c.len_utf8();
+        while let Some(next) = rest[len..].chars().next() {
+            if is_letter_or_digit(next)
+                || next.is_whitespace()
+                || next == '<'
+                || rest[len..].starts_with("{\\")
+            {
+                break;
+            }
+            len += next.len_utf8();
+        }
+        parts.push((Part::Special, &rest[..len]));
+        i += len;
+    }
+    parts
+}
+
+/// Subtitle Edit's `StripAffixes`: split leading `-`, `.`, `"`, `(` and
+/// italic tags, and trailing punctuation and italic tags, off a word.
+fn strip_affixes(input: &str) -> (String, String, String) {
+    let mut word = input;
+    let mut pre = String::new();
+    let mut post = String::new();
+    let long = |w: &str, n: usize| w.chars().count() > n;
+    if let Some(rest) = word.strip_prefix("<i>") {
+        pre.push_str("<i>");
+        word = rest;
+    }
+    while long(word, 1) && word.starts_with('\n') {
+        pre.push('\n');
+        word = &word[1..];
+    }
+    for mark in ['-', '.', '"'] {
+        while long(word, 1) && word.starts_with(mark) {
+            pre.push(mark);
+            word = &word[1..];
+        }
+    }
+    if long(word, 1) && word.starts_with('(') {
+        pre.push('(');
+        word = &word[1..];
+    }
+    if let Some(rest) = word.strip_prefix("<i>") {
+        pre.push_str("<i>");
+        word = rest;
+    }
+    while long(word, 1) && word.ends_with('\n') {
+        post.insert(0, '\n');
+        word = &word[..word.len() - 1];
+    }
+    if let Some(rest) = word.strip_suffix("</i>") {
+        post.insert_str(0, "</i>");
+        word = rest;
+    }
+    while long(word, 1) {
+        let last = word.chars().next_back().expect("non-empty");
+        if !"\".,!?)]:;".contains(last) {
+            break;
+        }
+        post.insert(0, last);
+        word = &word[..word.len() - last.len_utf8()];
+    }
+    if let Some(rest) = word.strip_suffix("</i>") {
+        post.insert_str(0, "</i>");
+        word = rest;
+    }
+    (word.to_string(), pre, post)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eng() -> Cleaner {
+        Cleaner::for_language("eng").unwrap()
+    }
+
+    #[test]
+    fn languages_cover_the_upstream_lists_under_scryer_codes() {
+        let codes: Vec<_> = languages().collect();
+        for code in [
+            "eng", "fra", "deu", "nld", "nor", "pob", "por", "ea", "spa", "hrv", "srp",
+        ] {
+            assert!(codes.contains(&code), "{code}");
+        }
+        assert!(Cleaner::for_language(" ENG ").is_some());
+        assert!(Cleaner::for_language("jpn").is_none());
+        assert!(Cleaner::for_language("fre").is_none(), "search codes only");
+    }
+
+    #[test]
+    fn every_regex_compiles_on_its_engine_and_lookaround_rules_are_kept() {
+        let mut fancy = 0;
+        for (code, rules) in RULE_SETS {
+            for rule in rules.regexes {
+                let compiled = match rule.engine {
+                    Engine::Plain => engine::plain(rule.pattern).is_ok(),
+                    Engine::Fancy => {
+                        fancy += 1;
+                        engine::fancy(rule.pattern).is_ok()
+                    }
+                };
+                assert!(compiled, "{code}: {}", rule.pattern);
+            }
+        }
+        assert!(fancy > 200, "{fancy} lookaround rules");
+    }
+
+    #[test]
+    fn lookaround_rules_apply() {
+        // Upstream eng: `\bWont (?=(?:you|he|she|it|we|they)\b)` -> "Won't ".
+        assert_eq!(eng().clean_text("Wont you come?", None), "Won't you come?");
+        assert_eq!(eng().clean_text("Wont go.", None), "Wont go.");
+    }
+
+    #[test]
+    fn a_runaway_lookaround_match_is_an_error_not_a_hang() {
+        let regex = engine::fancy(r"^(?:a|a)*(?<!b)c").unwrap();
+        let text = "a".repeat(64) + "!";
+        assert!(regex.try_replacen(&text, 0, "x").is_err());
+        assert!(matches!(
+            engine::compile(&"a".repeat(engine::MAX_PATTERN_BYTES + 1)),
+            Err(engine::CompileError::TooLong(_))
+        ));
+    }
+
+    #[test]
+    fn tables_are_sorted_for_lookup() {
+        for (code, rules) in RULE_SETS {
+            for table in [rules.whole_words, rules.whole_lines] {
+                assert!(table.windows(2).all(|w| w[0].0 < w[1].0), "{code}");
+            }
+        }
+    }
+
+    #[test]
+    fn whole_word_rules_apply_with_affixes() {
+        // Upstream eng: "Iike" -> "like".
+        assert_eq!(lookup(eng().rules.whole_words, "Iike"), Some("like"));
+        assert_eq!(eng().clean_text("I Iike it.", None), "I like it.");
+        assert_eq!(eng().clean_text("-Iike...", None), "-like...");
+        assert_eq!(eng().clean_text("<i>Iike</i>", None), "<i>like</i>");
+    }
+
+    #[test]
+    fn the_overlay_bar_rule_fixes_a_standalone_capital_i() {
+        assert_eq!(eng().clean_text("| know.", None), "I know.");
+        assert_eq!(eng().clean_text("|'m here.", None), "I'm here.");
+        assert_eq!(eng().clean_text("- | said so.", None), "- I said so.");
+    }
+
+    #[test]
+    fn the_overlay_straightens_typographic_quotes() {
+        assert_eq!(eng().clean_text("I’m “here”.", None), "I'm \"here\".");
+        assert_eq!(eng().clean_text("‘Cause", None), "'Cause");
+    }
+
+    #[test]
+    fn regex_rules_apply() {
+        // Upstream eng: \b([Dd])on['’]l\b -> $1on't.
+        assert_eq!(eng().clean_text("I don'l know.", None), "I don't know.");
+    }
+
+    #[test]
+    fn end_line_full_stop_waits_for_a_running_sentence() {
+        let rules = eng().rules;
+        let Some((from, to)) = rules
+            .end_lines
+            .iter()
+            .find(|(from, to)| to.ends_with('.') && !from.ends_with('.'))
+        else {
+            return;
+        };
+        let text = format!("Well{from}");
+        let fixed = eng().clean_text(&text, None);
+        assert!(fixed.contains(to.trim()), "{fixed}");
+        let following = Following {
+            gap_ms: 100,
+            text: "<i>and then</i>",
+        };
+        assert_eq!(eng().fix_lines(&text, Some(following)), text);
+    }
+
+    #[test]
+    fn replace_word_respects_boundaries() {
+        assert_eq!(replace_word("l'm fine", "l'm", "I'm"), "I'm fine");
+        assert_eq!(replace_word("all'm", "l'm", "I'm"), "all'm");
+        assert_eq!(replace_word("(l'm)", "l'm", "I'm"), "(I'm)");
+        assert_eq!(replace_word("xab ab", "ab", "cd"), "xab cd");
+    }
+
+    #[test]
+    fn split_line_matches_subtitle_edit() {
+        let parts = split_line("<i>Hi, it's</i> {\\an8}me—");
+        let kinds: Vec<_> = parts.iter().map(|p| (p.0, p.1)).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                (Part::Tag, "<i>"),
+                (Part::Word, "Hi"),
+                (Part::Special, ","),
+                (Part::Whitespace, " "),
+                (Part::Word, "it's"),
+                (Part::Tag, "</i>"),
+                (Part::Whitespace, " "),
+                (Part::Tag, "{\\an8}"),
+                (Part::Word, "me"),
+                (Part::Special, "—"),
+            ]
+        );
+        assert_eq!(
+            split_line("a < b"),
+            vec![
+                (Part::Word, "a"),
+                (Part::Whitespace, " "),
+                (Part::Special, "<"),
+                (Part::Whitespace, " "),
+                (Part::Word, "b")
+            ]
+        );
+    }
+
+    #[test]
+    fn strip_affixes_matches_subtitle_edit() {
+        assert_eq!(
+            strip_affixes("-\"(lt!?"),
+            ("lt".into(), "-\"(".into(), "!?".into())
+        );
+        assert_eq!(
+            strip_affixes("."),
+            (".".into(), String::new(), String::new())
+        );
+    }
+
+    #[test]
+    fn question_mark_inside_a_word_gets_a_space() {
+        // "What?Now" is not a list word, so only the space is added.
+        assert_eq!(eng().fix_word("What?Now"), "What? Now");
+    }
+
+    #[test]
+    fn clean_cues_counts_changes_and_uses_the_next_cue() {
+        let mut cues = vec![
+            Cue {
+                start_ms: 0,
+                end_ms: 1000,
+                text: "lt is.".into(),
+            },
+            Cue {
+                start_ms: 1000,
+                end_ms: 2000,
+                text: "Fine.".into(),
+            },
+        ];
+        assert_eq!(eng().clean_cues(&mut cues), 1);
+        assert_eq!(cues[0].text, "It is.");
+    }
+
+    #[test]
+    fn oversized_text_is_left_alone() {
+        let text = "lt ".repeat(MAX_CUE_CHARS);
+        assert_eq!(eng().clean_text(&text, None), text);
+    }
+
+    #[test]
+    fn hostile_text_never_panics() {
+        let samples = [
+            "<", "<i", "{\\", "{\\an8", "<i></i>", "\"", "-", "¶", "\r\n\r\n", "é?é", "?", "a?b",
+            "\u{feff}", "𝔘?x",
+        ];
+        for (code, _) in RULE_SETS {
+            let cleaner = Cleaner::for_language(code).unwrap();
+            for a in samples {
+                for b in samples {
+                    let text = format!("{a}{b} lt {b}{a}");
+                    let _ = cleaner.clean_text(&text, Some(Following { gap_ms: 0, text: a }));
+                }
+            }
+        }
+    }
+}
