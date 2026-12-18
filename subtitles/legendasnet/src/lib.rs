@@ -17,7 +17,9 @@ use std::collections::BTreeSet;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
-use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var};
+use scryer_plugin_pdk::{
+    HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var,
+};
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldType, ConfigFieldValueSource, PluginDescriptor, PluginError,
@@ -95,9 +97,12 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             ))
         }
         PluginSubtitleCommand::Sync(_) => PluginSubtitleCommandResult::Sync(PluginResult::Err(
-            plugin_error(PluginErrorCode::Unsupported, "Legendas.net cannot align subtitles")
-                .debug("SubtitleCapabilities::sync is None for this provider")
-                .build(),
+            plugin_error(
+                PluginErrorCode::Unsupported,
+                "Legendas.net cannot align subtitles",
+            )
+            .debug("SubtitleCapabilities::sync is None for this provider")
+            .build(),
         )),
     }
 }
@@ -329,7 +334,14 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
     })
     .to_string()
     .into_bytes();
-    let response = send(&format!("{API_BASE}/login"), "POST", None, Some(body), Limit::Search).await?;
+    let response = send(
+        &format!("{API_BASE}/login"),
+        "POST",
+        None,
+        Some(body),
+        Limit::Search,
+    )
+    .await?;
     let response_body = response.body();
     if matches!(response.status_code(), 401 | 403) {
         let _ = var::remove(TOKEN_STATE_KEY);
@@ -436,6 +448,8 @@ struct SearchDto {
 #[derive(Clone, Debug, Default, Deserialize)]
 struct ItemDto {
     #[serde(default)]
+    tmdb_id: Option<serde_json::Value>,
+    #[serde(default)]
     path: Option<String>,
     #[serde(default)]
     release_name: Option<String>,
@@ -476,21 +490,33 @@ async fn search(
     if let Some(failure) = http_failure(response.status_code(), &body) {
         return Err(failure);
     }
-    let dto: SearchDto = serde_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
-        detail: error.to_string(),
-    })?;
-    Ok(to_candidates(&dto, episode))
+    let dto: SearchDto =
+        serde_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
+            detail: error.to_string(),
+        })?;
+    Ok(to_candidates(
+        &dto,
+        episode,
+        lookup_tmdb_id(request).as_deref(),
+    ))
 }
 
-fn search_url(request: &SubtitlePluginSearchRequest, episode: Option<(u32, u32)>) -> Option<String> {
-    // The title's TMDB id is listed first: for an episode, that is the series.
-    let tmdb_id = request
+/// The TMDB id to search by. The title's own id is listed first: for an
+/// episode, that is the series.
+fn lookup_tmdb_id(request: &SubtitlePluginSearchRequest) -> Option<String> {
+    request
         .external_ids
         .get("tmdb")
         .and_then(|ids| ids.first())
         .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty() && id.len() <= 10 && id.bytes().all(|b| b.is_ascii_digit()));
-    let by = match tmdb_id {
+        .filter(|id| !id.is_empty() && id.len() <= 10 && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn search_url(
+    request: &SubtitlePluginSearchRequest,
+    episode: Option<(u32, u32)>,
+) -> Option<String> {
+    let by = match lookup_tmdb_id(request) {
         Some(id) => format!("tmdb_id={id}"),
         None => {
             let name = request.title.trim();
@@ -508,9 +534,16 @@ fn search_url(request: &SubtitlePluginSearchRequest, episode: Option<(u32, u32)>
     })
 }
 
-fn to_candidates(dto: &SearchDto, episode: Option<(u32, u32)>) -> Vec<SubtitlePluginCandidate> {
-    let refused = dto.success == Some(false)
-        || matches!(dto.status, Some(serde_json::Value::Bool(false)));
+/// `searched_tmdb_id` is the id the search was made by, when it was made by
+/// one: an answer naming that id is the requested title and says so, and an
+/// answer naming another id is dropped. A search by name states no identity.
+fn to_candidates(
+    dto: &SearchDto,
+    episode: Option<(u32, u32)>,
+    searched_tmdb_id: Option<&str>,
+) -> Vec<SubtitlePluginCandidate> {
+    let refused =
+        dto.success == Some(false) || matches!(dto.status, Some(serde_json::Value::Bool(false)));
     if refused {
         return Vec::new();
     }
@@ -525,6 +558,12 @@ fn to_candidates(dto: &SearchDto, episode: Option<(u32, u32)>) -> Vec<SubtitlePl
         let Some(reference) = item.path.as_deref().and_then(reference_from_path) else {
             continue;
         };
+        let item_tmdb_id = item.tmdb_id.as_ref().and_then(scalar_text);
+        if let (Some(searched), Some(found)) = (searched_tmdb_id, item_tmdb_id.as_deref())
+            && searched != found
+        {
+            continue;
+        }
         if let Some((season, number)) = episode {
             let found_season = item.season.as_ref().and_then(number_of);
             let found_episode = item.episode.as_ref().and_then(number_of);
@@ -547,6 +586,12 @@ fn to_candidates(dto: &SearchDto, episode: Option<(u32, u32)>) -> Vec<SubtitlePl
             kind: SubtitleMatchHintKind::Language,
             value: Some(LANGUAGE.to_string()),
         }];
+        if let Some(tmdb_id) = searched_tmdb_id {
+            match_hints.push(SubtitleMatchHint {
+                kind: SubtitleMatchHintKind::ExternalId,
+                value: Some(format!("tmdb:{tmdb_id}")),
+            });
+        }
         if let Some((season, number)) = episode {
             match_hints.push(SubtitleMatchHint {
                 kind: SubtitleMatchHintKind::SeasonEpisode,
@@ -620,8 +665,12 @@ async fn download(
         return Err(Failure::InvalidReference);
     }
     let credentials = credentials()?;
-    let response =
-        authorized_get(&credentials, &format!("{SITE_ORIGIN}{reference}"), Limit::Download).await?;
+    let response = authorized_get(
+        &credentials,
+        &format!("{SITE_ORIGIN}{reference}"),
+        Limit::Download,
+    )
+    .await?;
     let body = response.body();
     if let Some(failure) = http_failure(response.status_code(), &body) {
         return Err(failure);
@@ -734,7 +783,9 @@ async fn send(
     })?;
     if response.status_code() == 429 {
         let failure = limit_failure(limit, response.header("retry-after"));
-        let seconds = failure.retry_after_seconds().unwrap_or(SEARCH_LIMIT_SECONDS);
+        let seconds = failure
+            .retry_after_seconds()
+            .unwrap_or(SEARCH_LIMIT_SECONDS);
         runtime::CooldownGate::new(COOLDOWN_KEY)
             .defer_for(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000));
         return Err(failure);
@@ -838,7 +889,7 @@ fn wants_portuguese(request: &SubtitlePluginSearchRequest) -> bool {
     request.languages.iter().any(|code| {
         matches!(
             code.trim().replace('_', "-").to_ascii_lowercase().as_str(),
-            "pob" | "pb" | "pt-br" | "pt"
+            "pob" | "pb" | "pt-br"
         )
     })
 }
@@ -862,9 +913,12 @@ mod tests {
             episode: Some(7),
             absolute_episode: None,
             community_entry: None,
-            external_ids: [("tmdb".to_string(), vec!["55001".to_string(), "99".to_string()])]
-                .into_iter()
-                .collect(),
+            external_ids: [(
+                "tmdb".to_string(),
+                vec!["55001".to_string(), "99".to_string()],
+            )]
+            .into_iter()
+            .collect(),
             languages: vec!["pt-BR".to_string()],
             release_group: None,
             source: None,
@@ -902,7 +956,11 @@ mod tests {
             panic!("a subtitle descriptor");
         };
         assert_eq!(subtitle.provider_type, "legendasnet");
-        let keys: Vec<_> = subtitle.config_fields.iter().map(|f| f.key.as_str()).collect();
+        let keys: Vec<_> = subtitle
+            .config_fields
+            .iter()
+            .map(|f| f.key.as_str())
+            .collect();
         assert_eq!(keys, vec!["email", "password"]);
         assert_eq!(subtitle.allowed_hosts, vec!["legendas.net".to_string()]);
         assert_eq!(subtitle.capabilities.supported_languages, vec!["pob"]);
@@ -929,12 +987,33 @@ mod tests {
         let mut french = episode.clone();
         french.languages = vec!["fr".to_string()];
         assert!(!wants_portuguese(&french));
+        // Legendas.net is Brazilian Portuguese only: plain Portuguese is not it.
+        let mut european = episode.clone();
+        european.languages = vec!["pt".to_string(), "por".to_string()];
+        assert!(!wants_portuguese(&european));
     }
 
     #[test]
     fn episode_results_keep_the_episode_on_legendas_net() {
         let dto: SearchDto = serde_json::from_str(TV_FIXTURE).expect("parses");
-        let candidates = to_candidates(&dto, Some((2, 7)));
+        let candidates = to_candidates(&dto, Some((2, 7)), Some("55001"));
+        assert!(candidates.iter().all(|candidate| {
+            candidate.match_hints.iter().any(|hint| {
+                hint.kind == SubtitleMatchHintKind::ExternalId
+                    && hint.value.as_deref() == Some("tmdb:55001")
+            })
+        }));
+        // A search by name states no identity, and an answer naming another
+        // TMDB id than the one searched is another title.
+        let by_name = to_candidates(&dto, Some((2, 7)), None);
+        assert_eq!(by_name.len(), 2);
+        assert!(by_name.iter().all(|candidate| {
+            candidate
+                .match_hints
+                .iter()
+                .all(|hint| hint.kind != SubtitleMatchHintKind::ExternalId)
+        }));
+        assert!(to_candidates(&dto, Some((2, 7)), Some("99999")).is_empty());
         let found: Vec<_> = candidates
             .iter()
             .map(|c| (c.provider_file_id.as_str(), c.forced, c.uploader.as_deref()))
@@ -952,7 +1031,7 @@ mod tests {
         );
         let refused: SearchDto =
             serde_json::from_str(r#"{"success":false,"error":"x","tv_shows":[]}"#).expect("parses");
-        assert!(to_candidates(&refused, Some((2, 7))).is_empty());
+        assert!(to_candidates(&refused, Some((2, 7)), Some("55001")).is_empty());
     }
 
     #[test]
@@ -973,7 +1052,10 @@ mod tests {
 
     #[test]
     fn login_answers_and_limits() {
-        assert_eq!(parse_login(br#"{"access_token":"synthetic"}"#), Ok("synthetic".to_string()));
+        assert_eq!(
+            parse_login(br#"{"access_token":"synthetic"}"#),
+            Ok("synthetic".to_string())
+        );
         assert!(matches!(
             parse_login(br#"{"msg":"bad"}"#),
             Err(Failure::InvalidResponse { .. })
