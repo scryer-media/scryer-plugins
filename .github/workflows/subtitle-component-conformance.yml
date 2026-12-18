@@ -13,6 +13,7 @@ on:
     paths:
       - subtitles/amenzb/**
       - subtitles/animetosho-xyz/**
+      - subtitles/assrt/**
       - subtitles/betaseries/**
       - subtitles/enhanced-sync/**
       - subtitles/jimaku/**
@@ -62,6 +63,8 @@ jobs:
             manifest: subtitles/amenzb/Cargo.toml
           - plugin: animetosho-xyz-subtitles
             manifest: subtitles/animetosho-xyz/Cargo.toml
+          - plugin: assrt
+            manifest: subtitles/assrt/Cargo.toml
           - plugin: betaseries
             manifest: subtitles/betaseries/Cargo.toml
           # The one subtitle component that compiles C — vendored FFmpeg
