@@ -322,7 +322,9 @@ impl Failure {
 
 async fn validate_config() -> SubtitlePluginValidateConfigResponse {
     let outcome = match api_key() {
-        Ok(key) => episode_listing(&key, PROBE_TVDB_ID, 1, 1).await.map(|_| ()),
+        Ok(key) => episode_listing(&key, Lookup::Series, PROBE_TVDB_ID, 1, 1)
+            .await
+            .map(|_| ()),
         Err(failure) => Err(failure),
     };
     match outcome {
@@ -356,14 +358,20 @@ fn api_key() -> Result<String, Failure> {
 
 #[derive(Debug, Default, Deserialize)]
 struct EpisodesResponse {
+    /// The answer to a series listing.
     #[serde(default)]
     episodes: Vec<EpisodeDto>,
+    /// The answer to an episode lookup.
+    #[serde(default)]
+    episode: Option<EpisodeDto>,
     #[serde(default)]
     errors: Vec<ApiErrorDto>,
 }
 
 #[derive(Debug, Deserialize)]
 struct EpisodeDto {
+    #[serde(default)]
+    thetvdb_id: Option<serde_json::Value>,
     #[serde(default)]
     season: Option<serde_json::Value>,
     #[serde(default)]
@@ -415,15 +423,21 @@ async fn search(
         return Ok(Vec::new());
     }
 
-    // Scryer's `tvdb` list holds the series id and, for an episode, the
-    // episode's own id, without saying which is which. Each is tried as the
-    // series id; an answer is kept only when it is that episode of that
-    // series.
-    for tvdb_id in tvdb_ids(request) {
-        let Some(found) = episode_listing(&key, tvdb_id, season, episode).await? else {
+    // Scryer's `tvdb` list holds the series id first and, for an episode, the
+    // episode's own id after it, without saying which is which. The first is
+    // looked up as a series. A later one is looked up as an episode: tried as
+    // a series it could name an unrelated show that happens to share the
+    // number.
+    for (position, tvdb_id) in tvdb_ids(request).into_iter().enumerate() {
+        let lookup = if position == 0 {
+            Lookup::Series
+        } else {
+            Lookup::Episode
+        };
+        let Some(found) = episode_listing(&key, lookup, tvdb_id, season, episode).await? else {
             continue;
         };
-        if let Some(listed) = matching_episode(found, tvdb_id, season, episode) {
+        if let Some(listed) = matching_episode(found, lookup, tvdb_id, season, episode) {
             return Ok(listed
                 .subtitles
                 .into_iter()
@@ -436,15 +450,28 @@ async fn search(
     Ok(Vec::new())
 }
 
-/// The episode listing for a series, or `None` when BetaSeries has no such
-/// series (error 4001).
+/// What a TVDB id is looked up as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lookup {
+    /// A series id: `shows/episodes` with the season and episode.
+    Series,
+    /// An episode's own id: `episodes/display`.
+    Episode,
+}
+
+/// The answer for a series or an episode id, or `None` when BetaSeries has
+/// nothing under that id (error 4001).
 async fn episode_listing(
     key: &str,
+    lookup: Lookup,
     tvdb_id: u64,
     season: u32,
     episode: u32,
 ) -> Result<Option<EpisodesResponse>, Failure> {
-    let url = episodes_url(tvdb_id, season, episode);
+    let url = match lookup {
+        Lookup::Series => episodes_url(tvdb_id, season, episode),
+        Lookup::Episode => episode_url(tvdb_id),
+    };
     let response = get(&url, Some(key)).await?;
     let body = response.body();
     let parsed = serde_json::from_slice::<EpisodesResponse>(&body).ok();
@@ -478,28 +505,42 @@ fn episodes_url(tvdb_id: u64, season: u32, episode: u32) -> String {
     )
 }
 
-/// The listed episode, when it is the requested one of the series asked
-/// for. A field BetaSeries leaves out is not held against the answer.
+fn episode_url(tvdb_id: u64) -> String {
+    format!("{API_BASE}/episodes/display?thetvdb_id={tvdb_id}&subtitles=1&v={API_VERSION}")
+}
+
+/// The listed episode, when it is the requested one: of the series asked for
+/// in a series listing, or the episode carrying the id in an episode lookup.
+/// A field BetaSeries leaves out is not held against the answer.
 fn matching_episode(
     response: EpisodesResponse,
+    lookup: Lookup,
     tvdb_id: u64,
     season: u32,
     episode: u32,
 ) -> Option<EpisodeDto> {
-    response.episodes.into_iter().find(|listed| {
+    let listed: Vec<EpisodeDto> = match lookup {
+        Lookup::Series => response.episodes,
+        Lookup::Episode => response.episode.into_iter().collect(),
+    };
+    listed.into_iter().find(|listed| {
         let same_number = |value: &Option<serde_json::Value>, wanted: u32| {
             value
                 .as_ref()
                 .and_then(json_u64)
                 .is_none_or(|found| found == u64::from(wanted))
         };
-        let same_show = listed
-            .show
-            .as_ref()
-            .and_then(|show| show.thetvdb_id.as_ref())
+        let named_id = match lookup {
+            Lookup::Series => listed
+                .show
+                .as_ref()
+                .and_then(|show| show.thetvdb_id.as_ref()),
+            Lookup::Episode => listed.thetvdb_id.as_ref(),
+        };
+        let same_id = named_id
             .and_then(json_u64)
             .is_none_or(|found| found == tvdb_id);
-        same_number(&listed.season, season) && same_number(&listed.episode, episode) && same_show
+        same_number(&listed.season, season) && same_number(&listed.episode, episode) && same_id
     })
 }
 
@@ -966,7 +1007,7 @@ mod tests {
     fn listed_subtitles_become_candidates() {
         let response: EpisodesResponse =
             serde_json::from_str(EPISODES_FIXTURE).expect("fixture parses");
-        let listed = matching_episode(response, 424242, 1, 4).expect("the episode");
+        let listed = matching_episode(response, Lookup::Series, 424242, 1, 4).expect("the episode");
         let languages = requested_languages(&request());
         let candidates: Vec<SubtitlePluginCandidate> = listed
             .subtitles
@@ -994,14 +1035,36 @@ mod tests {
         let parse = || -> EpisodesResponse {
             serde_json::from_str(EPISODES_FIXTURE).expect("fixture parses")
         };
-        // The episode's own TVDB id tried as a series id names another show.
-        assert!(matching_episode(parse(), 9000001, 1, 4).is_none());
-        assert!(matching_episode(parse(), 424242, 1, 5).is_none());
-        assert!(matching_episode(parse(), 424242, 2, 4).is_none());
+        // A series listing that names another series is not this series.
+        assert!(matching_episode(parse(), Lookup::Series, 9000001, 1, 4).is_none());
+        assert!(matching_episode(parse(), Lookup::Series, 424242, 1, 5).is_none());
+        assert!(matching_episode(parse(), Lookup::Series, 424242, 2, 4).is_none());
         // Fields BetaSeries leaves out are not held against the answer.
         let bare: EpisodesResponse =
             serde_json::from_str(r#"{"episodes":[{"subtitles":[]}],"errors":[]}"#).expect("parses");
-        assert!(matching_episode(bare, 1, 1, 1).is_some());
+        assert!(matching_episode(bare, Lookup::Series, 1, 1, 1).is_some());
+    }
+
+    #[test]
+    fn an_episode_id_is_looked_up_as_an_episode() {
+        assert_eq!(
+            episode_url(9000001),
+            "https://api.betaseries.com/episodes/display?thetvdb_id=9000001&subtitles=1&v=3.0"
+        );
+        let parse =
+            |body: &str| -> EpisodesResponse { serde_json::from_str(body).expect("parses") };
+        let answer = r#"{"episode":{"thetvdb_id":9000001,"season":1,"episode":4,"show":{"thetvdb_id":424242},"subtitles":[{"id":1001,"language":"VF","source":"addic7ed","file":"Synthetic.Harbor.104.VF.srt"}]},"errors":[]}"#;
+        let listed = matching_episode(parse(answer), Lookup::Episode, 9000001, 1, 4)
+            .expect("the episode carrying the id");
+        assert_eq!(listed.subtitles.len(), 1);
+        // The episode it names is another number, or another episode's id.
+        assert!(matching_episode(parse(answer), Lookup::Episode, 9000001, 1, 5).is_none());
+        assert!(matching_episode(parse(answer), Lookup::Episode, 9000002, 1, 4).is_none());
+        // A series listing is never read as the answer to an episode lookup:
+        // a series that shares the episode's number is another show.
+        let series_answer: EpisodesResponse =
+            serde_json::from_str(EPISODES_FIXTURE).expect("fixture parses");
+        assert!(matching_episode(series_answer, Lookup::Episode, 424242, 1, 4).is_none());
     }
 
     #[test]
