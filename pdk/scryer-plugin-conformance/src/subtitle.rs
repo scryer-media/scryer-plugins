@@ -27,9 +27,8 @@ use scryer_plugin_sdk::host::{
     PluginHttpRequest as SdkPluginHttpRequest,
 };
 use scryer_plugin_sdk::{
-    PluginErrorCode, PluginResult, SubtitleGeneratorInputRef, SubtitlePluginDownloadRequest,
-    SubtitlePluginGenerateRequest, SubtitlePluginValidateConfigRequest, SubtitleQueryMediaKind,
-    SubtitleValidateConfigStatus,
+    PluginErrorCode, PluginResult, SubtitlePluginDownloadRequest, SubtitlePluginGenerateRequest,
+    SubtitlePluginValidateConfigRequest, SubtitleValidateConfigStatus,
 };
 use std::collections::BTreeMap;
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -344,19 +343,23 @@ pub fn call_subtitle<R: HostResponder>(
 }
 
 /// The generate request the family probes an absent generator with.
+///
+/// Built from its wire form so the helper compiles against every SDK minor the
+/// PDK accepts: later minors add defaulted fields to the request.
 pub fn generate_request() -> SubtitlePluginGenerateRequest {
-    SubtitlePluginGenerateRequest {
-        media_kind: SubtitleQueryMediaKind::Episode,
-        facet: None,
-        input: SubtitleGeneratorInputRef {
-            path: PathBuf::from("/scryer/input/Show.mkv"),
-            mime_type: "video/x-matroska".to_string(),
-            duration_seconds: 1_400,
-            size_bytes: 1_024,
-            checksum: "blake3:0".to_string(),
+    serde_json::from_value(serde_json::json!({
+        "media_kind": "episode",
+        "facet": null,
+        "input": {
+            "path": "/scryer/input/Show.mkv",
+            "mime_type": "video/x-matroska",
+            "duration_seconds": 1_400,
+            "size_bytes": 1_024,
+            "checksum": "blake3:0",
         },
-        languages: vec!["eng".to_string()],
-    }
+        "languages": ["eng"],
+    }))
+    .expect("build the probe generate request")
 }
 
 // ---------------------------------------------------------------------------
