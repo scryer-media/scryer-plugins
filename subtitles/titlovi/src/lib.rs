@@ -20,7 +20,9 @@ use std::collections::BTreeSet;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
-use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var};
+use scryer_plugin_pdk::{
+    HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var,
+};
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldType, ConfigFieldValueSource, PluginDescriptor, PluginError,
@@ -100,9 +102,12 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             ))
         }
         PluginSubtitleCommand::Sync(_) => PluginSubtitleCommandResult::Sync(PluginResult::Err(
-            plugin_error(PluginErrorCode::Unsupported, "Titlovi cannot align subtitles")
-                .debug("SubtitleCapabilities::sync is None for this provider")
-                .build(),
+            plugin_error(
+                PluginErrorCode::Unsupported,
+                "Titlovi cannot align subtitles",
+            )
+            .debug("SubtitleCapabilities::sync is None for this provider")
+            .build(),
         )),
     }
 }
@@ -181,15 +186,30 @@ fn descriptor() -> PluginDescriptor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Failure {
     MissingCredentials,
-    Transport { tls: bool, detail: String },
+    Transport {
+        tls: bool,
+        detail: String,
+    },
     /// Titlovi refused the username and password, or the account has no API
     /// access.
     AuthFailed,
-    RateLimited { retry_after_seconds: i64 },
-    NotFound { detail: String },
-    Upstream { status: u16, detail: String },
-    UnexpectedStatus { status: u16, detail: String },
-    InvalidResponse { detail: String },
+    RateLimited {
+        retry_after_seconds: i64,
+    },
+    NotFound {
+        detail: String,
+    },
+    Upstream {
+        status: u16,
+        detail: String,
+    },
+    UnexpectedStatus {
+        status: u16,
+        detail: String,
+    },
+    InvalidResponse {
+        detail: String,
+    },
     InvalidReference,
 }
 
@@ -207,11 +227,12 @@ impl Failure {
             )
             .debug(detail)
             .build(),
-            Self::Transport { tls: false, detail } => {
-                plugin_error(PluginErrorCode::UpstreamUnavailable, "Titlovi could not be reached.")
-                    .debug(detail)
-                    .build()
-            }
+            Self::Transport { tls: false, detail } => plugin_error(
+                PluginErrorCode::UpstreamUnavailable,
+                "Titlovi could not be reached.",
+            )
+            .debug(detail)
+            .build(),
             Self::AuthFailed => plugin_error(
                 PluginErrorCode::AuthFailed,
                 "Titlovi refused the account, or the account has no API access.",
@@ -219,14 +240,18 @@ impl Failure {
             .build(),
             Self::RateLimited {
                 retry_after_seconds,
-            } => plugin_error(PluginErrorCode::RateLimited, "Titlovi asked Scryer to slow down.")
-                .retry_after_seconds(retry_after_seconds)
-                .build(),
-            Self::NotFound { detail } => {
-                plugin_error(codes::ITEM_NOT_FOUND, "The Titlovi subtitle no longer exists.")
-                    .debug(detail)
-                    .build()
-            }
+            } => plugin_error(
+                PluginErrorCode::RateLimited,
+                "Titlovi asked Scryer to slow down.",
+            )
+            .retry_after_seconds(retry_after_seconds)
+            .build(),
+            Self::NotFound { detail } => plugin_error(
+                codes::ITEM_NOT_FOUND,
+                "The Titlovi subtitle no longer exists.",
+            )
+            .debug(detail)
+            .build(),
             Self::Upstream { status, detail } => plugin_error(
                 PluginErrorCode::UpstreamUnavailable,
                 "Titlovi answered with a server error.",
@@ -362,13 +387,13 @@ fn parse_token(body: &[u8], username: &str, now_ms: u64) -> Result<Session, Fail
         .ok_or_else(|| Failure::InvalidResponse {
             detail: "login without a token".to_string(),
         })?;
-    let user_id = dto
-        .user_id
-        .as_ref()
-        .and_then(scalar_text)
-        .ok_or_else(|| Failure::InvalidResponse {
-            detail: "login without a user id".to_string(),
-        })?;
+    let user_id =
+        dto.user_id
+            .as_ref()
+            .and_then(scalar_text)
+            .ok_or_else(|| Failure::InvalidResponse {
+                detail: "login without a user id".to_string(),
+            })?;
     let expires_ms = dto
         .expiration_date
         .as_deref()
@@ -481,6 +506,8 @@ struct ResultDto {
     season: Option<i64>,
     #[serde(rename = "Episode", default)]
     episode: Option<i64>,
+    #[serde(rename = "Year", default)]
+    year: Option<i64>,
     #[serde(rename = "DownloadCount", default)]
     download_count: Option<i64>,
 }
@@ -524,9 +551,10 @@ async fn search(
     if let Some((season, _)) = episode {
         query.push_str(&format!("&season={season}"));
     }
-    if let Some(imdb_id) = imdb_id {
+    if let Some(imdb_id) = &imdb_id {
         query.push_str(&format!("&imdbID={imdb_id}"));
     }
+    let wanted = Wanted::of(request, imdb_id);
 
     let mut results = Vec::new();
     let mut session = session(&credentials, false).await?;
@@ -570,13 +598,76 @@ async fn search(
         }
         page += 1;
     }
-    Ok(to_candidates(&results, &languages, episode))
+    Ok(to_candidates(&results, &languages, episode, &wanted))
+}
+
+/// What a row has to name to count as the requested title. Titlovi's search
+/// is free text, so a row is another title until its own name says otherwise.
+struct Wanted {
+    /// The requested title and its aliases, normalized.
+    titles: BTreeSet<String>,
+    year: Option<i64>,
+    /// The IMDb id the search was narrowed by, and the hint that states it.
+    imdb: Option<(SubtitleMatchHintKind, String)>,
+}
+
+impl Wanted {
+    fn of(request: &SubtitlePluginSearchRequest, imdb_id: Option<String>) -> Self {
+        let titles = std::iter::once(&request.title)
+            .chain(request.title_aliases.iter())
+            .chain(request.title_candidates.iter())
+            .map(|title| normalize_title(title))
+            .filter(|title| !title.is_empty())
+            .collect();
+        let kind = match request.media_kind {
+            SubtitleQueryMediaKind::Episode => SubtitleMatchHintKind::SeriesImdbId,
+            SubtitleQueryMediaKind::Movie => SubtitleMatchHintKind::ImdbId,
+        };
+        Self {
+            titles,
+            year: request.year.map(i64::from),
+            imdb: imdb_id.map(|id| (kind, id)),
+        }
+    }
+
+    /// Whether a row's title, or the alternate title after "aka", is the
+    /// requested one.
+    fn names(&self, row_title: &str) -> bool {
+        let lower = row_title.to_lowercase();
+        let (title, alternate) = match lower.split_once(" aka ") {
+            Some((title, alternate)) => (title, Some(alternate)),
+            None => (lower.as_str(), None),
+        };
+        std::iter::once(title)
+            .chain(alternate)
+            .map(normalize_title)
+            .any(|name| !name.is_empty() && self.titles.contains(&name))
+    }
+
+    /// Whether a row's year, when both sides state one, is the requested one.
+    fn year_fits(&self, row_year: Option<i64>) -> bool {
+        match (self.year, row_year.filter(|year| *year > 0)) {
+            (Some(wanted), Some(found)) => wanted == found,
+            _ => true,
+        }
+    }
+}
+
+/// Lowercase letters and digits, one space apart.
+fn normalize_title(title: &str) -> String {
+    title
+        .to_lowercase()
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn to_candidates(
     results: &[ResultDto],
     languages: &[&'static str],
     episode: Option<(i64, i64)>,
+    wanted: &Wanted,
 ) -> Vec<SubtitlePluginCandidate> {
     let mut seen = BTreeSet::new();
     let mut candidates = Vec::new();
@@ -614,11 +705,27 @@ fn to_candidates(
             kind: SubtitleMatchHintKind::Language,
             value: Some(language.to_string()),
         }];
-        if let Some(title) = row.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        // A row states the title only by its own name: the search is free
+        // text and answers with other titles too. The IMDb id the search was
+        // narrowed by is stated as well when the name and the year agree.
+        if let Some(title) = row
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|title| wanted.names(title))
+        {
             match_hints.push(SubtitleMatchHint {
                 kind: SubtitleMatchHintKind::Title,
                 value: Some(title.to_string()),
             });
+            if let Some((kind, imdb_id)) = &wanted.imdb
+                && wanted.year_fits(row.year)
+            {
+                match_hints.push(SubtitleMatchHint {
+                    kind: *kind,
+                    value: Some(imdb_id.clone()),
+                });
+            }
         }
         if let Some((season, number)) = episode {
             match_hints.push(SubtitleMatchHint {
@@ -695,7 +802,11 @@ async fn download(
     let Some((kind, media)) = parse_reference(reference) else {
         return Err(Failure::InvalidReference);
     };
-    let response = send(&format!("{DOWNLOAD_BASE}?type={kind}&mediaid={media}"), "GET").await?;
+    let response = send(
+        &format!("{DOWNLOAD_BASE}?type={kind}&mediaid={media}"),
+        "GET",
+    )
+    .await?;
     let body = response.body();
     if matches!(response.status_code(), 401 | 403) {
         return Err(Failure::AuthFailed);
@@ -912,8 +1023,8 @@ fn requested_languages(request: &SubtitlePluginSearchRequest) -> Vec<&'static st
     request
         .languages
         .iter()
-        .filter_map(|code| {
-            match code.trim().replace('_', "-").to_ascii_lowercase().as_str() {
+        .filter_map(
+            |code| match code.trim().replace('_', "-").to_ascii_lowercase().as_str() {
                 "sr" | "srp" | "scc" | "sr-latn" => Some("srp"),
                 "hr" | "hrv" | "scr" => Some("hrv"),
                 "bs" | "bos" => Some("bos"),
@@ -921,8 +1032,8 @@ fn requested_languages(request: &SubtitlePluginSearchRequest) -> Vec<&'static st
                 "mk" | "mkd" | "mac" => Some("mkd"),
                 "en" | "eng" | "en-us" | "en-gb" => Some("eng"),
                 _ => None,
-            }
-        })
+            },
+        )
         .filter(|code| seen.insert(*code))
         .collect()
 }
@@ -984,9 +1095,16 @@ mod tests {
             panic!("a subtitle descriptor");
         };
         assert_eq!(subtitle.provider_type, "titlovi");
-        let keys: Vec<_> = subtitle.config_fields.iter().map(|f| f.key.as_str()).collect();
+        let keys: Vec<_> = subtitle
+            .config_fields
+            .iter()
+            .map(|f| f.key.as_str())
+            .collect();
         assert_eq!(keys, vec!["username", "password"]);
-        assert_eq!(subtitle.config_fields[1].field_type, ConfigFieldType::Password);
+        assert_eq!(
+            subtitle.config_fields[1].field_type,
+            ConfigFieldType::Password
+        );
         assert_eq!(
             subtitle.allowed_hosts,
             vec!["kodi.titlovi.com".to_string(), "titlovi.com".to_string()]
@@ -1008,7 +1126,8 @@ mod tests {
     fn episode_results_keep_the_episode_and_season_packs() {
         let dto: SearchDto = serde_json::from_str(SEARCH_FIXTURE).expect("parses");
         let rows = dto.results.expect("rows");
-        let candidates = to_candidates(&rows, &["srp", "hrv"], Some((2, 7)));
+        let wanted = Wanted::of(&request(SubtitleQueryMediaKind::Episode), None);
+        let candidates = to_candidates(&rows, &["srp", "hrv"], Some((2, 7)), &wanted);
         let found: Vec<_> = candidates
             .iter()
             .map(|c| (c.provider_file_id.as_str(), c.language.as_str()))
@@ -1019,7 +1138,46 @@ mod tests {
             candidates[0].release_info.as_deref(),
             Some("Synthetic.Harbor.S02E07.1080p.WEB")
         );
-        assert!(to_candidates(&rows, &["srp"], Some((3, 7))).is_empty());
+        assert!(to_candidates(&rows, &["srp"], Some((3, 7)), &wanted).is_empty());
+    }
+
+    #[test]
+    fn only_a_row_named_like_the_request_states_the_title() {
+        let row = |title: &str, year: Option<i64>| ResultDto {
+            title: Some(title.to_string()),
+            lang: Some("Srpski".to_string()),
+            link: Some("https://titlovi.com/download/?type=1&mediaid=900001".to_string()),
+            season: Some(2),
+            episode: Some(7),
+            year,
+            ..ResultDto::default()
+        };
+        let request = request(SubtitleQueryMediaKind::Episode);
+        let has = |rows: &[ResultDto], wanted: &Wanted, kind: SubtitleMatchHintKind| {
+            let candidates = to_candidates(rows, &["srp"], Some((2, 7)), wanted);
+            assert_eq!(candidates.len(), 1, "the row is still listed");
+            candidates[0]
+                .match_hints
+                .iter()
+                .any(|hint| hint.kind == kind)
+        };
+        let by_title = Wanted::of(&request, None);
+        let by_imdb = Wanted::of(&request, Some("tt7000002".to_string()));
+
+        // The free-text search also answers with other titles.
+        let other = [row("Synthetic Harbor Lights", None)];
+        assert!(!has(&other, &by_title, SubtitleMatchHintKind::Title));
+        assert!(!has(&other, &by_imdb, SubtitleMatchHintKind::SeriesImdbId));
+
+        let same = [row("Sinteticka luka aka Synthetic Harbor", None)];
+        assert!(has(&same, &by_title, SubtitleMatchHintKind::Title));
+        assert!(!has(&same, &by_title, SubtitleMatchHintKind::SeriesImdbId));
+        assert!(has(&same, &by_imdb, SubtitleMatchHintKind::SeriesImdbId));
+
+        // The same name from another year is not the title the id names.
+        let remake = [row("Synthetic Harbor", Some(1987))];
+        assert!(has(&remake, &by_imdb, SubtitleMatchHintKind::Title));
+        assert!(!has(&remake, &by_imdb, SubtitleMatchHintKind::SeriesImdbId));
     }
 
     #[test]
@@ -1028,7 +1186,10 @@ mod tests {
             reference_from_link("https://titlovi.com/download/?type=1&mediaid=900001").as_deref(),
             Some("1-900001")
         );
-        assert_eq!(reference_from_link("https://titlovi.com/download/?mediaid=9"), None);
+        assert_eq!(
+            reference_from_link("https://titlovi.com/download/?mediaid=9"),
+            None
+        );
         assert_eq!(
             reference_from_link("https://titlovi.com.example/download/?type=1&mediaid=9"),
             None
@@ -1048,7 +1209,10 @@ mod tests {
         .expect("parses");
         assert_eq!(session.token, "synthetic-token");
         assert_eq!(session.user_id, "4242");
-        assert_eq!(session.expires_ms, parse_timestamp_ms("2026-12-25T10:30:00Z").unwrap());
+        assert_eq!(
+            session.expires_ms,
+            parse_timestamp_ms("2026-12-25T10:30:00Z").unwrap()
+        );
         let fallback =
             parse_token(br#"{"Token":"t","UserId":"7"}"#, "synthetic-user", 1_000).expect("parses");
         assert_eq!(fallback.expires_ms, 1_000 + TOKEN_FALLBACK_MS);
@@ -1061,7 +1225,10 @@ mod tests {
     #[test]
     fn timestamps_parse_with_and_without_offsets() {
         assert_eq!(parse_timestamp_ms("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(parse_timestamp_ms("2000-03-01T00:00:00"), Some(951_868_800_000));
+        assert_eq!(
+            parse_timestamp_ms("2000-03-01T00:00:00"),
+            Some(951_868_800_000)
+        );
         assert_eq!(
             parse_timestamp_ms("2026-12-25T10:30:00.1234567+01:00"),
             parse_timestamp_ms("2026-12-25T09:30:00Z")
@@ -1099,7 +1266,10 @@ mod tests {
                 .as_deref(),
             Some("Synthetic.Harbor.zip")
         );
-        assert_eq!(content_disposition_filename("attachment; filename=../"), None);
+        assert_eq!(
+            content_disposition_filename("attachment; filename=../"),
+            None
+        );
         assert_eq!(file_format(b"PK\x03\x04", None), "zip");
         assert_eq!(file_format(b"Rar!\x1a\x07\x01", None), "rar");
         assert_eq!(file_format(b"1\n00:00", Some("a.srt")), "srt");
