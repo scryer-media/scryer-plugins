@@ -518,12 +518,26 @@ fn season_of(text: &str) -> Option<(u32, Option<u32>)> {
             }
         }
     }
-    episode_of(text).map(|(season, episode)| (season, Some(episode)))
+    episode_of(text)
+        .map(|(season, episode)| (season, Some(episode)))
+        .or_else(|| scene_season(text).map(|season| (season, None)))
 }
 
 /// `SxxEyy` in a release name.
 fn episode_of(text: &str) -> Option<(u32, u32)> {
+    scene_markers(text).find_map(|(season, episode)| episode.map(|episode| (season, episode)))
+}
+
+/// A standalone `Sxx` in a release name, as a season pack names its season.
+fn scene_season(text: &str) -> Option<u32> {
+    scene_markers(text).find_map(|(season, episode)| episode.is_none().then_some(season))
+}
+
+/// Every `Sxx` or `SxxEyy` that starts a word, in order. A bare `Sxx` must
+/// also end the word, so `S2000` or `Sxxabc` is no marker.
+fn scene_markers(text: &str) -> impl Iterator<Item = (u32, Option<u32>)> {
     let chars: Vec<char> = text.to_lowercase().chars().collect();
+    let mut found = Vec::new();
     for index in 0..chars.len() {
         if chars[index] != 's' || (index > 0 && chars[index - 1].is_ascii_alphanumeric()) {
             continue;
@@ -542,12 +556,14 @@ fn episode_of(text: &str) -> Option<(u32, u32)> {
         if let Some((season, end)) = number(index + 1) {
             if chars.get(end) == Some(&'e') {
                 if let Some((episode, _)) = number(end + 1) {
-                    return Some((season, episode));
+                    found.push((season, Some(episode)));
                 }
+            } else if chars.get(end).is_none_or(|ch| !ch.is_alphanumeric()) {
+                found.push((season, None));
             }
         }
     }
-    None
+    found.into_iter()
 }
 
 // ---------------------------------------------------------------------------
@@ -940,6 +956,7 @@ mod tests {
             item(810001, "Synthetic Harbor S02E08"),
             item(810002, "Synthetic Harbor S02E07"),
             item(810003, "Synthetic Harbor - Sezonul 2"),
+            item(810004, "Synthetic.Harbor.S03.Complete"),
         ];
         let series = identity_hint(
             &Lookup::Imdb("7000002".to_string()),
@@ -958,6 +975,11 @@ mod tests {
         assert_eq!(season_of("Serial sezon 12"), Some((12, None)));
         assert_eq!(season_of("Serial.S02E07.WEB"), Some((2, Some(7))));
         assert_eq!(season_of("Film 2011"), None);
+        assert_eq!(season_of("Synthetic.Harbor.S03.Complete"), Some((3, None)));
+        assert_eq!(season_of("Synthetic Harbor S2"), Some((2, None)));
+        assert_eq!(season_of("Synthetic.Harbor.S03.S03E04"), Some((3, Some(4))));
+        assert_eq!(season_of("Synthetic.S2000.Harbor"), None);
+        assert_eq!(season_of("Synthetic.S03x.Harbor"), None);
         assert_eq!(episode_of("x.S01E10.y"), Some((1, 10)));
         assert_eq!(episode_of("Mass01E10"), None);
     }
