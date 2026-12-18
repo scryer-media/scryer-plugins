@@ -704,14 +704,49 @@ fn season_episode(name: &str) -> Option<(u32, Option<u32>)> {
                     season_only.get_or_insert(season);
                 }
             }
-        } else if chars[index] == '第'
-            && let (Some(season), end) = number_at(index + 1)
-            && chars.get(end) == Some(&'季')
-        {
-            season_only.get_or_insert(season);
+        } else if chars[index] == '第' {
+            let (season, end) = match number_at(index + 1) {
+                (Some(season), end) => (Some(season), end),
+                _ => chinese_number_at(&chars, index + 1),
+            };
+            if let Some(season) = season
+                && chars.get(end) == Some(&'季')
+            {
+                season_only.get_or_insert(season);
+            }
         }
     }
     season_only.map(|season| (season, None))
+}
+
+/// A Chinese numeral from 1 to 99 at `start`, as in `第二季` or `第十二季`,
+/// and the index after it.
+fn chinese_number_at(chars: &[char], start: usize) -> (Option<u32>, usize) {
+    let digit = |ch: char| match ch {
+        '一' => Some(1),
+        '二' | '两' => Some(2),
+        '三' => Some(3),
+        '四' => Some(4),
+        '五' => Some(5),
+        '六' => Some(6),
+        '七' => Some(7),
+        '八' => Some(8),
+        '九' => Some(9),
+        _ => None,
+    };
+    let end = chars[start.min(chars.len())..]
+        .iter()
+        .position(|ch| *ch != '十' && digit(*ch).is_none())
+        .map_or(chars.len(), |offset| start + offset);
+    let value = match &chars[start.min(end)..end] {
+        ['十'] => Some(10),
+        [one] => digit(*one),
+        ['十', units] => digit(*units).map(|units| 10 + units),
+        [tens, '十'] => digit(*tens).map(|tens| tens * 10),
+        [tens, '十', units] => digit(*tens).zip(digit(*units)).map(|(t, u)| t * 10 + u),
+        _ => None,
+    };
+    (value, end)
 }
 
 fn byte_offset(chars: &[char], index: usize) -> usize {
@@ -1188,6 +1223,16 @@ mod tests {
             .map(|c| c.provider_file_id)
             .collect();
         assert!(ids.is_empty(), "{ids:?}");
+        // "第二季" names season two: a season-one search does not get it, a
+        // season-two search does.
+        let pack_ids = |season| -> Vec<String> {
+            to_candidates(&subs, &languages, Some((season, 1)), true)
+                .into_iter()
+                .map(|c| c.provider_file_id)
+                .collect()
+        };
+        assert!(!pack_ids(1).contains(&"600002".to_string()));
+        assert!(pack_ids(2).contains(&"600002".to_string()));
         let unnamed = vec![SubDto {
             id: Some(serde_json::json!(700001)),
             videoname: Some("Synthetic Harbor".to_string()),
@@ -1252,6 +1297,11 @@ mod tests {
         assert_eq!(season_episode("Show.S02.Complete"), Some((2, None)));
         assert_eq!(season_episode("Show Season 3 [1080p]"), Some((3, None)));
         assert_eq!(season_episode("合成港 第2季"), Some((2, None)));
+        assert_eq!(season_episode("合成港 第二季"), Some((2, None)));
+        assert_eq!(season_episode("合成港 第十季"), Some((10, None)));
+        assert_eq!(season_episode("合成港 第十二季"), Some((12, None)));
+        assert_eq!(season_episode("合成港 第二十一季"), Some((21, None)));
+        assert_eq!(season_episode("合成港 第三四季"), None);
         assert_eq!(season_episode("Show.2011.1080p"), None);
     }
 
