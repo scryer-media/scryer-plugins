@@ -12,7 +12,7 @@ use scryer_plugin_sdk::{
 };
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 const WATCH_FOLDER_GRACE_PERIOD: Duration = Duration::from_secs(30);
@@ -240,8 +240,12 @@ pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
 }
 
 pub fn scryer_download_control(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientControlRequest = serde_json::from_str(&input)?;
     let config = BlackholeConfig::from_config()?;
+    control_download(&config, &input)
+}
+
+fn control_download(config: &BlackholeConfig, input: &str) -> FnResult<String> {
+    let request: PluginDownloadClientControlRequest = serde_json::from_str(input)?;
     match request.action {
         DownloadControlAction::Remove => {
             if !request.remove_data {
@@ -256,14 +260,7 @@ pub fn scryer_download_control(input: String) -> FnResult<String> {
                     "Blackhole is configured read-only",
                 ))?);
             }
-            let path = Path::new(&request.client_item_id);
-            if path.is_dir() {
-                fs::remove_dir_all(path)
-                    .map_err(|error| io_failure(&error, "Scryer could not remove the download."))?;
-            } else if path.exists() {
-                fs::remove_file(path)
-                    .map_err(|error| io_failure(&error, "Scryer could not remove the download."))?;
-            }
+            remove_watch_folder_item(&config.watch_folder, &request.client_item_id)?;
         }
         DownloadControlAction::Pause
         | DownloadControlAction::Resume
@@ -604,6 +601,78 @@ fn path_size(path: &Path) -> i64 {
         .sum()
 }
 
+/// Delete one item of the watch folder, and nothing else.
+///
+/// The id must name a direct child of the configured Watch Folder: an absolute
+/// path whose parent is that folder and whose last part is an ordinary name
+/// the listing would report. A relative path, a `..` or `.` part, the Watch
+/// Folder itself, anything in the Torrent Folder or elsewhere, and hidden or
+/// partial entries delete nothing. A symbolic link is removed as a link; what
+/// it points at is left alone.
+fn remove_watch_folder_item(watch_folder: &str, client_item_id: &str) -> Result<(), Error> {
+    let item = watch_folder_item_path(watch_folder, client_item_id)?;
+    let metadata = match fs::symlink_metadata(&item) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(plugin_error(
+                codes::ITEM_NOT_FOUND,
+                "The download is no longer in the Watch Folder.",
+            )
+            .into_error());
+        }
+        Err(error) => return Err(io_failure(&error, "Scryer could not remove the download.")),
+    };
+    let removed = if metadata.is_dir() {
+        fs::remove_dir_all(&item)
+    } else {
+        fs::remove_file(&item)
+    };
+    removed.map_err(|error| io_failure(&error, "Scryer could not remove the download."))
+}
+
+/// The path of the watch-folder item an id names, or a refusal when the id is
+/// not exactly one item of the Watch Folder. Purely lexical: no filesystem
+/// call.
+fn watch_folder_item_path(watch_folder: &str, client_item_id: &str) -> Result<PathBuf, Error> {
+    let watch_folder = watch_folder.trim();
+    if watch_folder.is_empty() {
+        return Err(plugin_error(
+            PluginErrorCode::InvalidConfig,
+            "watch_folder: Watch Folder is required.",
+        )
+        .into_error());
+    }
+    let not_an_item = || {
+        plugin_error(
+            PluginErrorCode::Permanent,
+            "The download is not an item of the Watch Folder.",
+        )
+        .into_error()
+    };
+    let watch = Path::new(watch_folder);
+    let item = Path::new(client_item_id);
+    let lexical = |path: &Path| {
+        path.is_absolute()
+            && path
+                .components()
+                .all(|part| !matches!(part, Component::ParentDir | Component::CurDir))
+    };
+    if !lexical(watch) || !lexical(item) {
+        return Err(not_an_item());
+    }
+    let mut parts = item.components().collect::<Vec<_>>();
+    let Some(Component::Normal(name)) = parts.pop() else {
+        return Err(not_an_item());
+    };
+    let Some(name) = name.to_str() else {
+        return Err(not_an_item());
+    };
+    if is_special_folder_name(name) || !parts.iter().copied().eq(watch.components()) {
+        return Err(not_an_item());
+    }
+    Ok(watch.join(name))
+}
+
 fn ensure_directory(path: &str, key: &str, label: &str) -> Result<(), Error> {
     if path.trim().is_empty() {
         return Err(plugin_error(
@@ -782,6 +851,265 @@ mod tests {
         );
         assert_eq!(write.code, PluginErrorCode::from(codes::PATH_NOT_WRITABLE));
         assert!(!write.public_message.contains("nonexistent"));
+    }
+
+    /// A synthetic blackhole under the system temp folder: a Torrent Folder, a
+    /// Watch Folder holding two items, and a file beside both folders.
+    struct Fixture {
+        root: PathBuf,
+    }
+
+    impl Fixture {
+        fn new(label: &str) -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let root = std::env::temp_dir().join(format!(
+                "scryer-torrent-blackhole-{label}-{}-{nanos}",
+                std::process::id()
+            ));
+            fs::create_dir_all(root.join("drop")).unwrap();
+            fs::create_dir_all(root.join("watch/Fixture.Show.S01E01/Subs")).unwrap();
+            fs::write(root.join("watch/Fixture.Show.S01E01/episode.mkv"), b"a").unwrap();
+            fs::write(root.join("watch/Fixture.Show.S01E01/Subs/en.srt"), b"b").unwrap();
+            fs::write(root.join("watch/Fixture.Movie.2001.mkv"), b"c").unwrap();
+            fs::write(root.join("watch/.hidden-entry"), b"d").unwrap();
+            fs::write(root.join("drop/Fixture.Movie.2001.torrent"), b"e").unwrap();
+            fs::write(root.join("beside.txt"), b"f").unwrap();
+            Self { root }
+        }
+
+        fn watch(&self) -> String {
+            self.path("watch").to_string_lossy().into_owned()
+        }
+
+        fn path(&self, relative: &str) -> PathBuf {
+            self.root.join(relative)
+        }
+
+        fn id(&self, relative: &str) -> String {
+            self.path(relative).to_string_lossy().into_owned()
+        }
+
+        /// Every fixture file except the ones listed, so a test proves what
+        /// survived as well as what went.
+        fn assert_intact_except(&self, removed: &[&str]) {
+            for relative in [
+                "drop/Fixture.Movie.2001.torrent",
+                "watch/Fixture.Show.S01E01/episode.mkv",
+                "watch/Fixture.Show.S01E01/Subs/en.srt",
+                "watch/Fixture.Movie.2001.mkv",
+                "watch/.hidden-entry",
+                "beside.txt",
+            ] {
+                let expected = !removed.iter().any(|gone| relative.starts_with(gone));
+                assert_eq!(
+                    self.path(relative).exists(),
+                    expected,
+                    "{relative} should {}",
+                    if expected { "survive" } else { "be removed" }
+                );
+            }
+            assert!(self.path("watch").is_dir(), "the Watch Folder survives");
+            assert!(self.path("drop").is_dir(), "the Torrent Folder survives");
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn remove_request(client_item_id: &str) -> String {
+        serde_json::json!({
+            "client_item_id": client_item_id,
+            "action": "remove",
+            "remove_data": true,
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn removing_an_item_deletes_that_item_and_leaves_its_neighbours() {
+        let fixture = Fixture::new("own-items");
+
+        remove_watch_folder_item(&fixture.watch(), &fixture.id("watch/Fixture.Show.S01E01"))
+            .expect("a folder item is removed");
+        fixture.assert_intact_except(&["watch/Fixture.Show.S01E01"]);
+
+        remove_watch_folder_item(
+            &fixture.watch(),
+            &fixture.id("watch/Fixture.Movie.2001.mkv"),
+        )
+        .expect("a file item is removed");
+        fixture
+            .assert_intact_except(&["watch/Fixture.Show.S01E01", "watch/Fixture.Movie.2001.mkv"]);
+    }
+
+    #[test]
+    fn a_trailing_separator_on_the_watch_folder_still_names_the_same_items() {
+        let fixture = Fixture::new("trailing-separator");
+        let watch = format!("{}/", fixture.watch());
+
+        remove_watch_folder_item(&watch, &fixture.id("watch/Fixture.Movie.2001.mkv"))
+            .expect("the item is removed");
+        fixture.assert_intact_except(&["watch/Fixture.Movie.2001.mkv"]);
+    }
+
+    #[test]
+    fn an_id_that_is_not_one_item_of_the_watch_folder_removes_nothing() {
+        let fixture = Fixture::new("not-an-item");
+        let watch = fixture.watch();
+        let refused = [
+            // The Watch Folder itself.
+            watch.clone(),
+            format!("{watch}/"),
+            // The Torrent Folder and what it holds.
+            fixture.id("drop"),
+            fixture.id("drop/Fixture.Movie.2001.torrent"),
+            // Traversal out of the Watch Folder.
+            format!("{watch}/../drop/Fixture.Movie.2001.torrent"),
+            format!("{watch}/Fixture.Show.S01E01/../../beside.txt"),
+            format!("{watch}/.."),
+            // Something inside an item rather than the item.
+            fixture.id("watch/Fixture.Show.S01E01/episode.mkv"),
+            fixture.id("watch/Fixture.Show.S01E01/Subs"),
+            // A parent of the Watch Folder, and a file beside it.
+            fixture.root.to_string_lossy().into_owned(),
+            fixture.id("beside.txt"),
+            // Relative ids, and an entry the listing never reports.
+            "Fixture.Movie.2001.mkv".to_string(),
+            "watch/Fixture.Movie.2001.mkv".to_string(),
+            fixture.id("watch/.hidden-entry"),
+            String::new(),
+            "/".to_string(),
+        ];
+        for id in refused {
+            let failure = report(
+                &remove_watch_folder_item(&watch, &id)
+                    .expect_err(&format!("{id:?} must be refused")),
+            );
+            assert_eq!(failure.code, PluginErrorCode::Permanent, "{id:?}");
+            fixture.assert_intact_except(&[]);
+        }
+    }
+
+    #[test]
+    fn an_id_that_names_nothing_is_an_error_and_removes_nothing() {
+        let fixture = Fixture::new("names-nothing");
+
+        let failure = report(
+            &remove_watch_folder_item(&fixture.watch(), &fixture.id("watch/Fixture.Gone"))
+                .unwrap_err(),
+        );
+
+        assert_eq!(failure.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
+        fixture.assert_intact_except(&[]);
+    }
+
+    #[test]
+    fn without_a_watch_folder_nothing_is_removed() {
+        let fixture = Fixture::new("no-watch-folder");
+
+        let failure = report(
+            &remove_watch_folder_item("  ", &fixture.id("watch/Fixture.Movie.2001.mkv"))
+                .unwrap_err(),
+        );
+
+        assert_eq!(failure.code, PluginErrorCode::InvalidConfig);
+        fixture.assert_intact_except(&[]);
+    }
+
+    #[test]
+    fn a_read_only_blackhole_refuses_removal_and_removes_nothing() {
+        let fixture = Fixture::new("read-only");
+        let mut config = config(true);
+        config.watch_folder = fixture.watch();
+        config.torrent_folder = fixture.id("drop");
+
+        let response = control_download(
+            &config,
+            &remove_request(&fixture.id("watch/Fixture.Movie.2001.mkv")),
+        )
+        .expect("the refusal is an answer, not a failure");
+
+        let PluginResult::Err(failure) =
+            serde_json::from_str::<PluginResult<()>>(&response).unwrap()
+        else {
+            panic!("a read-only blackhole must refuse removal");
+        };
+        assert_eq!(failure.code, PluginErrorCode::Unsupported);
+        fixture.assert_intact_except(&[]);
+    }
+
+    #[test]
+    fn a_writable_blackhole_removes_the_item_through_the_control_operation() {
+        let fixture = Fixture::new("control");
+        let mut config = config(false);
+        config.watch_folder = fixture.watch();
+        config.torrent_folder = fixture.id("drop");
+
+        let response = control_download(
+            &config,
+            &remove_request(&fixture.id("watch/Fixture.Movie.2001.mkv")),
+        )
+        .expect("removal succeeds");
+
+        assert!(matches!(
+            serde_json::from_str::<PluginResult<()>>(&response).unwrap(),
+            PluginResult::Ok(())
+        ));
+        fixture.assert_intact_except(&["watch/Fixture.Movie.2001.mkv"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_item_is_removed_as_a_link_and_its_target_survives() {
+        let fixture = Fixture::new("linked-item");
+        let link = fixture.path("watch/Fixture.Linked");
+        std::os::unix::fs::symlink(fixture.path("drop"), &link).unwrap();
+
+        remove_watch_folder_item(&fixture.watch(), &fixture.id("watch/Fixture.Linked"))
+            .expect("the link is removed");
+
+        assert!(fs::symlink_metadata(&link).is_err(), "the link is gone");
+        fixture.assert_intact_except(&[]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_removal_reports_the_failure_and_leaves_the_neighbours() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let fixture = Fixture::new("failed-removal");
+        let locked = fixture.path("watch/Fixture.Show.S01E01/Subs");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
+
+        let outcome =
+            remove_watch_folder_item(&fixture.watch(), &fixture.id("watch/Fixture.Show.S01E01"));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let failure = report(&outcome.expect_err("a locked folder cannot be emptied"));
+        assert_eq!(
+            failure.code,
+            PluginErrorCode::from(codes::PATH_NOT_WRITABLE)
+        );
+        assert!(
+            fixture
+                .path("watch/Fixture.Show.S01E01/Subs/en.srt")
+                .exists(),
+            "the locked part of the item stays"
+        );
+        for neighbour in [
+            "drop/Fixture.Movie.2001.torrent",
+            "watch/Fixture.Movie.2001.mkv",
+            "watch/.hidden-entry",
+            "beside.txt",
+        ] {
+            assert!(fixture.path(neighbour).exists(), "{neighbour} survives");
+        }
     }
 }
 
