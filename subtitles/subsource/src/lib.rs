@@ -76,8 +76,9 @@ const MAX_RATE_LIMIT_SECONDS: i64 = 86_400;
 
 /// SubSource's page size ceiling.
 const PAGE_SIZE: u32 = 100;
-/// Pages read for one search at most.
-const MAX_PAGES: u32 = 3;
+/// Pages read for one search at most. SubSource's own `pagination.pages`
+/// decides; only a broken or hostile answer reaches this.
+const MAX_PAGES: u32 = 50;
 const MAX_REFERENCE_CHARS: usize = 20;
 const MAX_DEBUG_BODY_CHARS: usize = 240;
 
@@ -390,7 +391,26 @@ struct Envelope<T> {
 #[derive(Debug, Deserialize)]
 struct Pagination {
     #[serde(default)]
+    page: Option<u32>,
+    #[serde(default)]
     pages: Option<u32>,
+}
+
+/// The page to read after `requested`, or `None` when the listing is done:
+/// the page was empty, it was the last one SubSource reported, the answer
+/// was for another page than the one asked for, or the cap is reached.
+fn next_page(requested: u32, pagination: Option<&Pagination>, empty: bool) -> Option<u32> {
+    if empty || requested >= MAX_PAGES {
+        return None;
+    }
+    let answered = pagination.and_then(|pagination| pagination.page);
+    if answered.is_some_and(|answered| answered != requested) {
+        return None;
+    }
+    let pages = pagination
+        .and_then(|pagination| pagination.pages)
+        .unwrap_or(1);
+    (requested < pages).then_some(requested + 1)
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -468,22 +488,20 @@ async fn search(
         .collect::<Vec<_>>()
         .join(",");
     let mut candidates = Vec::new();
-    for page in 1..=MAX_PAGES {
+    let mut page = 1;
+    loop {
+        // Every page goes through the same pacing and rate-limit handling.
         let url = subtitles_url(&movie_id, &language_param, page, episode);
         let envelope = get_json::<Envelope<SubtitleItem>>(&key, &url).await?;
-        let pages = envelope
-            .pagination
-            .as_ref()
-            .and_then(|pagination| pagination.pages)
-            .unwrap_or(1);
-        let empty = envelope.data.is_empty();
+        let next = next_page(page, envelope.pagination.as_ref(), envelope.data.is_empty());
         candidates.extend(
             envelope.data.into_iter().filter_map(|item| {
                 item_to_candidate(item, request, &languages, episode, &matched_by)
             }),
         );
-        if empty || page >= pages {
-            break;
+        match next {
+            Some(following) => page = following,
+            None => break,
         }
     }
     Ok(candidates)
@@ -1511,6 +1529,60 @@ mod tests {
         ];
         assert_eq!(select_title(&unrelated, &movie, false), None);
         assert_eq!(select_title(&unrelated, &movie, true), None);
+    }
+
+    /// Walks a scripted listing the way `search` does and returns the pages
+    /// requested.
+    fn walk(answer: impl Fn(u32) -> &'static str) -> Vec<u32> {
+        let mut requested = Vec::new();
+        let mut page = 1;
+        loop {
+            requested.push(page);
+            let envelope: Envelope<SubtitleItem> =
+                parse_payload(answer(page).as_bytes()).expect("fixture parses");
+            match next_page(page, envelope.pagination.as_ref(), envelope.data.is_empty()) {
+                Some(following) => page = following,
+                None => return requested,
+            }
+        }
+    }
+
+    #[test]
+    fn listings_follow_every_reported_page() {
+        let three_pages = |page: u32| match page {
+            1 => r#"{"success":true,"data":[{"subtitleId":1}],"pagination":{"page":1,"pages":3}}"#,
+            2 => r#"{"success":true,"data":[{"subtitleId":2}],"pagination":{"page":2,"pages":3}}"#,
+            _ => r#"{"success":true,"data":[{"subtitleId":3}],"pagination":{"page":3,"pages":3}}"#,
+        };
+        assert_eq!(walk(three_pages), vec![1, 2, 3]);
+
+        // No pagination block means one page.
+        assert_eq!(
+            walk(|_| r#"{"success":true,"data":[{"subtitleId":1}]}"#),
+            vec![1]
+        );
+    }
+
+    #[test]
+    fn listings_stop_on_an_empty_or_repeated_page() {
+        let empty_second = |page: u32| match page {
+            1 => r#"{"success":true,"data":[{"subtitleId":1}],"pagination":{"page":1,"pages":9}}"#,
+            _ => r#"{"success":true,"data":[],"pagination":{"page":2,"pages":9}}"#,
+        };
+        assert_eq!(walk(empty_second), vec![1, 2]);
+
+        // A server that keeps answering page 1 does not loop.
+        let stuck = |_: u32| r#"{"success":true,"data":[{"subtitleId":1}],"pagination":{"page":1,"pages":9}}"#;
+        assert_eq!(walk(stuck), vec![1, 2]);
+    }
+
+    #[test]
+    fn listings_stop_at_the_page_cap() {
+        let endless =
+            |_: u32| r#"{"success":true,"data":[{"subtitleId":1}],"pagination":{"pages":100000}}"#;
+        let requested = walk(endless);
+        assert_eq!(requested.len(), MAX_PAGES as usize);
+        assert_eq!(requested.last(), Some(&50));
     }
 
     #[test]
