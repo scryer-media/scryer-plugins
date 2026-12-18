@@ -20,6 +20,7 @@ on:
       - subtitles/opensubtitles/**
       - subtitles/subdl/**
       - subtitles/subsource/**
+      - subtitles/subsro/**
       - subtitles/subvault/**
       - subtitles/titlovi/**
       - subtitles/tsukihime/**
@@ -85,6 +86,8 @@ jobs:
             manifest: subtitles/subdl/Cargo.toml
           - plugin: subsource
             manifest: subtitles/subsource/Cargo.toml
+          - plugin: subsro
+            manifest: subtitles/subsro/Cargo.toml
           - plugin: subvault
             manifest: subtitles/subvault/Cargo.toml
           - plugin: titlovi
