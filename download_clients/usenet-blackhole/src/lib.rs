@@ -7,9 +7,9 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
-    ConfigFieldDef, ConfigFieldType, DownloadClientCapabilities, DownloadClientDescriptor,
-    DownloadControlAction, DownloadInputKind, DownloadIsolationMode, DownloadItemState,
-    PluginCompletedDownload, PluginDescriptor, PluginDownloadClientAddResponse,
+    ConfigFieldDef, ConfigFieldType, ConfigFolderAccess, DownloadClientCapabilities,
+    DownloadClientDescriptor, DownloadControlAction, DownloadInputKind, DownloadIsolationMode,
+    DownloadItemState, PluginCompletedDownload, PluginDescriptor, PluginDownloadClientAddResponse,
     PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
     PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginErrorCode,
     PluginResult, ProviderDescriptor, SDK_VERSION,
@@ -261,22 +261,30 @@ impl BlackholeConfig {
 
 fn config_fields() -> Vec<ConfigFieldDef> {
     vec![
-        field(
-            "nzb_folder",
-            "NZB Folder",
-            ConfigFieldType::Path,
-            true,
-            None,
-            Some("Folder where .nzb files are written."),
-        ),
-        field(
-            "watch_folder",
-            "Watch Folder",
-            ConfigFieldType::Path,
-            true,
-            None,
-            Some("Folder scanned for completed downloads."),
-        ),
+        // The host opens this folder to the plugin, read-write.
+        ConfigFieldDef {
+            folder_access: Some(ConfigFolderAccess::ReadWrite),
+            ..field(
+                "nzb_folder",
+                "NZB Folder",
+                ConfigFieldType::Path,
+                true,
+                None,
+                Some("Folder where .nzb files are written."),
+            )
+        },
+        // The host opens this folder to the plugin, read-write.
+        ConfigFieldDef {
+            folder_access: Some(ConfigFolderAccess::ReadWrite),
+            ..field(
+                "watch_folder",
+                "Watch Folder",
+                ConfigFieldType::Path,
+                true,
+                None,
+                Some("Folder scanned for completed downloads."),
+            )
+        },
     ]
 }
 
@@ -771,6 +779,46 @@ scryer_plugin_pdk::scryer_download_client_component_main!(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The descriptor the host reads asks for read-write access to the
+    /// drop folder and the Watch Folder, and for nothing else.
+    #[test]
+    fn the_descriptor_asks_for_exactly_its_two_folders() {
+        let descriptor = serde_json::to_value(build_descriptor()).unwrap();
+        assert_eq!(descriptor["provider"]["kind"], "download_client");
+        let fields = descriptor["provider"]["config_fields"]
+            .as_array()
+            .expect("the descriptor lists its settings");
+        let asking = fields
+            .iter()
+            .filter_map(|field| {
+                field
+                    .get("folder_access")
+                    .map(|access| (field["key"].as_str().unwrap(), access.as_str().unwrap()))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            asking,
+            vec![("nzb_folder", "read_write"), ("watch_folder", "read_write")]
+        );
+        for (key, _) in &asking {
+            let field = fields.iter().find(|field| field["key"] == *key).unwrap();
+            assert_eq!(field["field_type"], "path", "{key}");
+        }
+    }
+
+    /// Hosts on an SDK older than the one that opens folders are not offered
+    /// this build: it would load there but reach neither folder.
+    #[test]
+    fn the_descriptor_requires_the_sdk_that_opens_folders() {
+        let descriptor = build_descriptor();
+        assert_eq!(descriptor.sdk_version, "3.22.0");
+        assert!(
+            descriptor.sdk_constraint.starts_with(">=3.22"),
+            "{}",
+            descriptor.sdk_constraint
+        );
+    }
 
     fn report(error: &Error) -> PluginError {
         scryer_plugin_pdk::error::plugin_error_from(error)

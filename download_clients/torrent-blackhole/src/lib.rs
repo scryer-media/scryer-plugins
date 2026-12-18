@@ -2,9 +2,9 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
-    ConfigFieldDef, ConfigFieldType, DownloadClientCapabilities, DownloadClientDescriptor,
-    DownloadControlAction, DownloadInputKind, DownloadIsolationMode, DownloadItemState,
-    DownloadTorrentCapabilities, PluginCompletedDownload, PluginDescriptor,
+    ConfigFieldDef, ConfigFieldType, ConfigFolderAccess, DownloadClientCapabilities,
+    DownloadClientDescriptor, DownloadControlAction, DownloadInputKind, DownloadIsolationMode,
+    DownloadItemState, DownloadTorrentCapabilities, PluginCompletedDownload, PluginDescriptor,
     PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
     PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
     PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginErrorCode,
@@ -323,22 +323,30 @@ impl BlackholeConfig {
 
 fn config_fields() -> Vec<ConfigFieldDef> {
     vec![
-        field(
-            "torrent_folder",
-            "Torrent Folder",
-            ConfigFieldType::Path,
-            true,
-            None,
-            None,
-        ),
-        field(
-            "watch_folder",
-            "Watch Folder",
-            ConfigFieldType::Path,
-            true,
-            None,
-            None,
-        ),
+        // The host opens this folder to the plugin, read-write.
+        ConfigFieldDef {
+            folder_access: Some(ConfigFolderAccess::ReadWrite),
+            ..field(
+                "torrent_folder",
+                "Torrent Folder",
+                ConfigFieldType::Path,
+                true,
+                None,
+                None,
+            )
+        },
+        // The host opens this folder to the plugin, read-write.
+        ConfigFieldDef {
+            folder_access: Some(ConfigFolderAccess::ReadWrite),
+            ..field(
+                "watch_folder",
+                "Watch Folder",
+                ConfigFieldType::Path,
+                true,
+                None,
+                None,
+            )
+        },
         field(
             "save_magnet_files",
             "Save Magnet Files",
@@ -851,6 +859,49 @@ mod tests {
         assert_eq!(
             entry_to_item(&config(true), entry(None)).can_move_files,
             Some(false)
+        );
+    }
+
+    /// The descriptor the host reads asks for read-write access to the
+    /// drop folder and the Watch Folder, and for nothing else.
+    #[test]
+    fn the_descriptor_asks_for_exactly_its_two_folders() {
+        let descriptor = serde_json::to_value(build_descriptor()).unwrap();
+        assert_eq!(descriptor["provider"]["kind"], "download_client");
+        let fields = descriptor["provider"]["config_fields"]
+            .as_array()
+            .expect("the descriptor lists its settings");
+        let asking = fields
+            .iter()
+            .filter_map(|field| {
+                field
+                    .get("folder_access")
+                    .map(|access| (field["key"].as_str().unwrap(), access.as_str().unwrap()))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            asking,
+            vec![
+                ("torrent_folder", "read_write"),
+                ("watch_folder", "read_write")
+            ]
+        );
+        for (key, _) in &asking {
+            let field = fields.iter().find(|field| field["key"] == *key).unwrap();
+            assert_eq!(field["field_type"], "path", "{key}");
+        }
+    }
+
+    /// Hosts on an SDK older than the one that opens folders are not offered
+    /// this build: it would load there but reach neither folder.
+    #[test]
+    fn the_descriptor_requires_the_sdk_that_opens_folders() {
+        let descriptor = build_descriptor();
+        assert_eq!(descriptor.sdk_version, "3.22.0");
+        assert!(
+            descriptor.sdk_constraint.starts_with(">=3.22"),
+            "{}",
+            descriptor.sdk_constraint
         );
     }
 
