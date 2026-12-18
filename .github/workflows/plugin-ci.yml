@@ -172,7 +172,7 @@ jobs:
 
       # Only plugins that compile C sources need the additional WASI SDK.
       - name: Install WASI SDK for native plugin libraries
-        if: ${{ matrix.plugin_id == 'enhanced-subtitle-sync' || matrix.plugin_id == 'archive-extraction' }}
+        if: ${{ matrix.plugin_id == 'enhanced-subtitle-sync' || matrix.plugin_id == 'ocr-tesseract' || matrix.plugin_id == 'archive-extraction' }}
         shell: bash
         run: |
           set -euo pipefail
