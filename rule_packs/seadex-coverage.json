@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.75",
-  "snapshot_sha256": "bc83770926eca45450def34ce6b684d713722e8e139453f889af38206a659d6e",
+  "pack_version": "1.0.76",
+  "snapshot_sha256": "c697a7c2eec9cede2b6c96376bdd61b326233da260e39c59f93e44c882a31965",
   "converter_revision": "83da44e98b85d2049b73a1915b54543023213d43642a62a7eeb6709489f21b6f",
   "included": [
     {
@@ -6156,6 +6156,22 @@
       "release_id": "wxmn54bmxouv59e",
       "strict_keys": 2,
       "tolerant_keys": 2
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "3i7fpg7zug3cgfe",
+      "file_sources": 1,
+      "release_id": "nillkhaggm73kre",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "3i7fpg7zug3cgfe",
+      "file_sources": 1,
+      "release_id": "v01zek0i26we04q",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -15880,10 +15896,26 @@
     {
       "alias_sources": 0,
       "entry_id": "8oduqeqlv5ucs6a",
+      "file_sources": 13,
+      "release_id": "67bq8fbebyhfitq",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8oduqeqlv5ucs6a",
       "file_sources": 14,
       "release_id": "afz56qonsai36i9",
       "strict_keys": 14,
       "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8oduqeqlv5ucs6a",
+      "file_sources": 12,
+      "release_id": "bb2gt1ue7mck3uq",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -24111,22 +24143,6 @@
     },
     {
       "alias_sources": 0,
-      "entry_id": "dfadfwr6eeddmh1",
-      "file_sources": 12,
-      "release_id": "1wpgn849s5zd8za",
-      "strict_keys": 12,
-      "tolerant_keys": 12
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "dfadfwr6eeddmh1",
-      "file_sources": 12,
-      "release_id": "vb4fxgoygu1sav5",
-      "strict_keys": 12,
-      "tolerant_keys": 12
-    },
-    {
-      "alias_sources": 0,
       "entry_id": "dh6sr72f4cv0jnt",
       "file_sources": 12,
       "release_id": "4v3sk17ofy33dp4",
@@ -29988,6 +30004,22 @@
       "release_id": "j57uagn96huq08j",
       "strict_keys": 18,
       "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "gvxqlik74f56p4g",
+      "file_sources": 13,
+      "release_id": "t4gff8pezb7j30u",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "gvxqlik74f56p4g",
+      "file_sources": 25,
+      "release_id": "v7qf17rovjqhy9f",
+      "strict_keys": 25,
+      "tolerant_keys": 25
     },
     {
       "alias_sources": 0,
@@ -44583,6 +44615,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "of979o02pqw8so9",
+      "file_sources": 12,
+      "release_id": "314zxpzecok2sz8",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "of979o02pqw8so9",
+      "file_sources": 12,
+      "release_id": "3um9ag5uopuvh5h",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "ofjixd1wwgruw6r",
       "file_sources": 13,
       "release_id": "r5bljnm1m9imhz9",
@@ -54328,18 +54376,10 @@
     {
       "alias_sources": 0,
       "entry_id": "t5h0hzkakibr6zv",
-      "file_sources": 15,
-      "release_id": "kdhggbbd44x00fn",
-      "strict_keys": 15,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "t5h0hzkakibr6zv",
-      "file_sources": 15,
-      "release_id": "lz3obtu6i6t1g2q",
-      "strict_keys": 15,
-      "tolerant_keys": 0
+      "file_sources": 14,
+      "release_id": "44d1jjvvsnx0juk",
+      "strict_keys": 14,
+      "tolerant_keys": 14
     },
     {
       "alias_sources": 0,
@@ -56639,6 +56679,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "utf079bllht4f3w",
+      "file_sources": 1,
+      "release_id": "difux1vl13tupt6",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "utf079bllht4f3w",
+      "file_sources": 1,
+      "release_id": "kxl7xom86i5z47e",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "uth99si03zyzkhn",
       "file_sources": 12,
       "release_id": "drap1jlnminhk5f",
@@ -57610,6 +57666,14 @@
       "entry_id": "v9j57epwx3xha42",
       "file_sources": 24,
       "release_id": "0osif4mftrcsxue",
+      "strict_keys": 24,
+      "tolerant_keys": 24
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "v9j57epwx3xha42",
+      "file_sources": 24,
+      "release_id": "n6e32vzfrmdt2g8",
       "strict_keys": 24,
       "tolerant_keys": 24
     },
@@ -111011,6 +111075,18 @@
     },
     {
       "entry_id": "8oduqeqlv5ucs6a",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "67bq8fbebyhfitq",
+      "source_name": "NCED.mkv"
+    },
+    {
+      "entry_id": "8oduqeqlv5ucs6a",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "67bq8fbebyhfitq",
+      "source_name": "NCOP.mkv"
+    },
+    {
+      "entry_id": "8oduqeqlv5ucs6a",
       "reason": "non_release_file",
       "release_id": "afz56qonsai36i9",
       "source_name": "ChäoS;Child.sfv"
@@ -111098,6 +111174,24 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "afz56qonsai36i9",
       "source_name": "Movie 01 - ChäoS;Child꞉ Silent Sky.mkv"
+    },
+    {
+      "entry_id": "8oduqeqlv5ucs6a",
+      "reason": "non_release_file",
+      "release_id": "bb2gt1ue7mck3uq",
+      "source_name": "Extras/Chaos.Child.S00E01.1080p.BluRay.Remux.AVC.Dual-Audio.FLAC2.0-Spartanoah.mkv"
+    },
+    {
+      "entry_id": "8oduqeqlv5ucs6a",
+      "reason": "non_release_file",
+      "release_id": "bb2gt1ue7mck3uq",
+      "source_name": "Extras/NCED.mkv"
+    },
+    {
+      "entry_id": "8oduqeqlv5ucs6a",
+      "reason": "non_release_file",
+      "release_id": "bb2gt1ue7mck3uq",
+      "source_name": "Extras/NCOP.mkv"
     },
     {
       "entry_id": "8oduqeqlv5ucs6a",
@@ -137600,6 +137694,222 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "q10sfyefgz6dqbq",
       "source_name": "Spy Kyoushitsu 12.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending (Episode 04).mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending (Episode 23).mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending (Episode 24).mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending 1 (Version 2).mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending 1 (Version 3).mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending 1.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending 2.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Episode 01 Cold Open.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Episode 12 Cold Open.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Opening 1.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Opening 2.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Episode 16 Ending (Credited).mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 01.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 02.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 03.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 04.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 05.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 06.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 07.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 08.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 09.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 10.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 11.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 12.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 13.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 14.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 15.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 16.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 17.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 18.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 19.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 20.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 21.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 22.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 23.mkv"
+    },
+    {
+      "entry_id": "dfadfwr6eeddmh1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 24.mkv"
     },
     {
       "entry_id": "dfh4ct4ht8dczq9",
@@ -244912,6 +245222,222 @@
       "source_name": "NCOP #01.mkv"
     },
     {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending (Episode 04).mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending (Episode 23).mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending (Episode 24).mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending 1 (Version 2).mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending 1 (Version 3).mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending 1.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Ending 2.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Episode 01 Cold Open.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Episode 12 Cold Open.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Opening 1.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Creditless Opening 2.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Episode 16 Ending (Credited).mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 01.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 02.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 03.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 04.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 05.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 06.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 07.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 08.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 09.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 10.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 11.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 12.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 13.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 14.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 15.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 16.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 17.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 18.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 19.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 20.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 21.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 22.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 23.mkv"
+    },
+    {
+      "entry_id": "suws4jermdi2dfr",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "m1cfqev25slnrbj",
+      "source_name": "Web Preview 24.mkv"
+    },
+    {
       "entry_id": "svr9u12krdg42yz",
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "8u8t89wcnufknk8",
@@ -245582,264 +246108,6 @@
       "reason": "non_release_file",
       "release_id": "p6eovj5m1kd9967",
       "source_name": "Extras/[Kaleido-subs] ATRI -My Dear Moments- - NCOP1 - (BD 1080p HEVC x265 10-bit Opus 2.0) [165A4EE8].mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "2. Creditless ED - Heart Realize.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "3. Creditless ED - Heart Realize v2.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "4. Creditless OP - Goya wa Machiawase v2 (fix).mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 01 - A Housecat, a Stray God, and a Tail.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 02 - Snow-like.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 03 - Bidden Calamity.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 04 - Where Happiness Lies.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 05 - Borderline.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 06 - Scary Person.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 07 - Uncertainty \u0026 Destiny.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 08 - Over the Line.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 09 - Name.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 10 - Regarded with Hate.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 11 - Abandoned God.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "kdhggbbd44x00fn",
-      "source_name": "Noragami - 12 - A Scrap of a Memory.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Creditless OP - ED/2. Creditless ED - Heart Realize.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Creditless OP - ED/3. Creditless ED - Heart Realize v2.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Creditless OP - ED/4. Creditless OP - Goya wa Machiawase v2.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 01 - A Housecat, a Stray God, and a Tail.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 02 - Snow-like.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 03 - Bidden Calamity.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 04 - Where Happiness Lies.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 05 - Borderline.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 06 - Scary Person.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 07 - Uncertainty \u0026 Destiny.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 08 - Over the Line.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 09 - Name.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 10 - Regarded with Hate.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 11 - Abandoned God.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "lz3obtu6i6t1g2q",
-      "source_name": "Noragami - 12 - A Scrap of a Memory.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCED - 01.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCED - 01.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCED - 02.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCED - 02.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCED - 03.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCOP - 01.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCOP - 01.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCOP - 02.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "v7qf17rovjqhy9f",
-      "source_name": "NCOP - 02.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "y5datu5jc54mw2z",
-      "source_name": "NC/NCED - 01.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "y5datu5jc54mw2z",
-      "source_name": "NC/NCED - 02.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "y5datu5jc54mw2z",
-      "source_name": "NC/NCOP - 01.mkv"
-    },
-    {
-      "entry_id": "t5h0hzkakibr6zv",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "y5datu5jc54mw2z",
-      "source_name": "NC/NCOP - 02.mkv"
     },
     {
       "entry_id": "t6hg9rl5r87nwpc",
@@ -351998,706 +352266,6 @@
         }
       ],
       "key": "[kh] maken-ki! two - sp - 05",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 01 - A Housecat, a Stray God, and a Tail.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 01 - A Housecat, a Stray God, and a Tail.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 01 - A Housecat, a Stray God, and a Tail.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 01 - a housecat, a stray god, and a tail",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 02 - Snow-like.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 02 - Snow-like.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 02 - Snow-like.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 02 - snow-like",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 03 - Bidden Calamity.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 03 - Bidden Calamity.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 03 - Bidden Calamity.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 03 - bidden calamity",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 04 - Where Happiness Lies.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 04 - Where Happiness Lies.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 04 - Where Happiness Lies.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 04 - where happiness lies",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 05 - Borderline.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 05 - Borderline.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 05 - Borderline.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 05 - borderline",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 06 - Scary Person.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 06 - Scary Person.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 06 - Scary Person.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 06 - scary person",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 07 - Uncertainty \u0026 Destiny.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 07 - Uncertainty \u0026 Destiny.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 07 - Uncertainty \u0026 Destiny.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 07 - uncertainty \u0026 destiny",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 08 - Over the Line.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 08 - Over the Line.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 08 - Over the Line.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 08 - over the line",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 09 - Name.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 09 - Name.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 09 - Name.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 09 - name",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 10 - Regarded with Hate.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 10 - Regarded with Hate.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 10 - Regarded with Hate.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 10 - regarded with hate",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 11 - Abandoned God.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 11 - Abandoned God.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 11 - Abandoned God.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 11 - abandoned god",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 12 - A Scrap of a Memory.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 12 - A Scrap of a Memory.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 12 - A Scrap of a Memory.mkv"
-        }
-      ],
-      "key": "[kh] noragami - 12 - a scrap of a memory",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 01 - Bearing a Posthumous Name.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 01 - Bearing a Posthumous Name.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 01 - Bearing a Posthumous Name.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 01 - bearing a posthumous name",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 02 - One of Her Memories.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 02 - One of Her Memories.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 02 - One of Her Memories.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 02 - one of her memories",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 03 - False Bond.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 03 - False Bond.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 03 - False Bond.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 03 - false bond",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 04 - Wish.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 04 - Wish.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 04 - Wish.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 04 - wish",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 05 - Divine Acclamation, Imprecation.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 05 - Divine Acclamation, Imprecation.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 05 - Divine Acclamation, Imprecation.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 05 - divine acclamation, imprecation",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 06 - What Must Be Done.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 06 - What Must Be Done.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 06 - What Must Be Done.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 06 - what must be done",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 07 - How to Worship a God.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 07 - How to Worship a God.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 07 - How to Worship a God.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 07 - how to worship a god",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 08 - God of Calamity.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 08 - God of Calamity.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 08 - God of Calamity.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 08 - god of calamity",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 09 - The Sound of a Thread Snapping.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 09 - The Sound of a Thread Snapping.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 09 - The Sound of a Thread Snapping.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 09 - the sound of a thread snapping",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 10 - A Certain Desire.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 10 - A Certain Desire.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 10 - A Certain Desire.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 10 - a certain desire",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 11 - Revival.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 11 - Revival.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 11 - Revival.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 11 - revival",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 12 - Your Voice Calls Out.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 12 - Your Voice Calls Out.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 12 - Your Voice Calls Out.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 12 - your voice calls out",
-      "kind": "strict",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 13 - The God of Fortune's Message.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 13 - The God of Fortune's Message.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 13 - The God of Fortune's Message.mkv"
-        }
-      ],
-      "key": "[kh] noragami aragoto - 13 - the god of fortune's message",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -472292,6 +471860,237 @@
     {
       "candidates": [
         {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending (Episode 04).mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending (Episode 04).mkv"
+        }
+      ],
+      "key": "creditless ending (episode 04)",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending (Episode 23).mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending (Episode 23).mkv"
+        }
+      ],
+      "key": "creditless ending (episode 23)",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending (Episode 24).mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending (Episode 24).mkv"
+        }
+      ],
+      "key": "creditless ending (episode 24)",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending 1.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending 1.mkv"
+        }
+      ],
+      "key": "creditless ending 1",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending 1 (Version 2).mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending 1 (Version 2).mkv"
+        }
+      ],
+      "key": "creditless ending 1 (version 2)",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending 1 (Version 3).mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending 1 (Version 3).mkv"
+        }
+      ],
+      "key": "creditless ending 1 (version 3)",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending 2.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Ending 2.mkv"
+        }
+      ],
+      "key": "creditless ending 2",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Episode 01 Cold Open.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Episode 01 Cold Open.mkv"
+        }
+      ],
+      "key": "creditless episode 01 cold open",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Episode 12 Cold Open.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Episode 12 Cold Open.mkv"
+        }
+      ],
+      "key": "creditless episode 12 cold open",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Opening 1.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Opening 1.mkv"
+        }
+      ],
+      "key": "creditless opening 1",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Opening 2.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Creditless Opening 2.mkv"
+        }
+      ],
+      "key": "creditless opening 2",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
           "anilist_id": 15583,
           "entry_id": "6snrzug0qibqh24",
           "release_id": "97d49s0eo0br0sr",
@@ -474568,6 +474367,27 @@
         }
       ],
       "key": "episode 039",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Episode 16 Ending (Credited).mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Episode 16 Ending (Credited).mkv"
+        }
+      ],
+      "key": "episode 16 ending (credited)",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -505031,6 +504851,13 @@
           "source_name": "NCED.mkv"
         },
         {
+          "anilist_id": 21126,
+          "entry_id": "8oduqeqlv5ucs6a",
+          "release_id": "67bq8fbebyhfitq",
+          "source": "file",
+          "source_name": "NCED.mkv"
+        },
+        {
           "anilist_id": 98385,
           "entry_id": "8pk7mrf5u3j6a1r",
           "release_id": "f2txxlrkw6afevc",
@@ -508559,27 +508386,6 @@
           "source_name": "NCED - 01.mkv"
         },
         {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "NCED - 01.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "NCED - 01.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "NC/NCED - 01.mkv"
-        },
-        {
           "anilist_id": 20995,
           "entry_id": "tavgmg31y31fd6z",
           "release_id": "78sac1wnqurhrrh",
@@ -508909,27 +508715,6 @@
           "source_name": "NCED - 02.mkv"
         },
         {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "NCED - 02.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "NCED - 02.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "NC/NCED - 02.mkv"
-        },
-        {
           "anilist_id": 20045,
           "entry_id": "xnrilv8ktmdnlko",
           "release_id": "i6y2rf8ytuf2693",
@@ -509185,13 +508970,6 @@
           "anilist_id": 12673,
           "entry_id": "se08ffvxnxz8v5q",
           "release_id": "iwjjgigv46gvo22",
-          "source": "file",
-          "source_name": "NCED - 03.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
           "source": "file",
           "source_name": "NCED - 03.mkv"
         },
@@ -510732,6 +510510,13 @@
           "anilist_id": 101814,
           "entry_id": "7wb1fdoj4ltbwbm",
           "release_id": "7zquwq7m4ts7q71",
+          "source": "file",
+          "source_name": "NCOP.mkv"
+        },
+        {
+          "anilist_id": 21126,
+          "entry_id": "8oduqeqlv5ucs6a",
+          "release_id": "67bq8fbebyhfitq",
           "source": "file",
           "source_name": "NCOP.mkv"
         },
@@ -513634,27 +513419,6 @@
           "source_name": "NCOP - 01.mkv"
         },
         {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "NCOP - 01.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "NCOP - 01.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "NC/NCOP - 01.mkv"
-        },
-        {
           "anilist_id": 98607,
           "entry_id": "xasl52syttfsczy",
           "release_id": "4c1y9mvlmlop16c",
@@ -513807,27 +513571,6 @@
           "release_id": "93tihh16lodotga",
           "source": "file",
           "source_name": "NCOP - 02.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "NCOP - 02.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "NCOP - 02.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "NC/NCOP - 02.mkv"
         },
         {
           "anilist_id": 98607,
@@ -526906,6 +526649,510 @@
     {
       "candidates": [
         {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E01.Witch.of.the.Resplendent.Flames.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E01.Witch.of.the.Resplendent.Flames.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e01.witch.of.the.resplendent.flames.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E02.Ser.Versta.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E02.Ser.Versta.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e02.ser.versta.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E03.A.Holiday.for.Two.1.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E03.A.Holiday.for.Two.1.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e03.a.holiday.for.two.1.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E04.Unshackled.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E04.Unshackled.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e04.unshackled.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E05.Lightning.Blade.Speed.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E05.Lightning.Blade.Speed.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e05.lightning.blade.speed.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E06.The.True.Face.of.the.Girl.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E06.The.True.Face.of.the.Girl.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e06.the.true.face.of.the.girl.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E07.Decisions.and.Duels.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E07.Decisions.and.Duels.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e07.decisions.and.duels.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E08.A.Holiday.for.Two.2.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E08.A.Holiday.for.Two.2.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e08.a.holiday.for.two.2.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E09.The.Phoenix.Festa.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E09.The.Phoenix.Festa.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e09.the.phoenix.festa.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E10.The.Tyrant.Vampire.Princess.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E10.The.Tyrant.Vampire.Princess.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e10.the.tyrant.vampire.princess.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E11.Power.and.Its.Price.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E11.Power.and.Its.Price.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e11.power.and.its.price.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E12.The.Gravisheath.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E12.The.Gravisheath.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e12.the.gravisheath.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E13.Divine.Revelations.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E13.Divine.Revelations.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e13.divine.revelations.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E14.Corrupt.Ruler.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E14.Corrupt.Ruler.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e14.corrupt.ruler.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E15.Breaking.the.Memory.Barrier.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E15.Breaking.the.Memory.Barrier.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e15.breaking.the.memory.barrier.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E16.Never.Back.Down.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E16.Never.Back.Down.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e16.never.back.down.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E17.The.Tyrants.Puppet.Strings.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E17.The.Tyrants.Puppet.Strings.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e17.the.tyrants.puppet.strings.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E18.Scrambling.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E18.Scrambling.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e18.scrambling.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E19.Battle.Song.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E19.Battle.Song.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e19.battle.song.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E20.The.Phoenix.Showdown.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E20.The.Phoenix.Showdown.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e20.the.phoenix.showdown.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E21.Clinching.Victory.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E21.Clinching.Victory.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e21.clinching.victory.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E22.Lieseltania.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E22.Lieseltania.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e22.lieseltania.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E23.The.Lonely.Strega.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E23.The.Lonely.Strega.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e23.the.lonely.strega.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E24.Reunion.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E24.Reunion.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "the.asterisk.war.the.academy.city.on.the.water.2015.s01e24.reunion.1080p.bluray.remux.avc.dual-audio.flac.2.0-cryooon",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
           "anilist_id": 117197,
           "entry_id": "m0m11keo4ls8l7k",
           "release_id": "f941wmczxzlmoa5",
@@ -531282,6 +531529,510 @@
         }
       ],
       "key": "vol. 2 file 2",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 01.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 01.mkv"
+        }
+      ],
+      "key": "web preview 01",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 02.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 02.mkv"
+        }
+      ],
+      "key": "web preview 02",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 03.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 03.mkv"
+        }
+      ],
+      "key": "web preview 03",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 04.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 04.mkv"
+        }
+      ],
+      "key": "web preview 04",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 05.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 05.mkv"
+        }
+      ],
+      "key": "web preview 05",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 06.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 06.mkv"
+        }
+      ],
+      "key": "web preview 06",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 07.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 07.mkv"
+        }
+      ],
+      "key": "web preview 07",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 08.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 08.mkv"
+        }
+      ],
+      "key": "web preview 08",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 09.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 09.mkv"
+        }
+      ],
+      "key": "web preview 09",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 10.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 10.mkv"
+        }
+      ],
+      "key": "web preview 10",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 11.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 11.mkv"
+        }
+      ],
+      "key": "web preview 11",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 12.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 12.mkv"
+        }
+      ],
+      "key": "web preview 12",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 13.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 13.mkv"
+        }
+      ],
+      "key": "web preview 13",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 14.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 14.mkv"
+        }
+      ],
+      "key": "web preview 14",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 15.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 15.mkv"
+        }
+      ],
+      "key": "web preview 15",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 16.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 16.mkv"
+        }
+      ],
+      "key": "web preview 16",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 17.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 17.mkv"
+        }
+      ],
+      "key": "web preview 17",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 18.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 18.mkv"
+        }
+      ],
+      "key": "web preview 18",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 19.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 19.mkv"
+        }
+      ],
+      "key": "web preview 19",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 20.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 20.mkv"
+        }
+      ],
+      "key": "web preview 20",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 21.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 21.mkv"
+        }
+      ],
+      "key": "web preview 21",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 22.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 22.mkv"
+        }
+      ],
+      "key": "web preview 22",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 23.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 23.mkv"
+        }
+      ],
+      "key": "web preview 23",
+      "kind": "strict",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 24.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "Web Preview 24.mkv"
+        }
+      ],
+      "key": "web preview 24",
       "kind": "strict",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -559541,6 +560292,510 @@
         }
       ],
       "key": "crucible|wonder egg priority s01e12 an unvanquished warrior 1080p bluray remux dual audio flac2 0 h 264",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E01.Witch.of.the.Resplendent.Flames.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E01.Witch.of.the.Resplendent.Flames.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e01 witch of the resplendent flames 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E02.Ser.Versta.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E02.Ser.Versta.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e02 ser versta 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E03.A.Holiday.for.Two.1.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E03.A.Holiday.for.Two.1.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e03 a holiday for two 1 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E04.Unshackled.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E04.Unshackled.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e04 unshackled 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E05.Lightning.Blade.Speed.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E05.Lightning.Blade.Speed.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e05 lightning blade speed 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E06.The.True.Face.of.the.Girl.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E06.The.True.Face.of.the.Girl.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e06 the true face of the girl 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E07.Decisions.and.Duels.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E07.Decisions.and.Duels.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e07 decisions and duels 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E08.A.Holiday.for.Two.2.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E08.A.Holiday.for.Two.2.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e08 a holiday for two 2 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E09.The.Phoenix.Festa.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E09.The.Phoenix.Festa.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e09 the phoenix festa 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E10.The.Tyrant.Vampire.Princess.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E10.The.Tyrant.Vampire.Princess.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e10 the tyrant vampire princess 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E11.Power.and.Its.Price.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E11.Power.and.Its.Price.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e11 power and its price 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E12.The.Gravisheath.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E12.The.Gravisheath.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e12 the gravisheath 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E13.Divine.Revelations.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E13.Divine.Revelations.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e13 divine revelations 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E14.Corrupt.Ruler.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E14.Corrupt.Ruler.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e14 corrupt ruler 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E15.Breaking.the.Memory.Barrier.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E15.Breaking.the.Memory.Barrier.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e15 breaking the memory barrier 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E16.Never.Back.Down.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E16.Never.Back.Down.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e16 never back down 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E17.The.Tyrants.Puppet.Strings.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E17.The.Tyrants.Puppet.Strings.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e17 the tyrants puppet strings 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E18.Scrambling.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E18.Scrambling.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e18 scrambling 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E19.Battle.Song.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E19.Battle.Song.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e19 battle song 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E20.The.Phoenix.Showdown.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E20.The.Phoenix.Showdown.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e20 the phoenix showdown 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E21.Clinching.Victory.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E21.Clinching.Victory.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e21 clinching victory 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E22.Lieseltania.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E22.Lieseltania.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e22 lieseltania 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E23.The.Lonely.Strega.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E23.The.Lonely.Strega.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e23 the lonely strega 1080p bluray remux avc dual audio flac 2 0",
+      "kind": "tolerant",
+      "reason": "conflicting_identity_or_recommendation_level"
+    },
+    {
+      "candidates": [
+        {
+          "anilist_id": 21390,
+          "entry_id": "dfadfwr6eeddmh1",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E24.Reunion.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        },
+        {
+          "anilist_id": 21131,
+          "entry_id": "suws4jermdi2dfr",
+          "release_id": "m1cfqev25slnrbj",
+          "source": "file",
+          "source_name": "The.Asterisk.War.The.Academy.City.on.the.Water.2015.S01E24.Reunion.1080p.BluRay.REMUX.AVC.Dual-Audio.FLAC.2.0-Cryooon.mkv"
+        }
+      ],
+      "key": "cryooon|the asterisk war the academy city on the water 2015 s01e24 reunion 1080p bluray remux avc dual audio flac 2 0",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -610837,706 +612092,6 @@
         }
       ],
       "key": "kh|maken ki two sp 05",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 01 - A Housecat, a Stray God, and a Tail.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 01 - A Housecat, a Stray God, and a Tail.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 01 - A Housecat, a Stray God, and a Tail.mkv"
-        }
-      ],
-      "key": "kh|noragami 01 a housecat a stray god and a tail",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 02 - Snow-like.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 02 - Snow-like.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 02 - Snow-like.mkv"
-        }
-      ],
-      "key": "kh|noragami 02 snow like",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 03 - Bidden Calamity.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 03 - Bidden Calamity.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 03 - Bidden Calamity.mkv"
-        }
-      ],
-      "key": "kh|noragami 03 bidden calamity",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 04 - Where Happiness Lies.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 04 - Where Happiness Lies.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 04 - Where Happiness Lies.mkv"
-        }
-      ],
-      "key": "kh|noragami 04 where happiness lies",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 05 - Borderline.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 05 - Borderline.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 05 - Borderline.mkv"
-        }
-      ],
-      "key": "kh|noragami 05 borderline",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 06 - Scary Person.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 06 - Scary Person.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 06 - Scary Person.mkv"
-        }
-      ],
-      "key": "kh|noragami 06 scary person",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 07 - Uncertainty \u0026 Destiny.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 07 - Uncertainty \u0026 Destiny.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 07 - Uncertainty \u0026 Destiny.mkv"
-        }
-      ],
-      "key": "kh|noragami 07 uncertainty destiny",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 08 - Over the Line.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 08 - Over the Line.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 08 - Over the Line.mkv"
-        }
-      ],
-      "key": "kh|noragami 08 over the line",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 09 - Name.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 09 - Name.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 09 - Name.mkv"
-        }
-      ],
-      "key": "kh|noragami 09 name",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 10 - Regarded with Hate.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 10 - Regarded with Hate.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 10 - Regarded with Hate.mkv"
-        }
-      ],
-      "key": "kh|noragami 10 regarded with hate",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 11 - Abandoned God.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 11 - Abandoned God.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 11 - Abandoned God.mkv"
-        }
-      ],
-      "key": "kh|noragami 11 abandoned god",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 12 - A Scrap of a Memory.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami - 12 - A Scrap of a Memory.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "y5datu5jc54mw2z",
-          "source": "file",
-          "source_name": "[KH] Noragami - 12 - A Scrap of a Memory.mkv"
-        }
-      ],
-      "key": "kh|noragami 12 a scrap of a memory",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 01 - Bearing a Posthumous Name.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 01 - Bearing a Posthumous Name.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 01 - Bearing a Posthumous Name.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 01 bearing a posthumous name",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 02 - One of Her Memories.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 02 - One of Her Memories.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 02 - One of Her Memories.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 02 one of her memories",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 03 - False Bond.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 03 - False Bond.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 03 - False Bond.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 03 false bond",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 04 - Wish.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 04 - Wish.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 04 - Wish.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 04 wish",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 05 - Divine Acclamation, Imprecation.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 05 - Divine Acclamation, Imprecation.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 05 - Divine Acclamation, Imprecation.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 05 divine acclamation imprecation",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 06 - What Must Be Done.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 06 - What Must Be Done.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 06 - What Must Be Done.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 06 what must be done",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 07 - How to Worship a God.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 07 - How to Worship a God.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 07 - How to Worship a God.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 07 how to worship a god",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 08 - God of Calamity.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 08 - God of Calamity.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 08 - God of Calamity.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 08 god of calamity",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 09 - The Sound of a Thread Snapping.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 09 - The Sound of a Thread Snapping.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 09 - The Sound of a Thread Snapping.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 09 the sound of a thread snapping",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 10 - A Certain Desire.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 10 - A Certain Desire.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 10 - A Certain Desire.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 10 a certain desire",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 11 - Revival.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 11 - Revival.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 11 - Revival.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 11 revival",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 12 - Your Voice Calls Out.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 12 - Your Voice Calls Out.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 12 - Your Voice Calls Out.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 12 your voice calls out",
-      "kind": "tolerant",
-      "reason": "conflicting_identity_or_recommendation_level"
-    },
-    {
-      "candidates": [
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "t4gff8pezb7j30u",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 13 - The God of Fortune's Message.mkv"
-        },
-        {
-          "anilist_id": 21128,
-          "entry_id": "gvxqlik74f56p4g",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 13 - The God of Fortune's Message.mkv"
-        },
-        {
-          "anilist_id": 20447,
-          "entry_id": "t5h0hzkakibr6zv",
-          "release_id": "v7qf17rovjqhy9f",
-          "source": "file",
-          "source_name": "[KH] Noragami Aragoto - 13 - The God of Fortune's Message.mkv"
-        }
-      ],
-      "key": "kh|noragami aragoto 13 the god of fortune s message",
       "kind": "tolerant",
       "reason": "conflicting_identity_or_recommendation_level"
     },
@@ -731630,21 +732185,32 @@
   "changes": {
     "entries": {
       "added": [
-        "1a9yqjao7f0xqup",
-        "8ok3ehrf6u1h0m8"
+        "3i7fpg7zug3cgfe",
+        "of979o02pqw8so9",
+        "utf079bllht4f3w"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "0osif4mftrcsxue",
-        "2cvr1rvuue60w9l",
-        "lhcq2bozh33sb6r",
-        "xz27y8aesd1poyb"
+        "314zxpzecok2sz8",
+        "3um9ag5uopuvh5h",
+        "44d1jjvvsnx0juk",
+        "67bq8fbebyhfitq",
+        "bb2gt1ue7mck3uq",
+        "difux1vl13tupt6",
+        "kxl7xom86i5z47e",
+        "m1cfqev25slnrbj",
+        "n6e32vzfrmdt2g8",
+        "nillkhaggm73kre",
+        "v01zek0i26we04q"
       ],
       "removed": [
-        "0dxz6m15egazlq8",
-        "x8sig0anie0sn7x"
+        "1wpgn849s5zd8za",
+        "kdhggbbd44x00fn",
+        "lz3obtu6i6t1g2q",
+        "vb4fxgoygu1sav5",
+        "y5datu5jc54mw2z"
       ]
     }
   },
@@ -731652,26 +732218,26 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 352,
-        "key_count": 21424,
+        "key_count": 21460,
         "max_keys": 231,
-        "mean_keys": 60.86363636363637
+        "mean_keys": 60.96590909090909
       },
-      "direct_entries": 21424,
+      "direct_entries": 21460,
       "route_buckets": 262,
-      "source_bytes": 3069867,
-      "source_lines": 45917,
+      "source_bytes": 3074921,
+      "source_lines": 45993,
       "template_buckets": {
         "bucket_count": 262,
-        "key_count": 6780,
+        "key_count": 6793,
         "max_keys": 123,
-        "mean_keys": 25.87786259541985
+        "mean_keys": 25.927480916030536
       },
-      "template_groups": 6780,
-      "tuple_chunks": 6989
+      "template_groups": 6793,
+      "tuple_chunks": 7002
     },
     "provenance": {
-      "strict_keys": 58579,
-      "tolerant_keys": 48163
+      "strict_keys": 58617,
+      "tolerant_keys": 48217
     },
     "stale_overrides": []
   }
