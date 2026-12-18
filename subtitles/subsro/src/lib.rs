@@ -441,14 +441,18 @@ fn to_candidates(
             }
             let found = season_of(title).or_else(|| description.and_then(season_of));
             let found_episode = description.and_then(episode_of);
-            match found {
-                Some((found_season, _)) if found_season != season => continue,
-                // A title that names an episode names this one or another.
-                Some((_, Some(found_number))) if found_number != number => continue,
+            match &found {
+                Some((found_season, _)) if *found_season != season => continue,
+                // A title that names episodes names this one or others.
+                Some((_, found_numbers))
+                    if !found_numbers.is_empty() && !found_numbers.contains(&number) =>
+                {
+                    continue;
+                }
                 _ => {}
             }
-            if let Some((found_season, found_number)) = found_episode
-                && (found_season != season || found_number != number)
+            if let Some((found_season, found_numbers)) = &found_episode
+                && (*found_season != season || !found_numbers.contains(&number))
             {
                 continue;
             }
@@ -505,37 +509,41 @@ fn to_candidates(
     candidates
 }
 
-/// The season a Romanian or scene title names: `Sezonul 2`, `Sezon 2`,
-/// `S02`, `S02E07`.
-fn season_of(text: &str) -> Option<(u32, Option<u32>)> {
+/// The season a Romanian or scene title names, with the episodes it names
+/// if any: `S02E07` and `S02E07E08` first, then `Sezonul 2`, `Sezon 2` or
+/// `S02`, which name none.
+fn season_of(text: &str) -> Option<(u32, Vec<u32>)> {
+    if let Some(found) = episode_of(text) {
+        return Some(found);
+    }
     let lower = text.to_lowercase();
     for marker in ["sezonul", "sezon"] {
         if let Some(index) = lower.find(marker) {
             let rest = lower[index + marker.len()..].trim_start();
             let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
             if (1..=2).contains(&digits.len()) {
-                return digits.parse().ok().map(|season| (season, None));
+                return digits.parse().ok().map(|season| (season, Vec::new()));
             }
         }
     }
-    episode_of(text)
-        .map(|(season, episode)| (season, Some(episode)))
-        .or_else(|| scene_season(text).map(|season| (season, None)))
+    scene_season(text).map(|season| (season, Vec::new()))
 }
 
-/// `SxxEyy` in a release name.
-fn episode_of(text: &str) -> Option<(u32, u32)> {
-    scene_markers(text).find_map(|(season, episode)| episode.map(|episode| (season, episode)))
+/// The season and every episode the first `SxxEyy`, `SxxEyyEzz` or
+/// `SxxEyy-Ezz` in a release name names.
+fn episode_of(text: &str) -> Option<(u32, Vec<u32>)> {
+    scene_markers(text).find(|(_, episodes)| !episodes.is_empty())
 }
 
 /// A standalone `Sxx` in a release name, as a season pack names its season.
 fn scene_season(text: &str) -> Option<u32> {
-    scene_markers(text).find_map(|(season, episode)| episode.is_none().then_some(season))
+    scene_markers(text).find_map(|(season, episodes)| episodes.is_empty().then_some(season))
 }
 
-/// Every `Sxx` or `SxxEyy` that starts a word, in order. A bare `Sxx` must
-/// also end the word, so `S2000` or `Sxxabc` is no marker.
-fn scene_markers(text: &str) -> impl Iterator<Item = (u32, Option<u32>)> {
+/// Every `Sxx` or `SxxEyy` that starts a word, in order, with the episodes
+/// it names (`SxxEyyEzz` and `SxxEyy-Ezz` name each). A bare `Sxx` must also
+/// end the word, so `S2000` or `Sxxabc` is no marker.
+fn scene_markers(text: &str) -> impl Iterator<Item = (u32, Vec<u32>)> {
     let chars: Vec<char> = text.to_lowercase().chars().collect();
     let mut found = Vec::new();
     for index in 0..chars.len() {
@@ -555,11 +563,24 @@ fn scene_markers(text: &str) -> impl Iterator<Item = (u32, Option<u32>)> {
         };
         if let Some((season, end)) = number(index + 1) {
             if chars.get(end) == Some(&'e') {
-                if let Some((episode, _)) = number(end + 1) {
-                    found.push((season, Some(episode)));
+                if let Some((episode, mut after)) = number(end + 1) {
+                    let mut episodes = vec![episode];
+                    loop {
+                        let next = match chars.get(after) {
+                            Some('e') => after + 1,
+                            Some('-') if chars.get(after + 1) == Some(&'e') => after + 2,
+                            _ => break,
+                        };
+                        let Some((more, end)) = number(next) else {
+                            break;
+                        };
+                        episodes.push(more);
+                        after = end;
+                    }
+                    found.push((season, episodes));
                 }
             } else if chars.get(end).is_none_or(|ch| !ch.is_alphanumeric()) {
-                found.push((season, None));
+                found.push((season, Vec::new()));
             }
         }
     }
@@ -956,6 +977,10 @@ mod tests {
             item(810002, "Synthetic Harbor S02E07"),
             item(810003, "Synthetic Harbor - Sezonul 2"),
             item(810004, "Synthetic.Harbor.S03.Complete"),
+            item(810005, "Synthetic Harbor - Sezonul 2 - S02E08"),
+            item(810006, "Synthetic.Harbor.S02E06E07"),
+            item(810007, "Synthetic.Harbor.S02E06-E07"),
+            item(810008, "Synthetic.Harbor.S02E08E09"),
         ];
         let series = identity_hint(
             &Lookup::Imdb("7000002".to_string()),
@@ -965,22 +990,32 @@ mod tests {
             .into_iter()
             .map(|candidate| candidate.provider_file_id)
             .collect();
-        assert_eq!(ids, vec!["810002", "810003"]);
+        assert_eq!(ids, vec!["810002", "810003", "810006", "810007"]);
     }
 
     #[test]
     fn seasons_and_episodes_come_from_titles_and_releases() {
-        assert_eq!(season_of("Serial - Sezonul 3"), Some((3, None)));
-        assert_eq!(season_of("Serial sezon 12"), Some((12, None)));
-        assert_eq!(season_of("Serial.S02E07.WEB"), Some((2, Some(7))));
+        assert_eq!(season_of("Serial - Sezonul 3"), Some((3, vec![])));
+        assert_eq!(season_of("Serial sezon 12"), Some((12, vec![])));
+        assert_eq!(season_of("Serial.S02E07.WEB"), Some((2, vec![7])));
         assert_eq!(season_of("Film 2011"), None);
-        assert_eq!(season_of("Synthetic.Harbor.S03.Complete"), Some((3, None)));
-        assert_eq!(season_of("Synthetic Harbor S2"), Some((2, None)));
-        assert_eq!(season_of("Synthetic.Harbor.S03.S03E04"), Some((3, Some(4))));
+        assert_eq!(
+            season_of("Synthetic.Harbor.S03.Complete"),
+            Some((3, vec![]))
+        );
+        assert_eq!(season_of("Synthetic Harbor S2"), Some((2, vec![])));
+        assert_eq!(season_of("Synthetic.Harbor.S03.S03E04"), Some((3, vec![4])));
         assert_eq!(season_of("Synthetic.S2000.Harbor"), None);
         assert_eq!(season_of("Synthetic.S03x.Harbor"), None);
-        assert_eq!(episode_of("x.S01E10.y"), Some((1, 10)));
+        assert_eq!(episode_of("x.S01E10.y"), Some((1, vec![10])));
         assert_eq!(episode_of("Mass01E10"), None);
+        assert_eq!(episode_of("Harbor.S02E07E08.WEB"), Some((2, vec![7, 8])));
+        assert_eq!(episode_of("Harbor.S02E07-E08.WEB"), Some((2, vec![7, 8])));
+        assert_eq!(episode_of("Harbor.S02E07-1080p"), Some((2, vec![7])));
+        assert_eq!(
+            season_of("Synthetic Harbor - Sezonul 2 - S02E08"),
+            Some((2, vec![8]))
+        );
     }
 
     #[test]
