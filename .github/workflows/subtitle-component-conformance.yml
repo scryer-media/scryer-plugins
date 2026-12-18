@@ -62,14 +62,14 @@ jobs:
             manifest: subtitles/amenzb/Cargo.toml
           - plugin: animetosho-xyz-subtitles
             manifest: subtitles/animetosho-xyz/Cargo.toml
+          - plugin: betaseries
+            manifest: subtitles/betaseries/Cargo.toml
           # The one subtitle component that compiles C — vendored FFmpeg
           # decoders and libfvad — so it is also the only row that needs the
           # WASI SDK step below. It is a *sync* provider rather than a catalog
           # one: its `process` carries `PluginSubtitleCommand::Sync`, and its
           # conformance suite aligns a real desynced subtitle against a real
           # media fixture inside the sandbox.
-          - plugin: betaseries
-            manifest: subtitles/betaseries/Cargo.toml
           - plugin: enhanced-subtitle-sync-plugin
             manifest: subtitles/enhanced-sync/Cargo.toml
             wasi_sdk: true
