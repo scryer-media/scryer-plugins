@@ -479,7 +479,9 @@ fn candidate_titles(request: &SubtitlePluginSearchRequest) -> Vec<String> {
     std::iter::once(&request.title)
         .chain(request.title_aliases.iter())
         .map(|title| search_query(title))
-        .filter(|title| title.chars().count() >= MIN_QUERY_CHARS)
+        // A short title is kept: the year or episode added to it makes the
+        // query long enough, and `search_subs` checks the whole query.
+        .filter(|title| !title.is_empty())
         .filter(|title| seen.insert(title.to_lowercase()))
         .take(MAX_TITLES)
         .collect()
@@ -1140,6 +1142,15 @@ mod tests {
         let titles = candidate_titles(&request(SubtitleQueryMediaKind::Episode));
         // The alias equal to the main title once punctuation goes is dropped.
         assert_eq!(titles, vec!["Synthetic Harbor Returns", "合成港"]);
+    }
+
+    #[test]
+    fn a_short_title_is_kept_for_its_suffix() {
+        let mut short = request(SubtitleQueryMediaKind::Movie);
+        short.title = "Up".to_string();
+        short.title_aliases = vec!["三体".to_string(), "!!".to_string()];
+        // "Up 2009" and "三体 S01E01" are long enough once the suffix is added.
+        assert_eq!(candidate_titles(&short), vec!["Up", "三体"]);
     }
 
     #[test]
