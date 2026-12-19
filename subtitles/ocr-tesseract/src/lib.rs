@@ -110,6 +110,8 @@ pub mod codes {
 struct Model {
     /// Language code as subtitle search sends it.
     language: &'static str,
+    /// The ISO 639-1 code for the same language, accepted in its place.
+    short_code: &'static str,
     /// Tesseract's name for the model's language.
     tesseract_language: &'static core::ffi::CStr,
     resource_id: &'static str,
@@ -121,6 +123,7 @@ struct Model {
 /// The models this plugin declares. One entry per language.
 const MODELS: &[Model] = &[Model {
     language: "eng",
+    short_code: "en",
     tesseract_language: c"eng",
     resource_id: "tessdata-fast-eng",
     // tessdata_fast at 87416418657359cb625c412a48b6e1d6d41c29bd (Apache-2.0).
@@ -171,8 +174,16 @@ fn error(code: &str, message: impl Into<String>) -> PluginError {
     scryer_plugin_pdk::plugin_error(PluginErrorCode::Other(code.to_string()), message).build()
 }
 
+/// Lower case, without a region or script subtag (`en-US` is `en`), and a
+/// two-letter code mapped to the three-letter one of a language this plugin
+/// has a model for. Any other code is passed on as it is, to be refused.
 fn normalise_language(code: &str) -> String {
-    code.trim().to_ascii_lowercase()
+    let code = code.trim().to_ascii_lowercase();
+    let primary = code.split(['-', '_']).next().unwrap_or_default();
+    MODELS
+        .iter()
+        .find(|m| m.short_code == primary)
+        .map_or_else(|| primary.to_string(), |m| m.language.to_string())
 }
 
 /// Tesseract writes typographic quotes where subtitle text uses straight
@@ -515,6 +526,7 @@ mod tests {
     fn a_staged_model_at_its_declared_size_is_read() {
         let model = Model {
             language: "tst",
+            short_code: "ts",
             tesseract_language: c"tst",
             resource_id: "test-model",
             url: "https://example.invalid/model",
@@ -538,6 +550,31 @@ mod tests {
         assert_eq!(
             read_model(&model, &[staged]).unwrap_err().code.as_str(),
             codes::OCR_MODEL_MISSING
+        );
+    }
+
+    #[test]
+    fn language_codes_normalise_to_the_model_language() {
+        for code in ["eng", "ENG", " en ", "en-US", "en_GB", "eng-Latn"] {
+            assert_eq!(normalise_language(code), "eng", "{code}");
+        }
+        assert_eq!(normalise_language("fr"), "fr");
+        assert_eq!(normalise_language("jpn"), "jpn");
+        assert_eq!(
+            model_for(&normalise_language("fr"))
+                .err()
+                .unwrap()
+                .code
+                .as_str(),
+            codes::OCR_LANGUAGE_UNSUPPORTED
+        );
+    }
+
+    #[test]
+    fn recognised_quotes_are_straightened() {
+        assert_eq!(
+            straighten_quotes("I\u{2019}m \u{201c}here\u{201d} \u{2018}cause"),
+            "I'm \"here\" 'cause"
         );
     }
 
@@ -581,13 +618,5 @@ mod tests {
         assert_eq!(code(cleanup_command(&bad)), codes::CLEANUP_INPUT_INVALID);
         bad.content_base64 = BASE64.encode([0xff, 0xfe]);
         assert_eq!(code(cleanup_command(&bad)), codes::CLEANUP_INPUT_INVALID);
-    }
-
-    #[test]
-    fn recognised_quotes_are_straightened() {
-        assert_eq!(
-            straighten_quotes("I\u{2019}m \u{201c}here\u{201d} \u{2018}cause"),
-            "I'm \"here\" 'cause"
-        );
     }
 }
