@@ -994,6 +994,7 @@ dependencies = [
 name = "ocr-cleanup"
 version = "0.1.0"
 dependencies = [
+ "aho-corasick",
  "fancy-regex",
  "image-subtitles",
  "regex",

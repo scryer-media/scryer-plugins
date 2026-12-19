@@ -11,6 +11,7 @@ build = "build.rs"
 # on it by path.
 
 [dependencies]
+aho-corasick = "1.1"
 image-subtitles = { path = "../image-subtitles" }
 fancy-regex = "0.21"
 regex = "1.13"

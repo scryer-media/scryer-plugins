@@ -25,8 +25,10 @@
 //! `fancy-regex`, with a backtracking limit, when they need lookaround.
 
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use aho_corasick::{AhoCorasick, MatchKind};
 use image_subtitles::srt::Cue;
 use regex::Regex;
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -91,6 +93,78 @@ pub struct Following<'a> {
 pub struct Cleaner {
     rules: &'static RuleSet,
     compiled: Vec<OnceCell<Option<Compiled>>>,
+    /// Finds which `begin_lines` and `partial_lines` keys a text holds in one
+    /// pass, instead of one substring search per rule.
+    begin_keys: OnceCell<Keys>,
+    partial_keys: OnceCell<Keys>,
+    /// `whole_words` as a hash map: a word pass looks up every word several
+    /// times.
+    words: OnceCell<HashMap<&'static str, &'static str>>,
+}
+
+/// One rule group's keys in a single automaton.
+struct Keys {
+    automaton: AhoCorasick,
+    /// Rules whose key is empty: every text holds them.
+    always: Vec<usize>,
+}
+
+impl Keys {
+    fn new(table: &[(&str, &str)]) -> Self {
+        let always = table
+            .iter()
+            .enumerate()
+            .filter(|(_, (from, _))| from.is_empty())
+            .map(|(i, _)| i)
+            .collect();
+        // An empty key is kept as a pattern that never matches so pattern
+        // ids stay rule indices.
+        let patterns = table.iter().map(|(from, _)| {
+            if from.is_empty() {
+                "\u{0}\u{0}\u{0}\u{0}"
+            } else {
+                from
+            }
+        });
+        Self {
+            automaton: AhoCorasick::builder()
+                .match_kind(MatchKind::Standard)
+                .build(patterns)
+                .expect("rule keys build an automaton"),
+            always,
+        }
+    }
+
+    /// Indices of rules at or after `from` whose key `text` holds, ascending.
+    fn present(&self, text: &str, from: usize) -> Vec<usize> {
+        let mut found: Vec<usize> = self
+            .automaton
+            .find_overlapping_iter(text)
+            .map(|m| m.pattern().as_usize())
+            .chain(self.always.iter().copied())
+            .filter(|&i| i >= from)
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// Visit, in table order, every rule whose key the text holds at the
+    /// moment the rule's turn comes, as the one-search-per-rule loop does:
+    /// after a rule changes the text, the keys are found again for the rules
+    /// after it.
+    fn apply(&self, text: &mut String, mut rule: impl FnMut(usize, &mut String) -> bool) {
+        let mut next = 0;
+        'scan: loop {
+            for i in self.present(text, next) {
+                if rule(i, text) {
+                    next = i + 1;
+                    continue 'scan;
+                }
+            }
+            return;
+        }
+    }
 }
 
 impl Cleaner {
@@ -102,6 +176,9 @@ impl Cleaner {
         Some(Self {
             rules,
             compiled: (0..rules.regexes.len()).map(|_| OnceCell::new()).collect(),
+            begin_keys: OnceCell::new(),
+            partial_keys: OnceCell::new(),
+            words: OnceCell::new(),
         })
     }
 
@@ -179,24 +256,30 @@ impl Cleaner {
             rest = stripped;
         }
 
+        let begin_keys = self
+            .begin_keys
+            .get_or_init(|| Keys::new(self.rules.begin_lines));
         let mut joined = String::with_capacity(input.len() + 2);
         for line in split_to_lines(rest) {
             let mut s = line.to_string();
-            for (from, to) in self.rules.begin_lines {
+            begin_keys.apply(&mut s, |i, s| {
+                let (from, to) = self.rules.begin_lines[i];
                 if !s.contains(from) {
-                    continue;
+                    return false;
                 }
+                let before = s.clone();
                 if let Some(tail) = s.strip_prefix(from) {
-                    s = format!("{to}{tail}");
+                    *s = format!("{to}{tail}");
                 }
                 for mark in [". ", "! ", "? "] {
-                    s = s.replace(&format!("{mark}{from}"), &format!("{mark}{to}"));
+                    *s = s.replace(&format!("{mark}{from}"), &format!("{mark}{to}"));
                 }
                 let quoted = format!("\"{from}");
                 if s.starts_with(&quoted) && !from.starts_with('"') {
-                    s = s.replace(&quoted, &format!("\"{to}"));
+                    *s = s.replace(&quoted, &format!("\"{to}"));
                 }
-            }
+                *s != before
+            });
             joined.push_str(&s);
             joined.push('\n');
         }
@@ -215,11 +298,19 @@ impl Cleaner {
         }
         text.push_str(post);
 
-        for (from, to) in self.rules.partial_lines {
-            if text.contains(from) {
-                text = replace_word(&text, from, to);
+        let partial_keys = self
+            .partial_keys
+            .get_or_init(|| Keys::new(self.rules.partial_lines));
+        partial_keys.apply(&mut text, |i, text| {
+            let (from, to) = self.rules.partial_lines[i];
+            if !text.contains(from) {
+                return false;
             }
-        }
+            let replaced = replace_word(text, from, to);
+            let changed = replaced != *text;
+            *text = replaced;
+            changed
+        });
         for (from, to) in self.rules.partial_lines_always {
             if text.contains(from) {
                 text = text.replace(from, to);
@@ -296,7 +387,11 @@ impl Cleaner {
 
     /// Subtitle Edit's `GetReplaceWord`.
     fn replace_word_lookup(&self, pre: &str, word: &str, post: &str) -> Option<String> {
-        let words = self.rules.whole_words;
+        let words = self
+            .words
+            .get_or_init(|| self.rules.whole_words.iter().copied().collect());
+        let lookup =
+            |table: &HashMap<&'static str, &'static str>, key: &str| table.get(key).copied();
         if pre.is_empty() && post.is_empty() {
             return lookup(words, word).map(str::to_string);
         }
@@ -634,6 +729,35 @@ mod tests {
             engine::compile(&"a".repeat(engine::MAX_PATTERN_BYTES + 1)),
             Err(engine::CompileError::TooLong(_))
         ));
+    }
+
+    /// Apply `table` the way the line passes do with one substring search
+    /// per rule, through `Keys`.
+    fn apply_keys(table: &[(&str, &str)], text: &str) -> String {
+        let mut text = text.to_string();
+        Keys::new(table).apply(&mut text, |i, text| {
+            let (from, to) = table[i];
+            let replaced = text.replace(from, to);
+            let changed = replaced != *text;
+            *text = replaced;
+            changed
+        });
+        text
+    }
+
+    #[test]
+    fn keys_apply_rules_in_table_order_to_the_current_text() {
+        let table = [("ab", "c"), ("cd", "e"), ("e", "ab")];
+        // "ab" makes "cd" for the rule after it, which makes "e" for the
+        // rule after that; "ab" written back by the third rule is not
+        // revisited, as the earlier rule's turn has passed.
+        assert_eq!(apply_keys(&table, "abd"), "ab");
+        // A key that appears only after its rule's turn is left alone.
+        assert_eq!(apply_keys(&[("cd", "e"), ("ab", "c")], "abd"), "cd");
+        // Overlapping keys are each found.
+        assert_eq!(apply_keys(&[("aa", "b"), ("ab", "x")], "aab"), "bb");
+        assert_eq!(apply_keys(&[("ab", "x"), ("aa", "b")], "aab"), "ax");
+        assert_eq!(apply_keys(&table, "plain"), "plain");
     }
 
     #[test]
