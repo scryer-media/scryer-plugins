@@ -17,6 +17,8 @@
 //!    ligatures are expanded, a Greek nu is a "v", and the `I`/`1`/`0`/`l`
 //!    misread rules give a second whole-word key.
 //!
+//! Web addresses and file paths are kept out of both passes.
+//!
 //! Not ported: everything that needs a spell checker (`PartialWords`,
 //! `RegularExpressionsIfSpelledCorrectly`, guesses, word splitting, accent
 //! restoration, case after a sentence end), and the rules Subtitle Edit runs
@@ -299,8 +301,7 @@ impl Cleaner {
         // again then changes nothing.
         let mut cleaned = text.to_string();
         for _ in 0..MAX_PASSES {
-            let lines = self.fix_lines(&cleaned, following);
-            let next = self.fix_words(&lines);
+            let next = self.fix_outside_addresses(&cleaned, following);
             // A rule set cannot make text grow without bound; if it ever
             // does, keep the original.
             if next.chars().count() > length * 2 + 256 {
@@ -312,6 +313,34 @@ impl Cleaner {
             cleaned = next;
         }
         cleaned
+    }
+
+    /// One line pass and word pass, as Subtitle Edit's `FixOcrErrors` runs
+    /// them: a web address or a file path ("a/bum" in a query) can look like a
+    /// misread, so the text around each one is cleaned on its own and the
+    /// address is kept.
+    fn fix_outside_addresses(&self, text: &str, following: Option<Following<'_>>) -> String {
+        let fix = |part: &str| self.fix_words(&self.fix_lines(part, following));
+        if !text.contains(['/', '\\']) {
+            return fix(text);
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut start = 0;
+        for found in addresses(text) {
+            let address = &text[found.clone()];
+            if found.start > start {
+                out.push_str(&fix(&text[start..found.start]));
+            }
+            out.push_str(address);
+            start = found.end;
+        }
+        if start == 0 {
+            return fix(text);
+        }
+        if start < text.len() {
+            out.push_str(&fix(&text[start..]));
+        }
+        out
     }
 
     fn regex(&self, index: usize) -> Option<&Compiled> {
@@ -552,6 +581,118 @@ fn question_regex() -> &'static Regex {
     REGEX.get_or_init(|| {
         Regex::new(r"\S\?[A-ZÆØÅÄÖÉÈÀÙÂÊÎÔÛËÏa-zæøåäöéèàùâêîôûëï]").expect("valid expression")
     })
+}
+
+/// Subtitle Edit's `Address`: a quoted path with spaces, or a URL, bare
+/// domain, drive, UNC, relative or absolute path, or a directory and file
+/// name. Its look-aheads that only read characters the match takes anyway
+/// are part of the match here; the look-behind before an unquoted address
+/// and the file-name look-ahead after a directory are checked by
+/// `addresses`, so the search runs in linear time.
+fn address_regex() -> &'static Regex {
+    static REGEX: OnceLock<Regex> = OnceLock::new();
+    REGEX.get_or_init(|| {
+        Regex::new(concat!(
+            r#"(?i)["“](?:(?:[a-z]:[/\\]|\\\\|(?:\.{1,2}|~)[/\\])[^"”\r\n]+"#,
+            r#"|/[\w.-]{3,}/[\w.-][\w./-][^"”\r\n]*)["”]"#,
+            r#"|(?:[a-z][a-z0-9+.-]*://|www\.|[\w.-]+\.[a-z]{2,}/|[a-z]:[/\\]|\\\\|(?:\.{1,2}|~)[/\\])[^\s<>"“”]+"#,
+            r#"|//\w[^\s<>"“”]*|/[\w.-]{3,}/[\w.-][\w./-][^\s<>"“”]*|\\[\w'’-]+\.\w[^\s<>"“”]*"#,
+            r#"|[\w.-]+[/\\][^\s<>"“”]+"#,
+        ))
+        .expect("valid expression")
+    })
+}
+
+/// The unquoted forms of `address_regex` other than a directory and file
+/// name, anchored: an unquoted match that does not start with one of them
+/// is a directory and file name.
+fn address_head_regex() -> &'static Regex {
+    static REGEX: OnceLock<Regex> = OnceLock::new();
+    REGEX.get_or_init(|| {
+        Regex::new(concat!(
+            r#"(?i)^(?:[a-z][a-z0-9+.-]*://|www\.|[\w.-]+\.[a-z]{2,}/|[a-z]:[/\\]|\\\\"#,
+            r#"|(?:\.{1,2}|~)[/\\]|//\w|/[\w.-]{3,}/[\w.-][\w./-]|\\[\w'’-]+\.\w)"#,
+        ))
+        .expect("valid expression")
+    })
+}
+
+/// .NET `\w`: a letter, a non-spacing mark, a decimal digit or a connector.
+fn is_word_char(c: char) -> bool {
+    is_letter(c)
+        || matches!(
+            get_general_category(c),
+            GeneralCategory::NonspacingMark
+                | GeneralCategory::DecimalNumber
+                | GeneralCategory::ConnectorPunctuation
+        )
+}
+
+/// A character `(?<![\w/\\])` turns an unquoted address down after.
+fn ends_a_word(c: char) -> bool {
+    is_word_char(c) || c == '/' || c == '\\'
+}
+
+/// Whether a match of `address_regex` at `start..end` stands as an address.
+fn is_address(text: &str, start: usize, end: usize) -> bool {
+    let found = &text[start..end];
+    if found.starts_with(['"', '“']) {
+        return true;
+    }
+    if text[..start].chars().next_back().is_some_and(ends_a_word) {
+        return false;
+    }
+    if address_head_regex().is_match(found) {
+        return true;
+    }
+    // `[\w.-]+[/\\](?=[^\s<>"]*\.\w+)`: the directory is the longest run of
+    // name characters and its slash, and a file name follows.
+    let directory = found
+        .char_indices()
+        .find(|&(_, c)| c == '/' || c == '\\')
+        .map_or(found.len(), |(at, _)| at + 1);
+    let mut run = text[start + directory..]
+        .chars()
+        .take_while(|&c| !c.is_whitespace() && !matches!(c, '<' | '>' | '"'))
+        .peekable();
+    while let Some(c) = run.next() {
+        if c == '.' && run.peek().is_some_and(|&n| is_word_char(n)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The byte ranges of the addresses in `text`.
+fn addresses(text: &str) -> Vec<std::ops::Range<usize>> {
+    let regex = address_regex();
+    let mut found = Vec::new();
+    let mut at = 0;
+    while let Some(candidate) = regex.find_at(text, at) {
+        let (start, end) = (candidate.start(), candidate.end());
+        if is_address(text, start, end) {
+            found.push(start..end);
+            at = end;
+            continue;
+        }
+        // Every later start inside the same run of name characters fails
+        // the look-behind, so the search resumes where one could pass: after
+        // a character that ends no word, or at a quote.
+        let mut previous = None;
+        at = text[start..]
+            .char_indices()
+            .find(|&(offset, c)| {
+                let resumes = offset > 0
+                    && (matches!(c, '"' | '“') || previous.is_some_and(|p| !ends_a_word(p)));
+                previous = Some(c);
+                resumes
+            })
+            .map_or(text.len() + 1, |(offset, _)| start + offset);
+        if at > text.len() {
+            break;
+        }
+    }
+    found
 }
 
 /// Lines split on `\r\n`, `\r` or `\n`.
@@ -1347,6 +1488,9 @@ mod tests {
             "ﬂ",
             "ν",
             "Exacﬂy",
+            "www.lt.com",
+            "C:\\lt",
+            "./lt/a.sh",
             "\"C:\\",
             "/lt/",
             "\\",
@@ -1531,6 +1675,95 @@ mod tests {
         );
         // A rule for the ligature spelling wins over its letters.
         assert_eq!(cleaner.clean_text("Exacﬂy.", None), "Exactly.");
+    }
+
+    #[test]
+    fn addresses_and_paths_are_left_as_they_are() {
+        let cleaner = eng();
+        for text in [
+            "Go to www.lt.com now.",
+            "See http://example.com/lt/please",
+            "It's in C:\\lt\\file.txt",
+            "Open ./lt/run.sh first.",
+            "Open \"C:\\My lt\\file.txt\" first.",
+        ] {
+            assert_eq!(cleaner.clean_text(text, None), text);
+        }
+        // The text around an address is still cleaned.
+        assert_eq!(
+            cleaner.clean_text("lt's at www.lt.com, lt is.", None),
+            "It's at www.lt.com, it is."
+        );
+        // A slash on its own is no path.
+        assert_eq!(
+            cleaner.clean_text("lt is 1/2 done.", None),
+            "It is 1/2 done."
+        );
+    }
+
+    /// Subtitle Edit's `Address` expression as it is written there, with its
+    /// look-around, finds what the linear search finds.
+    #[test]
+    fn address_search_matches_subtitle_edits_expression() {
+        let upstream = engine::fancy(concat!(
+            r#"(?i)["“](?:[a-z]:[/\\]|\\\\|/[\w.-]{3,}/(?=[\w.-][\w./-])|(?:\.{1,2}|~)[/\\])[^"”\r\n]+["”]"#,
+            r#"|(?<![\w/\\])(?:[a-z][a-z0-9+.-]*://|www\.|[\w.-]+\.[a-z]{2,}/|[a-z]:[/\\]|\\\\"#,
+            r#"|(?:\.{1,2}|~)[/\\]|//(?=\w)|/[\w.-]{3,}/(?=[\w.-][\w./-])|\\(?=[\w'’-]+\.\w+)"#,
+            r#"|[\w.-]+[/\\](?=[^\s<>"]*\.\w+))[^\s<>"“”]+"#,
+        ))
+        .unwrap();
+        let alphabet = [
+            "a", "b", "c", "w", "x", ".", "/", "\\", ":", "~", "-", "\"", " ", "1", "'", "<",
+        ];
+        // A fixed linear congruential sequence: the same strings every run.
+        let mut state: u64 = 0x5eed;
+        for _ in 0..20_000 {
+            let mut text = String::new();
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let len = 1 + (state >> 59) as usize;
+            for _ in 0..len {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                text.push_str(alphabet[(state >> 60) as usize]);
+            }
+            let expected: Vec<_> = upstream
+                .find_iter(&text)
+                .map(|m| m.unwrap().range())
+                .collect();
+            assert_eq!(addresses(&text), expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn address_search_follows_subtitle_edit() {
+        let found = |text: &str| -> Vec<String> {
+            addresses(text)
+                .into_iter()
+                .map(|r| text[r].to_string())
+                .collect()
+        };
+        assert_eq!(found("see dir/run.sh now"), ["dir/run.sh"]);
+        // A directory needs a file name after it.
+        assert!(found("and/or this").is_empty());
+        // Nothing that ends a word may stand right before an address.
+        assert!(found("x//y").is_empty());
+        assert_eq!(found("go //host/x"), ["//host/x"]);
+        assert_eq!(found("at http://a.b/c?d=1, then"), ["http://a.b/c?d=1,"]);
+        assert_eq!(found(r"open \\srv\share now"), [r"\\srv\share"]);
+        assert_eq!(found(r"in \x.txt"), [r"\x.txt"]);
+        assert_eq!(
+            found(r#"read "C:\My Files\a b.txt" now"#),
+            [r#""C:\My Files\a b.txt""#]
+        );
+        assert_eq!(found("see /usr/lib/x"), ["/usr/lib/x"]);
+        assert!(found("He said /I can/").is_empty());
+        assert_eq!(found("~/notes.txt"), ["~/notes.txt"]);
+        assert!(found(&"a/b ".repeat(2000)).is_empty());
+        assert_eq!(found(r#"x"C:\a b""#), [r#""C:\a b""#]);
+        assert_eq!(found("ab/cd/e.txt"), ["ab/cd/e.txt"]);
     }
 
     #[test]
