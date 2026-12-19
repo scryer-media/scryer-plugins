@@ -662,9 +662,15 @@ mod tests {
     }
 
     #[test]
-    fn the_overlay_straightens_typographic_quotes() {
-        assert_eq!(eng().clean_text("I’m “here”.", None), "I'm \"here\".");
-        assert_eq!(eng().clean_text("‘Cause", None), "'Cause");
+    fn typographic_quotes_in_correct_text_are_kept() {
+        // Cleanup also runs on downloaded subtitles, where these are right.
+        for text in [
+            "I’m “here”.",
+            "‘Cause it’s late.",
+            "“Rock ’n’ roll,” she said.",
+        ] {
+            assert_eq!(eng().clean_text(text, None), text);
+        }
     }
 
     #[test]

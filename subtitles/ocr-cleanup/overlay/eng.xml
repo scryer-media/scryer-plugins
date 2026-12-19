@@ -11,11 +11,4 @@
          As a whole word only ("|", "|'m", "-|"): inside a word it may be an l. -->
     <LinePart from="|" to="I" />
   </PartialLines>
-  <PartialLinesAlways>
-    <!-- Tesseract emits typographic quotes for the straight ones subtitles use. -->
-    <LinePart from="’" to="'" />
-    <LinePart from="‘" to="'" />
-    <LinePart from="“" to="&quot;" />
-    <LinePart from="”" to="&quot;" />
-  </PartialLinesAlways>
 </OCRFixReplaceList>

@@ -175,6 +175,19 @@ fn normalise_language(code: &str) -> String {
     code.trim().to_ascii_lowercase()
 }
 
+/// Tesseract writes typographic quotes where subtitle text uses straight
+/// ones; straighten them before cleanup. Only recognised text goes through
+/// this: cleanup of a downloaded subtitle keeps its quotes.
+fn straighten_quotes(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\u{2018}' | '\u{2019}' => '\'',
+            '\u{201c}' | '\u{201d}' => '"',
+            other => other,
+        })
+        .collect()
+}
+
 /// The language to recognise: the first requested one, else the track's.
 fn requested_language(request: &SubtitlePluginGenerateRequest) -> Result<String, PluginError> {
     request
@@ -278,7 +291,7 @@ fn generate(
     let mut cues = CueAssembler::new(DEFAULT_LAST_CUE_MS, MAX_CUE_CHARS);
     let mut sink = |event: Event| -> Result<(), String> {
         let text = engine.recognise(&event.bitmap.padded(OCR_PADDING))?;
-        cues.push(event.start_ms, event.end_ms, &text);
+        cues.push(event.start_ms, event.end_ms, &straighten_quotes(&text));
         Ok(())
     };
     let stream = File::open(&input.path).map_err(|e| {
@@ -568,5 +581,13 @@ mod tests {
         assert_eq!(code(cleanup_command(&bad)), codes::CLEANUP_INPUT_INVALID);
         bad.content_base64 = BASE64.encode([0xff, 0xfe]);
         assert_eq!(code(cleanup_command(&bad)), codes::CLEANUP_INPUT_INVALID);
+    }
+
+    #[test]
+    fn recognised_quotes_are_straightened() {
+        assert_eq!(
+            straighten_quotes("I\u{2019}m \u{201c}here\u{201d} \u{2018}cause"),
+            "I'm \"here\" 'cause"
+        );
     }
 }
