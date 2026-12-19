@@ -360,7 +360,8 @@ fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Opti
     if width.checked_mul(height)? > limits.max_canvas_pixels {
         return None;
     }
-    let values: [u8; 4] = std::array::from_fn(|v| {
+    // Per pixel value: the usual ink value, the luma and the alpha.
+    let values: [(u8, u8, u8); 4] = std::array::from_fn(|v| {
         let ([r, g, b], alpha) = match &header.custom {
             Some(custom) if custom.transparent[v] => ([0, 0, 0], 0),
             Some(custom) => (custom.colours[v], spu.alpha[v]),
@@ -371,9 +372,11 @@ fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Opti
         };
         let luma = (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000;
         let shown = luma * u32::from(alpha) / 15;
-        255 - shown as u8
+        (255 - shown as u8, luma as u8, alpha.min(15) * 17)
     });
     let mut pixels = vec![255u8; width * height];
+    let mut lumas = vec![0u8; width * height];
+    let mut alphas = vec![0u8; width * height];
     let size = usize::from(be16(packet, 0)?);
     let data = packet.get(..size)?;
     // A field whose run-length data ends early keeps the rows decoded so
@@ -384,14 +387,17 @@ fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Opti
         };
         let mut row = field;
         'rows: while row < height {
-            let line = &mut pixels[row * width..(row + 1) * width];
             let mut x = 0usize;
             while x < width {
                 let Some((run, value)) = bits.run() else {
                     break 'rows;
                 };
                 let run = run.unwrap_or(width - x).min(width - x);
-                line[x..x + run].fill(values[usize::from(value)]);
+                let (ink, luma, alpha) = values[usize::from(value)];
+                let at = row * width + x;
+                pixels[at..at + run].fill(ink);
+                lumas[at..at + run].fill(luma);
+                alphas[at..at + run].fill(alpha);
                 x += run;
             }
             bits.align();
@@ -401,7 +407,7 @@ fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Opti
     Some(Bitmap {
         width,
         height,
-        pixels,
+        pixels: crate::choose_ink(width, height, &lumas, &alphas, pixels),
     })
 }
 
@@ -669,10 +675,18 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn transparent_and_dark_pixels_are_background() {
+    fn dark_pixels_are_text_and_transparent_ones_background() {
         let mut p = packet(0, 0, 4, 2, 0, Some(10));
-        // Point value 1 at palette entry 0 (black).
+        // Point value 1 at palette entry 0 (black): the one colour shown.
         let at = p.windows(3).position(|w| w == [0x03, 0x00, 0x10]).unwrap();
+        p[at + 2] = 0x00;
+        let (events, stats) = collect(&record(0, &p), &Limits::default()).unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(events[0].bitmap.pixels.iter().all(|&p| p == 0));
+        assert_eq!(stats.skipped_display_sets, 0);
+
+        // The same block with value 1 transparent shows nothing.
+        let at = p.windows(3).position(|w| w == [0x04, 0x00, 0xf0]).unwrap();
         p[at + 2] = 0x00;
         let (events, stats) = collect(&record(0, &p), &Limits::default()).unwrap();
         assert!(events.is_empty());
@@ -712,14 +726,14 @@ pub(crate) mod tests {
         assert_eq!(events.len(), 1);
         assert!(events[0].bitmap.pixels.iter().all(|&p| p == 0));
 
-        // Off: the dark palette applies and nothing is shown.
+        // Off: the dark palette applies, and its one dark colour is the text.
         let off = format!(
             "{DARK_HEADER}custom colors: OFF, tridx: 1000, colors: 000000, ffffff, 888888, 000000\n"
         );
         assert_eq!(IdxHeader::parse(&off).unwrap().custom, None);
         let (events, stats) = collect_with(&off, &stream);
-        assert!(events.is_empty());
-        assert_eq!(stats.skipped_display_sets, 1);
+        assert_eq!(events.len(), 1);
+        assert_eq!(stats.skipped_display_sets, 0);
     }
 
     #[test]

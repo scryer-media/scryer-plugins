@@ -104,6 +104,87 @@ impl<E> From<DecodeError> for StreamError<E> {
     }
 }
 
+/// Alpha from which a pixel counts as shown when the text colour is chosen.
+const SHOWN_ALPHA: u8 = 128;
+
+/// Luma difference under which the shown pixels of a picture are one colour.
+const ONE_COLOUR_SPAN: u8 = 48;
+
+/// The ink plane of one picture, with the text colour chosen for it.
+///
+/// `standard` is the usual reading: bright pixels are ink, dark ones and the
+/// transparent background are white. It is kept whenever the lighter colour
+/// is the text. A picture whose text is the darker colour (dark letters, alone
+/// or inside a light outline) is read the other way round, and one whose
+/// shown pixels are all one dark colour is ink wherever it is shown.
+///
+/// Of two colours, the outline is the one that borders the transparent
+/// background far more often for its size; the other is the text.
+pub(crate) fn choose_ink(
+    width: usize,
+    height: usize,
+    luma: &[u8],
+    alpha: &[u8],
+    standard: Vec<u8>,
+) -> Vec<u8> {
+    let shown = |i: usize| alpha[i] >= SHOWN_ALPHA;
+    let mut lo = u8::MAX;
+    let mut hi = u8::MIN;
+    for i in (0..width * height).filter(|&i| shown(i)) {
+        lo = lo.min(luma[i]);
+        hi = hi.max(luma[i]);
+    }
+    if lo > hi {
+        return standard;
+    }
+    let standard_has_ink = standard.iter().any(|&p| p < 128);
+    let ink_where = |is_ink: &dyn Fn(usize) -> bool| -> Vec<u8> {
+        (0..width * height)
+            .map(|i| if is_ink(i) { 255 - alpha[i] } else { 255 })
+            .collect()
+    };
+    if hi - lo < ONE_COLOUR_SPAN {
+        return if standard_has_ink {
+            standard
+        } else {
+            ink_where(&|i| shown(i))
+        };
+    }
+    let split = lo + (hi - lo) / 2;
+    let light = |i: usize| luma[i] > split;
+    // Per colour: pixels, and how many of them touch the background.
+    let mut count = [0u64; 2];
+    let mut border = [0u64; 2];
+    for y in 0..height {
+        for x in 0..width {
+            let i = y * width + x;
+            if !shown(i) {
+                continue;
+            }
+            let class = usize::from(light(i));
+            count[class] += 1;
+            let open = x == 0
+                || y == 0
+                || x + 1 == width
+                || y + 1 == height
+                || !shown(i - 1)
+                || !shown(i + 1)
+                || !shown(i - width)
+                || !shown(i + width);
+            border[class] += u64::from(open);
+        }
+    }
+    // light_border / light_count > 2 * dark_border / dark_count
+    let light_is_outline = border[1] * count[0] > 2 * border[0] * count[1];
+    if light_is_outline {
+        ink_where(&|i| shown(i) && !light(i))
+    } else if standard_has_ink {
+        standard
+    } else {
+        ink_where(&|i| shown(i) && light(i))
+    }
+}
+
 /// A grayscale bitmap: `0` is ink, `255` is background.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bitmap {
@@ -212,5 +293,127 @@ impl<'l> Pending<'l> {
             sink(event).map_err(StreamError::Sink)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod ink_tests {
+    use super::choose_ink;
+
+    const W: usize = 12;
+    const H: usize = 9;
+
+    /// A picture from rows of `.` (transparent), `o` (outline colour) and
+    /// `f` (fill colour), with the usual reading of it: bright is ink.
+    fn picture(rows: [&str; H], outline: u8, fill: u8) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        let mut luma = Vec::new();
+        let mut alpha = Vec::new();
+        for row in rows {
+            assert_eq!(row.len(), W);
+            for cell in row.bytes() {
+                let (l, a) = match cell {
+                    b'o' => (outline, 255),
+                    b'f' => (fill, 255),
+                    _ => (0, 0),
+                };
+                luma.push(l);
+                alpha.push(a);
+            }
+        }
+        let standard = luma
+            .iter()
+            .zip(&alpha)
+            .map(|(&l, &a)| 255 - (u32::from(l) * u32::from(a) / 255) as u8)
+            .collect();
+        (luma, alpha, standard)
+    }
+
+    /// A filled block inside a one-pixel outline.
+    const OUTLINED: [&str; H] = [
+        "............",
+        ".oooooooooo.",
+        ".offffffffo.",
+        ".offffffffo.",
+        ".offffffffo.",
+        ".offffffffo.",
+        ".offffffffo.",
+        ".oooooooooo.",
+        "............",
+    ];
+
+    fn ink_cells(pixels: &[u8]) -> Vec<usize> {
+        (0..pixels.len()).filter(|&i| pixels[i] < 128).collect()
+    }
+
+    fn cells_of(rows: [&str; H], cell: u8) -> Vec<usize> {
+        rows.concat()
+            .bytes()
+            .enumerate()
+            .filter_map(|(i, c)| (c == cell).then_some(i))
+            .collect()
+    }
+
+    #[test]
+    fn light_text_in_a_dark_outline_is_read_as_before() {
+        let (luma, alpha, standard) = picture(OUTLINED, 0, 235);
+        let chosen = choose_ink(W, H, &luma, &alpha, standard.clone());
+        assert_eq!(chosen, standard);
+        assert_eq!(ink_cells(&chosen), cells_of(OUTLINED, b'f'));
+    }
+
+    #[test]
+    fn dark_text_in_a_light_outline_is_the_ink() {
+        let (luma, alpha, standard) = picture(OUTLINED, 235, 20);
+        let chosen = choose_ink(W, H, &luma, &alpha, standard);
+        assert_eq!(ink_cells(&chosen), cells_of(OUTLINED, b'f'));
+    }
+
+    #[test]
+    fn two_dark_colours_keep_the_enclosed_one() {
+        let (luma, alpha, standard) = picture(OUTLINED, 0, 90);
+        assert!(ink_cells(&standard).is_empty());
+        let chosen = choose_ink(W, H, &luma, &alpha, standard);
+        assert_eq!(ink_cells(&chosen), cells_of(OUTLINED, b'f'));
+    }
+
+    #[test]
+    fn one_dark_colour_is_ink_where_it_is_shown() {
+        let (luma, alpha, standard) = picture(OUTLINED, 60, 60);
+        let chosen = choose_ink(W, H, &luma, &alpha, standard);
+        let mut shown = cells_of(OUTLINED, b'f');
+        shown.extend(cells_of(OUTLINED, b'o'));
+        shown.sort_unstable();
+        assert_eq!(ink_cells(&chosen), shown);
+    }
+
+    #[test]
+    fn light_text_with_a_drop_shadow_is_read_as_before() {
+        // `f` is the text, `o` its shadow, one pixel down and right.
+        let rows = [
+            "............",
+            ".ffffffff...",
+            ".ffffffffo..",
+            ".ffffffffo..",
+            ".ffffffffo..",
+            ".ffffffffo..",
+            "..oooooooo..",
+            "............",
+            "............",
+        ];
+        let (luma, alpha, standard) = picture(rows, 0, 235);
+        let chosen = choose_ink(W, H, &luma, &alpha, standard.clone());
+        assert_eq!(chosen, standard);
+    }
+
+    #[test]
+    fn a_picture_that_shows_nothing_has_no_ink() {
+        let (luma, _, standard) = picture(OUTLINED, 0, 235);
+        let hidden = vec![0u8; W * H];
+        let blank = vec![255u8; W * H];
+        assert_eq!(choose_ink(W, H, &luma, &hidden, blank.clone()), blank);
+        // Too faint to count as shown, and too faint to be ink.
+        let faint = vec![60u8; W * H];
+        let chosen = choose_ink(W, H, &luma, &faint, standard.iter().map(|_| 255).collect());
+        assert!(ink_cells(&chosen).is_empty());
     }
 }

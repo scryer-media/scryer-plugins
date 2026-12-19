@@ -391,6 +391,8 @@ impl State<'_> {
             return None;
         }
         let mut pixels = vec![255u8; width * height];
+        let mut lumas = vec![0u8; width * height];
+        let mut alphas = vec![0u8; width * height];
         for (x, y, cx, cy, cw, ch, object) in placed {
             let indices = rle_decode(object, self.limits)?;
             let object_width = usize::from(object.width);
@@ -405,6 +407,10 @@ impl State<'_> {
                     let value = ink_value(luma, alpha);
                     let dst = &mut pixels[dst_row + col];
                     *dst = (*dst).min(value);
+                    if alpha > alphas[dst_row + col] {
+                        alphas[dst_row + col] = alpha;
+                        lumas[dst_row + col] = full_luma(luma);
+                    }
                 }
             }
         }
@@ -413,7 +419,7 @@ impl State<'_> {
             Bitmap {
                 width,
                 height,
-                pixels,
+                pixels: crate::choose_ink(width, height, &lumas, &alphas, pixels),
             },
         ))
     }
@@ -423,9 +429,13 @@ impl State<'_> {
 /// becomes dark ink, a dark outline and the transparent background become
 /// white.
 fn ink_value(luma: u8, alpha: u8) -> u8 {
-    let full = (u32::from(luma.clamp(16, 235)) - 16) * 255 / 219;
-    let shown = full * u32::from(alpha) / 255;
+    let shown = u32::from(full_luma(luma)) * u32::from(alpha) / 255;
     255 - shown as u8
+}
+
+/// Limited-range luma as full range.
+fn full_luma(luma: u8) -> u8 {
+    ((u32::from(luma.clamp(16, 235)) - 16) * 255 / 219) as u8
 }
 
 /// Run-length decode an object into palette indices, `width * height` long.
@@ -626,12 +636,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn dark_outline_color_is_background() {
+    fn a_picture_of_one_dark_colour_is_text() {
         let mut stream = shown(0, 2, 8);
         stream.extend(cleared(90_000));
         let (events, stats) = collect(&stream, &Limits::default()).unwrap();
-        assert!(events.is_empty());
-        assert_eq!(stats.skipped_display_sets, 1);
+        assert_eq!(events.len(), 1);
+        assert!(events[0].bitmap.pixels.iter().all(|&p| p == 0));
+        assert_eq!(stats.skipped_display_sets, 0);
     }
 
     #[test]
