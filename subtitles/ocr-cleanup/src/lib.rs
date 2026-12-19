@@ -13,17 +13,19 @@
 //!    order;
 //! 2. the word pass: the text is split into tags, whitespace, words and other
 //!    characters, and each word goes through `WholeWords` and
-//!    `PartialWordsAlways`.
+//!    `PartialWordsAlways`, with Subtitle Edit's hard-coded word rules:
+//!    ligatures are expanded, a Greek nu is a "v", and the `I`/`1`/`0`/`l`
+//!    misread rules give a second whole-word key.
 //!
-//! Not ported, because they are not list data: Subtitle Edit's hard-coded
-//! rules (ligatures, `I`/`1`/`0` inside words, apostrophe normalisation),
-//! everything that needs a spell checker (`PartialWords`,
-//! `RegularExpressionsIfSpelledCorrectly`, guesses), and its skipping of URLs
-//! and paths.
+//! Not ported: everything that needs a spell checker (`PartialWords`,
+//! `RegularExpressionsIfSpelledCorrectly`, guesses, word splitting, accent
+//! restoration, case after a sentence end), and the rules Subtitle Edit runs
+//! only for image-matching recognisers.
 //!
 //! Expressions run on the `regex` crate when it can express them and on
 //! `fancy-regex`, with a backtracking limit, when they need lookaround.
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -424,7 +426,7 @@ impl Cleaner {
                 }
                 None => continue,
             };
-            if let std::borrow::Cow::Owned(replaced) = replaced {
+            if let Cow::Owned(replaced) = replaced {
                 text = replaced;
             }
         }
@@ -445,8 +447,29 @@ impl Cleaner {
         out
     }
 
-    /// Subtitle Edit's `FixCommonWordErrors` without its hard-coded rules.
+    /// Subtitle Edit's `FixCommonWordErrors`, without its apostrophe
+    /// straightening: a downloaded subtitle keeps its typography, and
+    /// recognised text is straightened before cleanup.
     fn fix_word(&self, input: &str) -> String {
+        let words = self.words();
+        let mut expanded = None;
+        // A ligature can stand for a misread rather than its letters, so a
+        // whole-word rule for the exact spelling wins over the expansion.
+        if input.contains(|c| ('\u{fb00}'..='\u{fb04}').contains(&c)) {
+            let (word, pre, post) = strip_affixes(input);
+            if let Some(to) = words.get(input) {
+                return (*to).to_string();
+            }
+            if let Some(result) = self.replace_word_lookup(&pre, &word, &post) {
+                return result;
+            }
+            expanded = Some(expand_ligatures(input));
+        }
+        // A Greek nu in a word of a language without a Greek list is a "v".
+        if expanded.as_deref().unwrap_or(input).contains('\u{3bd}') {
+            expanded = Some(expanded.as_deref().unwrap_or(input).replace('\u{3bd}', "v"));
+        }
+        let input = expanded.as_deref().unwrap_or(input);
         let (whole, whole_pre, whole_post) = strip_affixes(input);
         if !whole.is_empty()
             && let Some(result) = self.replace_word_lookup(&whole_pre, &whole, &whole_post)
@@ -475,14 +498,30 @@ impl Cleaner {
         if let Some(result) = self.replace_word_lookup(&pre, &word, &post) {
             return result;
         }
+        // The usual misreads inside a word ("I" or "1" for "l" after a
+        // lowercase letter, "0" for "o", "l" for "I" in a capitalised word)
+        // give a second key for the whole-word rules. The word itself is kept
+        // when no rule has that key.
+        let first = i_or_1_in_lowercase_word(&word);
+        let zero = zero_in_lowercase_word(&first);
+        let again = i_or_1_in_lowercase_word(&zero);
+        let read = lowercase_l_in_uppercase_word(&again);
+        if *read != *word
+            && let Some(result) = self.replace_word_lookup(&pre, &read, &post)
+        {
+            return result;
+        }
         format!("{pre}{word}{post}")
+    }
+
+    fn words(&self) -> &HashMap<&'static str, &'static str> {
+        self.words
+            .get_or_init(|| self.rules.whole_words.iter().copied().collect())
     }
 
     /// Subtitle Edit's `GetReplaceWord`.
     fn replace_word_lookup(&self, pre: &str, word: &str, post: &str) -> Option<String> {
-        let words = self
-            .words
-            .get_or_init(|| self.rules.whole_words.iter().copied().collect());
+        let words = self.words();
         let lookup =
             |table: &HashMap<&'static str, &'static str>, key: &str| table.get(key).copied();
         if pre.is_empty() && post.is_empty() {
@@ -848,6 +887,122 @@ fn strip_affixes(input: &str) -> (String, String, String) {
     (word.to_string(), pre, post)
 }
 
+fn expand_ligatures(word: &str) -> String {
+    let mut out = String::with_capacity(word.len() + 4);
+    for c in word.chars() {
+        match c {
+            '\u{fb00}' => out.push_str("ff"),
+            '\u{fb01}' => out.push_str("fi"),
+            '\u{fb02}' => out.push_str("fl"),
+            '\u{fb03}' => out.push_str("ffi"),
+            '\u{fb04}' => out.push_str("ffl"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// The lowercase letters Subtitle Edit's in-word misread rules look after.
+fn is_rule_lowercase(c: char) -> bool {
+    c.is_ascii_lowercase() || "æøåöäéèàùâêîôûëï".contains(c)
+}
+
+fn is_decimal(c: char) -> bool {
+    get_general_category(c) == GeneralCategory::DecimalNumber
+}
+
+/// `^\d+.+\d$`: a number with something inside it, as "10:30" or "3x4".
+fn starts_and_ends_with_number(word: &[char]) -> bool {
+    word.len() >= 3 && is_decimal(word[0]) && is_decimal(word[word.len() - 1])
+}
+
+/// `^#?[\dA-Fa-f]+$`.
+fn is_hex_number(word: &[char]) -> bool {
+    let digits = word.strip_prefix(&['#']).unwrap_or(word);
+    !digits.is_empty()
+        && digits
+            .iter()
+            .all(|&c| is_decimal(c) || c.is_ascii_hexdigit())
+}
+
+/// Subtitle Edit's `FixIor1InsideLowerCaseWord`: an "I" or "1" after a
+/// lowercase letter is an "l" ("heIp", "he1p"), except in Mc and Mac names.
+fn i_or_1_in_lowercase_word(word: &str) -> Cow<'_, str> {
+    if !word.chars().skip(1).any(|c| c == 'I' || c == '1') {
+        return Cow::Borrowed(word);
+    }
+    let mut w: Vec<char> = word.chars().collect();
+    if starts_and_ends_with_number(&w)
+        || w.iter().any(|c| ('2'..='9').contains(c))
+        || is_hex_number(&w)
+        || !w.iter().skip(1).any(|&c| c == 'I' || c == '1')
+    {
+        return Cow::Borrowed(word);
+    }
+    let mut from = 0;
+    while let Some(at) = (from..w.len().saturating_sub(1))
+        .find(|&i| is_rule_lowercase(w[i]) && matches!(w[i + 1], 'I' | '1'))
+    {
+        let name = w[at + 1] == 'I'
+            && ((at >= 1 && w[at - 1..=at] == ['M', 'c'])
+                || (at >= 2 && w[at - 2..=at] == ['M', 'a', 'c']));
+        if !name {
+            w[at + 1] = 'l';
+        }
+        from = at + 1;
+    }
+    Cow::Owned(w.into_iter().collect())
+}
+
+/// Subtitle Edit's `Fix0InsideLowerCaseWord`: a "0" next to a lowercase
+/// letter is an "o" ("g0od", "s0on"), unless the word holds another digit,
+/// reads as a time ("10am") or is a hex number.
+fn zero_in_lowercase_word(word: &str) -> Cow<'_, str> {
+    if !word.chars().skip(1).any(|c| c == '0') {
+        return Cow::Borrowed(word);
+    }
+    let mut w: Vec<char> = word.chars().collect();
+    if starts_and_ends_with_number(&w)
+        || w.iter().any(|c| ('1'..='9').contains(c))
+        || ["a.m", "p.m", "am", "pm"]
+            .iter()
+            .any(|end| word.ends_with(end))
+        || is_hex_number(&w)
+        || !w.iter().skip(1).any(|&c| c == '0')
+    {
+        return Cow::Borrowed(word);
+    }
+    while let Some(at) =
+        (0..w.len().saturating_sub(1)).find(|&i| is_rule_lowercase(w[i]) && w[i + 1] == '0')
+    {
+        w[at + 1] = 'o';
+    }
+    let mut from = 0;
+    while let Some(at) =
+        (from..w.len().saturating_sub(1)).find(|&i| w[i] == '0' && is_rule_lowercase(w[i + 1]))
+    {
+        if at == 0 || !('1'..='9').contains(&w[at - 1]) {
+            w[at] = 'o';
+        }
+        from = at + 1;
+    }
+    Cow::Owned(w.into_iter().collect())
+}
+
+/// Subtitle Edit's `FixLowerCaseLInsideUpperCaseWord`: in a word of
+/// capitals, an "l" is an "I" ("SCARLETTl").
+fn lowercase_l_in_uppercase_word(word: &str) -> Cow<'_, str> {
+    let capitals = |c: char| c == 'l' || c.to_uppercase().eq(std::iter::once(c));
+    if !word.contains('l')
+        || word.chars().count() <= 3
+        || word.contains(['<', '>', '\''])
+        || !word.chars().all(capitals)
+    {
+        return Cow::Borrowed(word);
+    }
+    Cow::Owned(word.replace('l', "I"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1183,6 +1338,18 @@ mod tests {
             "/",
             "£1",
             "I'Il",
+            "heIp",
+            "Don1look",
+            "Ac0ol",
+            "AlVIBULANCE",
+            "0",
+            "ﬁ",
+            "ﬂ",
+            "ν",
+            "Exacﬂy",
+            "\"C:\\",
+            "/lt/",
+            "\\",
         ];
         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
         let mut next = |n: usize| {
@@ -1291,6 +1458,82 @@ mod tests {
     }
 
     #[test]
+    fn i_or_1_after_a_lowercase_letter_reads_as_l() {
+        for (from, to) in [
+            ("heleboeI", "heleboel"),
+            ("boeI", "boel"),
+            ("teIt", "telt"),
+            ("sequeI", "sequel"),
+            ("geveI", "gevel"),
+            ("he1p", "help"),
+            ("heIIo", "hello"),
+        ] {
+            assert_eq!(i_or_1_in_lowercase_word(from), to);
+        }
+        for kept in [
+            "McIntyre",
+            "MacIntosh",
+            "MI6",
+            "2Ic",
+            "a1b2",
+            "I",
+            "Ifs",
+            "be1",
+        ] {
+            assert_eq!(i_or_1_in_lowercase_word(kept), kept);
+        }
+    }
+
+    #[test]
+    fn zero_next_to_a_lowercase_letter_reads_as_o() {
+        for (from, to) in [("g00d", "good"), ("s0on", "soon"), ("Ac0ol", "Acool")] {
+            assert_eq!(zero_in_lowercase_word(from), to);
+        }
+        for kept in ["10am", "20th", "1960s", "0", "0nly", "t0pm", "c0de", "x10"] {
+            assert_eq!(zero_in_lowercase_word(kept), kept);
+        }
+    }
+
+    #[test]
+    fn lowercase_l_in_a_capitalised_word_reads_as_i() {
+        assert_eq!(lowercase_l_in_uppercase_word("SCARLETTl"), "SCARLETTI");
+        assert_eq!(lowercase_l_in_uppercase_word("AlVIBULANCE"), "AIVIBULANCE");
+        for kept in ["lll", "Hello", "SCARLETT'l", "<l>LL", "WAIT"] {
+            assert_eq!(lowercase_l_in_uppercase_word(kept), kept);
+        }
+    }
+
+    #[test]
+    fn in_word_misreads_reach_the_whole_word_rules() {
+        let cleaner = eng();
+        assert_eq!(
+            cleaner.clean_text("Don1look back.", None),
+            "Don't look back."
+        );
+        assert_eq!(cleaner.clean_text("Ac0ol head.", None), "A cool head.");
+        assert_eq!(cleaner.clean_text("AN AlVIBULANCE!", None), "AN AMBULANCE!");
+        // Without a rule for the second key the word stays as it was.
+        assert_eq!(cleaner.clean_text("Win10 is out.", None), "Win10 is out.");
+        assert_eq!(cleaner.clean_text("heIp", None), "heIp");
+    }
+
+    #[test]
+    fn ligatures_and_a_greek_nu_are_read_as_letters() {
+        let cleaner = eng();
+        assert_eq!(
+            cleaner.clean_text("The ﬁnal oﬀer.", None),
+            "The final offer."
+        );
+        assert_eq!(cleaner.clean_text("A ﬄuﬀy ﬃx", None), "A ffluffy ffix");
+        assert_eq!(
+            cleaner.clean_text("It's νery good.", None),
+            "It's very good."
+        );
+        // A rule for the ligature spelling wins over its letters.
+        assert_eq!(cleaner.clean_text("Exacﬂy.", None), "Exactly.");
+    }
+
+    #[test]
     fn clean_cues_counts_changes_and_uses_the_next_cue() {
         let mut cues = vec![
             Cue {
@@ -1318,7 +1561,7 @@ mod tests {
     fn hostile_text_never_panics() {
         let samples = [
             "<", "<i", "{\\", "{\\an8", "<i></i>", "\"", "-", "¶", "\r\n\r\n", "é?é", "?", "a?b",
-            "\u{feff}", "𝔘?x",
+            "\u{feff}", "𝔘?x", "ﬃ", "ν", "/", "\\", "www.", "\"c:\\", "//", "0I1l", "Mac",
         ];
         for (code, _) in RULE_SETS {
             let cleaner = Cleaner::for_language(code).unwrap();
