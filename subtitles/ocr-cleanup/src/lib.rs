@@ -75,6 +75,9 @@ include!(concat!(env!("OUT_DIR"), "/rules.rs"));
 /// as it is.
 pub const MAX_CUE_CHARS: usize = 4096;
 
+/// Most passes over one cue. Real text settles in one or two.
+const MAX_PASSES: usize = 4;
+
 /// Language codes with rules, as Scryer subtitle search sends them.
 pub fn languages() -> impl Iterator<Item = &'static str> {
     RULE_SETS.iter().map(|(code, _)| *code)
@@ -92,6 +95,9 @@ pub struct Following<'a> {
 /// Applies one language's rules.
 pub struct Cleaner {
     rules: &'static RuleSet,
+    /// Words that mark text as written in this cleaner's language, for the
+    /// languages that have such a check.
+    markers: Option<&'static [&'static str]>,
     compiled: Vec<OnceCell<Option<Compiled>>>,
     /// Finds which `begin_lines` and `partial_lines` keys a text holds in one
     /// pass, instead of one substring search per rule.
@@ -175,6 +181,7 @@ impl Cleaner {
         let (_, rules) = RULE_SETS.iter().find(|(c, _)| *c == code)?;
         Some(Self {
             rules,
+            markers: (code == "eng").then_some(ENGLISH_MARKERS),
             compiled: (0..rules.regexes.len()).map(|_| OnceCell::new()).collect(),
             begin_keys: OnceCell::new(),
             partial_keys: OnceCell::new(),
@@ -182,8 +189,15 @@ impl Cleaner {
         })
     }
 
-    /// Clean every cue's text in place and return how many changed.
+    /// Clean every cue's text in place and return how many changed. Text that
+    /// is plainly in another language is left as it is: these rules would
+    /// rewrite its correct words.
     pub fn clean_cues(&self, cues: &mut [Cue]) -> usize {
+        if let Some(markers) = self.markers
+            && !may_be_language(cues, markers)
+        {
+            return 0;
+        }
         let mut changes = 0;
         for i in 0..cues.len() {
             let cleaned = {
@@ -206,15 +220,26 @@ impl Cleaner {
     /// Clean one cue's text.
     pub fn clean_text(&self, text: &str, following: Option<Following<'_>>) -> String {
         let length = text.chars().count();
-        if length == 0 || length > MAX_CUE_CHARS {
+        if length == 0 || length > MAX_CUE_CHARS || has_tag_inside_word(text) {
             return text.to_string();
         }
-        let lines = self.fix_lines(text, following);
-        let cleaned = self.fix_words(&lines);
-        // A rule set cannot make text grow without bound; if it ever does,
-        // keep the original.
-        if cleaned.chars().count() > length * 2 + 256 {
-            return text.to_string();
+        // One rule's output can be another's input ("~ [-- / x" becomes
+        // "- [-- / x", whose "/" reads as "I" only once the dash is a dash),
+        // so the passes repeat until the text settles. Cleaning the result
+        // again then changes nothing.
+        let mut cleaned = text.to_string();
+        for _ in 0..MAX_PASSES {
+            let lines = self.fix_lines(&cleaned, following);
+            let next = self.fix_words(&lines);
+            // A rule set cannot make text grow without bound; if it ever
+            // does, keep the original.
+            if next.chars().count() > length * 2 + 256 {
+                return text.to_string();
+            }
+            if next == cleaned {
+                break;
+            }
+            cleaned = next;
         }
         cleaned
     }
@@ -567,6 +592,87 @@ enum Part {
     Special,
 }
 
+/// English words that are rare in the other languages subtitles come in
+/// (`to`, `of`, `we`, `my`, `he` and the like are common words elsewhere too).
+const ENGLISH_MARKERS: &[&str] = &[
+    "about", "and", "are", "can", "could", "don't", "get", "gonna", "have", "him", "his", "how",
+    "i'm", "if", "it's", "just", "know", "like", "not", "out", "right", "she", "she's", "that",
+    "that's", "the", "there", "they", "think", "this", "what", "when", "why", "with", "would",
+    "yeah", "you", "your",
+];
+
+/// Fewer words than this say too little about the language of a text.
+const LANGUAGE_CHECK_MIN_WORDS: usize = 200;
+
+/// Whether the cues may be in the language `markers` belong to: false only
+/// when they hold enough words and under 3% of them are markers. Dialogue in
+/// that language runs well above that share, and other languages well below.
+fn may_be_language(cues: &[Cue], markers: &[&str]) -> bool {
+    let mut words = 0usize;
+    let mut marked = 0usize;
+    let mut word = String::new();
+    let mut count = |word: &mut String| {
+        if !word.is_empty() {
+            words += 1;
+            if markers.contains(&word.as_str()) {
+                marked += 1;
+            }
+            word.clear();
+        }
+    };
+    for cue in cues {
+        let mut tag_end = None;
+        for c in cue.text.chars() {
+            match (tag_end, c) {
+                (None, '<') => tag_end = Some('>'),
+                (None, '{') => tag_end = Some('}'),
+                (Some(end), c) if c == end => tag_end = None,
+                (Some(_), _) => {}
+                (None, c) if c.is_alphabetic() => word.extend(c.to_lowercase()),
+                (None, '\'' | '\u{2019}') if !word.is_empty() => word.push('\''),
+                (None, _) => count(&mut word),
+            }
+        }
+        count(&mut word);
+    }
+    words < LANGUAGE_CHECK_MIN_WORDS || marked * 100 >= words * 3
+}
+
+/// The byte length of the tag `text` starts with, if it starts with one.
+fn tag_len(text: &str) -> Option<usize> {
+    let end = match text.chars().next()? {
+        '<' => '>',
+        '{' => '}',
+        _ => return None,
+    };
+    text.find(end).map(|i| i + 1)
+}
+
+/// Whether a tag sits between two letters or digits, as in per-letter
+/// karaoke colouring (`C</font><font color="#fff">l</font>ub`). The rules
+/// would read such a letter as a word of its own.
+fn has_tag_inside_word(text: &str) -> bool {
+    let mut previous = None;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if tag_len(rest).is_some() {
+            while let Some(len) = tag_len(rest) {
+                rest = &rest[len..];
+            }
+            if previous.is_some_and(is_letter_or_digit)
+                && rest.chars().next().is_some_and(is_letter_or_digit)
+            {
+                return true;
+            }
+            previous = None;
+            continue;
+        }
+        previous = Some(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    false
+}
+
 /// Subtitle Edit's `OcrFixEngine.SplitLine`.
 fn split_line(line: &str) -> Vec<(Part, &str)> {
     let mut parts = Vec::new();
@@ -794,6 +900,196 @@ mod tests {
             "“Rock ’n’ roll,” she said.",
         ] {
             assert_eq!(eng().clean_text(text, None), text);
+        }
+    }
+
+    #[test]
+    fn overlay_keeps_correct_words_upstream_respells() {
+        for text in [
+            "Where d'you get this?",
+            "D'you understand me?",
+            "He's an actor, dumbass!",
+            "The flyboy is late.",
+            "I made lasagna.",
+            "{\\an8}gu ru yuu",
+            "Yuu to kimi",
+            "That's why Episode 1 made me nervous.",
+            "Chapter 1 was long.",
+        ] {
+            assert_eq!(eng().clean_text(text, None), text);
+        }
+    }
+
+    #[test]
+    fn formatting_and_correct_text_survive() {
+        for text in [
+            "<i>I know what you did.</i>",
+            "{\\an8}MAN: Over here!",
+            "♪ I can see it now ♪",
+            "- Who's there?\n- It's me.",
+            "Wait... What?",
+            "...and then it stopped.",
+            "Meet me at 10:30 on the 12th.",
+            "It costs $1,500, Mr. Harbor.",
+            "WE'RE NOT LEAVING.",
+            "[DOOR CLOSES]",
+            "(SIGHS) Fine.",
+            "Synthetic Harbor, 1999.",
+        ] {
+            assert_eq!(eng().clean_text(text, None), text);
+        }
+    }
+
+    #[test]
+    fn overlay_still_reads_a_lone_l_before_a_verb_as_i() {
+        assert_eq!(eng().clean_text("And l know it.", None), "And I know it.");
+        assert_eq!(eng().clean_text("So l made it.", None), "So I made it.");
+    }
+
+    #[test]
+    fn spaced_ellipses_are_kept_and_a_spaced_full_stop_closes_up() {
+        for text in [
+            "Wait . . . what?",
+            "Well. . . no.",
+            "But<font size=\"130\">. . .</font>",
+        ] {
+            assert_eq!(eng().clean_text(text, None), text);
+        }
+        assert_eq!(
+            eng().clean_text("It's late . Go home.", None),
+            "It's late. Go home."
+        );
+    }
+
+    #[test]
+    fn a_tag_inside_a_word_leaves_the_cue_alone() {
+        for text in [
+            "<font color=\"#aaaaaa\">C</font><font color=\"#bbbbbb\">l</font>ub",
+            "C{*\\fax0.02}l{*\\fax0.03}ub",
+            "C<b>l</b>ub",
+        ] {
+            assert_eq!(eng().clean_text(text, None), text);
+        }
+        // A tag at a word boundary does not count.
+        assert_eq!(
+            eng().clean_text("<font color=\"#aaaaaa\">l</font> can see", None),
+            "<font color=\"#aaaaaa\">I</font> can see"
+        );
+        assert_eq!(eng().clean_text("{\\an8}l know.", None), "{\\an8}I know.");
+    }
+
+    fn cues_of(lines: &[&str], repeat: usize) -> Vec<Cue> {
+        (0..repeat)
+            .flat_map(|_| lines.iter())
+            .enumerate()
+            .map(|(i, text)| Cue {
+                start_ms: i as u64 * 2_000,
+                end_ms: i as u64 * 2_000 + 1_500,
+                text: (*text).to_string(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn english_rules_leave_text_in_another_language_alone() {
+        let french = [
+            "Je l'ai vu hier soir, il est parti !",
+            "On doit pas en parler, mais c'est vrai.",
+            "Tout ce dont nous avons besoin, c'est l'argent.",
+            "Tu es à l'heure, comme toujours.",
+        ];
+        let mut cues = cues_of(&french, 12);
+        let before = cues.clone();
+        assert_eq!(eng().clean_cues(&mut cues), 0);
+        assert_eq!(cues, before);
+        // Dialogue in English is cleaned.
+        let english = [
+            "l know what you did, and | think it's fine.",
+            "Yeah, that's right. She would like this.",
+            "Why are they out there? Just get him.",
+            "If you think about it, how could they know?",
+        ];
+        let mut cues = cues_of(&english, 12);
+        assert_eq!(eng().clean_cues(&mut cues), 12);
+        assert_eq!(cues[0].text, "I know what you did, and I think it's fine.");
+        // Too little text to judge: cleaned as asked.
+        let mut cues = cues_of(&["Je l'ai vu."], 3);
+        assert_eq!(eng().clean_cues(&mut cues), 3);
+    }
+
+    #[test]
+    fn cleaning_twice_changes_nothing_more() {
+        // Seeded mix of the tokens the rules act on, with tags and marks.
+        let tokens = [
+            "l",
+            "|",
+            "1",
+            "I",
+            "lt",
+            "lf",
+            "ls",
+            "d'you",
+            "dont",
+            "Iike",
+            "itis",
+            "wont",
+            "you",
+            "know",
+            "made",
+            "the",
+            "...",
+            ". . .",
+            ".",
+            "!",
+            "?",
+            ",",
+            "-",
+            "--",
+            "<i>",
+            "</i>",
+            "{\\an8}",
+            "<font color=\"#fff\">",
+            "</font>",
+            "♪",
+            "\"",
+            "'",
+            "(",
+            ")",
+            "[",
+            "]",
+            "Mr.",
+            "12",
+            "10:30",
+            "NO",
+            "WAIT",
+            "Episode",
+            "\n",
+            "_..",
+            "~",
+            "/",
+            "£1",
+            "I'Il",
+        ];
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n as u64) as usize
+        };
+        let cleaner = eng();
+        for _ in 0..4_000 {
+            let len = 1 + next(12);
+            let mut text = String::new();
+            for _ in 0..len {
+                if !text.is_empty() && next(3) > 0 {
+                    text.push(' ');
+                }
+                text.push_str(tokens[next(tokens.len())]);
+            }
+            let once = cleaner.clean_text(&text, None);
+            let twice = cleaner.clean_text(&once, None);
+            assert_eq!(twice, once, "input {text:?}");
         }
     }
 
