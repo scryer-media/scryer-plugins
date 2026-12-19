@@ -7,6 +7,8 @@
 
 #include <tesseract/baseapi.h>
 
+#include <allheaders.h>
+
 extern "C" {
 
 // Load an in-memory traineddata for `language`. Returns null on failure.
@@ -15,6 +17,9 @@ __attribute__((visibility("default"))) void *scryer_tess_new(const uint8_t *data
   if (data == nullptr || len == 0 || len > static_cast<size_t>(INT32_MAX)) {
     return nullptr;
   }
+  // Leptonica reports to stderr, which reaches the host's log: the codecs
+  // it lacks here (TIFF for Tesseract's debug font) are expected to fail.
+  setMsgSeverity(L_SEVERITY_NONE);
   auto *api = new tesseract::TessBaseAPI();
   if (api->Init(reinterpret_cast<const char *>(data), static_cast<int>(len), language,
                 tesseract::OEM_LSTM_ONLY, nullptr, 0, nullptr, nullptr, false,

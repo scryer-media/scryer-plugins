@@ -324,6 +324,10 @@ fn main() {
     let src = tess.join("src");
     let mut tb = cc::Build::new();
     configure(&mut tb, true);
+    // Keep line images as pixels: without it Tesseract encodes every line
+    // image to PNG (absent here, so it logs an error and falls back to PNM)
+    // and decodes it again.
+    tb.define("TESSERACT_IMAGEDATA_AS_PIX", None);
     tb.include(tess.join("include")).include(lept.join("src"));
     for dir in TESSERACT_DIRS {
         tb.include(src.join(dir));
