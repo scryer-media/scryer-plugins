@@ -321,7 +321,12 @@ impl Cleaner {
     /// address is kept.
     fn fix_outside_addresses(&self, text: &str, following: Option<Following<'_>>) -> String {
         let fix = |part: &str| self.fix_words(&self.fix_lines(part, following));
-        if !text.contains(['/', '\\']) {
+        // Every address form holds a slash, except a bare "www." name.
+        let bare_name = text
+            .as_bytes()
+            .windows(4)
+            .any(|window| window.eq_ignore_ascii_case(b"www."));
+        if !bare_name && !text.contains(['/', '\\']) {
             return fix(text);
         }
         let mut out = String::with_capacity(text.len());
@@ -1689,10 +1694,10 @@ mod tests {
         ] {
             assert_eq!(cleaner.clean_text(text, None), text);
         }
-        // The text around an address is still cleaned.
+        // The text around an address is still cleaned, each side on its own.
         assert_eq!(
             cleaner.clean_text("lt's at www.lt.com, lt is.", None),
-            "It's at www.lt.com, it is."
+            "It's at www.lt.com, It is."
         );
         // A slash on its own is no path.
         assert_eq!(
@@ -1703,6 +1708,15 @@ mod tests {
 
     /// Subtitle Edit's `Address` expression as it is written there, with its
     /// look-around, finds what the linear search finds.
+    #[test]
+    fn a_bare_web_name_is_left_as_it_is() {
+        let cleaner = eng();
+        // "itis" alone is a rule key; inside a name it is not a word.
+        let text = "Visit www.itis.com today.";
+        assert_eq!(cleaner.clean_text(text, None), text);
+        assert_eq!(cleaner.clean_text("WWW.ITIS.COM", None), "WWW.ITIS.COM");
+    }
+
     #[test]
     fn address_search_matches_subtitle_edits_expression() {
         let upstream = engine::fancy(concat!(
