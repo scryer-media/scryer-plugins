@@ -337,6 +337,7 @@ jobs:
             subtitles/opensubtitles -> subtitles/opensubtitles/target
             subtitles/subdl -> subtitles/subdl/target
             subtitles/enhanced-sync -> subtitles/enhanced-sync/target
+            subtitles/ocr-tesseract -> subtitles/ocr-tesseract/target
           cache-targets: "false"
           cache-workspace-crates: "false"
           key: plugin-release
