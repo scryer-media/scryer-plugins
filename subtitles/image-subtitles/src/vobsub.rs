@@ -264,6 +264,10 @@ fn parse_packet(packet: &[u8]) -> Option<Spu> {
         alpha: [0, 15, 15, 15],
         ..Spu::default()
     };
+    // A later sequence can fade the picture out before it stops it. The
+    // picture is read as it is most opaque, with the colours of that moment.
+    let mut shown: Option<([u8; 4], [u8; 4])> = None;
+    let opacity = |alpha: &[u8; 4]| alpha.iter().map(|&a| u32::from(a)).sum::<u32>();
     for _ in 0..MAX_CONTROL_SEQUENCES {
         let delay = be16(packet, at)?;
         let next = usize::from(be16(packet, at + 2)?);
@@ -325,10 +329,17 @@ fn parse_packet(packet: &[u8]) -> Option<Spu> {
                 _ => return None,
             }
         }
+        if shown.is_none_or(|(_, alpha)| opacity(&spu.alpha) > opacity(&alpha)) {
+            shown = Some((spu.colours, spu.alpha));
+        }
         if next == at || next >= packet.len() {
             break;
         }
         at = next;
+    }
+    if let Some((colours, alpha)) = shown {
+        spu.colours = colours;
+        spu.alpha = alpha;
     }
     Some(spu)
 }
@@ -612,6 +623,20 @@ pub(crate) mod tests {
             event.bitmap.pixels.iter().all(|&p| p == 0),
             "both fields are ink"
         );
+    }
+
+    #[test]
+    fn a_fade_out_before_the_stop_keeps_the_picture() {
+        let mut faded = packet(100, 400, 9, 5, 0, Some(90));
+        // The stop sequence first makes every pixel value transparent.
+        let stop = faded.len() - 2;
+        faded.splice(stop..stop, [0x04, 0x00, 0x00]);
+        let size = faded.len() as u16;
+        faded[0..2].copy_from_slice(&size.to_be_bytes());
+        let (events, stats) = collect(&record(10_000, &faded), &Limits::default()).unwrap();
+        assert_eq!(events.len(), 1, "{stats:?}");
+        assert_eq!(events[0].end_ms, Some(11_024));
+        assert!(events[0].bitmap.pixels.iter().all(|&p| p == 0));
     }
 
     #[test]
