@@ -13,13 +13,20 @@ on:
     paths:
       - subtitles/amenzb/**
       - subtitles/animetosho-xyz/**
+      - subtitles/assrt/**
+      - subtitles/betaseries/**
       - subtitles/enhanced-sync/**
       - subtitles/image-subtitles/**
       - subtitles/jimaku/**
+      - subtitles/legendasnet/**
       - subtitles/ocr-cleanup/**
       - subtitles/ocr-tesseract/**
       - subtitles/opensubtitles/**
       - subtitles/subdl/**
+      - subtitles/subsource/**
+      - subtitles/subsro/**
+      - subtitles/subvault/**
+      - subtitles/titlovi/**
       - subtitles/tsukihime/**
       - subtitles/wizdom/**
       - indexers/newznab-common/**
@@ -62,6 +69,10 @@ jobs:
             manifest: subtitles/amenzb/Cargo.toml
           - plugin: animetosho-xyz-subtitles
             manifest: subtitles/animetosho-xyz/Cargo.toml
+          - plugin: assrt
+            manifest: subtitles/assrt/Cargo.toml
+          - plugin: betaseries
+            manifest: subtitles/betaseries/Cargo.toml
           # The one subtitle component that compiles C — vendored FFmpeg
           # decoders and libfvad — so it is also the only row that needs the
           # WASI SDK step below. It is a *sync* provider rather than a catalog
@@ -73,6 +84,8 @@ jobs:
             wasi_sdk: true
           - plugin: jimaku
             manifest: subtitles/jimaku/Cargo.toml
+          - plugin: legendasnet
+            manifest: subtitles/legendasnet/Cargo.toml
           # A generator that compiles Tesseract and Leptonica, so it needs the
           # WASI SDK too.
           - plugin: ocr-subtitle-plugin
@@ -82,6 +95,14 @@ jobs:
             manifest: subtitles/opensubtitles/Cargo.toml
           - plugin: subdl
             manifest: subtitles/subdl/Cargo.toml
+          - plugin: subsource
+            manifest: subtitles/subsource/Cargo.toml
+          - plugin: subsro
+            manifest: subtitles/subsro/Cargo.toml
+          - plugin: subvault
+            manifest: subtitles/subvault/Cargo.toml
+          - plugin: titlovi
+            manifest: subtitles/titlovi/Cargo.toml
           - plugin: tsukihime-subtitles
             manifest: subtitles/tsukihime/Cargo.toml
           - plugin: wizdom

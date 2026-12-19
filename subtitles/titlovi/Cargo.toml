@@ -1,0 +1,44 @@
+[package]
+name = "titlovi-subtitle-provider"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Titlovi subtitle provider for Serbian, Croatian, Bosnian, Slovenian, Macedonian and English subtitles, using the Titlovi API with an account"
+
+[package.metadata.scryer]
+official = true
+plugin_id = "titlovi"
+status = "beta"
+catalog_versions = ["v3"]
+# 0.21.21 is the first host that decodes the open error codes this plugin
+# sends.
+min_scryer_version = "0.21.21"
+docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/subtitles/titlovi"
+source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/subtitles/titlovi"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+base64 = "0.23"
+# Needs no host archive extraction: Titlovi archives go to Scryer
+# as-is, so nothing here opens a container.
+scryer-plugin-pdk = "0.8.0"
+scryer-plugin-sdk = "3.18.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wit-bindgen = { version = "0.61", features = ["async"] }
+
+[dev-dependencies]
+# The whole host-conformance suite: it links wasmtime and drives the release
+# artifact. Dev-dependency only.
+scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [
+    "subtitle",
+] }
+
+[profile.plugin-release]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+strip = true
+panic = "abort"
