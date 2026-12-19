@@ -29,6 +29,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 base64 = "0.23"
+blake3 = { version = "1.8.9", default-features = false }
 image-subtitles = { path = "../image-subtitles" }
 ocr-cleanup = { path = "../ocr-cleanup" }
 scryer-plugin-pdk = "0.8.0"

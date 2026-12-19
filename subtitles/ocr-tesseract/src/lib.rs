@@ -12,6 +12,7 @@
 //!
 //! Every other operation answers `unsupported`.
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -19,7 +20,7 @@ use std::path::Path;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use image_subtitles::cues::CueAssembler;
-use image_subtitles::{DecodeError, Event, Limits, StreamError, pgs, srt, vobsub};
+use image_subtitles::{Bitmap, DecodeError, Event, Limits, StreamError, pgs, srt, vobsub};
 use ocr_cleanup::Cleaner;
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_sdk::{
@@ -58,6 +59,10 @@ const PLUGIN_NAME: &str = "OCR (Tesseract)";
 const DEFAULT_LAST_CUE_MS: u64 = 4_000;
 /// Padding around a bitmap before recognition, in pixels.
 const OCR_PADDING: usize = 16;
+/// Most recognised pictures remembered for one stream. A picture shown again
+/// (a repeated line, a sign) is read once; past this many the rest are read
+/// each time.
+const MAX_REMEMBERED_PICTURES: usize = 1_000_000;
 /// Longest text kept from one recognised subtitle, in characters.
 const MAX_CUE_CHARS: usize = 1_000;
 /// Largest SRT the plugin writes or cleans.
@@ -273,6 +278,16 @@ fn decode_error(failure: DecodeError) -> PluginError {
     error(code, failure.to_string())
 }
 
+/// Names a picture by its size and pixels, so the same picture is recognised
+/// once per stream.
+fn picture_key(bitmap: &Bitmap) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&(bitmap.width as u64).to_le_bytes());
+    hasher.update(&(bitmap.height as u64).to_le_bytes());
+    hasher.update(&bitmap.pixels);
+    *hasher.finalize().as_bytes()
+}
+
 fn generate(
     request: &SubtitlePluginGenerateRequest,
 ) -> Result<SubtitlePluginGenerateResponse, PluginError> {
@@ -300,10 +315,19 @@ fn generate(
             .map_err(|e| error(codes::OCR_MODEL_INVALID, e))?
     };
     let mut cues = CueAssembler::new(DEFAULT_LAST_CUE_MS, MAX_CUE_CHARS);
+    let mut read: HashMap<[u8; 32], String> = HashMap::new();
     let mut sink = |event: Event| -> Result<(), String> {
+        let key = picture_key(&event.bitmap);
+        if let Some(text) = read.get(&key) {
+            cues.push(event.start_ms, event.end_ms, text);
+            return Ok(());
+        }
         let text = engine.recognise(&event.bitmap.padded(OCR_PADDING))?;
         let text = ocr_cleanup::restore_music_notes(&straighten_quotes(&text));
         cues.push(event.start_ms, event.end_ms, &text);
+        if read.len() < MAX_REMEMBERED_PICTURES {
+            read.insert(key, text);
+        }
         Ok(())
     };
     let stream = File::open(&input.path).map_err(|e| {
