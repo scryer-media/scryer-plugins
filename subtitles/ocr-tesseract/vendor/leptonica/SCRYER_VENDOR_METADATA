@@ -1,0 +1,9 @@
+repository=https://github.com/DanBloomberg/leptonica.git
+tag=1.87.0
+revision=1.87.0
+upstream_archive_url=https://github.com/DanBloomberg/leptonica/releases/download/1.87.0/leptonica-1.87.0.tar.gz
+upstream_archive_sha256=c73363397f96eb1295602bf44d708a994ad42046c791bf03ea0505d829bdb6a7
+contents=leptonica-1.87.0/{src,leptonica-license.txt,README.md}
+source_sha256=87337c4db81691d90da3bc44988dfb6fbdcc9cbf29c8ab3a4dbe7a3c642013c7
+license=BSD-2-Clause
+license_file=leptonica-1.87.0/leptonica-license.txt

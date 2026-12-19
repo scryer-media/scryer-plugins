@@ -1,0 +1,9 @@
+repository=https://github.com/tesseract-ocr/tesseract.git
+tag=5.5.2
+revision=5.5.2
+upstream_archive_url=https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.2.tar.gz
+upstream_archive_sha256=6235ea0dae45ea137f59c09320406f5888383741924d98855bd2ce0d16b54f21
+contents=tesseract-5.5.2/{src,include,LICENSE,AUTHORS,README.md}
+source_sha256=4da2d86b7321d6db73dc9c40aeb2452d105e58a1706e3808a7c4eccc7aea016b
+license=Apache-2.0
+license_file=tesseract-5.5.2/LICENSE

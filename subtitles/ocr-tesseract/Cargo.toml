@@ -1,0 +1,57 @@
+[package]
+name = "ocr-subtitle-plugin"
+version = "0.1.0"
+edition = "2024"
+autolib = false
+license = "GPL-3.0-only"
+description = "Text subtitles from image subtitle streams (Blu-ray PGS, DVD VobSub) by OCR with Tesseract, and OCR error cleanup for text subtitles"
+publish = false
+
+[package.metadata.scryer]
+official = true
+plugin_id = "ocr-tesseract"
+catalog_versions = ["v3"]
+# The first host that stages image subtitle streams and plugin resources for a
+# generator and sends the cleanup command (plugin SDK 3.23.0).
+min_scryer_version = "0.24.1"
+# Recognition is the LSTM's matrix arithmetic, which simd128 and relaxed-simd
+# speed up; Tesseract's C++ is compiled with the same flags as the Rust.
+feature_sets = [
+    { required_features = [] },
+    { required_features = ["simd128"] },
+    { required_features = ["simd128", "relaxed-simd"] },
+]
+docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/subtitles/ocr-tesseract"
+source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/subtitles/ocr-tesseract"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+base64 = "0.23"
+blake3 = { version = "1.8.9", default-features = false }
+image-subtitles = { path = "../image-subtitles" }
+ocr-cleanup = { path = "../ocr-cleanup" }
+scryer-plugin-pdk = "0.8.0"
+scryer-plugin-sdk = "3.23.0"
+wit-bindgen = { version = "0.64", features = ["async"] }
+
+[build-dependencies]
+cc = { version = "1", features = ["parallel"] }
+tar = "0.4"
+zstd = "0.14"
+
+[dev-dependencies]
+scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [
+    "subtitle",
+] }
+serde_json = "1"
+tempfile = "3"
+wasmtime-wasi = "~51.0.1"
+
+[profile.plugin-release]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+strip = true
+panic = "abort"
