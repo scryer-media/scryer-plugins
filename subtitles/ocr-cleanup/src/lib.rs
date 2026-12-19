@@ -334,7 +334,12 @@ impl Cleaner {
         for found in addresses(text) {
             let address = &text[found.clone()];
             if found.start > start {
-                out.push_str(&fix(&text[start..found.start]));
+                // The line pass drops a line break at the end of its text;
+                // one before an address stays.
+                let part = &text[start..found.start];
+                let body = part.trim_end_matches(['\r', '\n']);
+                out.push_str(&fix(body));
+                out.push_str(&part[body.len()..]);
             }
             out.push_str(address);
             start = found.end;
@@ -1715,6 +1720,18 @@ mod tests {
         let text = "Visit www.itis.com today.";
         assert_eq!(cleaner.clean_text(text, None), text);
         assert_eq!(cleaner.clean_text("WWW.ITIS.COM", None), "WWW.ITIS.COM");
+    }
+
+    #[test]
+    fn a_line_break_before_an_address_is_kept() {
+        let cleaner = eng();
+        for text in [
+            "Hello.\nhttps://example.com",
+            "Hello.\r\nwww.example.com now",
+            "See https://example.com\nGoodbye.",
+        ] {
+            assert_eq!(cleaner.clean_text(text, None), text);
+        }
     }
 
     #[test]
