@@ -30,17 +30,82 @@ pub struct IdxHeader {
     pub height: u16,
     /// RGB colours.
     pub palette: [[u8; 3]; 16],
+    /// `custom colors: ON`: fixed colours for the four pixel values, in
+    /// place of the palette entries a packet selects.
+    pub custom: Option<CustomColours>,
+}
+
+/// The `custom colors:` line of an `.idx` header when it is `ON`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustomColours {
+    /// RGB colour for pixel values 0..=3.
+    pub colours: [[u8; 3]; 4],
+    /// Pixel values the `tridx` digits mark transparent, value 0 first.
+    pub transparent: [bool; 4],
+}
+
+fn rgb(entry: &str) -> Option<[u8; 3]> {
+    let entry = entry.trim();
+    if entry.len() != 6 {
+        return None;
+    }
+    let rgb = u32::from_str_radix(entry, 16).ok()?;
+    Some([(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8])
+}
+
+/// `ON, tridx: 1000, colors: 000000, 444444, 888888, cccccc`. `None` when the
+/// line is `OFF`; a line that is `ON` but unreadable is an error.
+fn parse_custom(value: &str) -> Result<Option<CustomColours>, DecodeError> {
+    let bad = DecodeError::BadHeader("custom colors");
+    let mut parts = value.splitn(2, ',');
+    let state = parts.next().unwrap_or("").trim();
+    if !state.eq_ignore_ascii_case("on") {
+        return Ok(None);
+    }
+    let rest = parts.next().ok_or(bad.clone())?;
+    let mut transparent = [false; 4];
+    let mut colours = None;
+    let lower = rest.to_ascii_lowercase();
+    if let Some(at) = lower.find("tridx:") {
+        let digits = lower[at + 6..].trim_start();
+        let digits: Vec<char> = digits
+            .chars()
+            .take_while(|c| *c == '0' || *c == '1')
+            .collect();
+        if digits.len() != 4 {
+            return Err(bad);
+        }
+        for (v, d) in digits.iter().enumerate() {
+            transparent[v] = *d == '1';
+        }
+    }
+    if let Some(at) = lower.find("colors:") {
+        let list: Vec<&str> = rest[at + 7..].split(',').map(str::trim).collect();
+        if list.len() != 4 {
+            return Err(bad);
+        }
+        let mut out = [[0u8; 3]; 4];
+        for (v, entry) in list.iter().enumerate() {
+            out[v] = rgb(entry).ok_or(bad.clone())?;
+        }
+        colours = Some(out);
+    }
+    Ok(Some(CustomColours {
+        colours: colours.ok_or(bad)?,
+        transparent,
+    }))
 }
 
 impl IdxHeader {
-    /// Parse the header text. Lines other than `size:` and `palette:` are
-    /// ignored.
+    /// Parse the header text. Lines other than `size:`, `palette:` and
+    /// `custom colors:` are ignored.
     pub fn parse(text: &str) -> Result<Self, DecodeError> {
         if text.len() > MAX_HEADER_BYTES {
             return Err(DecodeError::BadHeader("size"));
         }
         let mut size = None;
         let mut palette = None;
+        let mut custom = None;
         for line in text.lines() {
             let Some((key, value)) = line.split_once(':') else {
                 continue;
@@ -65,13 +130,10 @@ impl IdxHeader {
                     let mut colours = [[0u8; 3]; 16];
                     let mut count = 0;
                     for entry in value.split(',') {
-                        let entry = entry.trim();
-                        if count == 16 || entry.len() != 6 {
+                        if count == 16 {
                             return Err(DecodeError::BadHeader("palette"));
                         }
-                        let rgb = u32::from_str_radix(entry, 16)
-                            .map_err(|_| DecodeError::BadHeader("palette"))?;
-                        colours[count] = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8];
+                        colours[count] = rgb(entry).ok_or(DecodeError::BadHeader("palette"))?;
                         count += 1;
                     }
                     if count != 16 {
@@ -79,6 +141,7 @@ impl IdxHeader {
                     }
                     palette = Some(colours);
                 }
+                "custom colors" => custom = parse_custom(value)?,
                 _ => {}
             }
         }
@@ -90,6 +153,7 @@ impl IdxHeader {
             width,
             height,
             palette: palette.ok_or(DecodeError::BadHeader("palette"))?,
+            custom,
         })
     }
 }
@@ -283,22 +347,35 @@ fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Opti
         return None;
     }
     let values: [u8; 4] = std::array::from_fn(|v| {
-        let [r, g, b] = header.palette[usize::from(spu.colours[v] & 0x0f)];
+        let ([r, g, b], alpha) = match &header.custom {
+            Some(custom) if custom.transparent[v] => ([0, 0, 0], 0),
+            Some(custom) => (custom.colours[v], spu.alpha[v]),
+            None => (
+                header.palette[usize::from(spu.colours[v] & 0x0f)],
+                spu.alpha[v],
+            ),
+        };
         let luma = (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000;
-        let shown = luma * u32::from(spu.alpha[v]) / 15;
+        let shown = luma * u32::from(alpha) / 15;
         255 - shown as u8
     });
     let mut pixels = vec![255u8; width * height];
     let size = usize::from(be16(packet, 0)?);
     let data = packet.get(..size)?;
+    // A field whose run-length data ends early keeps the rows decoded so
+    // far; the rest of it stays background.
     for (field, start) in [(0usize, spu.fields.0), (1, spu.fields.1)] {
-        let mut bits = Nibbles::new(data, start)?;
+        let Some(mut bits) = Nibbles::new(data, start) else {
+            continue;
+        };
         let mut row = field;
-        while row < height {
+        'rows: while row < height {
             let line = &mut pixels[row * width..(row + 1) * width];
             let mut x = 0usize;
             while x < width {
-                let (run, value) = bits.run()?;
+                let Some((run, value)) = bits.run() else {
+                    break 'rows;
+                };
                 let run = run.unwrap_or(width - x).min(width - x);
                 line[x..x + run].fill(values[usize::from(value)]);
                 x += run;
@@ -334,7 +411,7 @@ impl<'a> Nibbles<'a> {
 
     fn nibble(&mut self) -> Option<u16> {
         let byte = *self.data.get(self.at / 2)?;
-        let value = if self.at % 2 == 0 {
+        let value = if self.at.is_multiple_of(2) {
             byte >> 4
         } else {
             byte & 0x0f
@@ -381,8 +458,6 @@ pub(crate) mod tests {
             let value = ((length as u16) << 2) | u16::from(pixel);
             let count = if length == 0 {
                 4
-            } else if value < 0x4 {
-                1
             } else if value < 0x10 {
                 1
             } else if value < 0x40 {
@@ -574,6 +649,127 @@ pub(crate) mod tests {
         let (events, stats) = collect(&record(0, &p), &Limits::default()).unwrap();
         assert!(events.is_empty());
         assert_eq!(stats.skipped_display_sets, 1);
+    }
+
+    /// [`HEADER`] with the palette dark everywhere, so only custom colours can
+    /// make value 1 visible.
+    const DARK_HEADER: &str = "size: 720x480\npalette: 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000\n";
+
+    fn collect_with(header: &str, stream: &[u8]) -> (Vec<Event>, Stats) {
+        let header = IdxHeader::parse(header).unwrap();
+        let mut events = Vec::new();
+        let stats = decode(stream, &header, &Limits::default(), |event| {
+            events.push(event);
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+        (events, stats)
+    }
+
+    #[test]
+    fn custom_colours_replace_the_palette() {
+        let on = format!(
+            "{DARK_HEADER}custom colors: ON, tridx: 1000, colors: 000000, ffffff, 888888, 000000\n"
+        );
+        let header = IdxHeader::parse(&on).unwrap();
+        assert_eq!(
+            header.custom,
+            Some(CustomColours {
+                colours: [[0, 0, 0], [255, 255, 255], [136, 136, 136], [0, 0, 0]],
+                transparent: [true, false, false, false],
+            })
+        );
+        let stream = record(0, &packet(10, 10, 6, 4, 0, Some(90)));
+        let (events, _) = collect_with(&on, &stream);
+        assert_eq!(events.len(), 1);
+        assert!(events[0].bitmap.pixels.iter().all(|&p| p == 0));
+
+        // Off: the dark palette applies and nothing is shown.
+        let off = format!(
+            "{DARK_HEADER}custom colors: OFF, tridx: 1000, colors: 000000, ffffff, 888888, 000000\n"
+        );
+        assert_eq!(IdxHeader::parse(&off).unwrap().custom, None);
+        let (events, stats) = collect_with(&off, &stream);
+        assert!(events.is_empty());
+        assert_eq!(stats.skipped_display_sets, 1);
+    }
+
+    #[test]
+    fn custom_colours_tridx_marks_values_transparent() {
+        let header = format!(
+            "{DARK_HEADER}custom colors: ON, tridx: 0100, colors: 000000, ffffff, 888888, 000000\n"
+        );
+        let stream = record(0, &packet(10, 10, 6, 4, 0, Some(90)));
+        let (events, _) = collect_with(&header, &stream);
+        assert!(events.is_empty(), "value 1 is transparent");
+    }
+
+    #[test]
+    fn an_unreadable_custom_colours_line_is_an_error() {
+        for line in [
+            "custom colors: ON",
+            "custom colors: ON, tridx: 10, colors: 000000, ffffff, 888888, 000000",
+            "custom colors: ON, tridx: 1000, colors: 000000, ffffff",
+            "custom colors: ON, tridx: 1000, colors: 000000, ffffff, 888888, zzzzzz",
+        ] {
+            assert_eq!(
+                IdxHeader::parse(&format!("{DARK_HEADER}{line}\n")),
+                Err(DecodeError::BadHeader("custom colors")),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_field_that_ends_early_keeps_its_decoded_rows() {
+        // 8 rows: the top field holds rows 0, 2, 4, 6. Cut the top field's
+        // data after its first two rows by pointing the bottom field into the
+        // middle of it and shrinking the packet so the top field runs out.
+        let width = 6u16;
+        let mut w = Writer {
+            nibbles: Vec::new(),
+        };
+        for _ in 0..2 {
+            w.run(usize::from(width), 1);
+            w.end_line();
+        }
+        let top = w.bytes();
+        let mut p = packet(10, 10, width, 8, 0, Some(90));
+        // Rewrite the field offsets so the top field starts at the last two
+        // rows' worth of bytes before the bottom field.
+        let fields_at = p.windows(3).position(|b| b == [0x06, 0x00, 0x04]).unwrap();
+        let bottom = usize::from(be16(&p, fields_at + 3).unwrap());
+        let new_top = (bottom - top.len()) as u16;
+        p[fields_at + 1..fields_at + 3].copy_from_slice(&new_top.to_be_bytes());
+        let spu = parse_packet(&p).unwrap();
+        let header = IdxHeader::parse(HEADER).unwrap();
+        // The top field now has two rows of data, then the bottom field's
+        // bytes, then the control area: decode the top field alone from a
+        // buffer that ends where it does.
+        let mut short = p.clone();
+        short.truncate(bottom);
+        let size = short.len() as u16;
+        short[0..2].copy_from_slice(&size.to_be_bytes());
+        let mut spu_short = spu.clone();
+        spu_short.fields = (usize::from(new_top), usize::from(new_top));
+        let bitmap = render(&short, &spu_short, &header, &Limits::default()).unwrap();
+        let ink_rows: Vec<usize> = (0..8)
+            .filter(|row| {
+                bitmap.pixels[row * usize::from(width)..(row + 1) * usize::from(width)]
+                    .iter()
+                    .all(|&p| p == 0)
+            })
+            .collect();
+        assert_eq!(
+            ink_rows,
+            vec![0, 1, 2, 3],
+            "rows decoded before the data ran out"
+        );
+        assert!(
+            bitmap.pixels[4 * usize::from(width)..]
+                .iter()
+                .all(|&p| p == 255)
+        );
     }
 
     #[test]
