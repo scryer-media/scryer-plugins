@@ -78,10 +78,12 @@ impl Tesseract {
     }
 }
 
-#[cfg(target_os = "wasi")]
 impl Drop for Tesseract {
     fn drop(&mut self) {
         // SAFETY: created by scryer_tess_new and dropped once.
-        unsafe { ffi::scryer_tess_delete(self.0) }
+        #[cfg(target_os = "wasi")]
+        unsafe {
+            ffi::scryer_tess_delete(self.0)
+        }
     }
 }

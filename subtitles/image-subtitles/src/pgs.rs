@@ -200,8 +200,8 @@ impl State<'_> {
         };
         let palette = self.palettes.entry(palette_id).or_insert([(0, 0); 256]);
         // Entries are (id, Y, Cr, Cb, A) after the id and version bytes.
-        for entry in body.get(2..).unwrap_or(&[]).chunks_exact(5) {
-            palette[usize::from(entry[0])] = (entry[1], entry[4]);
+        for [id, y, _, _, alpha] in body.get(2..).unwrap_or(&[]).as_chunks::<5>().0 {
+            palette[usize::from(*id)] = (*y, *alpha);
         }
         true
     }
