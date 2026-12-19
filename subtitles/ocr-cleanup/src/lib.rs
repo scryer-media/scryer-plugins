@@ -90,6 +90,13 @@ const NOTE_ENDS: &[&str] = &[
     "/", "f", "J", "j", "S", "I", ">", "»", "*", "£", "$", "#", "♪",
 ];
 
+/// Words that end a line together with a spoken "I" ("So am I", "you and I").
+const WORDS_BEFORE_I: &[&str] = &[
+    "am", "and", "as", "but", "can", "could", "did", "do", "had", "have", "if", "may", "might",
+    "must", "nor", "or", "shall", "should", "than", "that", "was", "what", "when", "where",
+    "while", "why", "will", "would",
+];
+
 /// Put back the music notes around sung lines in recognised text, where the
 /// recogniser has none and reads them as `/`, `f`, `J`, `>` and the like
 /// ("f We raise no towers f"). A line changes only when it has such a mark,
@@ -115,9 +122,19 @@ fn restore_line_notes(line: &str) -> Option<String> {
     if !(first_mark || glued) || !NOTE_ENDS.contains(&last) {
         return None;
     }
-    // "I ... I" is too often speech ("I said it was I").
-    if first == "I" && last == "I" {
+    // "I" is also a word. At the start it is a note only before a capital
+    // ("I Dear friend /"; "I wake up /" lost its opening note and keeps its
+    // "I"). At the end it is a note only when the line opened with a mark
+    // that is no word, and never after a word "I" follows in speech.
+    if first == "I" && (last == "I" || !middle.chars().next().is_some_and(char::is_uppercase)) {
         return None;
+    }
+    if last == "I" {
+        let before = middle.rsplit(' ').next().unwrap_or_default();
+        let before = before.trim_matches(|c: char| !c.is_alphabetic());
+        if WORDS_BEFORE_I.contains(&before.to_lowercase().as_str()) {
+            return None;
+        }
     }
     if !middle.chars().any(char::is_alphabetic) {
         return None;
@@ -1004,6 +1021,13 @@ mod tests {
             "> > >",
             "- Who's there?\n- It's me.",
             "I can do it, J.",
+            // A lost opening note: the "I" is the singer's.
+            "I wake up /",
+            "I love you J",
+            // A lost closing note: so is this one.
+            "f Here am I",
+            "/ It's just you and I",
+            "J Wiser than I",
             "Run to the end",
         ] {
             assert_eq!(restore_music_notes(text), text, "{text:?}");
