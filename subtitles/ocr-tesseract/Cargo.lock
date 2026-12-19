@@ -1368,6 +1368,8 @@ dependencies = [
 [[package]]
 name = "scryer-plugin-sdk"
 version = "3.23.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ed40562e7f7858e7c764e98c15e92c5546ea83188a83b305c2b20731338c389"
 dependencies = [
  "base64",
  "schemars",
