@@ -318,15 +318,18 @@ impl State<'_> {
             && self.shown_key.as_ref() == Some(&key)
         {
             // Same objects, new palette (a fade): one cue, keep the inkiest
-            // bitmap.
+            // bitmap. A palette that leaves nothing to see ends the cue.
             self.stats.merged_display_sets += 1;
-            if let Some(((x, y), bitmap)) = self.composite(&composition)
-                && let Some(event) = shown.shown.as_mut()
-                && bitmap.ink() > event.bitmap.ink()
-            {
-                event.x = x;
-                event.y = y;
-                event.bitmap = bitmap;
+            if let Some(((x, y), bitmap)) = self.composite(&composition) {
+                if bitmap.ink() == 0 {
+                    shown.close(start_ms, sink)?;
+                } else if let Some(event) = shown.shown.as_mut()
+                    && bitmap.ink() > event.bitmap.ink()
+                {
+                    event.x = x;
+                    event.y = y;
+                    event.bitmap = bitmap;
+                }
             }
             return Ok(true);
         }
@@ -654,6 +657,19 @@ pub(crate) mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].end_ms, Some(1000));
         assert_eq!(stats.merged_display_sets, 1);
+    }
+
+    #[test]
+    fn a_palette_that_hides_the_picture_ends_its_event() {
+        let mut stream = shown(0, 1, 8);
+        stream.extend(segment(SEG_PCS, 9_000, &pcs(&[(0, 100, 900)], false, 0)));
+        stream.extend(segment(SEG_PDS, 9_000, &pds(0, &[(1, 235, 0)])));
+        stream.extend(segment(SEG_END, 9_000, &[]));
+        stream.extend(cleared(90_000));
+        let (events, _) = collect(&stream, &Limits::default()).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].end_ms, Some(100));
+        assert!(events[0].bitmap.ink() > 0);
     }
 
     #[test]
