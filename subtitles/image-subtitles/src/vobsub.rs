@@ -54,15 +54,15 @@ fn rgb(entry: &str) -> Option<[u8; 3]> {
 }
 
 /// `ON, tridx: 1000, colors: 000000, 444444, 888888, cccccc`. `None` when the
-/// line is `OFF`; a line that is `ON` but unreadable is an error.
-fn parse_custom(value: &str) -> Result<Option<CustomColours>, DecodeError> {
-    let bad = DecodeError::BadHeader("custom colors");
+/// line is `OFF`, and when it is `ON` but unreadable: the palette then
+/// applies, which is better than refusing the whole track.
+fn parse_custom(value: &str) -> Option<CustomColours> {
     let mut parts = value.splitn(2, ',');
     let state = parts.next().unwrap_or("").trim();
     if !state.eq_ignore_ascii_case("on") {
-        return Ok(None);
+        return None;
     }
-    let rest = parts.next().ok_or(bad.clone())?;
+    let rest = parts.next()?;
     let mut transparent = [false; 4];
     let mut colours = None;
     let lower = rest.to_ascii_lowercase();
@@ -73,7 +73,7 @@ fn parse_custom(value: &str) -> Result<Option<CustomColours>, DecodeError> {
             .take_while(|c| *c == '0' || *c == '1')
             .collect();
         if digits.len() != 4 {
-            return Err(bad);
+            return None;
         }
         for (v, d) in digits.iter().enumerate() {
             transparent[v] = *d == '1';
@@ -82,18 +82,18 @@ fn parse_custom(value: &str) -> Result<Option<CustomColours>, DecodeError> {
     if let Some(at) = lower.find("colors:") {
         let list: Vec<&str> = rest[at + 7..].split(',').map(str::trim).collect();
         if list.len() != 4 {
-            return Err(bad);
+            return None;
         }
         let mut out = [[0u8; 3]; 4];
         for (v, entry) in list.iter().enumerate() {
-            out[v] = rgb(entry).ok_or(bad.clone())?;
+            out[v] = rgb(entry)?;
         }
         colours = Some(out);
     }
-    Ok(Some(CustomColours {
-        colours: colours.ok_or(bad)?,
+    Some(CustomColours {
+        colours: colours?,
         transparent,
-    }))
+    })
 }
 
 impl IdxHeader {
@@ -141,7 +141,7 @@ impl IdxHeader {
                     }
                     palette = Some(colours);
                 }
-                "custom colors" => custom = parse_custom(value)?,
+                "custom colors" => custom = parse_custom(value),
                 _ => {}
             }
         }
@@ -338,7 +338,10 @@ fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Opti
         return None;
     }
     let (x1, y1, x2, y2) = spu.area;
-    if x2 < x1 || y2 < y1 || x2 >= header.width || y2 >= header.height {
+    // The area is not held to the header's frame size: the picture is only
+    // read, never placed, and a header with the wrong size (480 lines for a
+    // 576-line disc) must not lose every subtitle below it.
+    if x2 < x1 || y2 < y1 || x2 >= limits.max_dimension || y2 >= limits.max_dimension {
         return None;
     }
     let width = usize::from(x2 - x1) + 1;
@@ -705,7 +708,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_unreadable_custom_colours_line_is_an_error() {
+    fn an_unreadable_custom_colours_line_leaves_the_palette_in_use() {
         for line in [
             "custom colors: ON",
             "custom colors: ON, tridx: 10, colors: 000000, ffffff, 888888, 000000",
@@ -713,8 +716,10 @@ pub(crate) mod tests {
             "custom colors: ON, tridx: 1000, colors: 000000, ffffff, 888888, zzzzzz",
         ] {
             assert_eq!(
-                IdxHeader::parse(&format!("{DARK_HEADER}{line}\n")),
-                Err(DecodeError::BadHeader("custom colors")),
+                IdxHeader::parse(&format!("{DARK_HEADER}{line}\n"))
+                    .unwrap()
+                    .custom,
+                None,
                 "{line}"
             );
         }
@@ -773,11 +778,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_area_outside_the_frame_is_skipped() {
-        let stream = record(0, &packet(715, 0, 9, 2, 0, Some(10)));
+    fn an_area_beyond_the_header_frame_is_still_read() {
+        // The header says 720x480; a 576-line disc puts subtitles below that.
+        let mut stream = record(0, &packet(715, 0, 9, 2, 0, Some(10)));
+        stream.extend(record(5_000, &packet(100, 500, 12, 6, 0, Some(10))));
         let (events, stats) = collect(&stream, &Limits::default()).unwrap();
-        assert!(events.is_empty());
-        assert_eq!(stats.skipped_display_sets, 1);
+        assert_eq!(events.len(), 2);
+        assert_eq!(stats.skipped_display_sets, 0);
+        assert_eq!((events[1].bitmap.width, events[1].bitmap.height), (12, 6));
     }
 
     #[test]
