@@ -78,6 +78,57 @@ pub const MAX_CUE_CHARS: usize = 4096;
 /// Most passes over one cue. Real text settles in one or two.
 const MAX_PASSES: usize = 4;
 
+/// Marks a recogniser reads in place of a music note at the start of a sung
+/// line.
+const NOTE_STARTS: &[&str] = &[
+    "/", "f", "J", "j", "S", "I", ">", "»", "*", "?", "!", "£", "$", "+", "#", "♪",
+];
+
+/// Marks a recogniser reads in place of a music note at the end of a sung
+/// line.
+const NOTE_ENDS: &[&str] = &[
+    "/", "f", "J", "j", "S", "I", ">", "»", "*", "£", "$", "#", "♪",
+];
+
+/// Put back the music notes around sung lines in recognised text, where the
+/// recogniser has none and reads them as `/`, `f`, `J`, `>` and the like
+/// ("f We raise no towers f"). A line changes only when it has such a mark,
+/// on its own, at both ends, with words between. For recognised text only:
+/// a downloaded subtitle has its notes.
+pub fn restore_music_notes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    for (n, line) in text.split('\n').enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        out.push_str(&restore_line_notes(line).unwrap_or_else(|| line.to_string()));
+    }
+    out
+}
+
+fn restore_line_notes(line: &str) -> Option<String> {
+    let (first, rest) = line.split_once(' ')?;
+    let (middle, last) = rest.rsplit_once(' ')?;
+    let first_mark = NOTE_STARTS.contains(&first);
+    // "/I wake up /": the mark run into the first word.
+    let glued = !first_mark && last == "/" && first.len() > 1 && first.starts_with('/');
+    if !(first_mark || glued) || !NOTE_ENDS.contains(&last) {
+        return None;
+    }
+    // "I ... I" is too often speech ("I said it was I").
+    if first == "I" && last == "I" {
+        return None;
+    }
+    if !middle.chars().any(char::is_alphabetic) {
+        return None;
+    }
+    Some(if glued {
+        format!("♪ {} {middle} ♪", &first[1..])
+    } else {
+        format!("♪ {middle} ♪")
+    })
+}
+
 /// Language codes with rules, as Scryer subtitle search sends them.
 pub fn languages() -> impl Iterator<Item = &'static str> {
     RULE_SETS.iter().map(|(code, _)| *code)
@@ -917,6 +968,45 @@ mod tests {
             "Chapter 1 was long.",
         ] {
             assert_eq!(eng().clean_text(text, None), text);
+        }
+    }
+
+    #[test]
+    fn music_notes_misread_at_both_ends_are_restored() {
+        for (read, restored) in [
+            ("f We raise no towers f", "♪ We raise no towers ♪"),
+            (
+                "I Dear friend across the river /",
+                "♪ Dear friend across the river ♪",
+            ),
+            (
+                "/So come across the river /",
+                "♪ So come across the river ♪",
+            ),
+            ("* Come on, get up >", "♪ Come on, get up ♪"),
+            ("£ To fight and... f", "♪ To fight and... ♪"),
+            (
+                "[SINGING]\nJ Look out for yourself J",
+                "[SINGING]\n♪ Look out for yourself ♪",
+            ),
+        ] {
+            assert_eq!(restore_music_notes(read), restored);
+        }
+    }
+
+    #[test]
+    fn lines_without_a_note_mark_at_both_ends_keep_their_text() {
+        for text in [
+            "I know what I said.",
+            "I said it was I",
+            "f",
+            "/ /",
+            "> > >",
+            "- Who's there?\n- It's me.",
+            "I can do it, J.",
+            "Run to the end",
+        ] {
+            assert_eq!(restore_music_notes(text), text, "{text:?}");
         }
     }
 

@@ -302,7 +302,8 @@ fn generate(
     let mut cues = CueAssembler::new(DEFAULT_LAST_CUE_MS, MAX_CUE_CHARS);
     let mut sink = |event: Event| -> Result<(), String> {
         let text = engine.recognise(&event.bitmap.padded(OCR_PADDING))?;
-        cues.push(event.start_ms, event.end_ms, &straighten_quotes(&text));
+        let text = ocr_cleanup::restore_music_notes(&straighten_quotes(&text));
+        cues.push(event.start_ms, event.end_ms, &text);
         Ok(())
     };
     let stream = File::open(&input.path).map_err(|e| {
