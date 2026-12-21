@@ -277,7 +277,7 @@ fn subtitle_search_impl(
     let limit = config.limit_for_request(DEFAULT_MAX_RESULTS);
     let mut details = DetailFetches::new(&config);
 
-    let mut fetch = |path: &str| get_json::<Value>(&config, path);
+    let mut fetch = |path: &str| get_body(&config, path);
     let mut fetch_detail = |id: i64| get_json::<TorrentDetail>(&config, &format!("torrents/{id}"));
     let mut consume = |rung: TorrentRung| -> Result<bool, TsukihimeError> {
         details.consume(&config, request, rung, &mut fetch_detail)
@@ -363,7 +363,8 @@ struct TorrentRung {
     episode_page: Option<i64>,
 }
 
-type Fetch<'a> = dyn FnMut(&str) -> Result<Value, TsukihimeError> + 'a;
+/// Answers one API path with the body of a successful answer.
+type Fetch<'a> = dyn FnMut(&str) -> Result<Vec<u8>, TsukihimeError> + 'a;
 type Consume<'a> = dyn FnMut(TorrentRung) -> Result<bool, TsukihimeError> + 'a;
 
 /// Walk the torrent sources, cheapest and most precise first, until one
@@ -464,7 +465,11 @@ fn fetch_typed<T: for<'de> Deserialize<'de>>(
     fetch: &mut Fetch<'_>,
     path: &str,
 ) -> Result<T, TsukihimeError> {
-    serde_json::from_value(fetch(path)?).map_err(|error| invalid_response(&error))
+    decode(&fetch(path)?)
+}
+
+fn decode<T: for<'de> Deserialize<'de>>(body: &[u8]) -> Result<T, TsukihimeError> {
+    scryer_plugin_json::from_slice(body).map_err(|error| invalid_response(&error))
 }
 
 /// A body Tsukihime sent that is not the JSON this plugin reads.
@@ -1299,6 +1304,11 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     config: &TsukihimeConfig,
     path: &str,
 ) -> Result<T, TsukihimeError> {
+    decode(&get_body(config, path)?)
+}
+
+/// One API request within the plugin's own budget; the body of a 2xx answer.
+fn get_body(config: &TsukihimeConfig, path: &str) -> Result<Vec<u8>, TsukihimeError> {
     reserve_api_request(path)?;
     let url = format!(
         "{}/{}",
@@ -1308,9 +1318,7 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     let response = http_get(&url, "application/json")?;
     let _ = sync_rate_limit_from_headers(path, &response.headers);
     match response.status {
-        200..=299 => {
-            scryer_plugin_json::from_slice(&response.body).map_err(|error| invalid_response(&error))
-        }
+        200..=299 => Ok(response.body),
         404 => Err(TsukihimeError::NotFound),
         429 => {
             let retry_after = retry_after_seconds(&response.headers);
@@ -2345,7 +2353,10 @@ mod tests {
             let rungs = &mut self.rungs;
             let mut fetch = |path: &str| {
                 calls.push(path.to_string());
-                routes.get(path).cloned().ok_or(TsukihimeError::NotFound)
+                routes
+                    .get(path)
+                    .map(|value| value.to_string().into_bytes())
+                    .ok_or(TsukihimeError::NotFound)
             };
             let mut consume = |rung: TorrentRung| {
                 let ids: Vec<i64> = rung.summaries.iter().map(|torrent| torrent.id).collect();
