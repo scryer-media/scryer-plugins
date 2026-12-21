@@ -37,6 +37,7 @@ on:
       - download_clients/transmission/**
       - download_clients/tribler/**
       - download_clients/usenet-blackhole/**
+      - pdk/scryer-plugin-json/**
       - pdk/scryer-plugin-pdk/**
       # The shared conformance harness: a change to it changes every
       # plugin's suite in this matrix.
