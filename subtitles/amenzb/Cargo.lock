@@ -33,7 +33,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "amenzb-subtitles"
-version = "1.2.5"
+version = "1.2.6"
 dependencies = [
  "base64",
  "newznab-common",
@@ -971,7 +971,7 @@ dependencies = [
 
 [[package]]
 name = "newznab-common"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "scryer-nab",
  "scryer-plugin-pdk",

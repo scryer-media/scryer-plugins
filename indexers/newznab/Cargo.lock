@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "newznab-common"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "scryer-nab",
  "scryer-plugin-pdk",
@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "newznab-indexer"
-version = "3.2.3"
+version = "3.2.4"
 dependencies = [
  "newznab-common",
  "scryer-plugin-pdk",
