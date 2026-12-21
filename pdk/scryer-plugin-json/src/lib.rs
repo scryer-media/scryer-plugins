@@ -25,6 +25,7 @@
 mod depth;
 mod error;
 pub mod legacy;
+pub mod shape;
 
 use serde::{Deserialize, Serialize};
 

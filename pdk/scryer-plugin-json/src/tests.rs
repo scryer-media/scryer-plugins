@@ -186,3 +186,43 @@ fn encoding_writes_the_same_bytes() {
         b"[1.5e+300,1e-7,123456789.0,1e+21,1000000000000000.0,0.000025,null]"
     );
 }
+
+#[test]
+fn loose_shapes_read_in_one_pass() {
+    use crate::shape::{ArrayOr, ObjectOr};
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Item<'a> {
+        name: &'a str,
+    }
+    let rows: ArrayOr<ObjectOr<Item<'_>>> =
+        from_str(r#"[{"name":"a"}, 7, null, ["x"], "s", true, {"name":"b","more":{"k":[1]}}]"#)
+            .unwrap();
+    let names: Vec<&str> = rows
+        .into_array()
+        .unwrap()
+        .into_iter()
+        .filter_map(ObjectOr::into_object)
+        .map(|item| item.name)
+        .collect();
+    assert_eq!(names, ["a", "b"]);
+    for other in ["{}", "{\"a\":[1]}", "null", "1", "\"x\"", "false", "-2.5"] {
+        assert_eq!(from_str::<ArrayOr<u8>>(other).unwrap(), ArrayOr::Other);
+    }
+    assert_eq!(
+        from_str::<ObjectOr<Item<'_>>>("[1]").unwrap(),
+        ObjectOr::Other
+    );
+    assert_eq!(
+        from_str::<ArrayOr<Item<'_>>>(r#"[{"name":1}]"#)
+            .unwrap_err()
+            .kind(),
+        JsonErrorKind::Data
+    );
+    let deep = format!("[{}]", nested(127));
+    assert_eq!(
+        from_str::<ArrayOr<serde_json::Value>>(&deep)
+            .unwrap_err()
+            .kind(),
+        JsonErrorKind::TooDeep
+    );
+}
