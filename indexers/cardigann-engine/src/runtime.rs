@@ -20,9 +20,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
+#[cfg(test)]
+use crate::definition::{COMPILED_IR_VERSION, CompiledIr};
 use crate::definition::{
-    COMPILED_IR_VERSION, CompiledIr, Definition, DownloadSelector, LoginBlock, RequestBlock,
-    ResponseType, ScalarMap, SearchPath, SelectorField, scalar_to_string,
+    Definition, DownloadSelector, LoginBlock, RequestBlock, ResponseType, ScalarMap, SearchPath,
+    SelectorField, scalar_to_string,
 };
 use crate::filters::{apply_filters_with_encoding, normalize_unknown_date};
 use crate::template::{Variables, render, render_search_path};
@@ -119,12 +121,12 @@ pub enum ResumeInput {
 pub enum Step {
     NeedHttp {
         request: PluginHttpRequest,
-        continuation: Vec<u8>,
+        continuation: Suspended,
     },
     NeedManualInteraction {
         prompt: String,
         fields: Vec<ConfigFieldDef>,
-        continuation: Vec<u8>,
+        continuation: Suspended,
     },
     Complete {
         output: Value,
@@ -209,6 +211,11 @@ struct RequestState {
     headers: BTreeMap<String, String>,
 }
 
+/// Where a suspended operation picks up once its input arrives. It stays in
+/// memory between steps: the whole operation runs inside one call.
+#[derive(Debug, Clone, Serialize)]
+pub struct Suspended(Box<Continuation>);
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "phase", content = "context", rename_all = "snake_case")]
 enum Continuation {
@@ -243,12 +250,21 @@ impl Continuation {
     }
 }
 
+#[cfg(test)]
 pub fn begin(
     compiled_ir: String,
     operation: Operation,
     config: BTreeMap<String, String>,
 ) -> Result<Step, EngineError> {
-    let definition = parse_compiled_ir(&compiled_ir)?;
+    begin_definition(parse_compiled_ir(&compiled_ir)?, operation, config)
+}
+
+/// [`begin`] for a definition already in hand.
+fn begin_definition(
+    definition: Definition,
+    operation: Operation,
+    config: BTreeMap<String, String>,
+) -> Result<Step, EngineError> {
     let stored_operation = match operation {
         Operation::TestConnection => StoredOperation::TestConnection,
         Operation::Search(request) => StoredOperation::Search(request),
@@ -506,12 +522,7 @@ async fn drive_operation<H: EngineHost>(
         }
         config.remove("CAPTCHA");
     }
-    let compiled = serde_json::to_string(&CompiledIr {
-        ir_version: COMPILED_IR_VERSION,
-        definition: definition.clone(),
-    })
-    .map_err(|error| format!("could not encode the Cardigann compiled IR: {error}"))?;
-    let mut step = begin(compiled, operation, config.clone())?;
+    let mut step = begin_definition(definition.clone(), operation, config.clone())?;
     let min_delay = configured_request_delay(&definition, &config);
     let mut last_response = None;
     for _ in 0..MAX_OPERATION_STEPS {
@@ -563,7 +574,7 @@ async fn drive_operation<H: EngineHost>(
                 if wants_captcha {
                     last_response = Some(response.clone());
                 }
-                step = resume(&continuation, ResumeInput::Http(response))?;
+                step = resume(continuation, ResumeInput::Http(response))?;
             }
             Step::NeedManualInteraction { .. } if wants_captcha => {
                 let response = last_response.ok_or_else(|| {
@@ -605,7 +616,7 @@ async fn drive_operation<H: EngineHost>(
                     })?
                     .clone();
                 step = resume(
-                    &continuation,
+                    continuation,
                     ResumeInput::ManualInteraction(BTreeMap::from([(
                         "CAPTCHA".to_string(),
                         answer,
@@ -685,13 +696,11 @@ async fn persist_session<H: EngineHost>(
     host.state_set(key, value).await
 }
 
-pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineError> {
-    crate::step_cache::scoped(|| resume_step(continuation, input))
+pub fn resume(continuation: Suspended, input: ResumeInput) -> Result<Step, EngineError> {
+    crate::step_cache::scoped(|| resume_step(*continuation.0, input))
 }
 
-fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineError> {
-    let continuation: Continuation = serde_json::from_slice(continuation)
-        .map_err(|error| format!("invalid Cardigann continuation: {error}"))?;
+fn resume_step(continuation: Continuation, input: ResumeInput) -> Result<Step, EngineError> {
     match (continuation, input) {
         (Continuation::LoginLanding(mut context), ResumeInput::Http(response)) => {
             merge_response_cookies(&mut context.cookies, &response);
@@ -1782,6 +1791,7 @@ pub(crate) fn parse_definition(source: &str) -> Result<Definition, String> {
         .map_err(|error| format!("invalid Cardigann v12 runtime definition: {error}"))
 }
 
+#[cfg(test)]
 fn parse_compiled_ir(input: &str) -> Result<Definition, String> {
     let compiled: CompiledIr = serde_json::from_str(input)
         .map_err(|error| format!("invalid Cardigann compiled IR: {error}"))?;
@@ -2734,8 +2744,7 @@ fn need_http(
     });
     Ok(Step::NeedHttp {
         request,
-        continuation: serde_json::to_vec(&continuation)
-            .map_err(|error| format!("could not encode Cardigann continuation: {error}"))?,
+        continuation: Suspended(Box::new(continuation)),
     })
 }
 
@@ -2785,8 +2794,7 @@ fn need_redirect(
     });
     Ok(Step::NeedHttp {
         request,
-        continuation: serde_json::to_vec(&continuation)
-            .map_err(|error| format!("could not encode Cardigann continuation: {error}"))?,
+        continuation: Suspended(Box::new(continuation)),
     })
 }
 
@@ -2798,8 +2806,7 @@ fn need_manual(
     Ok(Step::NeedManualInteraction {
         prompt,
         fields,
-        continuation: serde_json::to_vec(&continuation)
-            .map_err(|error| format!("could not encode Cardigann continuation: {error}"))?,
+        continuation: Suspended(Box::new(continuation)),
     })
 }
 
@@ -6342,7 +6349,7 @@ search:
             panic!("search request expected")
         };
         let complete = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6505,7 +6512,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6521,7 +6528,7 @@ search:
             "https://tracker.example/simpleCaptcha.php?numImages=1"
         );
         let Step::NeedHttp { request, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6552,7 +6559,7 @@ search:
             panic!("login landing request expected")
         };
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6825,7 +6832,7 @@ search:
             panic!("details request expected")
         };
         let Step::Complete { output } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7334,7 +7341,7 @@ search:
             _ => panic!("search must yield HTTP"),
         };
         let complete = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7390,7 +7397,7 @@ search:
         assert_eq!(request.url, "https://tracker.example/search?q=fixture");
 
         let Step::SearchComplete { response } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7427,7 +7434,7 @@ search:
             _ => panic!(),
         };
         let submit = resume(
-            &landing_continuation,
+            landing_continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7454,7 +7461,7 @@ search:
             "csrf=token&pass=secret&user=alice"
         );
         let search = resume(
-            &submit_continuation,
+            submit_continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7565,7 +7572,7 @@ search:
         .unwrap() else {
             panic!("login request expected")
         };
-        match resume(&continuation, ResumeInput::Http(response)).unwrap() {
+        match resume(continuation, ResumeInput::Http(response)).unwrap() {
             Step::Rejected { error } => error,
             step => panic!("login rejection expected, got {step:?}"),
         }
@@ -7937,14 +7944,14 @@ search:
                 panic!("login landing request expected")
             };
             let Step::NeedHttp { continuation, .. } =
-                resume(&continuation, ResumeInput::Http(landing())).unwrap()
+                resume(continuation, ResumeInput::Http(landing())).unwrap()
             else {
                 panic!("login submit expected")
             };
             let Step::NeedHttp {
                 request,
                 continuation,
-            } = resume(&continuation, ResumeInput::Http(logged_in())).unwrap()
+            } = resume(continuation, ResumeInput::Http(logged_in())).unwrap()
             else {
                 panic!("search request expected")
             };
@@ -7954,19 +7961,19 @@ search:
             // the same search request.
             let status = challenge.status;
             let Step::NeedHttp { continuation, .. } =
-                resume(&continuation, ResumeInput::Http(challenge.clone())).unwrap()
+                resume(continuation, ResumeInput::Http(challenge.clone())).unwrap()
             else {
                 panic!("re-login landing expected for {status}")
             };
             let Step::NeedHttp { continuation, .. } =
-                resume(&continuation, ResumeInput::Http(landing())).unwrap()
+                resume(continuation, ResumeInput::Http(landing())).unwrap()
             else {
                 panic!("re-login submit expected for {status}")
             };
             let Step::NeedHttp {
                 request,
                 continuation,
-            } = resume(&continuation, ResumeInput::Http(logged_in())).unwrap()
+            } = resume(continuation, ResumeInput::Http(logged_in())).unwrap()
             else {
                 panic!("retried search request expected for {status}")
             };
@@ -7975,7 +7982,7 @@ search:
             // The second failure is not retried again.
             assert!(
                 matches!(
-                    resume(&continuation, ResumeInput::Http(challenge)),
+                    resume(continuation, ResumeInput::Http(challenge)),
                     Ok(Step::Rejected { .. })
                 ),
                 "{status} must fail after one re-login"
@@ -7992,7 +7999,7 @@ search:
             panic!("search request expected")
         };
         let error = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 404,
                 headers: BTreeMap::new(),
@@ -8042,7 +8049,7 @@ search:
             panic!("login landing request expected")
         };
         let submit = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8091,7 +8098,7 @@ search:
             panic!("search request expected")
         };
         let complete = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8135,7 +8142,7 @@ search:
             panic!("XML search request expected")
         };
         let Step::SearchComplete { response } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8183,7 +8190,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8199,7 +8206,7 @@ search:
         assert_eq!(request.method.as_deref(), Some("POST"));
         assert_eq!(request.headers["x-token"], "abc");
         let Step::Complete { output } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8240,7 +8247,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8257,7 +8264,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8271,7 +8278,7 @@ search:
         };
         assert_eq!(request.url, "https://tracker.example/good.torrent");
         let Step::Complete { output } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8300,7 +8307,7 @@ search:
             panic!("details request expected")
         };
         let Step::NeedHttp { continuation, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8312,7 +8319,7 @@ search:
             panic!("selector request expected")
         };
         let Step::Complete { output } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8345,7 +8352,7 @@ search:
         };
         assert_eq!(request.url, "https://tracker.example/download/1");
         let Step::Complete { output } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8377,7 +8384,7 @@ search:
                 panic!("direct download request expected")
             };
             resume(
-                &continuation,
+                continuation,
                 ResumeInput::Http(PluginHttpResponse {
                     status: 200,
                     headers: content_type
@@ -8452,7 +8459,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 302,
                 headers: BTreeMap::from([("location".into(), "/redirected-search".into())]),
@@ -8470,7 +8477,7 @@ search:
             Some("session=redirected")
         );
         let Step::SearchComplete { response } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8501,7 +8508,7 @@ search:
             panic!()
         };
         let Step::NeedHttp { request, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 302,
                 headers: BTreeMap::from([("location".into(), "next".into())]),
@@ -8530,7 +8537,7 @@ search:
             panic!()
         };
         let Step::NeedHttp { request, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 307,
                 headers: BTreeMap::from([("location".into(), "/new-login".into())]),
@@ -8854,7 +8861,7 @@ search:
             };
             assert!(matches!(
                 resume(
-                    &continuation,
+                    continuation,
                     ResumeInput::Http(PluginHttpResponse {
                         status: 302,
                         headers: BTreeMap::from([("location".into(), "/next".into())]),
@@ -8880,7 +8887,7 @@ search:
             panic!()
         };
         let Step::NeedHttp { request, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 302,
                 headers: BTreeMap::from([("location".into(), "/health".into())]),
@@ -8901,7 +8908,7 @@ search:
         }
     }
 
-    fn first_continuation(definition: &str, operation: Operation) -> Vec<u8> {
+    fn first_continuation(definition: &str, operation: Operation) -> Suspended {
         match begin(compiled(definition), operation, BTreeMap::new()).unwrap() {
             Step::NeedHttp { continuation, .. } => continuation,
             step => panic!("an HTTP request expected, got {step:?}"),
@@ -8927,7 +8934,7 @@ search:
         let search = |response| {
             let continuation =
                 first_continuation(PUBLIC_DEFINITION, Operation::Search(Box::default()));
-            rejection(resume(&continuation, ResumeInput::Http(response)))
+            rejection(resume(continuation, ResumeInput::Http(response)))
         };
 
         let error = search(plain_response(429, &[("Retry-After", "30")], ""));
@@ -8953,7 +8960,7 @@ search:
             panic!("search request expected")
         };
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(plain_response(401, &[], "")),
         ));
         assert_eq!(error.code.as_str(), codes::INVALID_API_KEY);
@@ -8967,7 +8974,7 @@ search:
             Operation::Grab("https://tracker.example/download/1".into()),
         );
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(plain_response(404, &[], "")),
         ));
         assert_eq!(error.code.as_str(), codes::ITEM_NOT_FOUND);
@@ -8994,7 +9001,7 @@ search:
             panic!("search request expected")
         };
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(html_response(
                 200,
                 "<html><p class=error>Key synthetic-key may search again in an hour</p></html>",
@@ -9028,7 +9035,7 @@ search:
             panic!("search request expected")
         };
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(html_response(
                 200,
                 "<html><div class=error><style>.box { color: red; }</style><script>track();</script>Slow down</div></html>",
@@ -9054,7 +9061,7 @@ search:
         );
         let continuation = first_continuation(&definition, Operation::Search(Box::default()));
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(plain_response(200, &[], "<rss><unclosed></rss>")),
         ));
         assert_eq!(error.code.as_str(), codes::INVALID_RESPONSE);
@@ -9077,14 +9084,14 @@ search:
         );
         let continuation = first_continuation(&definition, Operation::TestConnection);
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(html_response(200, "<html><a class=login>in</a></html>")),
         ));
         assert_eq!(error.code.as_str(), codes::INVALID_COOKIE);
 
         let continuation = first_continuation(&definition, Operation::TestConnection);
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(plain_response(503, &[], "")),
         ));
         assert_eq!(error.code, PluginErrorCode::UpstreamUnavailable);
@@ -9118,7 +9125,7 @@ search:
                 Operation::Grab("https://tracker.example/details/1".into()),
             );
             rejection(resume(
-                &continuation,
+                continuation,
                 ResumeInput::Http(html_response(200, body)),
             ))
         };

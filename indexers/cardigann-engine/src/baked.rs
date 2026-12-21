@@ -311,6 +311,25 @@ mod tests {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
+    /// The engine runs a definition as parsed from YAML, with no JSON encode
+    /// and decode in between: every bundled definition reads the same after
+    /// one as before it.
+    #[test]
+    fn every_bundled_definition_survives_a_json_round_trip_unchanged() {
+        let rows = index().expect("bundled Cardigann definition index must be valid");
+        let mut failures = Vec::new();
+        for row in &rows {
+            let parsed = serde_json::to_value(bundled_definition(&row.id)).unwrap();
+            let round_tripped: crate::definition::Definition =
+                serde_json::from_value(parsed.clone())
+                    .unwrap_or_else(|error| panic!("`{}` decodes: {error}", row.id));
+            if serde_json::to_value(round_tripped).unwrap() != parsed {
+                failures.push(row.id.clone());
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
     #[test]
     fn every_1337x_search_path_renders_for_a_text_query() {
         let definition = bundled_definition("1337x");

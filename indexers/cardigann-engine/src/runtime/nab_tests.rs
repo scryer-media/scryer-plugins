@@ -240,7 +240,7 @@ fn exact_search_keeps_all_configured_paths_and_host_buffer_pagination() {
         };
         assert_eq!(Url::parse(&request.url).unwrap().path(), path);
         assert_eq!(params(&request)["author"], "Author");
-        step = resume(&continuation, ResumeInput::Http(PluginHttpResponse {
+        step = resume(continuation, ResumeInput::Http(PluginHttpResponse {
             status: 200, headers: BTreeMap::new(), set_cookie_headers: vec![],
             body: format!("<div class=release><a href='magnet:?xt=urn:btih:0123456789012345678901234567890123456789'>{path}</a></div>").into_bytes(),
         })).unwrap();

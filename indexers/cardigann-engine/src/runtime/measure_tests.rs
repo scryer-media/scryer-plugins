@@ -61,9 +61,9 @@ unsafe impl GlobalAlloc for CountingAllocator {
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
-/// A host that answers every request with the one prepared response.
+/// A host that answers each request with the next prepared response.
 struct FixedHost {
-    response: Option<PluginHttpResponse>,
+    responses: std::collections::VecDeque<PluginHttpResponse>,
     requests: Vec<String>,
 }
 
@@ -73,8 +73,8 @@ impl EngineHost for FixedHost {
         request: PluginHttpRequest,
     ) -> Result<PluginHttpResponse, EngineError> {
         self.requests.push(request.url);
-        self.response
-            .take()
+        self.responses
+            .pop_front()
             .ok_or_else(|| EngineError::Message("unexpected HTTP request".to_string()))
     }
 
@@ -292,18 +292,25 @@ struct Measured {
 }
 
 fn run(definition: &str, body: String) -> Measured {
+    run_pages(definition, vec![body])
+}
+
+fn run_pages(definition: &str, bodies: Vec<String>) -> Measured {
     let definition = parse_definition(definition).unwrap();
     let request = PluginSearchRequest {
         query: "synthetic".to_string(),
         ..PluginSearchRequest::default()
     };
     let mut host = FixedHost {
-        response: Some(PluginHttpResponse {
-            status: 200,
-            headers: BTreeMap::new(),
-            set_cookie_headers: Vec::new(),
-            body: body.into_bytes(),
-        }),
+        responses: bodies
+            .into_iter()
+            .map(|body| PluginHttpResponse {
+                status: 200,
+                headers: BTreeMap::new(),
+                set_cookie_headers: Vec::new(),
+                body: body.into_bytes(),
+            })
+            .collect(),
         requests: Vec::new(),
     };
     let baseline = LIVE.load(Ordering::Relaxed);
@@ -485,6 +492,43 @@ fn measure_html_search() {
     assert_html_results(&measured.results, MEASURED_ROWS);
 }
 
+/// The HTML tracker with a second search path, so the first page's results
+/// are carried across a request.
+fn two_path_html_definition() -> String {
+    HTML_DEFINITION.replace(
+        "    - path: browse.php\n      inputs: { q: \"{{ .Keywords }}\" }\n",
+        "    - path: browse.php\n      inputs: { q: \"{{ .Keywords }}\" }\n    - path: browse.php\n      inputs: { q: \"{{ .Keywords }}\", page: \"2\" }\n",
+    )
+}
+
+#[test]
+fn a_two_path_search_keeps_both_pages_in_order() {
+    let measured = run_pages(
+        &two_path_html_definition(),
+        vec![html_page(CHECKED_ROWS), html_page(CHECKED_ROWS)],
+    );
+    assert_eq!(
+        measured.requests,
+        vec![
+            "https://tracker.example.invalid/browse.php?q=synthetic".to_string(),
+            "https://tracker.example.invalid/browse.php?page=2&q=synthetic".to_string(),
+        ]
+    );
+    assert_eq!(measured.results.len(), 2 * CHECKED_ROWS);
+    assert_html_results(&measured.results[..CHECKED_ROWS], CHECKED_ROWS);
+    assert_html_results(&measured.results[CHECKED_ROWS..], CHECKED_ROWS);
+}
+
+#[test]
+#[ignore = "measurement; run explicitly in release"]
+fn measure_two_path_html_search() {
+    let page = html_page(MEASURED_ROWS);
+    let bytes = page.len();
+    let measured = run_pages(&two_path_html_definition(), vec![page.clone(), page]);
+    report("html x2", 2 * bytes, &measured);
+    assert_eq!(measured.results.len(), 2 * MEASURED_ROWS);
+}
+
 #[test]
 #[ignore = "measurement; run explicitly in release"]
 fn measure_json_search() {
@@ -503,4 +547,59 @@ fn measure_xml_search() {
     let measured = run(XML_DEFINITION, page);
     report("xml", bytes, &measured);
     assert_xml_results(&measured.results, MEASURED_ROWS);
+}
+
+/// What loading the configured definition costs per call: the bundled-body
+/// lookup, the YAML parse, and the compiled-IR JSON round trip, for the
+/// largest bundled definition.
+#[test]
+#[ignore = "measurement; run explicitly in release"]
+fn measure_definition_load() {
+    let rows = crate::baked::index().unwrap();
+    let largest = rows
+        .iter()
+        .max_by_key(|row| {
+            crate::baked::definition_yaml(&row.id)
+                .unwrap()
+                .unwrap()
+                .len()
+        })
+        .unwrap()
+        .id
+        .clone();
+    let rounds = 50u32;
+    let started = Instant::now();
+    let mut yaml = String::new();
+    for _ in 0..rounds {
+        yaml = crate::baked::definition_yaml(&largest).unwrap().unwrap();
+    }
+    let lookup = started.elapsed() / rounds;
+    let baseline = LIVE.load(Ordering::Relaxed);
+    PEAK.store(baseline, Ordering::Relaxed);
+    let started = Instant::now();
+    let mut definition = None;
+    for _ in 0..rounds {
+        definition = Some(parse_definition(&yaml).unwrap());
+    }
+    let parse = started.elapsed() / rounds;
+    let parse_peak = PEAK.load(Ordering::Relaxed).saturating_sub(baseline);
+    let definition = definition.unwrap();
+    let started = Instant::now();
+    for _ in 0..rounds {
+        let compiled = serde_json::to_string(&crate::definition::CompiledIr {
+            ir_version: crate::definition::COMPILED_IR_VERSION,
+            definition: definition.clone(),
+        })
+        .unwrap();
+        std::hint::black_box(super::parse_compiled_ir(&compiled).unwrap());
+    }
+    let round_trip = started.elapsed() / rounds;
+    eprintln!(
+        "measure definition `{largest}`: yaml={} B lookup={:.3} ms parse={:.3} ms parse_peak={} B ir_round_trip={:.3} ms",
+        yaml.len(),
+        lookup.as_secs_f64() * 1000.0,
+        parse.as_secs_f64() * 1000.0,
+        parse_peak,
+        round_trip.as_secs_f64() * 1000.0
+    );
 }
