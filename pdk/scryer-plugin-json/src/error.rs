@@ -44,7 +44,11 @@ impl JsonErrorKind {
 ///
 /// Branch on [`kind`](Self::kind). Position and limit facts have their own
 /// accessors; `Display` is for logs and people only.
-#[derive(Debug)]
+///
+/// An answer can hold a session token or a key, so nothing here holds or
+/// prints any part of the input: `Display` and `Debug` give the cause, the
+/// position and what the type expected, and [`source`](StdError::source) is
+/// always `None` because the parsers' own errors quote the input.
 pub struct JsonError {
     kind: JsonErrorKind,
     line: Option<usize>,
@@ -52,7 +56,8 @@ pub struct JsonError {
     offset: Option<usize>,
     limit: Option<usize>,
     actual: Option<usize>,
-    source: Option<Box<dyn StdError + Send + Sync + 'static>>,
+    /// What the parser said, without any part of the input.
+    detail: Option<String>,
 }
 
 impl JsonError {
@@ -64,7 +69,7 @@ impl JsonError {
             offset: None,
             limit: None,
             actual: None,
-            source: None,
+            detail: None,
         }
     }
 
@@ -139,7 +144,7 @@ impl JsonError {
             line,
             column,
             offset: line.map(|_| error.offset()),
-            source: Some(Box::new(error)),
+            detail: safe_detail(kind, &error.to_string()),
             ..Self::bare(kind)
         }
     }
@@ -161,10 +166,104 @@ impl JsonError {
         Self {
             line,
             column,
-            source: Some(Box::new(error)),
+            detail: safe_detail(kind, &error.to_string()),
             ..Self::bare(kind)
         }
     }
+}
+
+/// The part of a parser's error text that holds nothing of the input.
+///
+/// Syntax and end-of-input causes are fixed texts; `sonic-rs` follows them
+/// with an excerpt of the input from the second line on, which is dropped.
+/// Data errors are worded by `serde`, whose texts quote the offending value,
+/// and by plugins' own decoders, which may: only what the Rust type
+/// contributes is kept from the forms known here, and any other text is
+/// dropped.
+fn safe_detail(kind: JsonErrorKind, text: &str) -> Option<String> {
+    match kind {
+        JsonErrorKind::Syntax | JsonErrorKind::UnexpectedEnd => text
+            .lines()
+            .next()
+            .map(|line| without_position(line).to_owned()),
+        JsonErrorKind::Data => safe_data_detail(text),
+        JsonErrorKind::TooLarge
+        | JsonErrorKind::TooDeep
+        | JsonErrorKind::InvalidUtf8
+        | JsonErrorKind::Io => None,
+    }
+    .filter(|detail| !detail.is_empty())
+}
+
+fn safe_data_detail(text: &str) -> Option<String> {
+    for label in ["invalid type: ", "invalid value: "] {
+        if let Some(rest) = text.strip_prefix(label) {
+            let (found, expected) = skip_unexpected(rest)?;
+            return Some(format!("{label}{found}, expected {}", type_text(expected)));
+        }
+    }
+    if let Some(rest) = text.strip_prefix("invalid length ") {
+        let (_, expected) = rest.split_once(", expected ")?;
+        return Some(format!("invalid length, expected {}", type_text(expected)));
+    }
+    // The name comes from the Rust type.
+    for label in ["missing field `", "duplicate field `"] {
+        if let Some(rest) = text.strip_prefix(label) {
+            let (name, _) = rest.split_once('`')?;
+            return Some(format!("{label}{name}`"));
+        }
+    }
+    // The name comes from the input.
+    for label in ["unknown variant", "unknown field"] {
+        if text.starts_with(label) {
+            return Some(label.to_owned());
+        }
+    }
+    None
+}
+
+/// Splits what `serde` says it found into its kind, without the value, and the
+/// text after `, expected `.
+fn skip_unexpected(text: &str) -> Option<(&'static str, &str)> {
+    const FOLLOWED_BY: &str = ", expected ";
+    // A string is quoted and escaped as Rust source.
+    if let Some(quoted) = text.strip_prefix("string \"") {
+        let mut escaped = false;
+        let end = quoted.find(|character| {
+            let closes = character == '"' && !escaped;
+            escaped = character == '\\' && !escaped;
+            closes
+        })?;
+        let expected = quoted.get(end + 1..)?.strip_prefix(FOLLOWED_BY)?;
+        return Some(("string", expected));
+    }
+    for (found, opening) in [
+        ("boolean", "boolean `"),
+        ("integer", "integer `"),
+        ("floating point", "floating point `"),
+    ] {
+        if let Some(value) = text.strip_prefix(opening) {
+            let (_, rest) = value.split_once('`')?;
+            return Some((found, rest.strip_prefix(FOLLOWED_BY)?));
+        }
+    }
+    ["null", "map", "sequence", "unit value", "Option value"]
+        .into_iter()
+        .find_map(|found| {
+            let expected = text.strip_prefix(found)?.strip_prefix(FOLLOWED_BY)?;
+            Some((found, expected))
+        })
+}
+
+/// The expectation a type wrote, without the position the parser adds.
+fn type_text(text: &str) -> &str {
+    without_position(text.lines().next().unwrap_or_default())
+}
+
+/// `text` without the ` at line L column C` a parser appends; the error
+/// prints its own.
+fn without_position(text: &str) -> &str {
+    text.split_once(" at line ").map_or(text, |(text, _)| text)
 }
 
 fn non_zero(value: usize) -> Option<usize> {
@@ -196,21 +295,25 @@ impl fmt::Display for JsonError {
             (_, _, Some(offset)) => write!(f, " at byte {offset}")?,
             _ => {}
         }
-        if let Some(source) = &self.source {
-            // `sonic-rs` follows its first line with an excerpt of the input;
-            // response bodies stay out of error text.
-            let source = source.to_string();
-            let first = source.lines().next().unwrap_or_default();
-            write!(f, ": {first}")?;
+        if let Some(detail) = &self.detail {
+            write!(f, ": {detail}")?;
         }
         Ok(())
     }
 }
 
-impl StdError for JsonError {
-    fn source(&self) -> Option<&(dyn StdError + 'static)> {
-        self.source
-            .as_deref()
-            .map(|source| source as &(dyn StdError + 'static))
+impl fmt::Debug for JsonError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("JsonError")
+            .field("kind", &self.kind)
+            .field("line", &self.line)
+            .field("column", &self.column)
+            .field("offset", &self.offset)
+            .field("limit", &self.limit)
+            .field("actual", &self.actual)
+            .field("detail", &self.detail)
+            .finish()
     }
 }
+
+impl StdError for JsonError {}

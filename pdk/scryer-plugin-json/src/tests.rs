@@ -95,16 +95,105 @@ fn error_text_is_one_line() {
     let text = |input: &str| from_str::<Only>(input).unwrap_err().to_string();
     assert_eq!(
         text("<html>"),
-        "invalid JSON syntax at line 1 column 1: Invalid JSON value at line 1 column 1"
+        "invalid JSON syntax at line 1 column 1: Invalid JSON value"
     );
     assert_eq!(
         text(r#"{"keep":"x"}"#),
-        "JSON does not match the expected shape at line 1 column 11: invalid type: string \"x\", expected u8 at line 1 column 11"
+        "JSON does not match the expected shape at line 1 column 11: invalid type: string, expected u8"
     );
     assert_eq!(
         text(r#"{"keep":"#),
-        "JSON input ended early at line 1 column 8: EOF while parsing at line 1 column 8"
+        "JSON input ended early at line 1 column 8: EOF while parsing"
     );
+}
+
+/// Whatever fails, no form of the error repeats a value beside the fault.
+#[test]
+fn errors_never_repeat_the_input() {
+    use std::error::Error as _;
+    #[derive(Debug, Deserialize)]
+    #[allow(dead_code)]
+    enum Mode {
+        Fast,
+    }
+    #[derive(Debug, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    #[allow(dead_code)]
+    struct Login {
+        token: String,
+        #[serde(default)]
+        count: u8,
+        #[serde(default)]
+        mode: Option<Mode>,
+        #[serde(default)]
+        pair: Option<(u8, u8)>,
+        #[serde(default, deserialize_with = "refuses")]
+        custom: u8,
+    }
+    fn refuses<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Err(serde::de::Error::custom(format!("cannot read {value}")))
+    }
+    let cases = [
+        // Beside the fault.
+        (r#"{"token":"SECRET" x}"#, "invalid JSON syntax"),
+        (r#"{"token":"SECRET","count":}"#, "invalid JSON syntax"),
+        (r#"{"token":"SECRET"} SECRET"#, "invalid JSON syntax"),
+        (r#"{"token":"SECRET"#, "JSON input ended early"),
+        // In the refused value itself.
+        (
+            r#"{"token":"t","count":"SECRET\", expected SECRET at line 1"}"#,
+            "invalid type: string, expected u8",
+        ),
+        (
+            r#"["SECRET", "SECRET"]"#,
+            "invalid type: string, expected u8",
+        ),
+        (
+            r#"{"count":300,"token":"SECRET"}"#,
+            "invalid value: integer, expected u8",
+        ),
+        (
+            r#"{"token":"SECRET","count":true}"#,
+            "invalid type: boolean, expected u8",
+        ),
+        (
+            r#"{"token":"SECRET","pair":[1]}"#,
+            "invalid length, expected a tuple of size 2",
+        ),
+        (r#"{"mode":"SECRET, expected SECRET"}"#, "unknown variant"),
+        (r#"{"SECRET, expected SECRET":1}"#, "unknown field"),
+        (
+            r#"{"token":"SECRET","token":"SECRET"}"#,
+            "duplicate field `token`",
+        ),
+        (r#"{"count":1}"#, "missing field `token`"),
+        (
+            r#"{"custom":"SECRET"}"#,
+            "JSON does not match the expected shape",
+        ),
+    ];
+    for (input, says) in cases {
+        for (parser, error) in [
+            ("sonic-rs", from_str::<Login>(input).unwrap_err()),
+            (
+                "serde_json",
+                crate::legacy::from_str::<Login>(input).unwrap_err(),
+            ),
+        ] {
+            assert!(error.source().is_none());
+            let display = error.to_string();
+            assert!(display.contains(says), "{parser}: {input}: {display}");
+            for text in [
+                display,
+                format!("{error:#}"),
+                format!("{error:?}"),
+                format!("{error:#?}"),
+            ] {
+                assert!(!text.contains("SECRET"), "{parser}: {input}: {text}");
+            }
+        }
+    }
 }
 
 /// A stray byte in a skipped field decodes as `serde_json` decoded it; one in
