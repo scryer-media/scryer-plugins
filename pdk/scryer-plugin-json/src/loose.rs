@@ -131,7 +131,7 @@ impl<'de> Visitor<'de> for LooseVisitor {
     }
 }
 
-impl<'de> Deserialize<'de> for Loose<'de> {
+impl<'de: 'a, 'a> Deserialize<'de> for Loose<'a> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_any(LooseVisitor)
     }
@@ -178,9 +178,11 @@ impl<'de> Deserialize<'de> for Key<'de> {
 /// Declares a struct read from a JSON object member by member.
 ///
 /// Each field names the member it holds and is an `Option`: `None` when the
-/// member is absent, the decoded value when present (a `null` member is
-/// present). A repeated member keeps its last value; members not named are
-/// skipped. Any JSON value that is not an object fails the decode with a
+/// member is absent, the decoded value when present. A `null` member is
+/// present and decoded as the field's type, unless the member is marked
+/// `| null`, which stores `None` for it as a derived `Option` field does.
+/// A repeated member keeps its last value, as a `serde_json` object did;
+/// members not named are skipped. Any JSON value that is not an object fails the decode with a
 /// data error; wrap the struct in [`ObjectOr`](crate::shape::ObjectOr) to
 /// skip those instead.
 ///
@@ -191,19 +193,22 @@ impl<'de> Deserialize<'de> for Key<'de> {
 ///     struct Row<'a> {
 ///         id: Loose<'a> = "Id",
 ///         id_lower: Loose<'a> = "id",
+///         size: u64 = "size" | null,
 ///     }
 /// }
 ///
-/// let row: Row<'_> = scryer_plugin_json::from_str(r#"{"Id":1,"Id":"2"}"#).unwrap();
+/// let row: Row<'_> =
+///     scryer_plugin_json::from_str(r#"{"Id":1,"Id":"2","size":null}"#).unwrap();
 /// assert_eq!(row.id.unwrap().as_str(), Some("2"));
 /// assert!(row.id_lower.is_none());
+/// assert!(row.size.is_none());
 /// ```
 #[macro_export]
 macro_rules! loose_object {
     (
         $(#[$meta:meta])*
         $vis:vis struct $name:ident<$lt:lifetime> {
-            $( $(#[$fmeta:meta])* $field:ident : $ty:ty = $key:literal ),* $(,)?
+            $( $(#[$fmeta:meta])* $field:ident : $ty:ty = $key:literal $(| $null:ident)? ),* $(,)?
         }
     ) => {
         $(#[$meta])*
@@ -214,14 +219,14 @@ macro_rules! loose_object {
             __borrow: ::core::marker::PhantomData<&$lt str>,
         }
 
-        impl<$lt> $crate::loose::__serde::Deserialize<$lt> for $name<$lt> {
+        impl<'__de: $lt, $lt> $crate::loose::__serde::Deserialize<'__de> for $name<$lt> {
             fn deserialize<D>(deserializer: D) -> ::core::result::Result<Self, D::Error>
             where
-                D: $crate::loose::__serde::Deserializer<$lt>,
+                D: $crate::loose::__serde::Deserializer<'__de>,
             {
-                struct ObjectVisitor;
+                struct ObjectVisitor<$lt>(::core::marker::PhantomData<&$lt str>);
 
-                impl<$lt> $crate::loose::__serde::de::Visitor<$lt> for ObjectVisitor {
+                impl<'__de: $lt, $lt> $crate::loose::__serde::de::Visitor<'__de> for ObjectVisitor<$lt> {
                     type Value = $name<$lt>;
 
                     fn expecting(
@@ -233,15 +238,16 @@ macro_rules! loose_object {
 
                     fn visit_map<A>(self, mut map: A) -> ::core::result::Result<Self::Value, A::Error>
                     where
-                        A: $crate::loose::__serde::de::MapAccess<$lt>,
+                        A: $crate::loose::__serde::de::MapAccess<'__de>,
                     {
                         let mut object = $name::default();
                         while let ::core::option::Option::Some(key) =
-                            map.next_key::<$crate::loose::Key<$lt>>()?
+                            map.next_key::<$crate::loose::Key<'__de>>()?
                         {
                             $(
                                 if key.as_str() == $key {
-                                    object.$field = ::core::option::Option::Some(map.next_value()?);
+                                    object.$field =
+                                        $crate::__loose_member!(map, $ty $(, $null)?);
                                     continue;
                                 }
                             )*
@@ -251,8 +257,19 @@ macro_rules! loose_object {
                     }
                 }
 
-                deserializer.deserialize_map(ObjectVisitor)
+                deserializer.deserialize_map(ObjectVisitor(::core::marker::PhantomData))
             }
         }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __loose_member {
+    ($map:ident, $ty:ty) => {
+        ::core::option::Option::Some($map.next_value::<$ty>()?)
+    };
+    ($map:ident, $ty:ty, null) => {
+        $map.next_value::<::core::option::Option<$ty>>()?
     };
 }
