@@ -12,6 +12,9 @@ use scryer_nab::{InvalidProviderProfile, NabContext, NabError, TransportError};
 use scryer_plugin_pdk::component::{self, HostError, structured_plugin_error};
 use scryer_plugin_pdk::log::LogLevel;
 
+#[cfg(any(test, feature = "test-host"))]
+pub mod test_host;
+
 pub use scryer_nab::providers::NabProvider;
 pub use scryer_nab::{
     Capabilities, ConditionOp, ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ExtractedMetadata,

@@ -798,7 +798,12 @@ scryer_indexer_component_main!(
 );
 
 #[cfg(test)]
+mod wire_tests;
+
+#[cfg(test)]
 mod tests {
+    use newznab_common::test_host;
+
     use super::*;
 
     fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -1223,134 +1228,6 @@ mod legacy_result_tests {
         }
     }
 
-    /// A host that answers every HTTP request on this thread with one canned
-    /// response, so a handler runs end to end without a network.
-    mod canned_host {
-        use std::cell::RefCell;
-        use std::collections::HashMap;
-        use std::future::Future;
-        use std::pin::Pin;
-        use std::task::{Context, Poll, Waker};
-
-        use scryer_plugin_pdk::runtime::{
-            HostError, HostRuntime, PluginHttpFieldsResponse, PluginHttpRequest,
-            install_host_runtime,
-        };
-
-        #[derive(Default)]
-        struct Canned {
-            active: bool,
-            config: HashMap<String, String>,
-            status: u16,
-            body: String,
-            /// Monotonic time; a sleep advances it by exactly its duration.
-            now_ms: u64,
-        }
-
-        thread_local! {
-            static CANNED: RefCell<Canned> = RefCell::new(Canned::default());
-        }
-
-        struct CannedHost;
-
-        static HOST: CannedHost = CannedHost;
-
-        impl HostRuntime for CannedHost {
-            fn http_fields(
-                &self,
-                _request: PluginHttpRequest,
-            ) -> Pin<Box<dyn Future<Output = Result<PluginHttpFieldsResponse, HostError>> + '_>>
-            {
-                Box::pin(async move {
-                    CANNED.with(|canned| {
-                        let canned = canned.borrow();
-                        if !canned.active {
-                            return Err(HostError::Transport);
-                        }
-                        Ok(PluginHttpFieldsResponse {
-                            status: canned.status,
-                            headers: Vec::new(),
-                            body: canned.body.clone().into_bytes(),
-                        })
-                    })
-                })
-            }
-
-            fn sleep(&self, duration_ms: u64) -> Pin<Box<dyn Future<Output = ()> + '_>> {
-                CANNED.with(|canned| {
-                    let mut canned = canned.borrow_mut();
-                    canned.now_ms = canned.now_ms.saturating_add(duration_ms);
-                });
-                Box::pin(async {})
-            }
-
-            fn monotonic_now_ms(&self) -> u64 {
-                CANNED.with(|canned| canned.borrow().now_ms)
-            }
-
-            fn operation_deadline_monotonic_ms(&self) -> u64 {
-                u64::MAX
-            }
-
-            fn wall_now_ms(&self) -> u64 {
-                0
-            }
-
-            fn config_get(&self, key: &str) -> Option<String> {
-                CANNED.with(|canned| canned.borrow().config.get(key).cloned())
-            }
-
-            fn provider_profile_bytes(&self) -> Option<Vec<u8>> {
-                None
-            }
-
-            fn state_get(&self, _key: &str) -> Option<Vec<u8>> {
-                None
-            }
-
-            fn state_cas(
-                &self,
-                _key: &str,
-                _expected: Option<&[u8]>,
-                _replacement: Option<&[u8]>,
-            ) -> bool {
-                true
-            }
-
-            fn log(&self, _level: scryer_plugin_pdk::log::LogLevel, _message: &str) {}
-        }
-
-        /// Answer every request on this thread with `status` and `body`, and
-        /// serve `config` as the instance settings.
-        pub fn answer(config: &[(&str, &str)], status: u16, body: &str) {
-            install_host_runtime(&HOST);
-            CANNED.with(|canned| {
-                *canned.borrow_mut() = Canned {
-                    active: true,
-                    config: config
-                        .iter()
-                        .map(|(key, value)| (key.to_string(), value.to_string()))
-                        .collect(),
-                    status,
-                    body: body.to_string(),
-                    now_ms: 1_000_000,
-                }
-            });
-        }
-
-        /// Drive `future` to completion; the canned host never suspends.
-        pub fn run<T>(future: impl Future<Output = T>) -> T {
-            let mut future = std::pin::pin!(future);
-            match future
-                .as_mut()
-                .poll(&mut Context::from_waker(Waker::noop()))
-            {
-                Poll::Ready(output) => output,
-                Poll::Pending => panic!("the canned host never suspends"),
-            }
-        }
-    }
-
     fn synthetic_config(mode: DownloadMode) -> NewznabConfig {
         animetosho_config_from(mode, |key| {
             Ok(match key {
@@ -1364,7 +1241,7 @@ mod legacy_result_tests {
 
     #[test]
     fn a_rejected_api_key_reaches_the_host_as_invalid_api_key() {
-        canned_host::answer(
+        test_host::answer(
             &[],
             200,
             r#"<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Invalid API Key"/>"#,
@@ -1376,7 +1253,7 @@ mod legacy_result_tests {
             ..SearchRequest::default()
         };
 
-        let error = canned_host::run(execute_full_search(&config, &request, mode.extractor()))
+        let error = test_host::run(execute_full_search(&config, &request, mode.extractor()))
             .expect_err("the key is rejected");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
@@ -1385,13 +1262,13 @@ mod legacy_result_tests {
 
     #[test]
     fn an_unreadable_anidb_answer_is_invalid_response() {
-        canned_host::answer(&[], 200, "<html>not json</html>");
+        test_host::answer(&[], 200, "<html>not json</html>");
         let mode = DownloadMode::Nzb;
         let config = synthetic_config(mode);
         let mut request = SearchRequest::default();
         request.ids.insert("anidb_id".to_string(), "42".to_string());
 
-        let error = canned_host::run(execute_anidb_search(&config, &request, mode))
+        let error = test_host::run(execute_anidb_search(&config, &request, mode))
             .expect_err("the body is not JSON");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
@@ -1399,13 +1276,13 @@ mod legacy_result_tests {
 
     #[test]
     fn a_missing_anidb_endpoint_is_endpoint_not_found() {
-        canned_host::answer(&[], 404, "");
+        test_host::answer(&[], 404, "");
         let mode = DownloadMode::Torrent;
         let config = synthetic_config(mode);
         let mut request = SearchRequest::default();
         request.ids.insert("anidb_id".to_string(), "42".to_string());
 
-        let error = canned_host::run(execute_anidb_search(&config, &request, mode))
+        let error = test_host::run(execute_anidb_search(&config, &request, mode))
             .expect_err("the endpoint is missing");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));

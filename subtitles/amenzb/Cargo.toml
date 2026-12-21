@@ -43,6 +43,7 @@ url = "2"
 wit-bindgen = { version = "0.61", features = ["async"] }
 
 [dev-dependencies]
+newznab-common = { path = "../../indexers/newznab-common", features = ["test-host"] }
 # The whole host-conformance suite: it links wasmtime and drives the release
 # artifact. Dev-dependency only — see the crate's own manifest for why.
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [

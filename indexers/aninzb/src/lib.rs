@@ -18,10 +18,20 @@ use scryer_plugin_sdk::{
 use serde::Deserialize;
 use url::Url;
 
+#[cfg(not(test))]
 macro_rules! log {
     ($level:expr, $($argument:tt)*) => {
         component::log($level, format!($($argument)*))
     };
+}
+
+/// Host logging only exists inside a component; a test formats and drops it.
+#[cfg(test)]
+macro_rules! log {
+    ($level:expr, $($argument:tt)*) => {{
+        let _: LogLevel = $level;
+        let _ = format!($($argument)*);
+    }};
 }
 
 const ANINZB_API_BASE_URL: &str = "https://api.aninzb.moe/";
@@ -1069,6 +1079,9 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 }
 
 scryer_plugin_pdk::scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
+
+#[cfg(test)]
+mod wire_tests;
 
 #[cfg(test)]
 mod tests {

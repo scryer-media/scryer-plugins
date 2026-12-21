@@ -1743,6 +1743,9 @@ fn config_u32(_key: &str, default: u32) -> u32 {
 }
 
 #[cfg(test)]
+mod wire_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeMap;

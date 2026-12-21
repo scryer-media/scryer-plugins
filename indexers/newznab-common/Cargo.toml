@@ -4,6 +4,10 @@ version = "0.4.3"
 edition = "2021"
 license = "GPL-3.0-only"
 
+[features]
+# The scripted component host the plugins' own tests run against.
+test-host = []
+
 [dependencies]
 # The Newznab and Torznab engine Scryer runs for its built-in indexers. It is
 # never published; it is pinned to one commit of the Scryer repository.
