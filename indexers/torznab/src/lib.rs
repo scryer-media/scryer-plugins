@@ -122,6 +122,7 @@ fn build_descriptor() -> PluginDescriptor {
         }),
     }
 }
+
 async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
     provider_search(NabProvider::Torznab, &req).await
 }
