@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -24,9 +25,9 @@ use crate::definition::{
 use crate::filters::{apply_filters_with_encoding, normalize_unknown_date};
 use crate::template::{Variables, render, render_search_path};
 
-mod nab;
 #[cfg(test)]
 mod measure_tests;
+mod nab;
 #[cfg(test)]
 mod nab_tests;
 
@@ -3579,6 +3580,9 @@ fn error_block_message(
     variables: &Variables,
     phase: &str,
 ) -> Result<Option<String>, String> {
+    if errors.is_empty() {
+        return Ok(None);
+    }
     let mut document = Html::parse_document(&decode_body(definition, &response.body));
     mark_contains(&mut document, &error_needles(errors, variables));
     for error in errors {
@@ -3737,9 +3741,25 @@ fn parse_search_response(
     }
 }
 
-fn decode_body(definition: &Definition, body: &[u8]) -> String {
+/// The body as text in the definition's encoding. A body that is already
+/// valid in that encoding is borrowed, not copied.
+fn decode_body<'a>(definition: &Definition, body: &'a [u8]) -> Cow<'a, str> {
     let (decoded, _, _) = definition.encoding.encoding().decode(body);
-    decoded.into_owned()
+    decoded
+}
+
+/// The search body after the definition's `preprocessingfilters`; borrowed
+/// when the definition declares none.
+fn preprocess_search_body<'a>(
+    definition: &Definition,
+    body: &'a str,
+    variables: &Variables,
+) -> Result<Cow<'a, str>, String> {
+    let filters = &definition.search.preprocessing_filters;
+    if filters.is_empty() {
+        return Ok(Cow::Borrowed(body));
+    }
+    apply_definition_filters(definition, body, filters, variables).map(Cow::Owned)
 }
 
 fn apply_definition_filters(
@@ -3766,12 +3786,7 @@ fn parse_xml_results(
     body: &str,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let preprocessed = apply_definition_filters(
-        definition,
-        body,
-        &definition.search.preprocessing_filters,
-        variables,
-    )?;
+    let preprocessed = preprocess_search_body(definition, body, variables)?;
     let document = XmlDocument::parse(&preprocessed)
         .map_err(|error| format!("invalid XML search response: {error}"))?;
     let rows = xml_select_many(
@@ -3958,12 +3973,7 @@ fn parse_markup_results(
     body: &str,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let preprocessed = apply_definition_filters(
-        definition,
-        body,
-        &definition.search.preprocessing_filters,
-        variables,
-    )?;
+    let preprocessed = preprocess_search_body(definition, body, variables)?;
     let needles = search_response_needles(definition, variables);
     let mut document = Html::parse_document(&preprocessed);
     mark_contains(&mut document, &needles);
