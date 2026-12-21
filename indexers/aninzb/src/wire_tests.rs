@@ -106,10 +106,7 @@ fn an_unreadable_answer_is_an_error() {
         Answer::ok("<html><body>Maintenance</body></html>"),
     )
     .expect_err("unreadable");
-    assert_eq!(
-        error.code,
-        PluginErrorCode::from(scryer_plugin_sdk::codes::INVALID_RESPONSE)
-    );
+    assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
 }
 
 #[test]

@@ -802,8 +802,6 @@ mod wire_tests;
 
 #[cfg(test)]
 mod tests {
-    use newznab_common::test_host;
-
     use super::*;
 
     fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -1197,6 +1195,8 @@ mod legacy_url_tests {
 
 #[cfg(test)]
 mod legacy_result_tests {
+    use newznab_common::test_host;
+
     use super::*;
     #[test]
     fn download_and_info_links_migrate_without_changing_identity() {

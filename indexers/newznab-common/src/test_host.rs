@@ -60,10 +60,13 @@ impl Answer {
         Self(Err(error))
     }
 
-    /// The same answer with one more header.
+    /// The same answer with one more header, its name in lower case as the
+    /// host reports it.
     pub fn header(mut self, name: &str, value: &str) -> Self {
         if let Ok(response) = &mut self.0 {
-            response.headers.push((name.to_string(), value.to_string()));
+            response
+                .headers
+                .push((name.to_ascii_lowercase(), value.to_string()));
         }
         self
     }

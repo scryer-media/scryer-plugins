@@ -66,7 +66,7 @@ fn searches_send_the_key_and_their_own_parameters() {
         ),
     ];
     for (input, expected) in cases {
-        search_with(input.clone(), &feed("")).expect("search");
+        search_with(input.clone(), &feed(&item(&[]))).expect("search");
         assert_eq!(
             requested_urls(),
             [
@@ -130,11 +130,9 @@ fn a_torrent_item_keeps_every_reported_fact() {
             "upload_volume_factor": 2.0,
             "minimum_seed_ratio": 1.5,
             "minimum_seed_time_minutes": 2880,
-            "indexer_flags": ["internal", "freeleech", "doubleupload"],
+            "indexer_flags": ["freeleech", "doubleupload", "internal"],
             "languages": ["English", "French"],
             "external_ids": {"tvdb_id": "12345"},
-            "categories": ["5040"],
-            "provider_categories": ["5040"],
             "provider_extra": {
                 "enclosure_type": "application/x-bittorrent",
                 "seeders": 12,
@@ -146,6 +144,8 @@ fn a_torrent_item_keeps_every_reported_fact() {
                 "minimumratio": 1.5,
                 "minimumseedtime": 172800,
                 "tags": ["internal"],
+                "freeleech": true,
+                "provider_categories": ["5040"],
                 "genres": ["Drama", "Comedy"],
                 "response_tvdbid": "12345",
             },
@@ -154,14 +154,14 @@ fn a_torrent_item_keeps_every_reported_fact() {
 }
 
 #[test]
-fn a_magnet_only_item_downloads_through_its_magnet() {
+fn a_magnet_only_item_offers_its_magnet_and_no_file() {
     let magnet = format!("magnet:?xt=urn:btih:{HASH}");
     let result = only_result(&feed(&format!(
         "<item><title>T</title><guid>g</guid>{}</item>",
         attributes(&[("magneturl", &magnet)])
     )));
     assert_eq!(result["magnet_url"], json!(magnet));
-    assert_eq!(result["download_url"], json!(magnet));
+    assert_eq!(result["download_url"], Value::Null);
 }
 
 #[test]

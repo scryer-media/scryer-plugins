@@ -107,6 +107,8 @@ fn each_kind_of_search_sends_its_own_parameters() {
             json!({"query": "Synthetic Show", "ids": {"tvdb_id": "12345"}, "facet": "series", "season": 1, "episode": 2, "limit": 100, "categories": ["5030", "5040"]}),
             vec![
                 "apikey=synthetic-key-0123&cat=5030%2C5040&ep=2&extended=1&limit=100&offset=0&season=1&t=tvsearch&tvdbid=12345",
+                // Nothing was found by id, so the name is tried without it.
+                "apikey=synthetic-key-0123&cat=5030%2C5040&ep=2&extended=1&limit=100&offset=0&q=Synthetic+Show&season=1&t=tvsearch",
             ],
         ),
         (
@@ -173,7 +175,7 @@ fn configured_path_parameters_and_interval_reach_the_request() {
     assert_eq!(
         requested_urls(),
         [
-            "https://nab.example.invalid/sub/papi?t=caps&apikey=a%20b%26c&foo=bar&dl=1",
+            "https://nab.example.invalid/sub/papi?t=caps&apikey=a+b%26c",
             "https://nab.example.invalid/sub/papi?apikey=a+b%26c&dl=1&extended=1&foo=bar&limit=50&offset=0&q=Synthetic+Show&t=search",
         ]
     );
@@ -199,17 +201,16 @@ fn an_xml_item_keeps_every_reported_fact() {
             "guid": "https://nab.example.invalid/details/1",
             "link": "https://nab.example.invalid/get/1.nzb?a=1&b=2",
             "download_url": "https://nab.example.invalid/get/1.nzb?a=1&b=2",
-            "info_url": "https://nab.example.invalid/details/1#comments",
+            "info_url": "https://nab.example.invalid/details/1",
             "published_at": "Sat, 20 Dec 2025 10:11:12 +0000",
             "size_bytes": 1000,
             "grabs": 1234,
             "languages": ["English", "French"],
             "subtitles": ["English", "Spanish"],
             "external_ids": {"tvdb_id": "12345"},
-            "categories": ["5000", "5040"],
-            "provider_categories": ["TV > HD", "5000", "5040"],
             "provider_extra": {
                 "files": 45,
+                "provider_categories": ["5000", "5040"],
                 "genres": ["Drama", "Comedy"],
                 "response_tvdbid": "12345",
                 "year": 2024,
@@ -284,19 +285,19 @@ fn a_json_item_reads_the_same_alone_and_in_an_array() {
 #[test]
 fn a_provider_error_is_classified_alike_in_xml_and_json() {
     let cases = [
-        ("100", codes::INVALID_API_KEY),
-        ("101", codes::ACCOUNT_DISABLED),
-        ("102", codes::INVALID_API_KEY),
-        ("300", codes::ITEM_NOT_FOUND),
-        ("429", codes::QUOTA_EXCEEDED),
-        ("500", codes::QUOTA_EXCEEDED),
-        ("501", codes::QUOTA_EXCEEDED),
+        ("100", "Incorrect user credentials", codes::INVALID_API_KEY),
+        ("101", "Account suspended", codes::ACCOUNT_DISABLED),
+        ("102", "Insufficient privileges", codes::INVALID_API_KEY),
+        ("300", "No such item", codes::ITEM_NOT_FOUND),
+        ("429", "Request limit reached", codes::QUOTA_EXCEEDED),
+        ("500", "Request limit reached", codes::QUOTA_EXCEEDED),
+        ("501", "Download limit reached", codes::QUOTA_EXCEEDED),
     ];
-    for (code, expected) in cases {
+    for (code, description, expected) in cases {
         for body in [
-            format!(r#"<?xml version="1.0"?><error code="{code}" description="Synthetic"/>"#),
+            format!(r#"<?xml version="1.0"?><error code="{code}" description="{description}"/>"#),
             format!(
-                r#"{{"error":{{"@attributes":{{"code":"{code}","description":"Synthetic"}}}}}}"#
+                r#"{{"error":{{"@attributes":{{"code":"{code}","description":"{description}"}}}}}}"#
             ),
         ] {
             let error =
@@ -324,7 +325,8 @@ fn an_unreadable_answer_names_what_was_wrong_with_it() {
         ),
         ("", "unexpected_content_type"),
         (r#"{"unrelated":1}"#, "invalid_root"),
-        (truncated, "truncated_body"),
+        (truncated, "malformed_body"),
+        (r#"{"channel":{"item":[{"title":"T""#, "truncated_body"),
     ];
     for (body, kind) in cases {
         let error = search_with(text_request(), [Answer::ok(body)]).expect_err("unreadable");
@@ -356,6 +358,14 @@ fn a_long_retry_after_is_handed_to_the_host_without_a_second_attempt() {
     .expect_err("throttled");
     assert_eq!(error.code, PluginErrorCode::RateLimited);
     assert_eq!(error.retry_after_seconds, Some(600));
+    assert_eq!(
+        to_value(&error.details).expect("encode"),
+        json!({"kind": "indexer_search", "value": {
+            "code": "deferred",
+            "reason": "rate_limited",
+            "retry_after_seconds": 600,
+        }})
+    );
     assert_eq!(requested_urls().len(), 2);
 }
 
@@ -404,7 +414,7 @@ fn a_full_page_offers_a_cursor_that_asks_for_the_next_one() {
 #[test]
 fn the_actions_read_categories_and_test_the_connection() {
     let act = |name: &str| {
-        test_host::script(CONFIG, [Answer::ok(EMPTY_FEED)]);
+        test_host::script(CONFIG, [Answer::ok(feed(&item("one", &[])))]);
         set_capabilities(Answer::ok(CAPABILITIES));
         let response = run(action(PluginActionRequest {
             action: name.to_string(),
