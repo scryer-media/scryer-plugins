@@ -540,7 +540,10 @@ async fn drive_operation<H: EngineHost>(
                         .await
                         .map_err(session_save_error)?;
                 }
-                last_response = Some(response.clone());
+                // Only a CAPTCHA check reads the last response back.
+                if wants_captcha {
+                    last_response = Some(response.clone());
+                }
                 step = resume(&continuation, ResumeInput::Http(response))?;
             }
             Step::NeedManualInteraction { .. } if wants_captcha => {
