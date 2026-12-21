@@ -14,6 +14,8 @@
 //! honestly (tri-state `can_remove`, richer `DownloadItemState`s, `completed_at`,
 //! rates, content paths) and to execute what the core routes to it.
 
+use scryer_plugin_json::loose::Loose;
+use scryer_plugin_json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -454,10 +456,23 @@ fn truncate(value: &str) -> String {
 /// (`rest_manager.py::error_middleware`, `ApiKeyMiddleware`), so the message is
 /// worth lifting out of the body for `debug_message`.
 fn tribler_error_message(body: &str) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_str(body).ok()?;
-    value
-        .get("error")?
-        .get("message")?
+    scryer_plugin_json::loose_object! {
+        struct ErrorEnvelope<'a> {
+            error: ObjectOr<ErrorBody<'a>> = "error"
+        }
+    }
+    scryer_plugin_json::loose_object! {
+        struct ErrorBody<'a> {
+            message: Loose<'a> = "message"
+        }
+    }
+    let envelope = scryer_plugin_json::from_str::<ObjectOr<ErrorEnvelope<'_>>>(body)
+        .ok()?
+        .into_object()?;
+    envelope
+        .error?
+        .into_object()?
+        .message?
         .as_str()
         .map(str::to_string)
 }
@@ -1484,7 +1499,7 @@ fn request_ignoring_missing(
 }
 
 fn parse_json<T: DeserializeOwned>(body: &str) -> Result<T, PluginError> {
-    serde_json::from_str(body).map_err(|error| {
+    scryer_plugin_json::from_str(body).map_err(|error| {
         // An HTML page where the REST API should answer is a proxy or web UI
         // at this address, not Tribler's API.
         let code = if body.trim_start().starts_with('<') {
@@ -1765,6 +1780,41 @@ fn is_localhost_url(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tribler_error_messages_read_as_before() {
+        assert_eq!(
+            tribler_error_message(r#"{"error":{"handled":true,"message":"Synthetic failure"}}"#)
+                .as_deref(),
+            Some("Synthetic failure")
+        );
+        // A repeated member keeps its last value, at either level.
+        assert_eq!(
+            tribler_error_message(r#"{"error":{"message":"old","message":"new"}}"#).as_deref(),
+            Some("new")
+        );
+        assert_eq!(
+            tribler_error_message(r#"{"error":{"message":"old"},"error":"plain"}"#),
+            None
+        );
+        assert_eq!(
+            tribler_error_message(r#"{"error":{"message":"esc\"aped"}}"#).as_deref(),
+            Some("esc\"aped")
+        );
+        for body in [
+            r#"{"error":{"message":5}}"#,
+            r#"{"error":{"message":null}}"#,
+            r#"{"error":{}}"#,
+            r#"{"error":"text"}"#,
+            r#"{"error":null}"#,
+            r#"["error"]"#,
+            "Internal Server Error",
+            "",
+        ] {
+            assert_eq!(tribler_error_message(body), None, "{body}");
+            assert_eq!(error_detail(body), truncate(body), "{body}");
+        }
+    }
 
     const NOW: i64 = 1_700_000_000;
 
@@ -2133,7 +2183,7 @@ mod tests {
     /// payload; 8.x nests it under `libtorrent`.
     #[test]
     fn the_save_as_root_is_read_from_either_settings_layout() {
-        let eight: TriblerSettings = serde_json::from_str(
+        let eight: TriblerSettings = scryer_plugin_json::from_str(
             r#"{"libtorrent":{"download_defaults":{"saveas":"/eight","seeding_mode":"ratio"}}}"#,
         )
         .expect("8.x settings");
@@ -2143,7 +2193,7 @@ mod tests {
             Some("ratio")
         );
 
-        let seven: TriblerSettings = serde_json::from_str(
+        let seven: TriblerSettings = scryer_plugin_json::from_str(
             r#"{"download_defaults":{"saveas":"/seven/","seeding_mode":"time"}}"#,
         )
         .expect("7.x settings");
@@ -2228,13 +2278,13 @@ mod tests {
     #[test]
     fn seven_x_transfer_counters_are_read_as_fallbacks() {
         let seven: TriblerDownload =
-            serde_json::from_str(r#"{"ratio":1.25,"total_up":10,"total_down":20}"#)
+            scryer_plugin_json::from_str(r#"{"ratio":1.25,"total_up":10,"total_down":20}"#)
                 .expect("7.x download");
         assert_eq!(seven.seed_ratio(), Some(1.25));
         assert_eq!(seven.uploaded_bytes(), Some(10));
         assert_eq!(seven.downloaded_bytes(), Some(20));
 
-        let eight: TriblerDownload = serde_json::from_str(
+        let eight: TriblerDownload = scryer_plugin_json::from_str(
             r#"{"all_time_ratio":2.5,"all_time_upload":30,"all_time_download":40,"total_down":1}"#,
         )
         .expect("8.x download");
