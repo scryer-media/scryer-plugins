@@ -1036,7 +1036,64 @@ fn call_value(
 ) -> DelugeResult<serde_json::Value> {
     let cookie = authenticate(config, false)?;
     let response = raw_call(config, method, params.clone(), Some(cookie.clone()))?;
-    let parsed = parse_rpc(&response.body_text)?;
+    finish_call(config, method, params, &response.body_text)
+}
+
+/// [`call_value`] with the result read straight into `T` in one pass. An
+/// answer that pass refuses (an error member, a missing or unreadable result)
+/// goes through [`call_value`]'s handling of that same answer, and `read`
+/// turns its result into `T` exactly as before.
+fn call_typed<T: for<'de> Deserialize<'de>>(
+    config: &DelugeConfig,
+    method: &str,
+    params: serde_json::Value,
+    read: impl FnOnce(serde_json::Value) -> DelugeResult<T>,
+) -> DelugeResult<T> {
+    let cookie = authenticate(config, false)?;
+    let response = raw_call(config, method, params.clone(), Some(cookie))?;
+    decode_answer(config, method, params, &response.body_text, read)
+}
+
+fn decode_answer<T: for<'de> Deserialize<'de>>(
+    config: &DelugeConfig,
+    method: &str,
+    params: serde_json::Value,
+    body_text: &str,
+    read: impl FnOnce(serde_json::Value) -> DelugeResult<T>,
+) -> DelugeResult<T> {
+    if let Some(result) = read_typed_answer(body_text) {
+        return Ok(result);
+    }
+    read(finish_call(config, method, params, body_text)?)
+}
+
+/// The result of a successful JSON-RPC answer, when it decodes as `T`.
+fn read_typed_answer<T: for<'de> Deserialize<'de>>(body: &str) -> Option<T> {
+    #[derive(Deserialize)]
+    struct TypedAnswer<T> {
+        #[serde(default = "Option::default")]
+        result: Option<T>,
+        #[serde(default)]
+        error: Option<DelugeError>,
+    }
+    match scryer_plugin_json::from_str::<TypedAnswer<T>>(body) {
+        Ok(TypedAnswer {
+            result: Some(result),
+            error: None,
+        }) => Some(result),
+        Ok(_) | Err(_) => None,
+    }
+}
+
+/// The rest of [`call_value`] once the first answer is in: an error member
+/// re-authenticates once and retries.
+fn finish_call(
+    config: &DelugeConfig,
+    method: &str,
+    params: serde_json::Value,
+    body_text: &str,
+) -> DelugeResult<serde_json::Value> {
+    let parsed = parse_rpc(body_text)?;
     let Some(error) = parsed.error else {
         return Ok(parsed.result);
     };
@@ -1318,19 +1375,23 @@ fn list_torrents(config: &DelugeConfig) -> DelugeResult<Vec<DelugeTorrent>> {
     // need not be the configured one, so filtering on it hid Scryer's own torrents;
     // scoping happens client-side in `torrent_in_feedback_scope`. The cost is that an
     // unscoped poll carries every torrent in the session, not just Scryer's.
-    let response = call_value(
+    let update: UpdateUiResult = call_typed(
         config,
         "web.update_ui",
         serde_json::json!([REQUIRED_PROPERTIES, serde_json::Map::new()]),
+        read_update_ui,
     )?;
-    let update: UpdateUiResult = serde_json::from_value(response).map_err(|error| {
+    Ok(update.torrents.into_values().collect())
+}
+
+fn read_update_ui(response: serde_json::Value) -> DelugeResult<UpdateUiResult> {
+    serde_json::from_value(response).map_err(|error| {
         DelugeFailure::new(
             codes::INVALID_RESPONSE,
             "Deluge returned a torrent listing Scryer could not parse",
         )
         .with_detail(error.to_string())
-    })?;
-    Ok(update.torrents.into_values().collect())
+    })
 }
 
 /// Sonarr skips hashless/nameless torrents and, once per instance, reconnects the web
@@ -2032,8 +2093,82 @@ fn is_localhost_url(url: &str) -> bool {
 }
 
 #[cfg(test)]
+mod measure_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_ui_answers_read_as_before() {
+        let read = |body: &str| -> DelugeResult<Vec<(String, String, i64)>> {
+            let update = decode_answer(
+                &test_config(),
+                "web.update_ui",
+                serde_json::json!([]),
+                body,
+                read_update_ui,
+            )?;
+            let mut rows: Vec<(String, String, i64)> = update
+                .torrents
+                .into_iter()
+                .map(|(key, torrent)| (key, torrent.name, torrent.size))
+                .collect();
+            rows.sort();
+            Ok(rows)
+        };
+        assert_eq!(
+            read(r#"{"id":1,"result":{"connected":true,"torrents":{"b":{"name":"Synthetic.B","total_size":1,"extra":[{"x":null}]},"a":{"name":"Synthetic.A"}},"stats":{}},"error":null}"#)
+                .unwrap(),
+            [
+                ("a".to_string(), "Synthetic.A".to_string(), 0),
+                ("b".to_string(), "Synthetic.B".to_string(), 1),
+            ]
+        );
+        // A torrent key repeated keeps its last torrent; a member repeated
+        // inside a torrent keeps its last value.
+        assert_eq!(
+            read(
+                r#"{"result":{"torrents":{"a":{"name":"Old"},"a":{"name":"New","name":"Newest"}}}}"#
+            )
+            .unwrap(),
+            [("a".to_string(), "Newest".to_string(), 0)]
+        );
+        assert_eq!(read(r#"{"result":{}}"#).unwrap(), []);
+        assert_eq!(
+            read(r#"{"result":{"torrents":{}},"error":null}"#).unwrap(),
+            []
+        );
+
+        let failure = read(r#"{"result":null,"error":null}"#).unwrap_err();
+        assert_eq!(failure.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        assert_eq!(
+            failure.message,
+            "Deluge returned a torrent listing Scryer could not parse"
+        );
+        assert_eq!(
+            failure.detail.as_deref(),
+            Some("invalid type: null, expected struct UpdateUiResult")
+        );
+        let failure = read(r#"{"result":{"torrents":{"a":{"total_size":"9"}}}}"#).unwrap_err();
+        assert_eq!(
+            failure.detail.as_deref(),
+            Some("invalid type: string \"9\", expected i64")
+        );
+        let failure = read(r#"{"result":[1]}"#).unwrap_err();
+        assert_eq!(failure.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        let failure =
+            read(r#"{"error":{"code":5,"message":"Unknown method"},"result":null}"#).unwrap_err();
+        assert_eq!(
+            failure.detail.as_deref(),
+            Some("json-rpc error code 5: Unknown method")
+        );
+        let failure = read("<html>").unwrap_err();
+        assert_eq!(
+            failure.code,
+            PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
+        );
+    }
 
     #[test]
     fn a_stored_empty_category_means_none_and_only_an_absent_one_takes_the_default() {
@@ -3038,7 +3173,7 @@ mod tests {
         .expect("add request fixture")
     }
 
-    fn test_config() -> DelugeConfig {
+    pub(crate) fn test_config() -> DelugeConfig {
         DelugeConfig {
             json_url: "http://localhost:8112/json".to_string(),
             password: "deluge".to_string(),
