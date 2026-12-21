@@ -4503,16 +4503,23 @@ fn nab_engine_sdk_violations(repo_root: &Path) -> Result<Vec<String>> {
                 continue;
             }
 
-            let patched = manifest
+            let patch = manifest
                 .get("patch")
                 .and_then(|patch| patch.get(NAB_ENGINE_REPOSITORY))
-                .and_then(|patch| patch.get(PLUGIN_SDK_CRATE))
-                .is_some();
-            if !patched {
-                violations.push(format!(
+                .and_then(|patch| patch.get(PLUGIN_SDK_CRATE));
+            match patch.map(|version| version.as_str()) {
+                None => violations.push(format!(
                     "{crate_path}/Cargo.toml has no {PLUGIN_SDK_CRATE} entry under \
                      [patch.\"{NAB_ENGINE_REPOSITORY}\"]"
-                ));
+                )),
+                // A range fails to resolve once it matches two releases.
+                Some(version) if !version.is_some_and(|version| version.starts_with('=')) => {
+                    violations.push(format!(
+                        "{crate_path}/Cargo.toml must patch {PLUGIN_SDK_CRATE} to one exact \
+                         version"
+                    ));
+                }
+                Some(_) => {}
             }
 
             let lock_path = crate_dir.join("Cargo.lock");
@@ -4597,6 +4604,19 @@ fn run_plugin_validate_all(ctx: &TaskContext, scope: &CiScopeArgs) -> Result<()>
     Ok(())
 }
 
+/// Moves a plugin to an SDK version, and with it the SDK its Nab engine is
+/// sent to, so the plugin keeps one SDK.
+fn set_plugin_sdk_version(manifest: &mut DocumentMut, version: &str) {
+    manifest["dependencies"][PLUGIN_SDK_CRATE] = value(version);
+    if let Some(patch) = manifest
+        .get_mut("patch")
+        .and_then(|patch| patch.get_mut(NAB_ENGINE_REPOSITORY))
+        .and_then(|patch| patch.get_mut(PLUGIN_SDK_CRATE))
+    {
+        *patch = value(format!("={version}"));
+    }
+}
+
 fn run_sdk_bump(ctx: &TaskContext, version: &str) -> Result<()> {
     step(format!("Bumping scryer-plugin-sdk dependency to {version}"));
     Version::parse(version).with_context(|| format!("invalid SDK version {version}"))?;
@@ -4606,7 +4626,7 @@ fn run_sdk_bump(ctx: &TaskContext, version: &str) -> Result<()> {
         let mut doc = fs::read_to_string(&manifest_path)?
             .parse::<DocumentMut>()
             .with_context(|| format!("failed to parse {}", manifest_path.display()))?;
-        doc["dependencies"]["scryer-plugin-sdk"] = value(version);
+        set_plugin_sdk_version(&mut doc, version);
         fs::write(&manifest_path, doc.to_string())?;
         ensure_lockfile(ctx, &dir)?;
         refresh_lockfile(ctx, &dir)?;
@@ -9825,7 +9845,7 @@ mod tests {
     #[test]
     fn nab_engine_guard_reports_missing_patches_and_second_sdks() {
         const PATCH: &str = "[patch.\"https://github.com/scryer-media/scryer.git\"]\n\
-                             scryer-plugin-sdk = \"3.20.0\"\n";
+                             scryer-plugin-sdk = \"=3.20.0\"\n";
         const COMMON: &str = "[dependencies]\nnewznab-common = { path = \"../newznab-common\" }\n";
         const SDK: &str = "[[package]]\nname = \"scryer-plugin-sdk\"\nversion = \"3.20.0\"\n";
         let repo = tempfile::tempdir().expect("create temp repo");
@@ -9845,6 +9865,11 @@ mod tests {
             Vec::<String>::new()
         );
 
+        add(
+            "indexers/ranged",
+            &format!("{COMMON}{}", PATCH.replace("\"=3", "\"3")),
+            Some(SDK),
+        );
         add("indexers/unpatched", COMMON, Some(&format!("{SDK}{SDK}")));
         add(
             "subtitles/unlocked",
@@ -9857,11 +9882,35 @@ mod tests {
         assert_eq!(
             nab_engine_sdk_violations(repo.path()).expect("guard should run"),
             [
+                "indexers/ranged/Cargo.toml must patch scryer-plugin-sdk to one exact version",
                 "indexers/unpatched/Cargo.toml has no scryer-plugin-sdk entry under \
                  [patch.\"https://github.com/scryer-media/scryer.git\"]",
                 "indexers/unpatched/Cargo.lock holds 2 scryer-plugin-sdk packages, expected 1",
                 "subtitles/unlocked has no Cargo.lock",
             ]
+        );
+    }
+
+    #[test]
+    fn an_sdk_bump_moves_the_engine_patch_with_the_dependency() {
+        let bump = |manifest: &str| {
+            let mut manifest = manifest.parse::<DocumentMut>().expect("parses");
+            set_plugin_sdk_version(&mut manifest, "3.23.0");
+            manifest.to_string()
+        };
+        assert_eq!(
+            bump(
+                "[dependencies]\nscryer-plugin-sdk = \"3.20.0\"\n\n\
+                 [patch.\"https://github.com/scryer-media/scryer.git\"]\n\
+                 scryer-plugin-sdk = \"=3.20.0\"\n"
+            ),
+            "[dependencies]\nscryer-plugin-sdk = \"3.23.0\"\n\n\
+             [patch.\"https://github.com/scryer-media/scryer.git\"]\n\
+             scryer-plugin-sdk = \"=3.23.0\"\n"
+        );
+        assert_eq!(
+            bump("[dependencies]\nscryer-plugin-sdk = \"3.20.0\"\n"),
+            "[dependencies]\nscryer-plugin-sdk = \"3.23.0\"\n"
         );
     }
 
