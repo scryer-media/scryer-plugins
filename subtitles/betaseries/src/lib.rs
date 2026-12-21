@@ -474,7 +474,7 @@ async fn episode_listing(
     };
     let response = get(&url, Some(key)).await?;
     let body = response.body();
-    let parsed = serde_json::from_slice::<EpisodesResponse>(&body).ok();
+    let parsed = scryer_plugin_json::from_slice::<EpisodesResponse>(&body).ok();
     let error_codes = parsed
         .as_ref()
         .map(|parsed| error_codes(&parsed.errors))

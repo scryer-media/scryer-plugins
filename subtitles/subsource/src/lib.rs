@@ -1018,7 +1018,7 @@ async fn get_json<T: serde::de::DeserializeOwned>(key: &str, url: &str) -> Resul
 /// A JSON answer, refused when SubSource says `"success": false`.
 fn parse_payload<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Failure> {
     let value: serde_json::Value =
-        serde_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
+        scryer_plugin_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
             detail: format!("{error}"),
         })?;
     if value.get("success").and_then(serde_json::Value::as_bool) == Some(false) {
@@ -1087,7 +1087,7 @@ impl RateWindow {
 
 /// The `retryAfter` seconds a `429` body carries.
 fn body_retry_after(response: &HttpResponse) -> Option<i64> {
-    let value: serde_json::Value = serde_json::from_slice(&response.body()).ok()?;
+    let value: serde_json::Value = scryer_plugin_json::from_slice(&response.body()).ok()?;
     let seconds = value.get("retryAfter")?.as_f64()?;
     (seconds.is_finite() && seconds > 0.0).then(|| seconds.ceil() as i64)
 }

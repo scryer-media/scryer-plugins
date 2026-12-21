@@ -711,7 +711,7 @@ fn error_name(body: &Value) -> Option<&str> {
 }
 
 fn response_error_name(response: &PluginHttpResponse) -> Option<String> {
-    let body: Value = serde_json::from_slice(&response.body).ok()?;
+    let body: Value = scryer_plugin_json::from_slice(&response.body).ok()?;
     error_name(&body).map(str::to_string)
 }
 

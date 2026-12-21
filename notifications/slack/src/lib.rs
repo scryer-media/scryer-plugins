@@ -1575,7 +1575,7 @@ fn classify_response(
 fn slack_detail(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
     let text = text.trim();
-    if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text)
+    if let Ok(Value::Object(map)) = scryer_plugin_json::from_str::<Value>(text)
         && let Some(error) = map
             .get("error")
             .and_then(Value::as_str)

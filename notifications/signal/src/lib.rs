@@ -1613,7 +1613,7 @@ fn probe_about(settings: &Settings) -> Vec<String> {
 /// `client.About` (`src/client/client.go`): `{versions, build, mode, version,
 /// capabilities}`.
 fn about_warnings(body: &[u8]) -> Vec<String> {
-    let Ok(Value::Object(about)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(about)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return vec![
             "GET /v1/about did not answer with signal-cli-rest-api version information: check that the server URL points at a signal-cli-rest-api server".to_string(),
         ];
@@ -1695,7 +1695,7 @@ impl SignalBody {
 
 fn parse_signal_body(body: &[u8]) -> SignalBody {
     let raw = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return SignalBody {
             raw,
             ..SignalBody::default()

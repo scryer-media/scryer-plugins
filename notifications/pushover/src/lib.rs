@@ -1647,7 +1647,7 @@ impl PushoverBody {
 
 fn parse_pushover_body(body: &[u8]) -> PushoverBody {
     let text = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return PushoverBody {
             raw: Some(text),
             ..PushoverBody::default()

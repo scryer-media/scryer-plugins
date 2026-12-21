@@ -367,9 +367,10 @@ fn parse_login(body: &[u8]) -> Result<String, Failure> {
         #[serde(default)]
         access_token: Option<String>,
     }
-    let dto: LoginDto = serde_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
-        detail: error.to_string(),
-    })?;
+    let dto: LoginDto =
+        scryer_plugin_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
+            detail: error.to_string(),
+        })?;
     dto.access_token
         .map(|token| token.trim().to_string())
         .filter(|token| !token.is_empty())
@@ -491,7 +492,7 @@ async fn search(
         return Err(failure);
     }
     let dto: SearchDto =
-        serde_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
+        scryer_plugin_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
             detail: error.to_string(),
         })?;
     Ok(to_candidates(

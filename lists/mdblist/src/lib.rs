@@ -281,7 +281,7 @@ fn check_mdblist_status(
 }
 
 fn daily_limit_spent(response: &scryer_plugin_sdk::host::PluginHttpResponse) -> bool {
-    serde_json::from_slice::<Value>(&response.body)
+    scryer_plugin_json::from_slice::<Value>(&response.body)
         .ok()
         .and_then(|body| {
             body.get("error")

@@ -859,7 +859,7 @@ async fn pace() -> Result<(), Failure> {
 async fn get_json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T, Failure> {
     let response = get(url, "application/json").await?;
     classify_status(&response)?;
-    serde_json::from_slice(&response.body()).map_err(|error| Failure::InvalidResponse {
+    scryer_plugin_json::from_slice(&response.body()).map_err(|error| Failure::InvalidResponse {
         detail: format!("{url}: {error}"),
     })
 }

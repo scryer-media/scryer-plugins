@@ -1634,7 +1634,7 @@ fn classify_response(
 }
 
 fn delivery_id(body: &[u8]) -> Option<String> {
-    serde_json::from_slice::<Value>(body)
+    scryer_plugin_json::from_slice::<Value>(body)
         .ok()?
         .get("id")?
         .as_str()
@@ -1644,7 +1644,7 @@ fn delivery_id(body: &[u8]) -> Option<String> {
 /// Discord's 429 body carries `retry_after` in **seconds** (a float); the
 /// `Retry-After` and `X-RateLimit-Reset-After` headers say the same thing.
 fn retry_after_seconds(headers: &BTreeMap<String, String>, body: &[u8]) -> Option<i64> {
-    let from_body = serde_json::from_slice::<Value>(body)
+    let from_body = scryer_plugin_json::from_slice::<Value>(body)
         .ok()
         .and_then(|value| value.get("retry_after").and_then(Value::as_f64));
     let seconds = from_body
@@ -1670,7 +1670,7 @@ fn header<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option<&'a s
 fn discord_detail(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
     let text = text.trim();
-    if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text) {
+    if let Ok(Value::Object(map)) = scryer_plugin_json::from_str::<Value>(text) {
         let message = map
             .get("message")
             .and_then(Value::as_str)

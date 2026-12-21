@@ -375,9 +375,10 @@ async fn session(credentials: &Credentials, renew: bool) -> Result<Session, Fail
 }
 
 fn parse_token(body: &[u8], username: &str, now_ms: u64) -> Result<Session, Failure> {
-    let dto: TokenDto = serde_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
-        detail: error.to_string(),
-    })?;
+    let dto: TokenDto =
+        scryer_plugin_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
+            detail: error.to_string(),
+        })?;
     let token = dto
         .token
         .map(|token| token.trim().to_string())
@@ -584,7 +585,7 @@ async fn search(
             return Err(failure);
         }
         let dto: SearchDto =
-            serde_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
+            scryer_plugin_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
                 detail: error.to_string(),
             })?;
         let rows = dto.results.unwrap_or_default();

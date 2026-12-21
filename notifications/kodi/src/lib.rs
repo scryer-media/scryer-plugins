@@ -1479,7 +1479,7 @@ fn classify_response(
     settings: &Settings,
 ) -> CallOutcome {
     let raw = String::from_utf8_lossy(body).to_string();
-    let parsed: Option<Value> = serde_json::from_slice::<Value>(body)
+    let parsed: Option<Value> = scryer_plugin_json::from_slice::<Value>(body)
         .ok()
         .filter(Value::is_object);
     let quoted = quoted_body(&raw, status);

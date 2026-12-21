@@ -731,7 +731,7 @@ fn parse_json<T: serde::de::DeserializeOwned>(status: u16, body: &[u8]) -> Resul
         return Err(failure);
     }
     let value: serde_json::Value =
-        serde_json::from_slice(body).map_err(|_| Failure::InvalidResponse {
+        scryer_plugin_json::from_slice(body).map_err(|_| Failure::InvalidResponse {
             detail: debug_text(body),
         })?;
     // The body repeats the HTTP status; a 200 that says otherwise is read by

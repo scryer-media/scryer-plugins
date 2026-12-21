@@ -1078,7 +1078,7 @@ struct ApiError {
 impl ApiError {
     fn parse(body: &[u8]) -> Self {
         let raw = String::from_utf8_lossy(body).trim().to_string();
-        let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+        let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
             return Self {
                 raw,
                 ..Self::default()
@@ -1202,7 +1202,7 @@ fn with_retry_after(error: PluginError, retry_after: Option<i64>) -> PluginError
 fn classify_push(target: &Target, reply: &Reply, now: Option<i64>) -> Outcome {
     let status = reply.status;
     if (200..300).contains(&status) {
-        let iden = serde_json::from_slice::<Value>(&reply.body)
+        let iden = scryer_plugin_json::from_slice::<Value>(&reply.body)
             .ok()
             .and_then(|body| body.get("iden").and_then(Value::as_str).map(str::to_string));
         return Outcome::Delivered {
@@ -1635,7 +1635,7 @@ fn list_devices(
                 DeviceListError::Rejected(reply.status, retry_after_header(&reply.headers), detail)
             });
         }
-        let body: Value = serde_json::from_slice(&reply.body).map_err(|error| {
+        let body: Value = scryer_plugin_json::from_slice(&reply.body).map_err(|error| {
             DeviceListError::Unreadable(format!("unreadable device list: {error}"))
         })?;
         for device in body

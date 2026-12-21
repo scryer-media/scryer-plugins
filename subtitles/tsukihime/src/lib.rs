@@ -1309,7 +1309,7 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     let _ = sync_rate_limit_from_headers(path, &response.headers);
     match response.status {
         200..=299 => {
-            serde_json::from_slice(&response.body).map_err(|error| invalid_response(&error))
+            scryer_plugin_json::from_slice(&response.body).map_err(|error| invalid_response(&error))
         }
         404 => Err(TsukihimeError::NotFound),
         429 => {

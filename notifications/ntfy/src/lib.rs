@@ -2030,7 +2030,7 @@ fn probe_health(server: &str, headers: &[(String, String)]) -> Vec<String> {
             "GET {server}{HEALTH_PATH} answered HTTP {status}: check that server_url points at an ntfy server"
         )];
     }
-    match serde_json::from_slice::<Value>(&response.body())
+    match scryer_plugin_json::from_slice::<Value>(&response.body())
         .ok()
         .and_then(|body| body.get("healthy").and_then(Value::as_bool))
     {
@@ -2087,7 +2087,7 @@ impl NtfyBody {
 
 fn parse_ntfy_body(body: &[u8]) -> NtfyBody {
     let raw = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return NtfyBody {
             raw,
             ..NtfyBody::default()

@@ -317,10 +317,11 @@ fn servers() -> Result<serde_json::Value, Error> {
         )));
     }
 
-    let resources: serde_json::Value = serde_json::from_slice(&response.body()).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "plex.tv answered the server discovery with something unreadable",
-    )?;
+    let resources: serde_json::Value = scryer_plugin_json::from_slice(&response.body())
+        .or_plugin_error(
+            codes::INVALID_RESPONSE,
+            "plex.tv answered the server discovery with something unreadable",
+        )?;
     let options = resources
         .as_array()
         .into_iter()
@@ -372,10 +373,11 @@ fn plex_auth_token(pin_id: i64) -> Result<String, Error> {
         return Err(structured_plugin_error(error));
     }
 
-    let value: serde_json::Value = serde_json::from_slice(&response.body()).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "plex.tv answered the sign-in lookup with something unreadable",
-    )?;
+    let value: serde_json::Value = scryer_plugin_json::from_slice(&response.body())
+        .or_plugin_error(
+            codes::INVALID_RESPONSE,
+            "plex.tv answered the sign-in lookup with something unreadable",
+        )?;
     Ok(string_member(&value, &["authToken", "auth_token"]).unwrap_or_default())
 }
 
@@ -514,7 +516,7 @@ fn supports_partial_refresh() -> bool {
     if !(200..300).contains(&response.status_code()) {
         return false;
     }
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&response.body()) else {
+    let Ok(value) = scryer_plugin_json::from_slice::<serde_json::Value>(&response.body()) else {
         return false;
     };
     value
@@ -613,10 +615,11 @@ fn plex_sections(section_types: &[&str]) -> Result<Vec<PlexSection>, Error> {
         )));
     }
 
-    let value: serde_json::Value = serde_json::from_slice(&response.body()).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "Plex answered the library section lookup with something unreadable",
-    )?;
+    let value: serde_json::Value = scryer_plugin_json::from_slice(&response.body())
+        .or_plugin_error(
+            codes::INVALID_RESPONSE,
+            "Plex answered the library section lookup with something unreadable",
+        )?;
     Ok(parse_plex_sections(&value, section_types))
 }
 

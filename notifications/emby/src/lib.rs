@@ -645,7 +645,7 @@ fn execute_media_refresh(
             build_item_lookup_request(lookup, config),
             "Emby item lookup",
         )?;
-        let value: serde_json::Value = serde_json::from_slice(&body).map_err(|error| {
+        let value: serde_json::Value = scryer_plugin_json::from_slice(&body).map_err(|error| {
             plugin_error(
                 codes::INVALID_RESPONSE,
                 "Emby answered the item lookup with a body that is not valid JSON",

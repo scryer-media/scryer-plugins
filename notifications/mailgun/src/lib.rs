@@ -1462,7 +1462,7 @@ impl MailgunBody {
 
 fn parse_mailgun_body(body: &[u8]) -> MailgunBody {
     let text = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return MailgunBody {
             raw: Some(text),
             ..MailgunBody::default()
@@ -1707,7 +1707,7 @@ fn probe_domain(settings: &Settings) -> Vec<String> {
     }
 
     let body = response.body();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(&body) else {
         return warnings;
     };
     let state = map

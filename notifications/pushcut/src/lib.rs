@@ -1565,7 +1565,7 @@ fn verify_devices(settings: &Settings, warnings: &mut Vec<String>) -> Result<(),
 /// `GetDevices`/`GetNotifications`). `None` means the body was not that shape,
 /// which is a reason to skip the check rather than to fail it.
 fn id_list(body: &[u8]) -> Option<Vec<String>> {
-    let Ok(Value::Array(entries)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Array(entries)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return None;
     };
     Some(
@@ -1620,7 +1620,7 @@ impl PushcutBody {
 
 fn parse_body(body: &[u8]) -> PushcutBody {
     let text = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return PushcutBody {
             raw: Some(text),
             ..PushcutBody::default()

@@ -965,7 +965,7 @@ async fn get_api<T: serde::de::DeserializeOwned>(token: &str, url: &str) -> Resu
 }
 
 fn parse_api<T: serde::de::DeserializeOwned>(http_status: u16, body: &[u8]) -> Result<T, Failure> {
-    let value = serde_json::from_slice::<serde_json::Value>(body).ok();
+    let value = scryer_plugin_json::from_slice::<serde_json::Value>(body).ok();
     let api_status = value
         .as_ref()
         .and_then(|value| value.get("status"))

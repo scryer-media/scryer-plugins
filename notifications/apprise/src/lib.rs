@@ -1364,7 +1364,7 @@ impl AppriseBody {
 
 fn parse_apprise_body(body: &[u8]) -> AppriseBody {
     let raw = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return AppriseBody {
             raw,
             ..AppriseBody::default()
@@ -1586,7 +1586,7 @@ fn probe_server(settings: &Settings) -> Vec<String> {
 /// max_attachments, attach_size, status}`, `200` healthy and `417` not.
 fn status_warnings(status: u16, body: &[u8], settings: &Settings) -> Vec<String> {
     let mut warnings = Vec::new();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return vec![format!(
             "GET {}/status did not answer with Apprise API health information (HTTP {status}): check that server_url points at apprise-api",
             settings.server
@@ -1660,7 +1660,7 @@ fn tag_warnings(status: u16, body: &[u8], tags: &[String]) -> Vec<String> {
     if status != 200 {
         return Vec::new();
     }
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return Vec::new();
     };
     let Some(known) = map.get("tags").and_then(Value::as_array) else {

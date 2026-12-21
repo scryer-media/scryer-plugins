@@ -960,7 +960,7 @@ impl<H: ListHttp> Client<'_, H> {
 
 /// TMDb's own `status_code`, carried in an error body.
 fn tmdb_status_code(response: &PluginHttpResponse) -> Option<i64> {
-    serde_json::from_slice::<Value>(&response.body)
+    scryer_plugin_json::from_slice::<Value>(&response.body)
         .ok()
         .and_then(|body| body.get("status_code").and_then(Value::as_i64))
 }

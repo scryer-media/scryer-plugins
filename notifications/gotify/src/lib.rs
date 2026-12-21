@@ -1539,7 +1539,7 @@ fn probe_server(server: &str, markdown: bool) -> Vec<String> {
 
 /// `VersionInfo.version` from `GET /version`.
 fn parse_version(body: &[u8]) -> Option<String> {
-    serde_json::from_slice::<Value>(body)
+    scryer_plugin_json::from_slice::<Value>(body)
         .ok()?
         .get("version")?
         .as_str()
@@ -1605,7 +1605,7 @@ impl GotifyBody {
 
 fn parse_gotify_body(body: &[u8]) -> GotifyBody {
     let raw = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return GotifyBody {
             raw,
             ..GotifyBody::default()

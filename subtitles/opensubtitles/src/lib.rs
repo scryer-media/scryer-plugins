@@ -597,7 +597,7 @@ impl SearchTransport for ApiTransport<'_> {
         if response.status_code() >= 400 {
             return Err(http_error(self.config, "search", &response));
         }
-        let body: SearchResponse = serde_json::from_slice(&response.body())
+        let body: SearchResponse = scryer_plugin_json::from_slice(&response.body())
             .map_err(|error| format!("OpenSubtitles search parse error: {error}"))?;
         Ok(body
             .data
@@ -614,7 +614,7 @@ impl SearchTransport for ApiTransport<'_> {
         if response.status_code() >= 400 {
             return Err(http_error(self.config, "feature lookup", &response));
         }
-        let body: FeatureLookupResponse = serde_json::from_slice(&response.body())
+        let body: FeatureLookupResponse = scryer_plugin_json::from_slice(&response.body())
             .map_err(|error| format!("OpenSubtitles feature lookup parse error: {error}"))?;
         Ok(body.data)
     }
@@ -1240,7 +1240,7 @@ fn download_subtitle_file(
         return Err(download_http_error(config, "download", &response));
     }
 
-    let download: DownloadResponse = serde_json::from_slice(&response.body())
+    let download: DownloadResponse = scryer_plugin_json::from_slice(&response.body())
         .map_err(|error| classify_error(format!("OpenSubtitles download parse error: {error}")))?;
 
     let content_request = HttpRequest::new(&download.link).with_method("GET");
@@ -1353,7 +1353,7 @@ fn ensure_authenticated(config: &OpenSubtitlesConfig) -> Result<(), String> {
         return Err(http_error(config, "login", &response));
     }
 
-    let login: LoginResponse = serde_json::from_slice(&response.body())
+    let login: LoginResponse = scryer_plugin_json::from_slice(&response.body())
         .map_err(|error| format!("OpenSubtitles login parse error: {error}"))?;
     let mut state = runtime_state()
         .lock()

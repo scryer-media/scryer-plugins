@@ -482,7 +482,7 @@ fn fetch_releases(
     if allow_missing && body.is_empty() {
         return Ok(WizdomReleases::default());
     }
-    serde_json::from_slice(&body).map_err(|error| {
+    scryer_plugin_json::from_slice(&body).map_err(|error| {
         Failure::new(
             FailureKind::Unsupported,
             format!("Wizdom JSON parse error: {error}"),
@@ -772,7 +772,7 @@ fn srt_time(value: &str) -> Option<u64> {
 fn http_get_json(label: &str, url: &str) -> Result<Value, Failure> {
     let response = http_get(label, url, "application/json", None)?;
     map_http_status(label, &response)?;
-    serde_json::from_slice(&response.body()).map_err(|error| {
+    scryer_plugin_json::from_slice(&response.body()).map_err(|error| {
         Failure::new(
             FailureKind::Unsupported,
             format!("{label} JSON parse error: {error}"),

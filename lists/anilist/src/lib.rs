@@ -466,7 +466,7 @@ fn classify_response(response: &PluginHttpResponse, what: &str) -> Result<Value,
         }
         _ => {}
     }
-    let parsed = serde_json::from_slice::<Value>(&response.body);
+    let parsed = scryer_plugin_json::from_slice::<Value>(&response.body);
     let body = parsed.as_ref().ok().cloned();
     if let Some(errors) = body
         .as_ref()

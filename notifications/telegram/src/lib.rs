@@ -1326,7 +1326,7 @@ impl TelegramBody {
 }
 
 fn parse_telegram_body(body: &[u8]) -> TelegramBody {
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return TelegramBody {
             description: non_empty(Some(String::from_utf8_lossy(body).to_string()))
                 .map(|text| ellipsize(&text, 500)),

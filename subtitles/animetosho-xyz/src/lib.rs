@@ -649,7 +649,7 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     if response.status_code() >= 400 {
         return Err(http_error("AnimeTosho JSON API", &response));
     }
-    let envelope: ApiEnvelope<T> = serde_json::from_slice(&response.body())
+    let envelope: ApiEnvelope<T> = scryer_plugin_json::from_slice(&response.body())
         .map_err(|error| format!("AnimeTosho JSON parse error: {error}"))?;
     Ok(envelope.data)
 }

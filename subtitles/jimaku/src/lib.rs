@@ -455,7 +455,8 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     path: &str,
 ) -> Result<T, String> {
     let body = api.get(path)?;
-    serde_json::from_slice(&body).map_err(|error| format!("Jimaku JSON parse error: {error}"))
+    scryer_plugin_json::from_slice(&body)
+        .map_err(|error| format!("Jimaku JSON parse error: {error}"))
 }
 
 fn search_subtitles_inner(

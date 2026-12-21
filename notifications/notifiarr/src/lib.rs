@@ -2130,7 +2130,7 @@ fn parse_notifiarr_body(body: &[u8]) -> NotifiarrBody {
         detail: (!text.is_empty()).then(|| clamp(text, 500).0),
     };
 
-    let Ok(value) = serde_json::from_str::<Value>(text) else {
+    let Ok(value) = scryer_plugin_json::from_str::<Value>(text) else {
         return non_json();
     };
     if !value.is_object() {

@@ -817,7 +817,7 @@ fn http_get_json(url: &str) -> Result<SubdlSearchResponse, Failure> {
 
     map_http_status("Subdl search", &response)?;
     let parsed: SubdlSearchResponse =
-        serde_json::from_slice(&response.body()).map_err(|error| {
+        scryer_plugin_json::from_slice(&response.body()).map_err(|error| {
             Failure::new(
                 FailureKind::Unsupported,
                 format!("Subdl JSON parse error: {error}"),
