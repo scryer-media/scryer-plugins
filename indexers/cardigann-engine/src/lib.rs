@@ -25,6 +25,7 @@ mod info_text;
 #[cfg(test)]
 mod risk;
 mod runtime;
+mod step_cache;
 mod template;
 
 use baked::CUSTOM_DEFINITION_ID;

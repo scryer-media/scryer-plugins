@@ -1,5 +1,7 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -684,6 +686,10 @@ async fn persist_session<H: EngineHost>(
 }
 
 pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineError> {
+    crate::step_cache::scoped(|| resume_step(continuation, input))
+}
+
+fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineError> {
     let continuation: Continuation = serde_json::from_slice(continuation)
         .map_err(|error| format!("invalid Cardigann continuation: {error}"))?;
     match (continuation, input) {
@@ -3259,7 +3265,20 @@ fn error_needles(errors: &[crate::definition::ErrorBlock], variables: &Variables
     needles
 }
 
-fn parse_selector(selector: &str) -> Result<CardigannSelector, String> {
+/// Parse a Cardigann selector; within one engine step each selector text is
+/// parsed once (see [`crate::step_cache`]).
+fn parse_selector(selector: &str) -> Result<Rc<CardigannSelector>, String> {
+    thread_local! {
+        static SELECTORS: crate::step_cache::Cache<CardigannSelector> =
+            RefCell::new(HashMap::new());
+    }
+    fn clear() {
+        SELECTORS.with(|selectors| selectors.borrow_mut().clear());
+    }
+    crate::step_cache::get_or_compile(&SELECTORS, clear, selector, || compile_selector(selector))
+}
+
+fn compile_selector(selector: &str) -> Result<CardigannSelector, String> {
     let mut needles = Vec::new();
     let css = contains_pattern()
         .replace_all(selector, |captures: &regex::Captures<'_>| {

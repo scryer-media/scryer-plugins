@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use base64::Engine as _;
@@ -129,8 +132,19 @@ fn regexp_extract(value: &str, args: &[String]) -> Result<String, String> {
 /// definitions rely on and the plain `regex` crate rejects; the rewrite below
 /// covers .NET's Unicode *block* names, which have no Rust equivalent but map
 /// onto the script of the same name for every block the corpus names.
-pub(crate) fn cardigann_regex(pattern: &str) -> Result<fancy_regex::Regex, fancy_regex::Error> {
-    fancy_regex::Regex::new(&rewrite_unicode_blocks(&escape_class_literals(pattern)))
+///
+/// Within one engine step a pattern is compiled once; see [`crate::step_cache`].
+pub(crate) fn cardigann_regex(pattern: &str) -> Result<Rc<fancy_regex::Regex>, fancy_regex::Error> {
+    thread_local! {
+        static PATTERNS: crate::step_cache::Cache<fancy_regex::Regex> =
+            RefCell::new(HashMap::new());
+    }
+    fn clear() {
+        PATTERNS.with(|patterns| patterns.borrow_mut().clear());
+    }
+    crate::step_cache::get_or_compile(&PATTERNS, clear, pattern, || {
+        fancy_regex::Regex::new(&rewrite_unicode_blocks(&escape_class_literals(pattern)))
+    })
 }
 
 /// Escape the characters a .NET character class reads literally but Rust
@@ -180,7 +194,9 @@ fn rewrite_unicode_blocks(pattern: &str) -> String {
     let pattern = pattern
         .replace(r"\p{IsCJKUnifiedIdeographs}", r"\p{Han}")
         .replace(r"\P{IsCJKUnifiedIdeographs}", r"\P{Han}");
-    let blocks = Regex::new(r"\\([pP])\{Is(\w+)\}").expect("static Unicode block regex");
+    static BLOCKS: OnceLock<Regex> = OnceLock::new();
+    let blocks = BLOCKS
+        .get_or_init(|| Regex::new(r"\\([pP])\{Is(\w+)\}").expect("static Unicode block regex"));
     blocks.replace_all(&pattern, r"\${1}{${2}}").into_owned()
 }
 
@@ -684,7 +700,10 @@ fn relative_time_at(value: &str, now: DateTime<Utc>) -> Result<DateTime<Utc>, St
         .replace(',', "")
         .replace("ago", "")
         .replace("and", "");
-    let regex = Regex::new(r"([\d\.]+)\s*([^\d\s\.]+)").expect("static relative time regex");
+    static RELATIVE_TIME: OnceLock<Regex> = OnceLock::new();
+    let regex = RELATIVE_TIME.get_or_init(|| {
+        Regex::new(r"([\d\.]+)\s*([^\d\s\.]+)").expect("static relative time regex")
+    });
     let mut seconds = 0f64;
     let mut matched = false;
     for captures in regex.captures_iter(&normalized) {
