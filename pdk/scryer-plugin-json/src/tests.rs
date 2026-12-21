@@ -239,6 +239,45 @@ fn repeated_map_keys_keep_the_last_value() {
     assert_eq!(map.len(), 2);
 }
 
+/// A repeated member of a derived struct keeps its last value, at any depth
+/// and whatever the earlier ones held.
+#[test]
+fn last_wins_reads_repeated_struct_members() {
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Page {
+        status: u8,
+        rows: Vec<Entry>,
+    }
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Entry {
+        name: String,
+    }
+    let page = |status: u8, names: &[&str]| Page {
+        status,
+        rows: names
+            .iter()
+            .map(|name| Entry {
+                name: name.to_string(),
+            })
+            .collect(),
+    };
+    let read = |input: &str| from_slice_last_wins::<Page>(input.as_bytes());
+    assert_eq!(
+        read(r#"{"status":1,"rows":[{"name":"a"}]}"#).unwrap(),
+        page(1, &["a"])
+    );
+    assert_eq!(
+        read(r#"{"status":"x","rows":7,"rows":[{"name":1,"name":"b"},{"name":"c"}],"status":2}"#)
+            .unwrap(),
+        page(2, &["b", "c"])
+    );
+    let error = read(r#"{"status":1,"status":"x","rows":[]}"#).unwrap_err();
+    assert_eq!(error.kind(), JsonErrorKind::Data);
+    assert_eq!(error.line(), Some(1));
+    assert_eq!(read("{").unwrap_err().kind(), JsonErrorKind::UnexpectedEnd);
+    assert_eq!(read("nope").unwrap_err().kind(), JsonErrorKind::Syntax);
+}
+
 #[test]
 fn escapes_and_non_bmp_characters_decode() {
     let text: String = from_str(r#""\u00e9\ud83d\ude00\n\"\\\/""#).unwrap();

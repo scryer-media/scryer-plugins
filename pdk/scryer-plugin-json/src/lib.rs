@@ -3,8 +3,14 @@
 //!
 //! Decode straight into the type the plugin uses. `T` may borrow (`&'a str`,
 //! `Cow<'a, str>` with `#[serde(borrow)]`) from the input; borrow whenever the
-//! result does not outlive the body. Never decode into a `Value` to read a
-//! few fields, never `from_value`, never decode the same body twice.
+//! result does not outlive the body. An answer that has the shape the plugin
+//! wants is decoded once: never decode it into a `Value` to read a few fields,
+//! never `from_value`.
+//!
+//! An answer that fails that decode may be read again to say why: for its own
+//! status or error member, or the way it was read before when that accepts
+//! more ([`from_slice_last_wins`]). Such a second read happens only on the
+//! failure path.
 //!
 //! Every decode applies [`Limits`]: the input size is checked before parsing,
 //! and nesting depth is bounded during the same pass. [`from_slice`] and
@@ -30,6 +36,7 @@ pub mod loose;
 pub mod measure;
 pub mod shape;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 pub use error::{JsonError, JsonErrorKind};
@@ -92,6 +99,27 @@ pub fn from_slice<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, JsonErro
 /// Decode `T` from JSON text with [`Limits::DEFAULT`].
 pub fn from_str<'a, T: Deserialize<'a>>(text: &'a str) -> Result<T, JsonError> {
     from_str_bounded(text, Limits::DEFAULT)
+}
+
+/// [`from_slice`] for an answer that may repeat a member: the last value
+/// counts, as it does in a `serde_json::Value`.
+///
+/// A derived struct refuses a repeated member. Only when it refuses the answer
+/// is the answer read through a `serde_json::Value`; an answer neither reads
+/// reports the first error, which has a position.
+pub fn from_slice_last_wins<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, JsonError> {
+    from_slice(bytes).or_else(|error| match error.kind() {
+        JsonErrorKind::Data => from_slice::<serde_json::Value>(bytes)
+            .ok()
+            .and_then(|value| serde_json::from_value(value).ok())
+            .ok_or(error),
+        JsonErrorKind::Syntax
+        | JsonErrorKind::UnexpectedEnd
+        | JsonErrorKind::TooLarge
+        | JsonErrorKind::TooDeep
+        | JsonErrorKind::InvalidUtf8
+        | JsonErrorKind::Io => Err(error),
+    })
 }
 
 /// Decode `T` from JSON bytes within `limits`.
