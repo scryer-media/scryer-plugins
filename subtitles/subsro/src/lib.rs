@@ -13,6 +13,8 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_json::loose::Loose;
+use scryer_plugin_json::shape::ObjectOr;
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -267,7 +269,7 @@ impl Failure {
 
 async fn validate_config() -> SubtitlePluginValidateConfigResponse {
     let outcome = match api_key() {
-        Ok(key) => get_json::<serde_json::Value>(&key, &format!("{API_BASE}/quota"))
+        Ok(key) => get_json::<ObjectOr<StatusOnly>>(&key, &format!("{API_BASE}/quota"))
             .await
             .map(|_| ()),
         Err(failure) => Err(failure),
@@ -301,10 +303,51 @@ fn api_key() -> Result<String, Failure> {
 // Search
 // ---------------------------------------------------------------------------
 
+/// An answer whose body repeats the HTTP status.
+trait StatusAnswer: serde::de::DeserializeOwned {
+    fn body_status(&self) -> Option<u16>;
+}
+
+/// Any answer, read for its `status` alone.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+struct StatusOnly {
+    #[serde(default, deserialize_with = "loose_status")]
+    status: Option<u16>,
+}
+
+impl StatusAnswer for ObjectOr<StatusOnly> {
+    fn body_status(&self) -> Option<u16> {
+        match self {
+            Self::Object(answer) => answer.status,
+            Self::Other => None,
+        }
+    }
+}
+
+/// The body's `status` when it is a number that can be an HTTP status.
+fn loose_status<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u16>, D::Error> {
+    Loose::deserialize(deserializer).map(|value| {
+        value
+            .as_number()
+            .and_then(serde_json::Number::as_u64)
+            .and_then(|status| u16::try_from(status).ok())
+    })
+}
+
 #[derive(Debug, Default, Deserialize)]
 struct SearchDto {
+    #[serde(default, deserialize_with = "loose_status")]
+    status: Option<u16>,
     #[serde(default)]
     items: Vec<ItemDto>,
+}
+
+impl StatusAnswer for SearchDto {
+    fn body_status(&self) -> Option<u16> {
+        self.status
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -721,32 +764,33 @@ async fn pace() -> Result<(), Failure> {
         .map_err(deferred)
 }
 
-async fn get_json<T: serde::de::DeserializeOwned>(key: &str, url: &str) -> Result<T, Failure> {
+async fn get_json<T: StatusAnswer>(key: &str, url: &str) -> Result<T, Failure> {
     let response = send(key, url).await?;
     parse_json(response.status_code(), &response.body())
 }
 
-fn parse_json<T: serde::de::DeserializeOwned>(status: u16, body: &[u8]) -> Result<T, Failure> {
+fn parse_json<T: StatusAnswer>(status: u16, body: &[u8]) -> Result<T, Failure> {
     if let Some(failure) = http_failure(status, body) {
         return Err(failure);
     }
-    let value: serde_json::Value =
-        scryer_plugin_json::from_slice(body).map_err(|_| Failure::InvalidResponse {
-            detail: debug_text(body),
-        })?;
+    let answer = scryer_plugin_json::from_slice::<T>(body).map_err(|error| {
+        // An error answer need not have the shape of a result; its status
+        // still says what went wrong.
+        match scryer_plugin_json::from_slice::<ObjectOr<StatusOnly>>(body) {
+            Ok(answer) => (answer.body_status(), error.to_string()),
+            Err(_) => (None, debug_text(body)),
+        }
+    });
     // The body repeats the HTTP status; a 200 that says otherwise is read by
     // its own status.
-    if let Some(inner) = value
-        .get("status")
-        .and_then(serde_json::Value::as_u64)
-        .and_then(|inner| u16::try_from(inner).ok())
-        && let Some(failure) = http_failure(inner, body)
-    {
+    let inner = match &answer {
+        Ok(answer) => answer.body_status(),
+        Err((status, _)) => *status,
+    };
+    if let Some(failure) = inner.and_then(|inner| http_failure(inner, body)) {
         return Err(failure);
     }
-    serde_json::from_value(value).map_err(|error| Failure::InvalidResponse {
-        detail: error.to_string(),
-    })
+    answer.map_err(|(_, detail)| Failure::InvalidResponse { detail })
 }
 
 fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
@@ -1021,27 +1065,48 @@ mod tests {
     #[test]
     fn statuses_decide_the_failure() {
         assert_eq!(
-            parse_json::<serde_json::Value>(401, br#"{"message":"Missing API key","status":401}"#),
+            parse_json::<ObjectOr<StatusOnly>>(
+                401,
+                br#"{"message":"Missing API key","status":401}"#
+            ),
             Err(Failure::InvalidKey)
         );
         assert_eq!(
-            parse_json::<serde_json::Value>(200, br#"{"message":"x","status":429}"#),
+            parse_json::<ObjectOr<StatusOnly>>(200, br#"{"message":"x","status":429}"#),
             Err(Failure::RateLimited {
                 retry_after_seconds: RATE_LIMIT_SECONDS
             })
         );
         assert!(matches!(
-            parse_json::<serde_json::Value>(400, br#"{"status":400}"#),
+            parse_json::<ObjectOr<StatusOnly>>(400, br#"{"status":400}"#),
             Err(Failure::BadRequest { .. })
         ));
         assert!(matches!(
-            parse_json::<serde_json::Value>(502, b"<html></html>"),
+            parse_json::<ObjectOr<StatusOnly>>(502, b"<html></html>"),
             Err(Failure::Upstream { status: 502, .. })
         ));
         assert!(matches!(
-            parse_json::<serde_json::Value>(200, b"nope"),
+            parse_json::<ObjectOr<StatusOnly>>(200, b"nope"),
             Err(Failure::InvalidResponse { .. })
         ));
+        assert!(matches!(
+            parse_json::<SearchDto>(200, br#"{"items":"none","status":429}"#),
+            Err(Failure::RateLimited { .. })
+        ));
+        assert!(matches!(
+            parse_json::<SearchDto>(200, br#"{"items":[],"status":401}"#),
+            Err(Failure::InvalidKey)
+        ));
+        assert!(matches!(
+            parse_json::<SearchDto>(200, br#"{"items":"none","status":200}"#),
+            Err(Failure::InvalidResponse { .. })
+        ));
+        assert!(
+            parse_json::<SearchDto>(200, br#"{"items":[],"status":"ok"}"#)
+                .expect("parses")
+                .items
+                .is_empty()
+        );
         assert_eq!(retry_after(Some("120")), 120);
         assert_eq!(retry_after(Some("soon")), RATE_LIMIT_SECONDS);
         assert_eq!(retry_after(Some("999999")), MAX_RATE_LIMIT_SECONDS);
