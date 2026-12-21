@@ -1279,22 +1279,20 @@ fn parse_response_rows(
     body: &str,
 ) -> Result<(Vec<SearchResult>, usize), Error> {
     let response: HdbitsResponse = scryer_plugin_json::from_str(body).map_err(|error| {
-        invalid_response_error(
-            IndexerSearchInvalidResponseKind::MalformedBody,
-            format!("HDBits JSON parse failed: {error}"),
-        )
+        // A refusal is a refusal whatever its rows look like.
+        scryer_plugin_json::from_str::<HdbitsStatus>(body)
+            .ok()
+            .and_then(|answer| api_refusal(answer.status.as_ref(), answer.message.as_deref()))
+            .unwrap_or_else(|| {
+                invalid_response_error(
+                    IndexerSearchInvalidResponseKind::MalformedBody,
+                    format!("HDBits JSON parse failed: {error}"),
+                )
+            })
     })?;
 
-    let status = response
-        .status
-        .as_ref()
-        .and_then(json_i64)
-        .unwrap_or_default();
-    if status != 0 {
-        return Err(classify_api_status(
-            status,
-            response.message.as_deref().unwrap_or_default(),
-        ));
+    if let Some(refusal) = api_refusal(response.status.as_ref(), response.message.as_deref()) {
+        return Err(refusal);
     }
 
     // Sonarr: "Indexer API call response missing result data".
@@ -1311,6 +1309,14 @@ fn parse_response_rows(
         .filter_map(|torrent| torrent_to_result(config, torrent))
         .collect();
     Ok((results, rows))
+}
+
+/// The failure an answer's own `status` reports; nothing for a success.
+fn api_refusal(status: Option<&JsonScalar>, message: Option<&str>) -> Option<Error> {
+    match status.and_then(json_i64).unwrap_or_default() {
+        0 => None,
+        status => Some(classify_api_status(status, message.unwrap_or_default())),
+    }
 }
 
 /// HDBits' site-wide leech economics, ported from Prowlarr's
@@ -1875,6 +1881,15 @@ struct HdbitsResponse<'a> {
     /// [`HdbitsTorrent`] fails the whole answer, as it always has.
     #[serde(default, borrow)]
     data: Option<ArrayOr<HdbitsTorrent<'a>>>,
+}
+
+/// What an answer says about itself, its rows skipped unread.
+#[derive(Debug, Deserialize)]
+struct HdbitsStatus {
+    #[serde(default)]
+    status: Option<JsonScalar>,
+    #[serde(default)]
+    message: Option<String>,
 }
 
 scryer_plugin_json::loose_object! {
@@ -2985,6 +3000,50 @@ mod tests {
                 kind: IndexerSearchInvalidResponseKind::MalformedBody
             }
         ));
+    }
+
+    /// PHP writes an object without members as `[]`.
+    #[test]
+    fn empty_arrays_where_objects_belong_read_as_empty_objects() {
+        for body in [
+            r#"{"status":0,"data":[{"id":1,"name":"Show S01E01","size":1,"tvdb":[]}]}"#,
+            r#"{"status":0,"data":[{"id":1,"name":"Show S01E01","size":1,"imdb":[]}]}"#,
+            r#"{"status":0,"data":[[],{"id":1,"name":"Show S01E01","size":1}]}"#,
+        ] {
+            let results = parse_response(&config(), body).expect("feed parses");
+            assert_eq!(results.len(), 1, "{body}");
+            assert_eq!(results[0].title, "Show S01E01", "{body}");
+            assert_eq!(results[0].guid.as_deref(), Some("HDBits-1"), "{body}");
+            assert_eq!(results[0].size_bytes, Some(1), "{body}");
+        }
+        let (results, rows) = parse_response_rows(&config(), r#"{"status":0,"data":[[],[]]}"#)
+            .expect("empty rows parse");
+        assert_eq!((results.len(), rows), (0, 2));
+    }
+
+    /// The API's own status is reported even when a row does not read; without
+    /// one, a row that does not read fails the answer.
+    #[test]
+    fn a_refusal_with_an_unreadable_row_is_still_the_refusal() {
+        let refused = r#"{"data":[{"id":{"n":1}}],"status":5,"message":"Invalid credentials"}"#;
+        let error = plugin_error(&parse_response(&config(), refused).unwrap_err());
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_PASSKEY));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HDBits API returned status 5: Invalid credentials")
+        );
+        for body in [r#"{"data":[{"id":{"n":1}}],"status":0}"#, r#"{"data":[7]}"#] {
+            let error = parse_response(&config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    details(&error),
+                    IndexerSearchPluginError::InvalidResponse {
+                        kind: IndexerSearchInvalidResponseKind::MalformedBody
+                    }
+                ),
+                "{body}"
+            );
+        }
     }
 
     #[test]

@@ -269,12 +269,57 @@ fn loose_objects_keep_the_last_member_and_its_kind() {
         ]
     );
     assert!(matches!(kinds[5], Loose::Str(Cow::Owned(_))));
-    assert_eq!(
-        from_str::<Probe<'_>>("[1]").unwrap_err().kind(),
-        JsonErrorKind::Data
-    );
+    for other in ["1", "null", "true", "\"x\""] {
+        assert_eq!(
+            from_str::<Probe<'_>>(other).unwrap_err().kind(),
+            JsonErrorKind::Data,
+            "{other}"
+        );
+    }
     let none: crate::shape::ObjectOr<Probe<'_>> = from_str("7").unwrap();
     assert!(none.into_object().is_none());
+}
+
+crate::loose_object! {
+    struct Positional<'a> {
+        id: u8 = "id" | null,
+        name: crate::loose::Loose<'a> = "name",
+        tags: Vec<u8> = "tags",
+    }
+}
+
+/// An array fills the fields in declared order, as a derived struct does.
+#[test]
+fn loose_objects_read_an_array_by_position() {
+    use crate::loose::Loose;
+    let empty: Positional<'_> = from_str("[]").unwrap();
+    assert_eq!((empty.id, empty.name, empty.tags), (None, None, None));
+    let short: Positional<'_> = from_str("[null, null]").unwrap();
+    assert_eq!(
+        (short.id, short.name, short.tags),
+        (None, Some(Loose::Null), None)
+    );
+    let full: Positional<'_> = from_str(r#"[7, "a", [1, 2]]"#).unwrap();
+    assert_eq!(full.id, Some(7));
+    assert_eq!(full.name, Some(Loose::Str(Cow::Borrowed("a"))));
+    assert_eq!(full.tags, Some(vec![1, 2]));
+    for refused in [r#"["x"]"#, r#"[7, "a", null]"#, r#"[7, "a", [1], 0]"#] {
+        assert_eq!(
+            from_str::<Positional<'_>>(refused).unwrap_err().kind(),
+            JsonErrorKind::Data,
+            "{refused}"
+        );
+        assert_eq!(
+            crate::legacy::from_str::<Positional<'_>>(refused)
+                .unwrap_err()
+                .kind(),
+            JsonErrorKind::Data,
+            "{refused}"
+        );
+    }
+    let rows: Vec<Positional<'_>> = from_str(r#"[[], {"id": 3}, [4]]"#).unwrap();
+    let ids: Vec<Option<u8>> = rows.iter().map(|row| row.id).collect();
+    assert_eq!(ids, [None, Some(3), Some(4)]);
 }
 
 #[test]
