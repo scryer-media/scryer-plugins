@@ -95,8 +95,15 @@ impl<'a> JsonNode<'a> {
                 .last()
                 .map(|(_, value)| value);
         }
-        MEMBER_INDEX.with_borrow_mut(|index| {
+        MEMBER_INDEX.with_borrow_mut(|entries| {
+            // Most recent first: a miss reuses the older entry.
+            if entries[0].object != self.0 {
+                entries.swap(0, 1);
+            }
+            let index = &mut entries[0];
             if index.object != self.0 {
+                #[cfg(test)]
+                MEMBER_INDEX_BUILDS.with(|builds| builds.set(builds.get() + 1));
                 index.object.clear();
                 index.object.push_str(self.0);
                 index.members.clear();
@@ -169,9 +176,8 @@ impl<'a> JsonNode<'a> {
 /// lookups; a larger one is scanned on every lookup instead of copied.
 const MEMBER_INDEX_MAX_OBJECT_BYTES: usize = 64 * 1024;
 
-/// The members of the object looked up last: a search reads every field of
-/// one row before moving on, so one entry serves each row's lookups. Keyed by
-/// the object's text, so equal text gives equal members wherever it lives.
+/// The members of one object, keyed by the object's text, so equal text gives
+/// equal members wherever it lives.
 #[derive(Default)]
 struct MemberIndex {
     object: String,
@@ -179,7 +185,16 @@ struct MemberIndex {
 }
 
 thread_local! {
-    static MEMBER_INDEX: std::cell::RefCell<MemberIndex> = std::cell::RefCell::default();
+    /// The two objects looked up last. A search reads every field of one row
+    /// before moving on, and a selector such as `attributes.name` looks in the
+    /// row and then in its child, so both stay indexed for the whole row.
+    static MEMBER_INDEX: std::cell::RefCell<[MemberIndex; 2]> = std::cell::RefCell::default();
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many objects this thread has indexed.
+    static MEMBER_INDEX_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The value's text as a slice of the body; a body passed as `&str` is always
@@ -434,6 +449,33 @@ mod tests {
         assert_eq!(read(rows[2]).as_deref(), Some("ab"));
         assert_eq!(read(rows[3]).as_deref(), Some("big"));
         assert_eq!(read(rows[1]).as_deref(), Some("ba"));
+    }
+
+    /// A row and its child are each indexed once, however many fields are read
+    /// through them.
+    #[test]
+    fn nested_lookups_index_each_object_once() {
+        let text = r#"[{"id": 1, "attributes": {"name": "a", "size": 10, "seeders": 3}},
+            {"id": 2, "attributes": {"name": "b", "size": 20, "seeders": 4}},
+            {"id": 3, "attributes": {"name": "c", "size": 30, "seeders": 5}}]"#;
+        validate(text).unwrap();
+        let before = MEMBER_INDEX_BUILDS.get();
+        let mut read = Vec::new();
+        for row in JsonNode::root(text).elements() {
+            for key in ["name", "size", "seeders", "name"] {
+                let value = row.get("attributes").and_then(|child| child.get(key));
+                read.push(value.map(JsonNode::text).unwrap());
+            }
+            read.push(row.get("id").map(JsonNode::text).unwrap());
+        }
+        assert_eq!(
+            read,
+            [
+                "a", "10", "3", "a", "1", "b", "20", "4", "b", "2", "c", "30", "5", "c", "3"
+            ]
+        );
+        // Three rows, each with one child.
+        assert_eq!(MEMBER_INDEX_BUILDS.get() - before, 6);
     }
 
     /// The deepest document a decode accepts is walked to the bottom.
