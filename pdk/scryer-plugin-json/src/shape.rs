@@ -140,3 +140,45 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for ObjectOr<T> {
         deserializer.deserialize_any(ObjectOrVisitor(PhantomData))
     }
 }
+
+/// Any JSON value: an array's elements decode as `T`, an object decodes as
+/// `O`, and any other value is skipped.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ArrayOrObject<T, O> {
+    /// The value was an array.
+    Array(Vec<T>),
+    /// The value was an object.
+    Object(O),
+    /// The value was neither.
+    Other,
+}
+
+struct ArrayOrObjectVisitor<T, O>(PhantomData<(T, O)>);
+
+impl<'de, T: Deserialize<'de>, O: Deserialize<'de>> Visitor<'de> for ArrayOrObjectVisitor<T, O> {
+    type Value = ArrayOrObject<T, O>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("any JSON value")
+    }
+
+    skip_scalars!(ArrayOrObject::Other);
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element()? {
+            items.push(item);
+        }
+        Ok(ArrayOrObject::Array(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        O::deserialize(de::value::MapAccessDeserializer::new(map)).map(ArrayOrObject::Object)
+    }
+}
+
+impl<'de, T: Deserialize<'de>, O: Deserialize<'de>> Deserialize<'de> for ArrayOrObject<T, O> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(ArrayOrObjectVisitor(PhantomData))
+    }
+}

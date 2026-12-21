@@ -276,3 +276,28 @@ fn loose_objects_keep_the_last_member_and_its_kind() {
     let none: crate::shape::ObjectOr<Probe<'_>> = from_str("7").unwrap();
     assert!(none.into_object().is_none());
 }
+
+#[test]
+fn array_or_object_reads_either_and_skips_the_rest() {
+    use crate::shape::ArrayOrObject;
+    type Root = ArrayOrObject<u8, std::collections::BTreeMap<String, u8>>;
+    assert_eq!(
+        from_str::<Root>("[1,2]").unwrap(),
+        ArrayOrObject::Array(vec![1, 2])
+    );
+    assert_eq!(
+        from_str::<Root>(r#"{"a":3}"#).unwrap(),
+        ArrayOrObject::Object([("a".to_string(), 3)].into())
+    );
+    for other in ["null", "true", "-1", "1.5", "\"x\""] {
+        assert_eq!(
+            from_str::<Root>(other).unwrap(),
+            ArrayOrObject::Other,
+            "{other}"
+        );
+    }
+    assert_eq!(
+        from_str::<Root>("[300]").unwrap_err().kind(),
+        JsonErrorKind::Data
+    );
+}
