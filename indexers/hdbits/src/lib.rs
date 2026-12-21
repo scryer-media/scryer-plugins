@@ -27,6 +27,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use scryer_plugin_json::shape::ArrayOr;
 use scryer_plugin_pdk::component::{self, StartRateGate};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -926,7 +927,7 @@ async fn post_query(config: &HdbitsConfig, query: &TorrentQuery) -> Result<Strin
         .await
         .map_err(component::deadline_deferred_error)?;
 
-    let body = serde_json::to_vec(query).map_err(|error| {
+    let body = scryer_plugin_json::to_vec(query).map_err(|error| {
         typed_error(
             PluginErrorCode::Permanent,
             "HDBits query could not be encoded".to_string(),
@@ -1277,7 +1278,7 @@ fn parse_response_rows(
     config: &HdbitsConfig,
     body: &str,
 ) -> Result<(Vec<SearchResult>, usize), Error> {
-    let response: HdbitsResponse = serde_json::from_str(body).map_err(|error| {
+    let response: HdbitsResponse = scryer_plugin_json::from_str(body).map_err(|error| {
         invalid_response_error(
             IndexerSearchInvalidResponseKind::MalformedBody,
             format!("HDBits JSON parse failed: {error}"),
@@ -1297,26 +1298,19 @@ fn parse_response_rows(
     }
 
     // Sonarr: "Indexer API call response missing result data".
-    let Some(items) = response.data.as_ref().and_then(|data| data.as_array()) else {
+    let Some(items) = response.data.and_then(ArrayOr::into_array) else {
         return Err(invalid_response_error(
             IndexerSearchInvalidResponseKind::InvalidRoot,
             "HDBits response carried no torrent array in 'data'".to_string(),
         ));
     };
 
-    let mut results = Vec::with_capacity(items.len());
-    for item in items {
-        let torrent: HdbitsTorrent = serde_json::from_value(item.clone()).map_err(|error| {
-            invalid_response_error(
-                IndexerSearchInvalidResponseKind::MalformedBody,
-                format!("HDBits torrent entry could not be read: {error}"),
-            )
-        })?;
-        if let Some(result) = torrent_to_result(config, torrent) {
-            results.push(result);
-        }
-    }
-    Ok((results, items.len()))
+    let rows = items.len();
+    let results = items
+        .into_iter()
+        .filter_map(|torrent| torrent_to_result(config, torrent))
+        .collect();
+    Ok((results, rows))
 }
 
 /// HDBits' site-wide leech economics, ported from Prowlarr's
@@ -1877,8 +1871,10 @@ struct HdbitsResponse {
     status: Option<JsonScalar>,
     #[serde(default)]
     message: Option<String>,
+    /// Torrent rows when HDBits sent an array; a row that does not fit
+    /// [`HdbitsTorrent`] fails the whole answer, as it always has.
     #[serde(default)]
-    data: Option<serde_json::Value>,
+    data: Option<ArrayOr<HdbitsTorrent>>,
 }
 
 /// One entry of the `data` array.
@@ -2172,6 +2168,9 @@ scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
+mod measure_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use scryer_plugin_pdk::component::StructuredPluginError;
@@ -2296,7 +2295,7 @@ mod tests {
 }"#;
 
     /// Sonarr's fixture settings: `ApiKey = "fakekey"`, everything else default.
-    fn config() -> HdbitsConfig {
+    pub(crate) fn config() -> HdbitsConfig {
         HdbitsConfig {
             base_url: DEFAULT_BASE_URL.to_string(),
             username: "somename".to_string(),
@@ -2540,6 +2539,93 @@ mod tests {
                 "limit": 100
             })
         );
+    }
+
+    /// The bytes sent are the query's fields in declaration order, with no
+    /// whitespace and no empty members.
+    #[test]
+    fn the_query_body_is_written_byte_for_byte() {
+        let mut config = config();
+        config.codecs = vec![1, 5];
+        let mut request = request();
+        request
+            .ids
+            .insert("tvdb_id".to_string(), "78901".to_string());
+        request.season = Some(10);
+        request.episode = Some(17);
+        let tiers = build_query_tiers(&config, &request);
+        assert_eq!(
+            scryer_plugin_json::to_string(&tiers[0]).unwrap(),
+            r#"{"username":"somename","passkey":"fakekey","category":[2,3],"codec":[1,5],"tvdb":{"id":78901,"season":10,"episode":17},"limit":100}"#
+        );
+        let query = TorrentQuery {
+            search: Some("Caf\u{e9} \"Quote\" \\ Tab\t".to_string()),
+            imdb: Some(ImdbQuery { id: Some(1234567) }),
+            page: Some(2),
+            ..tiers[0].clone()
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&query).unwrap(),
+            r#"{"username":"somename","passkey":"fakekey","search":"Café \"Quote\" \\ Tab\t","category":[2,3],"codec":[1,5],"imdb":{"id":1234567},"tvdb":{"id":78901,"season":10,"episode":17},"limit":100,"page":2}"#
+        );
+    }
+
+    /// Loose rows: numbers or strings for any scalar, missing and null
+    /// members, unknown members; a row of another kind fails the answer.
+    #[test]
+    fn loose_rows_read_as_before() {
+        let body = r#"{"status":"0","message":null,"data":[
+            {"id":"7","hash":"AB","name":"Show S01E01 720p","size":"100","seeders":3.0,"leechers":null,"freeleech":"yes","type_category":"2","extra":{"deep":[1,[2]]}},
+            {"id":8,"hash":"CD","name":"Show S01E02 720p","size":200,"seeders":"4","type_category":2,"imdb":null,"tvdb":{"id":"78901","season":1,"episode":"2"}}
+        ]}"#;
+        let (results, rows) = parse_response_rows(&config(), body).expect("loose rows parse");
+        assert_eq!(rows, 2);
+        let read: Vec<(String, Option<i64>, Option<i64>)> = results
+            .iter()
+            .map(|result| (result.title.clone(), result.size_bytes, result.seeders))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("Show S01E01 720p".to_string(), Some(100), Some(3)),
+                ("Show S01E02 720p".to_string(), Some(200), Some(4)),
+            ]
+        );
+
+        for body in [
+            r#"{"status":0,"data":[7]}"#,
+            r#"{"status":0,"data":[{"id":{"nested":1}}]}"#,
+        ] {
+            let error = parse_response(&config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    details(&error),
+                    IndexerSearchPluginError::InvalidResponse {
+                        kind: IndexerSearchInvalidResponseKind::MalformedBody
+                    }
+                ),
+                "{body}"
+            );
+        }
+        for body in [
+            r#"{"status":0,"data":null}"#,
+            r#"{"status":0,"data":{"rows":[]}}"#,
+            r#"{"status":0,"data":12}"#,
+        ] {
+            let error = parse_response(&config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    details(&error),
+                    IndexerSearchPluginError::InvalidResponse {
+                        kind: IndexerSearchInvalidResponseKind::InvalidRoot
+                    }
+                ),
+                "{body}"
+            );
+        }
+        let (empty, rows) = parse_response_rows(&config(), r#"{"status":0,"data":[]}"#).unwrap();
+        assert!(empty.is_empty());
+        assert_eq!(rows, 0);
     }
 
     #[test]
