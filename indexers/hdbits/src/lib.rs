@@ -1373,7 +1373,7 @@ fn strip_torrent_suffix(filename: &str) -> &str {
 
 /// Sonarr's `IsValidRelease` (`HttpIndexerBase.cs:305-320`): an entry with no
 /// id or no title is dropped rather than surfaced.
-fn torrent_to_result(config: &HdbitsConfig, torrent: HdbitsTorrent) -> Option<SearchResult> {
+fn torrent_to_result(config: &HdbitsConfig, torrent: HdbitsTorrent<'_>) -> Option<SearchResult> {
     let id = torrent.id.as_ref().and_then(json_text)?;
     let id = id.trim().to_string();
     if id.is_empty() {
@@ -1526,10 +1526,10 @@ fn torrent_to_result(config: &HdbitsConfig, torrent: HdbitsTorrent) -> Option<Se
         if let Some(value) = imdb.rating.as_ref().and_then(json_f64) {
             provider_extra.insert("imdb_rating".to_string(), serde_json::Value::from(value));
         }
-        if !imdb.genres.is_empty() {
+        if let Some(genres) = imdb.genres.as_ref().filter(|genres| !genres.is_empty()) {
             provider_extra.insert(
                 "imdb_genres".to_string(),
-                serde_json::Value::from(imdb.genres.clone()),
+                serde_json::Value::from(genres.clone()),
             );
         }
     }
@@ -1866,86 +1866,60 @@ struct ImdbQuery {
 }
 
 #[derive(Debug, Deserialize)]
-struct HdbitsResponse {
+struct HdbitsResponse<'a> {
     #[serde(default)]
     status: Option<JsonScalar>,
     #[serde(default)]
     message: Option<String>,
     /// Torrent rows when HDBits sent an array; a row that does not fit
     /// [`HdbitsTorrent`] fails the whole answer, as it always has.
-    #[serde(default)]
-    data: Option<ArrayOr<HdbitsTorrent>>,
+    #[serde(default, borrow)]
+    data: Option<ArrayOr<HdbitsTorrent<'a>>>,
 }
 
-/// One entry of the `data` array.
-#[derive(Debug, Default, Deserialize)]
-struct HdbitsTorrent {
-    #[serde(default)]
-    id: Option<JsonScalar>,
-    #[serde(default)]
-    hash: Option<JsonScalar>,
-    #[serde(default)]
-    name: Option<JsonScalar>,
-    #[serde(default)]
-    filename: Option<JsonScalar>,
-    #[serde(default)]
-    size: Option<JsonScalar>,
-    #[serde(default)]
-    seeders: Option<JsonScalar>,
-    #[serde(default)]
-    leechers: Option<JsonScalar>,
-    #[serde(default)]
-    times_completed: Option<JsonScalar>,
-    #[serde(default)]
-    comments: Option<JsonScalar>,
-    #[serde(default)]
-    numfiles: Option<JsonScalar>,
-    #[serde(default)]
-    utadded: Option<JsonScalar>,
-    #[serde(default)]
-    added: Option<JsonScalar>,
-    #[serde(default)]
-    freeleech: Option<JsonScalar>,
-    #[serde(default)]
-    type_category: Option<JsonScalar>,
-    #[serde(default)]
-    type_codec: Option<JsonScalar>,
-    #[serde(default)]
-    type_medium: Option<JsonScalar>,
-    #[serde(default)]
-    type_origin: Option<JsonScalar>,
-    #[serde(default)]
-    type_exclusive: Option<JsonScalar>,
-    #[serde(default)]
-    imdb: Option<ImdbInfo>,
-    #[serde(default)]
-    tvdb: Option<TvdbInfo>,
+scryer_plugin_json::loose_object! {
+    /// One entry of the `data` array.
+    struct HdbitsTorrent<'a> {
+        id: JsonScalar = "id" | null,
+        hash: JsonScalar = "hash" | null,
+        name: JsonScalar = "name" | null,
+        filename: JsonScalar = "filename" | null,
+        size: JsonScalar = "size" | null,
+        seeders: JsonScalar = "seeders" | null,
+        leechers: JsonScalar = "leechers" | null,
+        times_completed: JsonScalar = "times_completed" | null,
+        comments: JsonScalar = "comments" | null,
+        numfiles: JsonScalar = "numfiles" | null,
+        utadded: JsonScalar = "utadded" | null,
+        added: JsonScalar = "added" | null,
+        freeleech: JsonScalar = "freeleech" | null,
+        type_category: JsonScalar = "type_category" | null,
+        type_codec: JsonScalar = "type_codec" | null,
+        type_medium: JsonScalar = "type_medium" | null,
+        type_origin: JsonScalar = "type_origin" | null,
+        type_exclusive: JsonScalar = "type_exclusive" | null,
+        imdb: ImdbInfo<'a> = "imdb" | null,
+        tvdb: TvdbInfo<'a> = "tvdb" | null,
+    }
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct ImdbInfo {
-    #[serde(default)]
-    id: Option<JsonScalar>,
-    #[serde(default, rename = "englishtitle")]
-    english_title: Option<JsonScalar>,
-    #[serde(default, rename = "originaltitle")]
-    original_title: Option<JsonScalar>,
-    #[serde(default)]
-    year: Option<JsonScalar>,
-    #[serde(default)]
-    genres: Vec<String>,
-    #[serde(default)]
-    rating: Option<JsonScalar>,
+scryer_plugin_json::loose_object! {
+    struct ImdbInfo<'a> {
+        id: JsonScalar = "id" | null,
+        english_title: JsonScalar = "englishtitle" | null,
+        original_title: JsonScalar = "originaltitle" | null,
+        year: JsonScalar = "year" | null,
+        genres: Vec<String> = "genres",
+        rating: JsonScalar = "rating" | null,
+    }
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct TvdbInfo {
-    #[serde(default)]
-    id: Option<JsonScalar>,
-    #[serde(default)]
-    season: Option<JsonScalar>,
-    #[serde(default)]
-    episode: Option<JsonScalar>,
+scryer_plugin_json::loose_object! {
+    struct TvdbInfo<'a> {
+        id: JsonScalar = "id" | null,
+        season: JsonScalar = "season" | null,
+        episode: JsonScalar = "episode" | null,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2626,6 +2600,20 @@ mod tests {
         let (empty, rows) = parse_response_rows(&config(), r#"{"status":0,"data":[]}"#).unwrap();
         assert!(empty.is_empty());
         assert_eq!(rows, 0);
+
+        // A member repeated inside a row keeps its last value, nested ones too.
+        let (results, rows) = parse_response_rows(
+            &config(),
+            r#"{"status":0,"data":[{"id":1,"name":"First","name":"Show S01E03 720p","size":5,"size":"300","imdb":{"genres":["A"],"genres":["Drama"]}}]}"#,
+        )
+        .expect("repeated members parse");
+        assert_eq!(rows, 1);
+        assert_eq!(results[0].title, "Show S01E03 720p");
+        assert_eq!(results[0].size_bytes, Some(300));
+        assert_eq!(
+            results[0].provider_extra.get("imdb_genres"),
+            Some(&serde_json::json!(["Drama"]))
+        );
     }
 
     #[test]
