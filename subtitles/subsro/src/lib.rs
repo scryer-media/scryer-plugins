@@ -773,10 +773,10 @@ fn parse_json<T: StatusAnswer>(status: u16, body: &[u8]) -> Result<T, Failure> {
     if let Some(failure) = http_failure(status, body) {
         return Err(failure);
     }
-    let answer = scryer_plugin_json::from_slice::<T>(body).map_err(|error| {
+    let answer = scryer_plugin_json::from_slice_last_wins::<T>(body).map_err(|error| {
         // An error answer need not have the shape of a result; its status
         // still says what went wrong.
-        match scryer_plugin_json::from_slice::<ObjectOr<StatusOnly>>(body) {
+        match scryer_plugin_json::from_slice_last_wins::<ObjectOr<StatusOnly>>(body) {
             Ok(answer) => (answer.body_status(), error.to_string()),
             Err(_) => (None, debug_text(body)),
         }
@@ -1060,6 +1060,21 @@ mod tests {
             season_of("Synthetic Harbor - Sezonul 2 - S02E08"),
             Some((2, vec![8]))
         );
+    }
+
+    #[test]
+    fn a_repeated_member_keeps_its_last_value() {
+        let found = parse_json::<SearchDto>(
+            200,
+            br#"{"status":401,"items":[{"id":1,"title":"Old","title":"Synthetic Harbor"}],"status":200}"#,
+        )
+        .expect("parses");
+        assert_eq!(found.items.len(), 1);
+        assert_eq!(found.items[0].title.as_deref(), Some("Synthetic Harbor"));
+        assert!(matches!(
+            parse_json::<SearchDto>(200, br#"{"status":200,"items":"none","status":401}"#),
+            Err(Failure::InvalidKey)
+        ));
     }
 
     #[test]

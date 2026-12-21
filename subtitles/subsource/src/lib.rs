@@ -1044,7 +1044,7 @@ async fn check_answer(key: &str, url: &str) -> Result<(), Failure> {
 
 /// A JSON answer, refused when SubSource says `"success": false`.
 fn parse_payload<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<Envelope<T>, Failure> {
-    match scryer_plugin_json::from_slice::<Envelope<T>>(body) {
+    match scryer_plugin_json::from_slice_last_wins::<Envelope<T>>(body) {
         Ok(envelope) if envelope.success == Some(false) => Err(unsuccessful(body)),
         Ok(envelope) => Ok(envelope),
         Err(error) => {
@@ -1056,7 +1056,7 @@ fn parse_payload<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<Envelope
 }
 
 fn parse_verdict(body: &[u8]) -> Result<(), Failure> {
-    match scryer_plugin_json::from_slice::<ObjectOr<Verdict>>(body) {
+    match scryer_plugin_json::from_slice_last_wins::<ObjectOr<Verdict>>(body) {
         Ok(ObjectOr::Object(Verdict {
             success: Some(false),
         })) => Err(unsuccessful(body)),
@@ -1854,6 +1854,20 @@ mod tests {
         assert!(matches!(
             parse_payload::<TitleResult>(b"not json"),
             Err(Failure::InvalidResponse { .. })
+        ));
+    }
+
+    #[test]
+    fn a_repeated_member_keeps_its_last_value() {
+        let found = parse_payload::<TitleResult>(
+            br#"{"success":false,"success":true,"data":[{"movieId":7,"title":"Old","title":"Synthetic Harbor"}]}"#,
+        )
+        .expect("parses");
+        assert_eq!(found.data.len(), 1);
+        assert_eq!(found.data[0].title.as_deref(), Some("Synthetic Harbor"));
+        assert!(matches!(
+            parse_payload::<TitleResult>(br#"{"success":true,"data":[],"success":false}"#),
+            Err(Failure::Unsuccessful { .. })
         ));
     }
 

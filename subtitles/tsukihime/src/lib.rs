@@ -469,7 +469,7 @@ fn fetch_typed<T: for<'de> Deserialize<'de>>(
 }
 
 fn decode<T: for<'de> Deserialize<'de>>(body: &[u8]) -> Result<T, TsukihimeError> {
-    scryer_plugin_json::from_slice(body).map_err(|error| invalid_response(&error))
+    scryer_plugin_json::from_slice_last_wins(body).map_err(|error| invalid_response(&error))
 }
 
 /// A body Tsukihime sent that is not the JSON this plugin reads.
@@ -1900,6 +1900,17 @@ mod tests {
             xz_stream_filename("Show_track3.eng.ass.xz"),
             "Show_track3.eng.ass.xz"
         );
+    }
+
+    #[test]
+    fn a_repeated_member_keeps_its_last_value() {
+        let page: TorrentPage = decode(
+            br#"{"results":[],"results":[{"id":1,"id":2,"name":"Old","name":"Synthetic Show - 01"}]}"#,
+        )
+        .expect("parses");
+        assert_eq!(page.results.len(), 1);
+        assert_eq!(page.results[0].id, 2);
+        assert_eq!(page.results[0].name, "Synthetic Show - 01");
     }
 
     #[test]

@@ -1006,10 +1006,10 @@ async fn get_api<T: ApiAnswer>(token: &str, url: &str) -> Result<T, Failure> {
 }
 
 fn parse_api<T: ApiAnswer>(http_status: u16, body: &[u8]) -> Result<T, Failure> {
-    let answer = scryer_plugin_json::from_slice::<T>(body).map_err(|error| {
+    let answer = scryer_plugin_json::from_slice_last_wins::<T>(body).map_err(|error| {
         // An error answer need not have the shape of a result; its status
         // still says what went wrong.
-        match scryer_plugin_json::from_slice::<ObjectOr<StatusOnly>>(body) {
+        match scryer_plugin_json::from_slice_last_wins::<ObjectOr<StatusOnly>>(body) {
             Ok(status) => (status.api_status(), error.to_string()),
             Err(_) => (0, debug_text(body)),
         }
@@ -1416,6 +1416,22 @@ mod tests {
                 .subs
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_repeated_member_keeps_its_last_value() {
+        let found = parse_api::<SubEnvelope>(
+            200,
+            br#"{"status":20001,"sub":{"subs":[{"id":1,"videoname":"Old","videoname":"Synthetic.Harbor"}]},"status":0}"#,
+        )
+        .expect("parses");
+        let subs = found.sub.expect("a list").subs;
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0].videoname.as_deref(), Some("Synthetic.Harbor"));
+        assert!(matches!(
+            parse_api::<SubEnvelope>(200, br#"{"status":0,"sub":"none","status":20001}"#),
+            Err(Failure::InvalidToken)
+        ));
     }
 
     #[test]
