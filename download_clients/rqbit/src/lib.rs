@@ -546,7 +546,7 @@ fn http_failure(
 }
 
 fn parse_json<T: serde::de::DeserializeOwned>(body: &str) -> Result<T, Error> {
-    serde_json::from_str(body).map_err(|error| {
+    scryer_plugin_json::from_str(body).map_err(|error| {
         let code = if body.trim_start().starts_with('<') {
             codes::ENDPOINT_NOT_FOUND
         } else {
@@ -1053,7 +1053,7 @@ mod tests {
     }
 
     fn parse_torrent(json: &str) -> TorrentWithStats {
-        serde_json::from_str(json).expect("rqbit torrent JSON should parse")
+        scryer_plugin_json::from_str(json).expect("rqbit torrent JSON should parse")
     }
 
     #[test]
@@ -1218,7 +1218,7 @@ mod tests {
 
     #[test]
     fn parses_string_states_from_rqbit_list_json() {
-        let parsed: ListTorrentsResponse = serde_json::from_str(
+        let parsed: ListTorrentsResponse = scryer_plugin_json::from_str(
             r#"{
               "torrents": [
                 { "id": 0, "info_hash": "aa", "name": "a", "output_folder": "/downloads/a", "stats": { "state": "paused", "finished": true } },
@@ -1265,7 +1265,7 @@ mod tests {
 
     #[test]
     fn rejects_numeric_torrent_state() {
-        let error = match serde_json::from_str::<ListTorrentsResponse>(
+        let error = match scryer_plugin_json::from_str::<ListTorrentsResponse>(
             r#"{
               "torrents": [
                 {
