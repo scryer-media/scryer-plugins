@@ -1357,17 +1357,10 @@ fn api_result<T: DeserializeOwned>(
     body: RequestBody<'_>,
     auth: bool,
 ) -> Result<T, ApiError> {
-    let value = api_envelope(config, method, path, body, auth)?.ok_or_else(|| {
+    api_envelope::<T>(config, method, path, body, auth)?.ok_or_else(|| {
         ApiError::new(typed_error(
             codes::INVALID_RESPONSE,
             "The Freebox API answered without a result.",
-        ))
-    })?;
-    serde_json::from_value(value).map_err(|error| {
-        ApiError::new(detailed_error(
-            codes::INVALID_RESPONSE,
-            "The Freebox API answered with a result this plugin could not read.",
-            error.to_string(),
         ))
     })
 }
@@ -1381,7 +1374,7 @@ fn api_unit(
 ) -> Result<(), ApiError> {
     // `DELETE /downloads/{id}` answers `{"success": true}` with no `result` at
     // all, which the port treated as a failure.
-    api_envelope(config, method, path, body, auth).map(|_| ())
+    api_envelope::<serde::de::IgnoredAny>(config, method, path, body, auth).map(|_| ())
 }
 
 /// One request, with a single re-authentication when the box says the session
@@ -1391,13 +1384,13 @@ fn api_unit(
 /// the session_token is limited in time and the app will have to renew this
 /// session_token once in a while" (dev.freebox.fr/sdk/os/login/). Sonarr only
 /// drops the cached token and fails the call.
-fn api_envelope(
+fn api_envelope<R: DeserializeOwned>(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
     body: RequestBody<'_>,
     auth: bool,
-) -> Result<Option<serde_json::Value>, ApiError> {
+) -> Result<Option<R>, ApiError> {
     let mut renewed = false;
     loop {
         let token = if auth {
@@ -1406,7 +1399,7 @@ fn api_envelope(
             None
         };
         let response = send(config, method, path, &body, token.as_deref())?;
-        match interpret(&response) {
+        match interpret_as::<R>(&response) {
             Ok(result) => return Ok(result),
             Err(error) => {
                 if auth && is_auth_rejection(&error.error.code) {
@@ -1498,6 +1491,44 @@ fn send(
         location: header_value(&response, "Location"),
         body: String::from_utf8_lossy(&response.body()).to_string(),
     })
+}
+
+/// [`interpret`] with the result read as `R`: a successful answer decodes in
+/// one typed pass; any other answer is interpreted the general way, which
+/// reports it exactly as before.
+fn interpret_as<R: DeserializeOwned>(response: &RawResponse) -> Result<Option<R>, ApiError> {
+    #[derive(Deserialize)]
+    #[allow(dead_code)]
+    struct TypedResponse<R> {
+        #[serde(default)]
+        success: bool,
+        #[serde(default)]
+        msg: Option<String>,
+        #[serde(default)]
+        error_code: Option<String>,
+        #[serde(default = "Option::default")]
+        result: Option<R>,
+    }
+    if (200..=299).contains(&response.status)
+        && let Ok(TypedResponse {
+            success: true,
+            result,
+            ..
+        }) = scryer_plugin_json::from_str::<TypedResponse<R>>(&response.body)
+    {
+        return Ok(result);
+    }
+    interpret(response)?
+        .map(|value| {
+            serde_json::from_value(value).map_err(|error| {
+                ApiError::new(detailed_error(
+                    codes::INVALID_RESPONSE,
+                    "The Freebox API answered with a result this plugin could not read.",
+                    error.to_string(),
+                ))
+            })
+        })
+        .transpose()
 }
 
 /// `ProcessRequest` (`FreeboxDownloadProxy.cs:222-275`), with typed codes.
@@ -2071,6 +2102,72 @@ fn is_localhost_host(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn download_listings_read_as_before() {
+        let read =
+            |status: u16, body: &str| -> Result<Option<Vec<(String, String, i64)>>, ApiError> {
+                let tasks = interpret_as::<Vec<FreeboxDownloadTask>>(&RawResponse {
+                    status,
+                    location: None,
+                    body: body.to_string(),
+                })?;
+                Ok(tasks.map(|tasks| {
+                    tasks
+                        .into_iter()
+                        .map(|task| (task.id, task.name, task.size))
+                        .collect()
+                }))
+            };
+        assert_eq!(
+            read(200, r#"{"success":true,"result":[{"id":7,"name":"Synthetic.A","size":3,"extra":{"x":[1]}},{"id":"8","name":null}]}"#)
+                .unwrap(),
+            Some(vec![
+                ("7".to_string(), "Synthetic.A".to_string(), 3),
+                ("8".to_string(), String::new(), 0),
+            ])
+        );
+        assert_eq!(read(200, r#"{"success":true}"#).unwrap(), None);
+        assert_eq!(
+            read(200, r#"{"success":true,"result":null}"#).unwrap(),
+            None
+        );
+        // A member repeated inside a task keeps its last value.
+        assert_eq!(
+            read(
+                200,
+                r#"{"success":true,"result":[{"name":"Old","name":"New"}]}"#
+            )
+            .unwrap(),
+            Some(vec![(String::new(), "New".to_string(), 0)])
+        );
+        let error = read(200, r#"{"success":true,"result":{"id":1}}"#).unwrap_err();
+        assert_eq!(
+            error.error.code,
+            PluginErrorCode::from(codes::INVALID_RESPONSE)
+        );
+        assert_eq!(
+            error.error.public_message,
+            "The Freebox API answered with a result this plugin could not read."
+        );
+        assert_eq!(
+            error.error.debug_message.as_deref(),
+            Some("invalid type: map, expected a sequence")
+        );
+        let error = read(200, r#"{"success":true,"msg":5,"result":[]}"#).unwrap_err();
+        assert_eq!(
+            error.error.code,
+            PluginErrorCode::from(codes::INVALID_RESPONSE)
+        );
+        let error = read(
+            200,
+            r#"{"success":false,"error_code":"auth_required","result":[]}"#,
+        )
+        .unwrap_err();
+        assert_eq!(error.code.as_deref(), Some("auth_required"));
+        let error = read(403, r#"{"success":true,"result":[]}"#).unwrap_err();
+        assert_eq!(error.error.code, PluginErrorCode::AuthFailed);
+    }
 
     fn task(status: &str) -> FreeboxDownloadTask {
         FreeboxDownloadTask {
