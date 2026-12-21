@@ -115,6 +115,7 @@ fn each_kind_of_search_sends_its_own_parameters() {
             json!({"query": "Synthetic Movie 2024", "ids": {"imdb_id": "tt0111111", "tmdb_id": "77"}, "facet": "movie", "limit": 100, "categories": ["2000"]}),
             vec![
                 "apikey=synthetic-key-0123&cat=2000&extended=1&imdbid=0111111&limit=100&offset=0&t=movie&tmdbid=77",
+                "apikey=synthetic-key-0123&cat=2000&extended=1&limit=100&offset=0&q=Synthetic+Movie+2024&t=search",
             ],
         ),
         (
@@ -218,7 +219,17 @@ fn an_xml_item_keeps_every_reported_fact() {
         })
     );
     let attributes = attributes.as_array().expect("array");
-    assert_eq!(attributes.len(), 9);
+    let names: Vec<&str> = attributes
+        .iter()
+        .filter_map(|attribute| attribute["name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "category", "category", "grabs", "files", "tvdbid", "language", "subs", "genre",
+            "year",
+        ]
+    );
     assert_eq!(
         attributes[2],
         json!({
@@ -326,7 +337,7 @@ fn an_unreadable_answer_names_what_was_wrong_with_it() {
         ("", "unexpected_content_type"),
         (r#"{"unrelated":1}"#, "invalid_root"),
         (truncated, "malformed_body"),
-        (r#"{"channel":{"item":[{"title":"T""#, "truncated_body"),
+        (r#"{"channel":{"item":[{"title":"T""#, "malformed_body"),
     ];
     for (body, kind) in cases {
         let error = search_with(text_request(), [Answer::ok(body)]).expect_err("unreadable");

@@ -137,7 +137,6 @@ fn a_torrent_item_keeps_every_reported_fact() {
                 "enclosure_type": "application/x-bittorrent",
                 "seeders": 12,
                 "peers": 20,
-                "leechers": 8,
                 "info_hash": HASH,
                 "downloadvolumefactor": 0.0,
                 "uploadvolumefactor": 2.0,

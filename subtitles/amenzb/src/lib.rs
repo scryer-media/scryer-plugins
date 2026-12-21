@@ -1742,6 +1742,25 @@ fn config_u32(_key: &str, default: u32) -> u32 {
     default
 }
 
+/// Plugin variables only exist inside a component; tests keep them in the
+/// scripted host's state instead.
+#[cfg(test)]
+mod var {
+    use scryer_plugin_pdk::runtime::{state_cas, state_get};
+
+    pub(super) fn get<T: From<String>>(key: &str) -> Result<Option<T>, std::string::FromUtf8Error> {
+        state_get(key)
+            .map(|raw| String::from_utf8(raw).map(T::from))
+            .transpose()
+    }
+
+    pub(super) fn set(key: &str, value: String) -> Result<(), &'static str> {
+        state_cas(key, state_get(key), Some(value.into_bytes()))
+            .then_some(())
+            .ok_or("the stored value changed")
+    }
+}
+
 #[cfg(test)]
 mod wire_tests;
 

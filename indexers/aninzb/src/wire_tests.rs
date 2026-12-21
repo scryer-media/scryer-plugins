@@ -12,6 +12,10 @@ fn search_with(input: Value, answer: Answer) -> Result<SearchResponse, PluginErr
     run(search(request)).map_err(|error| plugin_error(&error))
 }
 
+fn json_answer(body: &str) -> Answer {
+    Answer::ok(body).header("Content-Type", "application/json")
+}
+
 const NOTHING: &str = r#"{"total_count":0,"items":[]}"#;
 
 #[test]
@@ -31,7 +35,7 @@ fn each_kind_of_search_asks_by_id_then_by_name() {
         ),
     ];
     for (input, expected) in cases {
-        search_with(input, Answer::ok(NOTHING)).expect("search");
+        search_with(input, json_answer(NOTHING)).expect("search");
         let expected: Vec<String> = expected
             .into_iter()
             .map(|query| format!("https://api.aninzb.moe/?{query}"))
@@ -55,7 +59,7 @@ fn each_kind_of_search_asks_by_id_then_by_name() {
 fn a_movie_search_asks_nothing() {
     let response = search_with(
         json!({"query": "Synthetic Movie", "facet": "movie", "limit": 50}),
-        Answer::ok(NOTHING),
+        json_answer(NOTHING),
     )
     .expect("search");
     assert!(response.results.is_empty());
@@ -67,7 +71,7 @@ fn an_item_found_by_two_queries_is_reported_once_with_every_fact() {
     let body = r#"{"total_count":1,"items":[{"source":"release","id":7,"filename":"[Group] Synthetic - 02 (1080p).mkv","anidb":4321,"series_name":["Synthetic Show"],"episode":2,"season":1,"tvdb":"12345","size":1000,"group":"Group","date":1766225472,"nzb":"https://api.aninzb.moe/nzb/7","poster":"p","subtitles":["eng"]}]}"#;
     let response = search_with(
         json!({"query": "Synthetic Show", "limit": 50}),
-        Answer::ok(body),
+        json_answer(body),
     )
     .expect("search");
     assert_eq!(requested_urls().len(), 2);
