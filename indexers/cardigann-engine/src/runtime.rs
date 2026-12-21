@@ -855,7 +855,7 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
                 .expect("a non-2xx connection test response is a failure"))
             }
         }
-        (Continuation::SearchResponse(mut context), ResumeInput::Http(response)) => {
+        (Continuation::SearchResponse(mut context), ResumeInput::Http(mut response)) => {
             merge_response_cookies(&mut context.cookies, &response);
             let definition = context.definition.clone();
             let should_follow_redirect = definition.followredirect
@@ -869,7 +869,12 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
             {
                 return need_redirect(request, Continuation::SearchResponse(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            // The login test, the `error:` blocks and the row parse read one
+            // HTML document, parsed once.
+            let mut document = None;
+            if let Some(step) =
+                retry_login_if_needed(&definition, &context, &response, &mut document)?
+            {
                 return Ok(step);
             }
             if let Some(step) =
@@ -877,7 +882,8 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
             {
                 return Ok(step);
             }
-            if let Some(step) = search_error_block(&definition, &context, &response)? {
+            if let Some(step) = search_error_block(&definition, &context, &response, &mut document)?
+            {
                 return Ok(step);
             }
             let path = definition
@@ -885,18 +891,23 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
                 .paths
                 .get(context.search_path)
                 .ok_or_else(|| "search continuation refers to a missing path".to_string())?;
-            let parsed =
-                match parse_search_response(&definition, path, &response, &mut context.variables) {
-                    Ok(parsed) => parsed,
-                    Err(error) => {
-                        return Ok(rejected(
-                            codes::INVALID_RESPONSE.into(),
-                            "The tracker's search page could not be read with this definition."
-                                .to_string(),
-                            format!("Cardigann search response: {error}"),
-                        ));
-                    }
-                };
+            let parsed = match parse_search_body(
+                &definition,
+                path,
+                std::mem::take(&mut response.body),
+                document,
+                &mut context.variables,
+            ) {
+                Ok(parsed) => parsed,
+                Err(error) => {
+                    return Ok(rejected(
+                        codes::INVALID_RESPONSE.into(),
+                        "The tracker's search page could not be read with this definition."
+                            .to_string(),
+                        format!("Cardigann search response: {error}"),
+                    ));
+                }
+            };
             if context.results.is_empty() {
                 context.results = parsed;
             } else {
@@ -916,7 +927,8 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
             )? {
                 return need_redirect(request, Continuation::GrabResolveBefore(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            if let Some(step) = retry_login_if_needed(&definition, &context, &response, &mut None)?
+            {
                 return Ok(step);
             }
             if let Some(step) = http_status_failure(
@@ -959,7 +971,8 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
             )? {
                 return need_redirect(request, Continuation::GrabBeforeResponse(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            if let Some(step) = retry_login_if_needed(&definition, &context, &response, &mut None)?
+            {
                 return Ok(step);
             }
             if let Some(step) = http_status_failure(
@@ -984,7 +997,8 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
             )? {
                 return need_redirect(request, Continuation::GrabPage(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            if let Some(step) = retry_login_if_needed(&definition, &context, &response, &mut None)?
+            {
                 return Ok(step);
             }
             if let Some(step) =
@@ -1005,7 +1019,8 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
             )? {
                 return need_redirect(request, Continuation::GrabDownload(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            if let Some(step) = retry_login_if_needed(&definition, &context, &response, &mut None)?
+            {
                 return Ok(step);
             }
             if let Some(step) = http_status_failure(
@@ -2960,8 +2975,9 @@ fn follow_redirect(
 
 fn retry_login_if_needed(
     definition: &Definition,
-    mut context: Context,
+    context: &Context,
     response: &PluginHttpResponse,
+    document: &mut Option<Html>,
 ) -> Result<Option<Step>, EngineError> {
     let Some(login) = definition.login.as_ref() else {
         return Ok(None);
@@ -2991,9 +3007,8 @@ fn retry_login_if_needed(
                 .map(|value| value.contains("html"))
                 .unwrap_or(true)
                 && parse_selector(selector_text).is_ok_and(|selector| {
-                    let mut document =
-                        Html::parse_document(&decode_body(definition, &response.body));
-                    mark_contains(&mut document, &selector.needles);
+                    let document =
+                        response_document(document, definition, &response.body, &selector.needles);
                     select_matching_element(&document.root_element(), &selector).is_none()
                 })
         });
@@ -3018,6 +3033,7 @@ fn retry_login_if_needed(
         return Ok(None);
     }
 
+    let mut context = context.clone();
     context.relogin_attempts += 1;
     context.cookies = initial_cookies(definition, &context.config);
     // The request that provoked the re-login is reissued once the session is
@@ -3318,6 +3334,7 @@ fn login_failure(
             definition,
             &login.error,
             response,
+            &mut None,
             &context.variables,
             "login",
         )?
@@ -3615,11 +3632,13 @@ fn search_error_block(
     definition: &Definition,
     context: &Context,
     response: &PluginHttpResponse,
+    document: &mut Option<Html>,
 ) -> Result<Option<Step>, EngineError> {
     let Some(message) = error_block_message(
         definition,
         &definition.search.error,
         response,
+        document,
         &context.variables,
         "search",
     )?
@@ -3643,14 +3662,19 @@ fn error_block_message(
     definition: &Definition,
     errors: &[crate::definition::ErrorBlock],
     response: &PluginHttpResponse,
+    document: &mut Option<Html>,
     variables: &Variables,
     phase: &str,
 ) -> Result<Option<String>, String> {
     if errors.is_empty() {
         return Ok(None);
     }
-    let mut document = Html::parse_document(&decode_body(definition, &response.body));
-    mark_contains(&mut document, &error_needles(errors, variables));
+    let document = response_document(
+        document,
+        definition,
+        &response.body,
+        &error_needles(errors, variables),
+    );
     for error in errors {
         if error.path.is_some() {
             return Err(format!(
@@ -3787,24 +3811,76 @@ fn select_element_value(
     Ok(value)
 }
 
+#[cfg(test)]
 fn parse_search_response(
     definition: &Definition,
     path: &SearchPath,
     response: &PluginHttpResponse,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let body = decode_body(definition, &response.body);
+    parse_search_body(definition, path, response.body.clone(), None, variables)
+}
+
+/// The releases in one search response body.
+///
+/// `document` is the body already parsed as HTML by an earlier check of the
+/// same response, if one ran. The body is released once nothing reads it.
+fn parse_search_body(
+    definition: &Definition,
+    path: &SearchPath,
+    body: Vec<u8>,
+    document: Option<Html>,
+    variables: &mut Variables,
+) -> Result<Vec<PluginSearchResult>, String> {
+    // Only the HTML parse reads a document an earlier check built; the other
+    // parses release it first.
     match path.response.response_type {
         ResponseType::Json => {
-            if matches_no_results_message(&body, path.response.no_results_message.as_ref()) {
-                Ok(Vec::new())
-            } else {
-                parse_json_results(definition, &body, variables)
-            }
+            drop(document);
+            let document = {
+                let text = decode_body(definition, &body);
+                if matches_no_results_message(&text, path.response.no_results_message.as_ref()) {
+                    return Ok(Vec::new());
+                }
+                serde_json::from_str::<Value>(&text)
+                    .map_err(|error| format!("invalid JSON search response: {error}"))?
+            };
+            drop(body);
+            parse_json_document(definition, &document, variables)
         }
-        ResponseType::Xml => parse_xml_results(definition, &body, variables),
-        ResponseType::Html => parse_markup_results(definition, &body, variables),
+        ResponseType::Xml => {
+            drop(document);
+            parse_xml_results(definition, &decode_body(definition, &body), variables)
+        }
+        ResponseType::Html => {
+            // Preprocessing filters rewrite the body, so a document parsed
+            // from the raw body serves only a definition without them.
+            let document = match document {
+                Some(document) if definition.search.preprocessing_filters.is_empty() => document,
+                _ => Html::parse_document(&preprocess_search_body(
+                    definition,
+                    &decode_body(definition, &body),
+                    variables,
+                )?),
+            };
+            drop(body);
+            parse_markup_results(definition, document, variables)
+        }
     }
+}
+
+/// The response parsed as an HTML document, parsed on first use, then marked
+/// with `needles`.
+fn response_document<'d>(
+    document: &'d mut Option<Html>,
+    definition: &Definition,
+    body: &[u8],
+    needles: &[String],
+) -> &'d Html {
+    let document =
+        document.get_or_insert_with(|| Html::parse_document(&decode_body(definition, body)));
+    mark_contains(document, needles);
+    document
 }
 
 /// The body as text in the definition's encoding. A body that is already
@@ -4044,12 +4120,10 @@ fn xml_matches(node: XmlNode<'_, '_>, selector: &str) -> bool {
 
 fn parse_markup_results(
     definition: &Definition,
-    body: &str,
+    mut document: Html,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let preprocessed = preprocess_search_body(definition, body, variables)?;
     let needles = search_response_needles(definition, variables);
-    let mut document = Html::parse_document(&preprocessed);
     mark_contains(&mut document, &needles);
     if let Some(count) = definition.search.rows.count.as_ref() {
         let value = select_element_value(
@@ -4277,6 +4351,7 @@ fn parse_markup_row(
     }
 }
 
+#[cfg(test)]
 fn parse_json_results(
     definition: &Definition,
     body: &str,
@@ -4284,6 +4359,14 @@ fn parse_json_results(
 ) -> Result<Vec<PluginSearchResult>, String> {
     let document: Value = serde_json::from_str(body)
         .map_err(|error| format!("invalid JSON search response: {error}"))?;
+    parse_json_document(definition, &document, variables)
+}
+
+fn parse_json_document(
+    definition: &Definition,
+    document: &Value,
+    variables: &mut Variables,
+) -> Result<Vec<PluginSearchResult>, String> {
     if let Some(count) = definition.search.rows.count.as_ref() {
         let count = json_field_value(definition, &document, count, variables, false)?;
         if parse_i64(&count).is_some_and(|count| count < 1) {
@@ -6185,6 +6268,109 @@ search:
         assert_eq!(result.download_volume_factor, None);
         assert_eq!(result.upload_volume_factor, None);
         assert_eq!(result.minimum_seed_ratio, None);
+    }
+
+    /// Run one search over `page` and return its releases' titles and
+    /// download links, or the rejection it ended in.
+    fn search_releases(
+        definition: &str,
+        page: &str,
+    ) -> Result<Vec<(String, Option<String>)>, PluginError> {
+        let mut host = MockEngineHost {
+            responses: vec![html_response(200, page)],
+            ..Default::default()
+        };
+        let outcome = block_on(search_with_host(
+            &mut host,
+            parse_definition(definition).unwrap(),
+            PluginSearchRequest::default(),
+            BTreeMap::from([("cookie".to_string(), "uid=1".to_string())]),
+        ));
+        assert_eq!(host.requests.len(), 1, "one search request, no re-login");
+        match outcome {
+            Ok(response) => Ok(response
+                .results
+                .into_iter()
+                .map(|result| (result.title, result.download_url))
+                .collect()),
+            Err(EngineError::Plugin(error)) => Err(error),
+            Err(EngineError::Message(message)) => panic!("untyped failure: {message}"),
+        }
+    }
+
+    /// The login test, the `error:` blocks and the rows all read the same
+    /// page, each with its own `:contains` needles, and `rows.after` merges
+    /// rows that carry another check's marks.
+    #[test]
+    fn login_test_error_blocks_and_rows_read_one_page_alike() {
+        let definition = PUBLIC_DEFINITION
+            .replace(
+                "search:\n",
+                "login:\n  method: cookie\n  test:\n    path: index\n    selector: a.logout:contains(\"Sign out\")\nsearch:\n  error:\n    - selector: div.error:contains(\"Search failed\")\n",
+            )
+            .replace(
+                "    selector: tr.result\n",
+                "    selector: \"tr:not(:contains(\\\"Ignore\\\"))\"\n    after: 1\n",
+            );
+        let page = |error: &str| {
+            format!(
+                "<html><a class=logout href=/logout>Sign out</a>{error}<table>\
+                 <tr><td><a class=title>Fixture One</a></td><td>Search failed earlier</td></tr>\
+                 <tr><td><a class=download href='/download/1'>DL</a></td><td>Sign out</td></tr>\
+                 <tr><td><a class=title>Ignore me</a><a class=download href='/download/9'>DL</a></td></tr>\
+                 <tr><td><a class=title>Fixture Two</a></td></tr>\
+                 <tr><td><a class=download href='/download/2'>DL</a></td></tr>\
+                 </table><span>Search failed</span></html>"
+            )
+        };
+        assert_eq!(
+            search_releases(&definition, &page("")).unwrap(),
+            vec![
+                (
+                    "Fixture One".to_string(),
+                    Some("https://tracker.example/download/1".to_string())
+                ),
+                (
+                    "Fixture Two".to_string(),
+                    Some("https://tracker.example/download/2".to_string())
+                ),
+            ]
+        );
+        let error = search_releases(
+            &definition,
+            &page("<div class=error>Search failed: busy</div>"),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::Temporary);
+        assert_eq!(
+            error.public_message,
+            "The tracker reported an error for the search."
+        );
+        assert_eq!(debug(&error), "tracker search failed: Search failed: busy");
+    }
+
+    /// Preprocessing filters rewrite only what the rows are read from: the
+    /// `error:` blocks still read the page the tracker sent.
+    #[test]
+    fn error_blocks_read_the_page_as_sent_and_rows_the_preprocessed_one() {
+        let definition = PUBLIC_DEFINITION.replace(
+            "search:\n",
+            "search:\n  error:\n    - selector: div.error\n  preprocessingfilters:\n    - name: replace\n      args: [\"<table>\", \"<div class=error>added</div><table>\"]\n    - name: replace\n      args: [\"<div class=error>sent</div>\", \"\"]\n    - name: replace\n      args: [\"Raw Title\", \"Rewritten Title\"]\n",
+        );
+        let rows = "<table><tr class=result><td><a class=title>Raw Title</a><a class=download href='/download/1'>DL</a></td></tr></table>";
+        assert_eq!(
+            search_releases(&definition, &format!("<html>{rows}</html>")).unwrap(),
+            vec![(
+                "Rewritten Title".to_string(),
+                Some("https://tracker.example/download/1".to_string())
+            )]
+        );
+        let error = search_releases(
+            &definition,
+            &format!("<html><div class=error>sent</div>{rows}</html>"),
+        )
+        .unwrap_err();
+        assert_eq!(debug(&error), "tracker search failed: sent");
     }
 
     #[test]
