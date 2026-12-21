@@ -120,6 +120,31 @@ fn feed_errors_reach_the_host_classified() {
     }
 }
 
+/// With the local hit budget spent, a search asks nothing of ameNZB and tells
+/// the host to wait until the hour is over.
+#[test]
+fn a_spent_hit_budget_defers_the_search_to_the_next_hour() {
+    for external_ids in [json!({}), json!({"tvdb_id": ["12345"]})] {
+        test_host::script(&[], [Answer::ok(release())]);
+        set_capabilities(Answer::ok(CAPABILITIES));
+        let spent = newznab_common::reserve_hit_budget_uses(&config().http_behavior(), 450)
+            .expect("the budget has room")
+            .expect("a budget");
+        assert_eq!((spent.hourly_count, spent.hourly_limit), (450, 450));
+
+        let outcome = run(subtitle_search_impl(&config(), &request(external_ids)));
+        let error = match search_outcome(outcome) {
+            PluginResult::Err(error) => error,
+            PluginResult::Ok(response) => panic!("no deferral: {response:?}"),
+        };
+        assert_eq!(error.code, PluginErrorCode::RateLimited);
+        // The scripted clock reads 800 seconds past the hour.
+        assert_eq!(error.retry_after_seconds, Some(2_800));
+        assert!(error.details.is_some());
+        assert!(requested_urls().is_empty());
+    }
+}
+
 #[test]
 fn a_download_returns_the_file_under_the_name_the_server_gives() {
     let reference: AmenzbDownloadRef = serde_json::from_value(json!({

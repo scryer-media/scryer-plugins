@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use newznab_common::{
     NewznabConfig, NewznabHitBudget, NewznabHttpBehavior, SearchRequest, SearchResult,
-    current_sdk_constraint, execute_full_search, execute_raw_search, is_hit_budget_exhausted_error,
+    current_sdk_constraint, execute_full_search, execute_raw_search,
 };
 use scryer_plugin_pdk::component::StructuredPluginError;
 use scryer_plugin_pdk::error::plugin_error_from;
@@ -1648,32 +1648,22 @@ enum AmenzbError {
 
 impl AmenzbError {
     fn from_search_error(error: Error) -> Self {
-        // The shared engine classifies its own failures now: a rate limit or an
-        // exhausted hit budget comes back as a structured `PluginError`
-        // carrying the code and the host's `retry_after_seconds`, where the
-        // forked engine returned a bare string this had to sniff. Reading the
-        // code first is what lets ameNZB pass a real backoff up instead of the
-        // `None` a string match could only ever produce.
+        // The shared engine classifies its own failures. A rate limit, a spent
+        // local hit budget or a deadline is a pacing deferral with its delay
+        // and details; a rejected API key, a disabled account, an exhausted
+        // quota or an unreadable answer has its own code.
         if let Some(structured) = error.downcast_ref::<StructuredPluginError>() {
             let plugin_error = structured.plugin_error();
             // A bare rate limit with nothing to say about when to retry keeps
-            // the old "no candidates right now" answer.
+            // the "no candidates right now" answer.
             if plugin_error.code == PluginErrorCode::RateLimited && !carries_pacing(plugin_error) {
                 return Self::RateLimited(None);
             }
-            // Everything else the engine classified (a pacing deferral with its
-            // delay and details, a rejected API key, a disabled account, an
-            // exhausted quota, an unreadable answer) reaches the host with the
-            // engine's own code, sentence, delay and details.
+            // The rest reaches the host with the engine's own code, sentence,
+            // delay and details.
             return Self::Plugin(plugin_error.clone());
         }
-
-        // The engine's own classifier for its local hit budget.
-        if is_hit_budget_exhausted_error(&error) {
-            Self::RateLimited(None)
-        } else {
-            Self::Plugin(plugin_error_from(&error))
-        }
+        Self::Plugin(plugin_error_from(&error))
     }
 }
 
