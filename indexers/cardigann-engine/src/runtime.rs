@@ -3982,9 +3982,16 @@ fn xml_select_many<'a>(
     Ok(current)
 }
 
+fn xml_contains_pattern() -> &'static regex::Regex {
+    static PATTERN: OnceLock<regex::Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        regex::Regex::new(r#":contains\((?:\"([^\"]*)\"|'([^']*)'|([^)]*))\)"#)
+            .expect("static XML contains selector regex")
+    })
+}
+
 fn xml_matches(node: XmlNode<'_, '_>, selector: &str) -> bool {
-    let contains = regex::Regex::new(r#":contains\((?:\"([^\"]*)\"|'([^']*)'|([^)]*))\)"#)
-        .expect("static XML contains selector regex");
+    let contains = xml_contains_pattern();
     let expected_text = contains
         .captures(selector)
         .and_then(|captures| (1..=3).find_map(|index| captures.get(index)))
