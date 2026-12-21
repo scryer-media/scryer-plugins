@@ -25,6 +25,9 @@
 mod depth;
 mod error;
 pub mod legacy;
+pub mod loose;
+#[cfg(feature = "measure")]
+pub mod measure;
 pub mod shape;
 
 use serde::{Deserialize, Serialize};

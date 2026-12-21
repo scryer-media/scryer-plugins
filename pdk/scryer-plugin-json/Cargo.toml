@@ -6,6 +6,10 @@ license = "GPL-3.0-only"
 description = "The one JSON decoder and encoder for Scryer plugins"
 publish = false
 
+[features]
+# Counting global allocator for measurement tests; dev-dependencies only.
+measure = []
+
 [dependencies]
 serde = "1"
 # The one JSON decoder and encoder.

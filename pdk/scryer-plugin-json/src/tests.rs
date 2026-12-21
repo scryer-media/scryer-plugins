@@ -226,3 +226,53 @@ fn loose_shapes_read_in_one_pass() {
         JsonErrorKind::TooDeep
     );
 }
+
+crate::loose_object! {
+    struct Probe<'a> {
+        text: crate::loose::Loose<'a> = "Text",
+        text_lower: crate::loose::Loose<'a> = "text",
+        rows: crate::shape::ArrayOr<u8> = "Rows",
+    }
+}
+
+#[test]
+fn loose_objects_keep_the_last_member_and_its_kind() {
+    use crate::loose::Loose;
+    let probe: Probe<'_> = from_str(
+        r#"{"Text":1,"skip":{"a":[1,{"b":2}]},"Text":"two","text":null,"Rows":[1,2],"Ro\u0077s":[3]}"#,
+    )
+    .unwrap();
+    assert_eq!(probe.text, Some(Loose::Str(Cow::Borrowed("two"))));
+    assert_eq!(probe.text_lower, Some(Loose::Null));
+    assert_eq!(probe.rows, Some(crate::shape::ArrayOr::Array(vec![3])));
+    let kinds: Vec<Loose<'_>> =
+        from_str(r#"[true, -3, 18446744073709551615, 2.50, 1e2, "e\u00e9", [], [0], {}]"#).unwrap();
+    let printed: Vec<String> = kinds
+        .iter()
+        .map(|value| match value {
+            Loose::Number(number) => number.to_string(),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        printed,
+        [
+            "Bool(true)",
+            "-3",
+            "18446744073709551615",
+            "2.5",
+            "100.0",
+            "Str(\"eé\")",
+            "Array { empty: true }",
+            "Array { empty: false }",
+            "Object",
+        ]
+    );
+    assert!(matches!(kinds[5], Loose::Str(Cow::Owned(_))));
+    assert_eq!(
+        from_str::<Probe<'_>>("[1]").unwrap_err().kind(),
+        JsonErrorKind::Data
+    );
+    let none: crate::shape::ObjectOr<Probe<'_>> = from_str("7").unwrap();
+    assert!(none.into_object().is_none());
+}
