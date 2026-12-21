@@ -693,3 +693,142 @@ fn an_invalid_json_answer_fails_with_the_decoder_s_reason() {
         assert_eq!(error, reason);
     }
 }
+
+/// Node kinds of a parsed page: count and the text, comment or attribute
+/// bytes each kind carries.
+#[derive(Default, Debug)]
+struct NodeCensus {
+    elements: usize,
+    attributes: usize,
+    attribute_bytes: usize,
+    text: usize,
+    text_bytes: usize,
+    whitespace_text: usize,
+    whitespace_bytes: usize,
+    comments: usize,
+    comment_bytes: usize,
+    doctypes: usize,
+    other: usize,
+}
+
+fn census(document: &scraper::Html) -> NodeCensus {
+    let mut census = NodeCensus::default();
+    for node in document.tree.nodes() {
+        match node.value() {
+            scraper::Node::Element(element) => {
+                census.elements += 1;
+                for (name, value) in element.attrs() {
+                    census.attributes += 1;
+                    census.attribute_bytes += name.len() + value.len();
+                }
+            }
+            scraper::Node::Text(text) if text.trim().is_empty() => {
+                census.whitespace_text += 1;
+                census.whitespace_bytes += text.len();
+            }
+            scraper::Node::Text(text) => {
+                census.text += 1;
+                census.text_bytes += text.len();
+            }
+            scraper::Node::Comment(comment) => {
+                census.comments += 1;
+                census.comment_bytes += comment.len();
+            }
+            scraper::Node::Doctype(_) => census.doctypes += 1,
+            _ => census.other += 1,
+        }
+    }
+    census
+}
+
+/// Heap the parsed tree of `page` holds while alive.
+fn tree_heap(page: &str) -> (usize, NodeCensus) {
+    let before = LIVE.load(Ordering::Relaxed);
+    let document = scraper::Html::parse_document(page);
+    let held = LIVE.load(Ordering::Relaxed).saturating_sub(before);
+    let counted = census(&document);
+    drop(document);
+    (held, counted)
+}
+
+fn pretty(page: &str) -> String {
+    page.replace("><", ">\n            <")
+}
+
+fn div_page(rows: usize) -> String {
+    let mut page = String::from(
+        "<!DOCTYPE html>\n<html>\n  <head>\n    <title>Browse</title>\n  </head>\n  <body>\n    <div id=\"results\">\n",
+    );
+    for index in 0..rows {
+        page.push_str(&format!(
+            "      <div class=\"torrent\" data-id=\"{index}\">\n        <div class=\"cat\"><a href=\"browse.php?cat={}\">Movies</a></div>\n        <div class=\"name\">\n          <a class=\"title\" href=\"details.php?id={index}\">Synthetic Release {index} 1080p</a>\n        </div>\n        <div class=\"stats\">\n          <span class=\"size\">1.5 GB</span>\n          <span class=\"seeders\">{}</span>\n          <span class=\"leechers\">{}</span>\n        </div>\n        <a class=\"dl\" href=\"download.php?id={index}\">DL</a>\n      </div>\n",
+            index % 2 + 1,
+            index % 100,
+            index % 7
+        ));
+    }
+    page.push_str("    </div>\n  </body>\n</html>\n");
+    page
+}
+
+fn scripted_page(rows: usize) -> String {
+    let script = format!(
+        "<script>{}</script>",
+        "var synthetic = [1, 2, 3]; // padding\n".repeat(1_000)
+    );
+    let mut page = html_page(rows).replacen("</head>", &format!("{script}{script}</head>"), 1);
+    page = page.replace(
+        "<tr><td class=cat>",
+        "<!-- synthetic row comment --><tr><td class=cat>",
+    );
+    page.replace("</body>", &format!("{script}{script}{script}</body>"))
+}
+
+fn strip_whitespace_text(page: &str) -> String {
+    let mut stripped = String::with_capacity(page.len());
+    let mut rest = page;
+    while let Some(close) = rest.find('>') {
+        stripped.push_str(&rest[..=close]);
+        rest = &rest[close + 1..];
+        let gap = rest.find('<').unwrap_or(rest.len());
+        if !rest[..gap].trim().is_empty() {
+            stripped.push_str(&rest[..gap]);
+        }
+        rest = &rest[gap..];
+    }
+    stripped.push_str(rest);
+    stripped
+}
+
+fn strip_comments(page: &str) -> String {
+    let mut stripped = String::with_capacity(page.len());
+    let mut rest = page;
+    while let Some(open) = rest.find("<!--") {
+        stripped.push_str(&rest[..open]);
+        rest = rest[open..]
+            .find("-->")
+            .map_or("", |close| &rest[open + close + 3..]);
+    }
+    stripped.push_str(rest);
+    stripped
+}
+
+#[test]
+#[ignore = "measurement; run explicitly in release"]
+fn measure_html_node_kinds() {
+    for (label, page) in [
+        ("table", html_page(MEASURED_ROWS)),
+        ("table pretty", pretty(&html_page(MEASURED_ROWS))),
+        ("div", div_page(MEASURED_ROWS)),
+        ("scripts+comments", scripted_page(MEASURED_ROWS)),
+    ] {
+        let (held, counted) = tree_heap(&page);
+        let (no_whitespace, _) = tree_heap(&strip_whitespace_text(&page));
+        let (no_comments, _) = tree_heap(&strip_comments(&page));
+        let (neither, _) = tree_heap(&strip_comments(&strip_whitespace_text(&page)));
+        eprintln!(
+            "measure tree {label}: body={} B tree={held} B without_whitespace_text={no_whitespace} B without_comments={no_comments} B without_both={neither} B {counted:?}",
+            page.len()
+        );
+    }
+}
