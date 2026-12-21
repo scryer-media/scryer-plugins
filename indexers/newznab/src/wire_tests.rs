@@ -226,12 +226,12 @@ fn an_xml_item_keeps_every_reported_fact() {
     assert_eq!(
         names,
         [
-            "category", "category", "grabs", "files", "tvdbid", "language", "subs", "genre",
-            "year",
+            "category", "category", "category", "grabs", "files", "tvdbid", "language", "subs",
+            "genre", "year",
         ]
     );
     assert_eq!(
-        attributes[2],
+        attributes[3],
         json!({
             "name": "grabs",
             "namespace": "newznab",

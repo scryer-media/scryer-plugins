@@ -11,7 +11,9 @@ use newznab_common::{
 use scryer_plugin_pdk::component::StructuredPluginError;
 use scryer_plugin_pdk::error::plugin_error_from;
 use scryer_plugin_pdk::runtime::{self, PluginHttpRequest};
-use scryer_plugin_pdk::{Error, PluginSubtitleCommand, PluginSubtitleCommandResult, var};
+#[cfg(not(test))]
+use scryer_plugin_pdk::var;
+use scryer_plugin_pdk::{Error, PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{codes, plugin_error as pdk_error};
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource,
