@@ -361,7 +361,7 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
 /// (`server/routes/api/torrents.ts:104`). Anything else — an older Flood that
 /// answered `{}` or an empty body — leaves the hash to local derivation.
 fn reported_add_hash(body: &str) -> Option<String> {
-    serde_json::from_str::<Vec<String>>(body)
+    scryer_plugin_json::from_str::<Vec<String>>(body)
         .ok()?
         .into_iter()
         .map(|value| normalize_hash(&value))
@@ -666,16 +666,15 @@ pub fn scryer_download_status(_input: String) -> FnResult<String> {
 fn status() -> Result<PluginDownloadClientStatus, PluginError> {
     let config = FloodConfig::from_host();
     let settings: FloodClientSettings =
-        serde_json::from_str(&api_call(&config, "GET", "/client/settings", None)?).map_err(
-            |error| {
+        scryer_plugin_json::from_str(&api_call(&config, "GET", "/client/settings", None)?)
+            .map_err(|error| {
                 detailed_error(
                     PluginErrorCode::InvalidConfig,
                     "The configured URL did not answer with Flood client settings; check host, \
                      port and URL base.",
                     error.to_string(),
                 )
-            },
-        )?;
+            })?;
     let root = if config.destination.is_empty() {
         settings.directory_default
     } else {
@@ -1202,7 +1201,7 @@ fn extract_cookie(response: &FloodResponse) -> Option<String> {
 
 fn list_torrents(config: &FloodConfig) -> Result<HashMap<String, FloodTorrent>, PluginError> {
     let body = api_call(config, "GET", "/torrents", None)?;
-    let summary: TorrentListSummary = serde_json::from_str(&body).map_err(|error| {
+    let summary: TorrentListSummary = scryer_plugin_json::from_str(&body).map_err(|error| {
         detailed_error(
             if body.trim_start().starts_with('<') {
                 codes::ENDPOINT_NOT_FOUND
@@ -1243,7 +1242,7 @@ fn get_contents(config: &FloodConfig, client_hash: &str) -> Result<Vec<String>, 
         &format!("/torrents/{client_hash}/contents"),
         None,
     )?;
-    let contents: Vec<TorrentContent> = serde_json::from_str(&body).map_err(|error| {
+    let contents: Vec<TorrentContent> = scryer_plugin_json::from_str(&body).map_err(|error| {
         detailed_error(
             codes::INVALID_RESPONSE,
             "Flood returned an unreadable torrent content list.",
@@ -2125,6 +2124,64 @@ fn connection_field(
 mod tests {
     use super::*;
 
+    #[test]
+    fn flood_answers_read_as_before() {
+        let summary = |body: &str| {
+            scryer_plugin_json::from_str::<TorrentListSummary>(body).map(|summary| {
+                let mut rows: Vec<(String, String)> = summary
+                    .torrents
+                    .into_iter()
+                    .map(|(key, torrent)| (key, torrent.name))
+                    .collect();
+                rows.sort();
+                rows
+            })
+        };
+        assert_eq!(
+            summary(r#"{"id":1,"torrents":{"B":{"name":"Synthetic.B","extra":[{}]},"A":{}}}"#)
+                .unwrap(),
+            [
+                ("A".to_string(), String::new()),
+                ("B".to_string(), "Synthetic.B".to_string()),
+            ]
+        );
+        // A torrent key repeated keeps its last torrent.
+        assert_eq!(
+            summary(r#"{"torrents":{"A":{"name":"Old"},"A":{"name":"New"}}}"#).unwrap(),
+            [("A".to_string(), "New".to_string())]
+        );
+        assert_eq!(summary("{}").unwrap(), []);
+        // As before, an empty array reads as an empty listing (serde reads a
+        // struct from an array by position), and a member repeated inside one
+        // torrent, a null map and a string root are refused.
+        assert_eq!(summary("[]").unwrap(), []);
+        assert!(summary(r#"{"torrents":{"A":{"name":"a","name":"b"}}}"#).is_err());
+        assert!(summary(r#"{"torrents":null}"#).is_err());
+        assert!(summary(r#""torrents""#).is_err());
+        assert!(summary("<html>").is_err());
+
+        let contents = scryer_plugin_json::from_str::<Vec<TorrentContent>>(
+            r#"[{"path":"a/b.mkv","index":0},{}]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            contents
+                .iter()
+                .map(|content| content.path.as_str())
+                .collect::<Vec<_>>(),
+            ["a/b.mkv", ""]
+        );
+
+        let hash = "ABCDEF0123456789ABCDEF0123456789ABCDEF01";
+        assert_eq!(
+            reported_add_hash(&format!(r#"["short","{hash}"]"#)).as_deref(),
+            Some("abcdef0123456789abcdef0123456789abcdef01")
+        );
+        assert_eq!(reported_add_hash("{}"), None);
+        assert_eq!(reported_add_hash(""), None);
+        assert_eq!(reported_add_hash("[1]"), None);
+    }
+
     const NOW: i64 = 1_700_000_000;
 
     fn base_config() -> FloodConfig {
@@ -2516,7 +2573,7 @@ mod tests {
         // (`server/services/rTorrent/constants/methodCallConfigs/torrentList.ts:127-146`),
         // and Deluge's gateway returns `dateAdded`/`dateFinished` and `eta` as raw
         // floats (`server/services/Deluge/clientGatewayService.ts:389-424`).
-        let summary: TorrentListSummary = serde_json::from_str(
+        let summary: TorrentListSummary = scryer_plugin_json::from_str(
             r#"{"id":1700000000000,"torrents":{"ABC":{
                 "bytesDone":1503238553.6,
                 "dateAdded":1700000000.25,
@@ -2549,7 +2606,7 @@ mod tests {
 
     #[test]
     fn rates_and_totals_come_from_floods_own_counters() {
-        let parsed: FloodTorrent = serde_json::from_str(
+        let parsed: FloodTorrent = scryer_plugin_json::from_str(
             r#"{"name":"n","status":["downloading"],"upTotal":4096,"downTotal":8192,
                 "upRate":10,"downRate":20}"#,
         )
@@ -2564,7 +2621,7 @@ mod tests {
     #[test]
     fn is_private_maps_present_true_present_false_and_absent() {
         let map = |raw: &str| {
-            let parsed: FloodTorrent = serde_json::from_str(raw).unwrap();
+            let parsed: FloodTorrent = scryer_plugin_json::from_str(raw).unwrap();
             torrent_to_item("ABC", parsed, NOW)
                 .torrent
                 .unwrap()
