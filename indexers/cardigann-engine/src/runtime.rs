@@ -127,6 +127,10 @@ pub enum Step {
     Complete {
         output: Value,
     },
+    /// A search finished with these releases.
+    SearchComplete {
+        response: PluginSearchResponse,
+    },
     /// A failure the tracker or the definition caused — a refused login, an
     /// HTTP error, a page the definition cannot read — carried to the
     /// component boundary as the SDK's typed error instead of a generic one.
@@ -256,9 +260,8 @@ pub fn begin(
         && (!nab::request_is_supported(&definition, request)?
             || !id_search_is_supported(&definition, request))
     {
-        return Ok(Step::Complete {
-            output: serde_json::to_value(PluginSearchResponse::default())
-                .map_err(|error| format!("could not encode search response: {error}"))?,
+        return Ok(Step::SearchComplete {
+            response: PluginSearchResponse::default(),
         });
     }
     let cookies = initial_cookies(&definition, &config);
@@ -291,17 +294,20 @@ pub async fn search_with_host<H: EngineHost>(
     request: PluginSearchRequest,
     config: BTreeMap<String, String>,
 ) -> Result<PluginSearchResponse, EngineError> {
-    let output = drive_operation(
+    match drive_operation(
         host,
         definition,
         Operation::Search(Box::new(request)),
         config,
         false,
     )
-    .await?;
-    serde_json::from_value(output).map_err(|error| {
-        EngineError::Message(format!("search produced an invalid response: {error}"))
-    })
+    .await?
+    {
+        Completion::Search(response) => Ok(response),
+        Completion::Output(output) => serde_json::from_value(output).map_err(|error| {
+            EngineError::Message(format!("search produced an invalid response: {error}"))
+        }),
+    }
 }
 
 pub async fn action_with_host<H: EngineHost>(
@@ -315,7 +321,18 @@ pub async fn action_with_host<H: EngineHost>(
         EngineAction::CheckCaptcha => Operation::TestConnection,
         EngineAction::Grab(url) => Operation::Grab(url),
     };
-    drive_operation(host, definition, operation, config, wants_captcha).await
+    match drive_operation(host, definition, operation, config, wants_captcha).await? {
+        Completion::Output(output) => Ok(output),
+        Completion::Search(response) => serde_json::to_value(response).map_err(|error| {
+            EngineError::Message(format!("could not encode search response: {error}"))
+        }),
+    }
+}
+
+/// What a driven operation finished with.
+enum Completion {
+    Search(PluginSearchResponse),
+    Output(Value),
 }
 
 pub async fn search(
@@ -429,7 +446,7 @@ async fn drive_operation<H: EngineHost>(
     operation: Operation,
     mut config: BTreeMap<String, String>,
     wants_captcha: bool,
-) -> Result<Value, EngineError> {
+) -> Result<Completion, EngineError> {
     let state_key = session_state_key(&definition, &config).map_err(|error| {
         rejection_error(
             PluginErrorCode::InvalidConfig,
@@ -473,7 +490,7 @@ async fn drive_operation<H: EngineHost>(
             .as_ref()
             .and_then(|login| login.captcha.as_ref())
         else {
-            return Ok(serde_json::json!({}));
+            return Ok(Completion::Output(serde_json::json!({})));
         };
         if !captcha.captcha_type.eq_ignore_ascii_case("image") {
             return Err(rejection_error(
@@ -558,13 +575,13 @@ async fn drive_operation<H: EngineHost>(
                             .then_some(value.clone())
                     })
                     .unwrap_or_else(|| "application/octet-stream".to_string());
-                return Ok(serde_json::json!({
+                return Ok(Completion::Output(serde_json::json!({
                     "captchaRequest": {
                         "type": "image",
                         "contentType": content_type,
                         "imageData": BASE64.encode(response.body),
                     }
-                }));
+                })));
             }
             Step::NeedManualInteraction { continuation, .. } => {
                 let answer = config
@@ -597,7 +614,13 @@ async fn drive_operation<H: EngineHost>(
                 persist_session(host, &state_key, &session)
                     .await
                     .map_err(session_save_error)?;
-                return Ok(output);
+                return Ok(Completion::Output(output));
+            }
+            Step::SearchComplete { response } => {
+                persist_session(host, &state_key, &session)
+                    .await
+                    .map_err(session_save_error)?;
+                return Ok(Completion::Search(response));
             }
             Step::Rejected { error } => return Err(EngineError::Plugin(error)),
         }
@@ -1304,15 +1327,32 @@ fn continue_operation(definition: &Definition, context: Context) -> Result<Step,
     }
 }
 
+/// JSON has no infinity or NaN: a tracker value that parsed to one is no
+/// value at all, as it reads once the response is encoded.
+fn drop_non_finite_numbers(result: &mut PluginSearchResult) {
+    for value in [
+        &mut result.download_volume_factor,
+        &mut result.upload_volume_factor,
+        &mut result.minimum_seed_ratio,
+        &mut result.season_pack_seed_ratio,
+    ] {
+        if value.is_some_and(|number| !number.is_finite()) {
+            *value = None;
+        }
+    }
+}
+
 fn next_search(definition: &Definition, mut context: Context) -> Result<Step, EngineError> {
     if context.search_path >= definition.search.paths.len() {
-        let response = PluginSearchResponse {
-            results: context.results,
-            ..PluginSearchResponse::default()
-        };
-        return Ok(Step::Complete {
-            output: serde_json::to_value(response)
-                .map_err(|error| format!("could not encode search response: {error}"))?,
+        let mut results = context.results;
+        for result in &mut results {
+            drop_non_finite_numbers(result);
+        }
+        return Ok(Step::SearchComplete {
+            response: PluginSearchResponse {
+                results,
+                ..PluginSearchResponse::default()
+            },
         });
     }
     let request = match &context.operation {
@@ -5734,9 +5774,10 @@ search:
                 id_request("series", "tvdb_id", "81189"),
             ),
         ] {
-            let Step::Complete { output } = begin_search(&definition, request) else {
+            let Step::SearchComplete { response } = begin_search(&definition, request) else {
                 panic!("an unsupported id search must complete without a request")
             };
+            let output = serde_json::to_value(response).unwrap();
             assert_eq!(output["results"], serde_json::json!([]));
         }
 
@@ -6073,7 +6114,37 @@ search:
             }),
         )
         .unwrap();
-        assert!(matches!(complete, Step::Complete { .. }));
+        assert!(matches!(complete, Step::SearchComplete { .. }));
+    }
+
+    /// A volume factor or ratio that reads as infinity or NaN is no value:
+    /// the response cannot carry one.
+    #[test]
+    fn a_non_finite_factor_or_ratio_is_reported_as_absent() {
+        let definition = PUBLIC_DEFINITION.replace(
+            "    minimumseedtime: { selector: td.seedtime }\n",
+            "    minimumseedtime: { selector: td.seedtime }\n    downloadvolumefactor: { text: inf }\n    uploadvolumefactor: { text: NaN }\n    minimumratio: { text: \"-inf\" }\n",
+        );
+        let mut host = MockEngineHost {
+            responses: vec![html_response(
+                200,
+                "<table><tr class=result><td><a class=title>one</a><a class=download href='/download'>DL</a></td><td class=size>1 GiB</td><td class=seeders>1</td></tr></table>",
+            )],
+            ..Default::default()
+        };
+        let response = block_on(search_with_host(
+            &mut host,
+            parse_definition(&definition).unwrap(),
+            PluginSearchRequest::default(),
+            BTreeMap::new(),
+        ))
+        .unwrap();
+        assert_eq!(response.results.len(), 1);
+        let result = &response.results[0];
+        assert_eq!(result.title, "one");
+        assert_eq!(result.download_volume_factor, None);
+        assert_eq!(result.upload_volume_factor, None);
+        assert_eq!(result.minimum_seed_ratio, None);
     }
 
     #[test]
@@ -6932,9 +7003,10 @@ search:
             }),
         )
         .unwrap();
-        let Step::Complete { output } = complete else {
+        let Step::SearchComplete { response } = complete else {
             panic!("search must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "Debian 13");
         assert_eq!(output["results"][0]["size_bytes"], 2_147_483_648i64);
         assert_eq!(output["results"][0]["seeders"], 42);
@@ -6977,7 +7049,7 @@ search:
         };
         assert_eq!(request.url, "https://tracker.example/search?q=fixture");
 
-        let Step::Complete { output } = resume(
+        let Step::SearchComplete { response } = resume(
             &continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
@@ -6989,6 +7061,7 @@ search:
         .unwrap() else {
             panic!("search must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "Fixture Release");
         assert!(output["results"][0]["minimum_seed_ratio"].is_null());
         assert!(output["results"][0]["minimum_seed_time_minutes"].is_null());
@@ -7687,9 +7760,10 @@ search:
             }),
         )
         .unwrap();
-        let Step::Complete { output } = complete else {
+        let Step::SearchComplete { response } = complete else {
             panic!("JSON search must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "JSON release");
         assert_eq!(
             output["results"][0]["download_url"],
@@ -7720,7 +7794,7 @@ search:
         .unwrap() else {
             panic!("XML search request expected")
         };
-        let Step::Complete { output } = resume(
+        let Step::SearchComplete { response } = resume(
             &continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
@@ -7733,6 +7807,7 @@ search:
         else {
             panic!("XML search must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "XML release");
         assert_eq!(output["results"][0]["seeders"], 5);
     }
@@ -8054,7 +8129,7 @@ search:
             request.headers.get("cookie").map(String::as_str),
             Some("session=redirected")
         );
-        let Step::Complete { output } = resume(
+        let Step::SearchComplete { response } = resume(
             &continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
@@ -8067,6 +8142,7 @@ search:
         else {
             panic!("redirected response must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "Redirected");
     }
 
