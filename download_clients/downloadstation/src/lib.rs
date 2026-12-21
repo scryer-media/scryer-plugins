@@ -1479,6 +1479,27 @@ fn request_disk_json<T: DeserializeOwned>(
 }
 
 fn parse_disk_response<T: DeserializeOwned>(api: DsApi, text: &str) -> Result<T, DsError> {
+    /// A successful answer with its `data` read straight into `T`.
+    #[derive(Deserialize)]
+    struct TypedDiskResponse<T> {
+        #[serde(default)]
+        success: bool,
+        #[serde(default)]
+        #[allow(dead_code)]
+        error: Option<DiskError>,
+        #[serde(default = "Option::default")]
+        data: Option<T>,
+    }
+    // One typed pass for the common answer; any other answer is read the
+    // general way below, which reports it exactly as before.
+    if let Ok(TypedDiskResponse {
+        success: true,
+        data: Some(data),
+        ..
+    }) = scryer_plugin_json::from_str::<TypedDiskResponse<T>>(text)
+    {
+        return Ok(data);
+    }
     let parsed: DiskResponse = serde_json::from_str(text).map_err(|error| {
         if text.trim_start().starts_with('<') {
             DsError::new(
@@ -3606,6 +3627,49 @@ mod tests {
             plugin.public_message,
             "Download Station: No such account or incorrect password"
         );
+    }
+
+    #[test]
+    fn task_list_answers_read_as_before() {
+        let read = |text: &str| -> Result<Vec<(String, i64, DsStatus, String)>, DsError> {
+            let list: TaskListV1 = parse_disk_response(DsApi::DownloadStationTask, text)?;
+            Ok(list
+                .tasks
+                .into_iter()
+                .map(|task| {
+                    let downloaded = task
+                        .additional
+                        .transfer
+                        .get("size_downloaded")
+                        .map(ToString::to_string)
+                        .unwrap_or_default();
+                    (task.title, task.size, task.status, downloaded)
+                })
+                .collect())
+        };
+        assert_eq!(
+            read(r#"{"data":{"offset":0,"tasks":[{"id":"dbid_1","title":"Synthetic.A","size":"12","status":"downloading","additional":{"transfer":{"size_downloaded":"5"},"detail":{"uri":null}}}],"total":1},"success":true}"#)
+                .unwrap(),
+            [("Synthetic.A".to_string(), 12, DsStatus::Downloading, "\"5\"".to_string())]
+        );
+        // A member repeated inside a task keeps its last value.
+        assert_eq!(
+            read(r#"{"success":true,"data":{"tasks":[{"title":"Old","title":"New","size":3}]}}"#)
+                .unwrap(),
+            [("New".to_string(), 3, DsStatus::Unknown, String::new())]
+        );
+        assert!(read(r#"{"success":true,"data":{}}"#).unwrap().is_empty());
+        let error = read(r#"{"success":true}"#).unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some(r#"invalid type: null, expected struct TaskListV1: {"success":true}"#)
+        );
+        let error = read(r#"{"success":true,"error":"x","data":{"tasks":[]}}"#).unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        let error =
+            read(r#"{"success":false,"data":{"tasks":[]},"error":{"code":105}}"#).unwrap_err();
+        assert!(error.is_session_error());
     }
 
     #[test]
