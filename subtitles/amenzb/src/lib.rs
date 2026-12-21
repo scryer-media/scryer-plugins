@@ -362,6 +362,7 @@ impl AmenzbConfig {
 fn apply_http_behavior(config: &mut NewznabConfig) {
     config.http_behavior = NewznabHttpBehavior {
         plugin_id: PROVIDER_ID.to_string(),
+        canonical_imdb_ids: newznab_common::host_canonical_imdb_ids(),
         user_agent: USER_AGENT.to_string(),
         pre_request_delay: Duration::from_millis(250),
         retry_total_budget: Duration::from_secs(30),
@@ -692,7 +693,8 @@ fn provider_params(
 
 fn amenzb_metadata_extractor(
     pairs: &[(String, String)],
-) -> (Vec<String>, Option<i64>, HashMap<String, serde_json::Value>) {
+    _profile: Option<&newznab_common::PluginNewznabProfile>,
+) -> newznab_common::ExtractedMetadata {
     let mut languages = Vec::new();
     let mut grabs = None;
     let mut extra = HashMap::new();
@@ -2266,7 +2268,7 @@ mod tests {
             ("grabs".to_string(), "1,234".to_string()),
         ];
 
-        let (languages, grabs, extra) = amenzb_metadata_extractor(&pairs);
+        let (languages, grabs, extra) = amenzb_metadata_extractor(&pairs, None);
 
         assert_eq!(languages, vec!["Japanese", "English"]);
         assert_eq!(grabs, Some(1234));

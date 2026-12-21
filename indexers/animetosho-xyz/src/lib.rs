@@ -661,7 +661,8 @@ fn config_string(key: &str) -> Result<Option<String>, Error> {
 
 fn torrent_metadata_extractor(
     pairs: &[(String, String)],
-) -> (Vec<String>, Option<i64>, HashMap<String, serde_json::Value>) {
+    _profile: Option<&newznab_common::PluginNewznabProfile>,
+) -> newznab_common::ExtractedMetadata {
     let mut grabs = None;
     let mut seeders = None;
     let mut leechers = None;
@@ -849,14 +850,17 @@ mod tests {
 
     #[test]
     fn torrent_metadata_extracts_peer_fields() {
-        let (_, _, extra) = torrent_metadata_extractor(&pairs(&[
-            ("seeders", "3"),
-            ("leechers", "28"),
-            ("peers", "31"),
-            ("infohash", "7E189F4382634CC21D2A31E5106C8CB6894A2C83"),
-            ("magneturl", "magnet:?xt=urn:btih:abc"),
-            ("downloadvolumefactor", "0"),
-        ]));
+        let (_, _, extra) = torrent_metadata_extractor(
+            &pairs(&[
+                ("seeders", "3"),
+                ("leechers", "28"),
+                ("peers", "31"),
+                ("infohash", "7E189F4382634CC21D2A31E5106C8CB6894A2C83"),
+                ("magneturl", "magnet:?xt=urn:btih:abc"),
+                ("downloadvolumefactor", "0"),
+            ]),
+            None,
+        );
 
         assert_eq!(extra.get("seeders"), Some(&serde_json::Value::from(3)));
         assert_eq!(extra.get("leechers"), Some(&serde_json::Value::from(28)));

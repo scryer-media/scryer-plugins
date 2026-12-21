@@ -96,6 +96,7 @@ fn migrate_legacy_config(_legacy: LegacyAniNzbConfig) -> AniNzbConfig {
         api_base_url: ANINZB_API_BASE_URL,
         http_behavior: NewznabHttpBehavior {
             plugin_id: "aninzb".to_string(),
+            canonical_imdb_ids: newznab_common::host_canonical_imdb_ids(),
             user_agent: USER_AGENT.to_string(),
             pre_request_delay: Duration::ZERO,
             retry_total_budget: Duration::from_secs(300),

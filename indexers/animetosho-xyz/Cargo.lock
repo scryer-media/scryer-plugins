@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "animetosho-xyz-indexer"
-version = "2.5.5"
+version = "2.5.6"
 dependencies = [
  "newznab-common",
  "scryer-plugin-json",

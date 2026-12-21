@@ -227,7 +227,7 @@ struct AmeConfig {
 
 impl AmeConfig {
     fn from_host() -> Result<Self, Error> {
-        let mut base = NewznabConfig::from_host()?;
+        let mut base = <NewznabConfig as newznab_common::NewznabConfigFromHost>::from_host()?;
         if base.base_url.trim().is_empty() {
             base.base_url = AMENZB_BASE_URL.to_string();
         }
@@ -254,6 +254,7 @@ impl AmeConfig {
 fn apply_amenzb_http_behavior(config: &mut NewznabConfig) {
     config.http_behavior = NewznabHttpBehavior {
         plugin_id: PROVIDER_ID.to_string(),
+        canonical_imdb_ids: newznab_common::host_canonical_imdb_ids(),
         user_agent: USER_AGENT.to_string(),
         pre_request_delay: Duration::from_millis(250),
         retry_total_budget: Duration::from_secs(30),
@@ -382,7 +383,8 @@ fn encode_query_pairs(pairs: impl IntoIterator<Item = (String, String)>) -> Stri
 
 fn amenzb_metadata_extractor(
     pairs: &[(String, String)],
-) -> (Vec<String>, Option<i64>, HashMap<String, serde_json::Value>) {
+    _profile: Option<&newznab_common::PluginNewznabProfile>,
+) -> newznab_common::ExtractedMetadata {
     let mut languages = Vec::new();
     let mut grabs = None;
     let mut extra = HashMap::new();
@@ -596,7 +598,7 @@ mod tests {
             ("grabs".to_string(), "1,234".to_string()),
         ];
 
-        let (languages, grabs, extra) = amenzb_metadata_extractor(&pairs);
+        let (languages, grabs, extra) = amenzb_metadata_extractor(&pairs, None);
 
         assert_eq!(languages, vec!["Japanese", "English"]);
         assert_eq!(grabs, Some(1234));
