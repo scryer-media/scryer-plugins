@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "freebox-download-client"
-version = "2.1.2"
+version = "2.1.3"
 dependencies = [
  "base64 0.23.1",
  "hmac",

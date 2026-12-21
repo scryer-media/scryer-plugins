@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "tsukihime-subtitles"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "base64 0.23.1",
  "scryer-plugin-conformance",
