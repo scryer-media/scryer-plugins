@@ -40,5 +40,6 @@ panic = "abort"
 # The engine comes from the Scryer repository, where it builds against that
 # workspace's own copy of the SDK. Building it against the published SDK this
 # plugin already uses keeps one SDK, and one set of wire types, in the plugin.
+# The version is exact because Cargo wants a patch to name one package.
 [patch."https://github.com/scryer-media/scryer.git"]
-scryer-plugin-sdk = "3.20.0"
+scryer-plugin-sdk = "=3.20.0"
