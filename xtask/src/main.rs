@@ -4460,8 +4460,100 @@ fn run_ci_retired_catalog_v2_guard(ctx: &TaskContext) -> Result<()> {
     Ok(())
 }
 
+/// The crate that brings the shared Nab engine into a plugin, and the
+/// repository the engine is taken from.
+const NAB_ENGINE_ADAPTER_DIR: &str = "indexers/newznab-common";
+const NAB_ENGINE_REPOSITORY: &str = "https://github.com/scryer-media/scryer.git";
+const PLUGIN_SDK_CRATE: &str = "scryer-plugin-sdk";
+
+/// The engine names the SDK of its own repository, so every crate that builds
+/// it must send that name to the published SDK. Cargo reads a `[patch]` only
+/// from the crate being built, which is why each one carries it. Without it a
+/// plugin holds two SDK crates whose types do not match.
+fn nab_engine_sdk_violations(repo_root: &Path) -> Result<Vec<String>> {
+    let mut violations = Vec::new();
+    for root in plugin_inventory_roots() {
+        let root_dir = repo_root.join(root);
+        if !root_dir.is_dir() {
+            continue;
+        }
+        let mut crate_dirs = fs::read_dir(&root_dir)
+            .with_context(|| format!("failed to read {}", root_dir.display()))?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        crate_dirs.sort();
+        for crate_dir in crate_dirs {
+            let manifest_path = crate_dir.join("Cargo.toml");
+            if !manifest_path.is_file() {
+                continue;
+            }
+            let crate_path = normalize_repo_relative_path(crate_dir.strip_prefix(repo_root)?);
+            let manifest = read_manifest_document(&manifest_path)?;
+            let mut dependencies = BTreeSet::new();
+            for table in ["dependencies", "dev-dependencies"] {
+                collect_local_path_dependency_dirs(
+                    manifest.get(table),
+                    Path::new(&crate_path),
+                    &mut dependencies,
+                );
+            }
+            if crate_path != NAB_ENGINE_ADAPTER_DIR
+                && !dependencies.contains(NAB_ENGINE_ADAPTER_DIR)
+            {
+                continue;
+            }
+
+            let patched = manifest
+                .get("patch")
+                .and_then(|patch| patch.get(NAB_ENGINE_REPOSITORY))
+                .and_then(|patch| patch.get(PLUGIN_SDK_CRATE))
+                .is_some();
+            if !patched {
+                violations.push(format!(
+                    "{crate_path}/Cargo.toml has no {PLUGIN_SDK_CRATE} entry under \
+                     [patch.\"{NAB_ENGINE_REPOSITORY}\"]"
+                ));
+            }
+
+            let lock_path = crate_dir.join("Cargo.lock");
+            if !lock_path.is_file() {
+                violations.push(format!("{crate_path} has no Cargo.lock"));
+                continue;
+            }
+            let lock = read_manifest_document(&lock_path)?;
+            let sdk_crates = lock
+                .get("package")
+                .and_then(|packages| packages.as_array_of_tables())
+                .into_iter()
+                .flat_map(|packages| packages.iter())
+                .filter(|package| {
+                    package.get("name").and_then(|name| name.as_str()) == Some(PLUGIN_SDK_CRATE)
+                })
+                .count();
+            if sdk_crates != 1 {
+                violations.push(format!(
+                    "{crate_path}/Cargo.lock holds {sdk_crates} {PLUGIN_SDK_CRATE} packages, \
+                     expected 1"
+                ));
+            }
+        }
+    }
+    Ok(violations)
+}
+
+fn run_ci_nab_engine_sdk_guard(ctx: &TaskContext) -> Result<()> {
+    step("Checking that the Nab engine shares each plugin's SDK");
+    let violations = nab_engine_sdk_violations(&ctx.repo_root)?;
+    if !violations.is_empty() {
+        bail!("Nab engine SDK guard failed:\n{}", violations.join("\n"));
+    }
+    ok("Nab engine SDK guard passed");
+    Ok(())
+}
+
 fn run_ci_strict(ctx: &TaskContext, scope: &CiScopeArgs) -> Result<()> {
     run_ci_retired_catalog_v2_guard(ctx)?;
+    run_ci_nab_engine_sdk_guard(ctx)?;
     run_ci_fmt_check(ctx, scope)?;
     run_ci_audit(ctx, scope)?;
     run_ci_strict_clippy(ctx, scope)?;
@@ -4490,6 +4582,7 @@ fn run_plugin_validate_all(ctx: &TaskContext, scope: &CiScopeArgs) -> Result<()>
     } else {
         step("Validating selected official plugin crates");
     }
+    run_ci_nab_engine_sdk_guard(ctx)?;
     ensure_current_sdk_dependency_is_published(ctx)?;
     let plugin_dirs = if scope.plugin_ids.is_empty() {
         plugin_crate_dirs(ctx)?
@@ -9727,6 +9820,49 @@ mod tests {
 
         assert_eq!(violations.len(), 1);
         assert!(violations[0].contains("prepare-v2"));
+    }
+
+    #[test]
+    fn nab_engine_guard_reports_missing_patches_and_second_sdks() {
+        const PATCH: &str = "[patch.\"https://github.com/scryer-media/scryer.git\"]\n\
+                             scryer-plugin-sdk = \"3.20.0\"\n";
+        const COMMON: &str = "[dependencies]\nnewznab-common = { path = \"../newznab-common\" }\n";
+        const SDK: &str = "[[package]]\nname = \"scryer-plugin-sdk\"\nversion = \"3.20.0\"\n";
+        let repo = tempfile::tempdir().expect("create temp repo");
+        let add = |path: &str, manifest: &str, lock: Option<&str>| {
+            let dir = repo.path().join(path);
+            fs::create_dir_all(&dir).expect("create crate dir");
+            fs::write(dir.join("Cargo.toml"), manifest).expect("write manifest");
+            if let Some(lock) = lock {
+                fs::write(dir.join("Cargo.lock"), lock).expect("write lockfile");
+            }
+        };
+        add("indexers/newznab-common", PATCH, Some(SDK));
+        add("indexers/good", &format!("{COMMON}{PATCH}"), Some(SDK));
+        add("indexers/unrelated", "[dependencies]\n", None);
+        assert_eq!(
+            nab_engine_sdk_violations(repo.path()).expect("guard should run"),
+            Vec::<String>::new()
+        );
+
+        add("indexers/unpatched", COMMON, Some(&format!("{SDK}{SDK}")));
+        add(
+            "subtitles/unlocked",
+            &format!(
+                "[dependencies]\n\
+                 newznab-common = {{ path = \"../../indexers/newznab-common\" }}\n{PATCH}"
+            ),
+            None,
+        );
+        assert_eq!(
+            nab_engine_sdk_violations(repo.path()).expect("guard should run"),
+            [
+                "indexers/unpatched/Cargo.toml has no scryer-plugin-sdk entry under \
+                 [patch.\"https://github.com/scryer-media/scryer.git\"]",
+                "indexers/unpatched/Cargo.lock holds 2 scryer-plugin-sdk packages, expected 1",
+                "subtitles/unlocked has no Cargo.lock",
+            ]
+        );
     }
 
     fn local_plugin() -> LocalPluginInfo {
