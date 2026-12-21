@@ -3936,21 +3936,21 @@ fn parse_xml_results(
         &render(&definition.search.rows.selector, variables)?,
     )?;
     let mut results = Vec::with_capacity(rows.len());
+    let bindings = ResultBindings::new(definition);
     for row in rows {
-        let mut row_variables = variables.clone();
+        let saved = bindings.save(variables);
         // A row that will not parse is skipped on its own, and a feed whose
         // rows all fail is an empty result rather than an indexer failure.
-        match parse_xml_row(definition, row, &mut row_variables) {
+        match parse_xml_row(definition, row, variables) {
             Ok(parsed) => {
                 if let Some(mut result) = parsed {
                     normalize_result(definition, &mut result);
-                    if should_keep_row(definition, &result, &row_variables) {
+                    if should_keep_row(definition, &result, variables) {
                         results.push(result);
                     }
                 }
-                *variables = row_variables;
             }
-            Err(_) => continue,
+            Err(_) => bindings.restore(variables, saved),
         }
     }
     results.shrink_to_fit();
@@ -4143,13 +4143,15 @@ fn parse_markup_results(
     // At most one release per row group; rows that yield none give the space
     // back below.
     let mut results = Vec::with_capacity(rows.len().div_ceil(definition.search.rows.after + 1));
+    let bindings = ResultBindings::new(definition);
     let mut index = 0;
     while index < rows.len() {
         let row = &rows[index];
-        let mut row_variables = variables.clone();
+        let saved = bindings.save(variables);
+        let row_variables = &mut *variables;
         let parsed = (|| -> Result<Option<PluginSearchResult>, String> {
             let parsed = if definition.search.rows.after == 0 {
-                parse_markup_row(definition, row, &mut row_variables)?
+                parse_markup_row(definition, row, row_variables)?
             } else {
                 let trailing = rows
                     .iter()
@@ -4159,17 +4161,17 @@ fn parse_markup_results(
                     .collect::<String>();
                 let mut merged = Html::parse_fragment(&trailing);
                 mark_contains(&mut merged, &needles);
-                parse_markup_row(definition, &merged.root_element(), &mut row_variables)?
+                parse_markup_row(definition, &merged.root_element(), row_variables)?
             };
             if let Some(mut result) = parsed {
                 if result.published_at.is_none()
                     && let Some(date_headers) = definition.search.rows.date_headers.as_ref()
                 {
                     result.published_at =
-                        previous_date_header(definition, row, date_headers, &row_variables)?;
+                        previous_date_header(definition, row, date_headers, row_variables)?;
                 }
                 normalize_result(definition, &mut result);
-                if should_keep_row(definition, &result, &row_variables) {
+                if should_keep_row(definition, &result, row_variables) {
                     return Ok(Some(result));
                 }
             }
@@ -4179,16 +4181,55 @@ fn parse_markup_results(
         // selector, say — is skipped on its own, and a page whose rows all fail is an empty page, never an indexer error:
         // a header row matched by `rows.selector`, a "no results" row, or a
         // Cloudflare interstitial must not turn into a failing indexer.
-        if let Ok(result) = parsed {
-            *variables = row_variables;
-            if let Some(result) = result {
-                results.push(result);
-            }
+        match parsed {
+            Ok(Some(result)) => results.push(result),
+            Ok(None) => {}
+            Err(_) => bindings.restore(variables, saved),
         }
         index += definition.search.rows.after + 1;
     }
     results.shrink_to_fit();
     Ok(results)
+}
+
+/// The `.Result.<field>` bindings a search row writes — the only variables a
+/// row changes — so a row that fails can leave them as the rows before it did.
+struct ResultBindings {
+    keys: Vec<String>,
+}
+
+impl ResultBindings {
+    fn new(definition: &Definition) -> Self {
+        let mut keys = definition
+            .search
+            .fields
+            .keys()
+            .map(|field_name| format!(".Result.{}", split_field_name(field_name).0))
+            .collect::<Vec<_>>();
+        keys.sort();
+        keys.dedup();
+        Self { keys }
+    }
+
+    fn save(&self, variables: &Variables) -> Vec<Option<Value>> {
+        self.keys
+            .iter()
+            .map(|key| variables.get(key).cloned())
+            .collect()
+    }
+
+    fn restore(&self, variables: &mut Variables, saved: Vec<Option<Value>>) {
+        for (key, value) in self.keys.iter().zip(saved) {
+            match value {
+                Some(value) => {
+                    variables.insert(key.clone(), value);
+                }
+                None => {
+                    variables.remove(key);
+                }
+            }
+        }
+    }
 }
 
 fn previous_date_header(
@@ -5943,6 +5984,79 @@ search:
         )
         .unwrap();
         assert_eq!(value, "current element");
+    }
+
+    /// A row that fails leaves the `.Result.*` bindings as the last good row
+    /// left them: the next row's templates never see the failed row's values.
+    #[test]
+    fn a_failed_row_leaves_the_previous_rows_result_bindings() {
+        let html = parse_definition(
+            &PUBLIC_DEFINITION
+                .replace(
+                    "    selector: tr.result\n",
+                    "    selector: tr.result\n    dateheaders:\n      selector: td.header\n      filters:\n        - { name: jsonjoinarray, args: [\"$\", \" \"] }\n",
+                )
+                .replace(
+                    "  fields:\n    title: { selector: a.title }\n",
+                    "  fields:\n    previous: { text: \"{{ .Result.title }}\" }\n    title: { selector: a.title }\n",
+                ),
+        )
+        .unwrap();
+        let results = parse_search_response(
+            &html,
+            &html.search.paths[0],
+            &html_response(
+                200,
+                "<table>\
+                 <tr class=result><td><a class=title>Fixture A</a><a class=download href='/a'>DL</a></td></tr>\
+                 <tr class=header><td class=header>not a JSON header</td></tr>\
+                 <tr class=result><td><a class=title>Fixture B</a><a class=download href='/b'>DL</a></td></tr>\
+                 <tr class=header><td class=header>[\"2026-01-03T10:30:00Z\"]</td></tr>\
+                 <tr class=result><td><a class=title>Fixture C</a><a class=download href='/c'>DL</a></td></tr>\
+                 </table>",
+            ),
+            &mut Variables::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            results
+                .iter()
+                .map(|result| result.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Fixture A", "Fixture C"]
+        );
+        assert_eq!(results[1].provider_extra["previous"], "Fixture A");
+
+        let xml = parse_definition(
+            &PUBLIC_DEFINITION
+                .replace("    - path: search", "    - path: search\n      response: { type: xml }")
+                .replace("    selector: tr.result", "    selector: item")
+                .replace(
+                    "    title: { selector: a.title }\n    details: { selector: a.title, attribute: href }\n    download: { selector: a.download, attribute: href }\n    size: { selector: td.size }\n    seeders: { selector: td.seeders }\n    minimumseedtime: { selector: td.seedtime }",
+                    "    previous: { text: \"{{ .Result.title }}\" }\n    title: { selector: title }\n    details: { selector: link }",
+                ),
+        )
+        .unwrap();
+        let results = parse_search_response(
+            &xml,
+            &xml.search.paths[0],
+            &html_response(
+                200,
+                "<rss><item><title>Feed A</title><link>/a</link></item>\
+                 <item><title>Feed B</title></item>\
+                 <item><title>Feed C</title><link>/c</link></item></rss>",
+            ),
+            &mut Variables::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            results
+                .iter()
+                .map(|result| result.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Feed A", "Feed C"]
+        );
+        assert_eq!(results[1].provider_extra["previous"], "Feed A");
     }
 
     #[test]
