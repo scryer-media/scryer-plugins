@@ -1,0 +1,188 @@
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use super::*;
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct Row<'a> {
+    #[serde(borrow)]
+    name: Cow<'a, str>,
+    size: Option<u64>,
+    ratio: Option<f64>,
+}
+
+fn nested(levels: usize) -> String {
+    format!("{}1{}", "[".repeat(levels), "]".repeat(levels))
+}
+
+#[test]
+fn typed_decode_borrows_plain_strings_and_owns_escaped_ones() {
+    let rows: Vec<Row<'_>> =
+        from_slice(br#"[{"name":"plain","size":7},{"name":"tab\there","ratio":0.5,"extra":[1]}]"#)
+            .unwrap();
+    assert!(matches!(rows[0].name, Cow::Borrowed("plain")));
+    assert_eq!(rows[0].size, Some(7));
+    assert_eq!(rows[1].name, "tab\there");
+    assert_eq!(rows[1].ratio, Some(0.5));
+    assert_eq!(rows[1].size, None);
+}
+
+#[test]
+fn errors_carry_a_kind() {
+    let kind = |input: &[u8]| from_slice::<Vec<u64>>(input).unwrap_err().kind();
+    assert_eq!(kind(b"[1,"), JsonErrorKind::UnexpectedEnd);
+    assert_eq!(kind(b"[1 2]"), JsonErrorKind::Syntax);
+    assert_eq!(kind(b"[1] x"), JsonErrorKind::Syntax);
+    assert_eq!(kind(b"[\"a\"]"), JsonErrorKind::Data);
+    assert_eq!(kind(b"{}"), JsonErrorKind::Data);
+    let too_large = from_slice_bounded::<Vec<u64>>(
+        b"[1,2,3]",
+        Limits {
+            max_bytes: 6,
+            max_depth: 4,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(too_large.kind(), JsonErrorKind::TooLarge);
+    assert_eq!((too_large.actual(), too_large.limit()), (Some(7), Some(6)));
+}
+
+/// 127 levels decode as they did with `serde_json`; 128 are refused.
+#[test]
+fn depth_matches_what_serde_json_accepted() {
+    let accepted: serde_json::Value = from_str(&nested(127)).unwrap();
+    assert!(accepted.is_array());
+    let refused = from_str::<serde_json::Value>(&nested(128)).unwrap_err();
+    assert_eq!(refused.kind(), JsonErrorKind::TooDeep);
+    assert_eq!(refused.limit(), Some(127));
+    let tight = from_str_bounded::<Vec<Vec<Vec<u8>>>>(
+        &nested(3),
+        Limits {
+            max_bytes: 1024,
+            max_depth: 2,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(tight.kind(), JsonErrorKind::TooDeep);
+    assert_eq!(
+        tight.to_string(),
+        "JSON nests deeper than the limit (limit 2 levels) at line 1 column 4"
+    );
+}
+
+/// Nesting inside a field the target skips is skipped without recursion,
+/// as `serde_json` skipped it.
+#[test]
+fn deep_nesting_in_a_skipped_field_is_skipped() {
+    #[derive(Debug, Deserialize)]
+    struct Only {
+        keep: u8,
+    }
+    let deeper = format!(r#"{{"skip":{},"keep":4}}"#, nested(10_000));
+    assert_eq!(from_str::<Only>(&deeper).unwrap().keep, 4);
+}
+
+/// Error text names the cause and position, without input excerpts.
+#[test]
+fn error_text_is_one_line() {
+    #[derive(Debug, Deserialize)]
+    struct Only {
+        #[allow(dead_code)]
+        keep: u8,
+    }
+    let text = |input: &str| from_str::<Only>(input).unwrap_err().to_string();
+    assert_eq!(
+        text("<html>"),
+        "invalid JSON syntax at line 1 column 1: Invalid JSON value at line 1 column 1"
+    );
+    assert_eq!(
+        text(r#"{"keep":"x"}"#),
+        "JSON does not match the expected shape at line 1 column 11: invalid type: string \"x\", expected u8 at line 1 column 11"
+    );
+    assert_eq!(
+        text(r#"{"keep":"#),
+        "JSON input ended early at line 1 column 8: EOF while parsing at line 1 column 8"
+    );
+}
+
+/// A stray byte in a skipped field decodes as `serde_json` decoded it; one in
+/// a decoded string fails.
+#[test]
+fn invalid_utf8_keeps_the_old_outcome() {
+    #[derive(Debug, Deserialize)]
+    struct Only {
+        keep: String,
+    }
+    let skipped = b"{\"skip\":\"caf\xe9\",\"keep\":\"ok\"}";
+    assert_eq!(from_slice::<Only>(skipped).unwrap().keep, "ok");
+    let decoded = b"{\"keep\":\"caf\xe9\"}";
+    assert_eq!(
+        from_slice::<Only>(decoded).unwrap_err().kind(),
+        JsonErrorKind::Syntax
+    );
+}
+
+#[test]
+fn numbers_decode_to_the_same_values() {
+    let numbers: Vec<f64> =
+        from_str("[0.1, 1e2, 1.7976931348623157e308, 5e-324, 18446744073709551616, -0.0]").unwrap();
+    assert_eq!(numbers[0], 0.1);
+    assert_eq!(numbers[1], 100.0);
+    assert_eq!(numbers[2], f64::MAX);
+    assert_eq!(numbers[3], 5e-324);
+    assert_eq!(numbers[4], 18446744073709551616.0);
+    // `-0.0` decodes as `+0.0`; `serde_json` kept the sign.
+    assert!(numbers[5] == 0.0 && numbers[5].is_sign_positive());
+    let integers: Vec<i64> = from_str("[-9223372036854775808, 9223372036854775807]").unwrap();
+    assert_eq!(integers, [i64::MIN, i64::MAX]);
+    assert_eq!(
+        from_str::<u64>("18446744073709551616").unwrap_err().kind(),
+        JsonErrorKind::Data
+    );
+}
+
+#[test]
+fn repeated_map_keys_keep_the_last_value() {
+    let map: BTreeMap<String, u8> = from_str(r#"{"a":1,"b":2,"a":3}"#).unwrap();
+    assert_eq!(map.get("a"), Some(&3));
+    assert_eq!(map.len(), 2);
+}
+
+#[test]
+fn escapes_and_non_bmp_characters_decode() {
+    let text: String = from_str(r#""\u00e9\ud83d\ude00\n\"\\\/""#).unwrap();
+    assert_eq!(text, "é😀\n\"\\/");
+    assert!(from_str::<String>(r#""\ud800""#).is_err());
+}
+
+/// Encoded bytes are exactly what `serde_json` wrote.
+#[test]
+fn encoding_writes_the_same_bytes() {
+    #[derive(Serialize)]
+    struct Body<'a> {
+        text: &'a str,
+        int: i64,
+        float: f64,
+        whole: f64,
+        none: Option<u8>,
+        list: Vec<bool>,
+    }
+    let body = Body {
+        text: "a\"b\\c\n\t\u{1}\u{7f}\u{2028}é😀/<>&\r\u{8}\u{c}",
+        int: -42,
+        float: 0.1,
+        whole: 3.0,
+        none: None,
+        list: vec![true, false],
+    };
+    assert_eq!(
+        to_string(&body).unwrap(),
+        "{\"text\":\"a\\\"b\\\\c\\n\\t\\u0001\u{7f}\u{2028}é😀/<>&\\r\\b\\f\",\"int\":-42,\"float\":0.1,\"whole\":3.0,\"none\":null,\"list\":[true,false]}"
+    );
+    assert_eq!(
+        to_vec(&[1.5e300, 1e-7, 123456789.0, 1e21, 1e15, 2.5e-5, f64::NAN]).unwrap(),
+        b"[1.5e+300,1e-7,123456789.0,1e+21,1000000000000000.0,0.000025,null]"
+    );
+}
