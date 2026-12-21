@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "filelist-indexer"
-version = "2.3.2"
+version = "2.3.3"
 dependencies = [
  "base64 0.23.1",
  "scryer-plugin-json",

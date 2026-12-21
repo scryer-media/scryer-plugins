@@ -1,6 +1,6 @@
 [package]
 name = "assrt-subtitle-provider"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Assrt subtitle provider for Chinese and English movie and TV subtitles, using the Assrt API with a token"

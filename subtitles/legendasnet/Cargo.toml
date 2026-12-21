@@ -1,6 +1,6 @@
 [package]
 name = "legendasnet-subtitle-provider"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Legendas.net subtitle provider for Brazilian Portuguese subtitles, using the Legendas.net API with an account"

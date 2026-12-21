@@ -1,6 +1,6 @@
 [package]
 name = "animetosho-xyz-indexer"
-version = "2.5.5"
+version = "2.5.6"
 edition = "2024"
 autolib = false
 license = "GPL-3.0-only"

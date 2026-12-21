@@ -1560,7 +1560,7 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "telegram-notification"
-version = "1.3.2"
+version = "1.3.3"
 dependencies = [
  "notify-common",
  "scryer-plugin-conformance",
