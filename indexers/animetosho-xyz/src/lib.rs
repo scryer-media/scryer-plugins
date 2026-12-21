@@ -9,6 +9,8 @@ use newznab_common::{
     SearchRequest, SearchResponse, SearchResult, current_sdk_constraint, execute_full_search,
     extract_base_metadata, polite_http_get,
 };
+use scryer_plugin_json::loose::Loose;
+use scryer_plugin_json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::{ConfigFieldOption, ConfigFieldValueSource};
 
@@ -333,14 +335,14 @@ async fn execute_anidb_search(
             .err();
         }
         check_http_status(status, None)?;
-        let items = serde_json::from_str::<Vec<serde_json::Value>>(&body).or_plugin_error(
-            codes::INVALID_RESPONSE,
-            "AnimeTosho returned a response that could not be read",
-        )?;
+        let items = parse_native_page(&body)?;
         let page_len = items.len();
 
-        for item in &items {
-            let Some(result) = native_search_result(item, mode) else {
+        for item in items {
+            let Some(result) = item
+                .into_object()
+                .and_then(|item| native_search_result(&item, mode))
+            else {
                 continue;
             };
             let Some(download_url) = result.download_url.as_deref() else {
@@ -439,56 +441,94 @@ fn native_search_url(
     )
 }
 
-fn native_search_result(item: &serde_json::Value, mode: DownloadMode) -> Option<SearchResult> {
-    let title = item.get("title")?.as_str()?.trim();
+/// One page of the JSON feed: entries that are not objects count toward the
+/// page but are skipped.
+fn parse_native_page(body: &str) -> Result<Vec<ObjectOr<NativeItem<'_>>>, Error> {
+    scryer_plugin_json::from_str(body).or_plugin_error(
+        codes::INVALID_RESPONSE,
+        "AnimeTosho returned a response that could not be read",
+    )
+}
+
+scryer_plugin_json::loose_object! {
+    /// One entry of the JSON feed, holding the members the plugin reads.
+    struct NativeItem<'a> {
+        title: Loose<'a> = "title",
+        link: Loose<'a> = "link",
+        nzb_url: Loose<'a> = "nzb_url",
+        torrent_url: Loose<'a> = "torrent_url",
+        timestamp: Loose<'a> = "timestamp",
+        total_size: Loose<'a> = "total_size",
+        torrent_downloaded_count: Loose<'a> = "torrent_downloaded_count",
+        anidb_aid: Loose<'a> = "anidb_aid",
+        anidb_eid: Loose<'a> = "anidb_eid",
+        num_files: Loose<'a> = "num_files",
+        info_hash: Loose<'a> = "info_hash",
+        info_hash_v2: Loose<'a> = "info_hash_v2",
+        magnet_uri: Loose<'a> = "magnet_uri",
+        seeders: Loose<'a> = "seeders",
+        leechers: Loose<'a> = "leechers",
+    }
+}
+
+fn native_search_result(item: &NativeItem<'_>, mode: DownloadMode) -> Option<SearchResult> {
+    let title = item.title.as_ref()?.as_str()?.trim();
     if title.is_empty() {
         return None;
     }
-    let download_url = item
-        .get(match mode {
-            DownloadMode::Nzb => "nzb_url",
-            DownloadMode::Torrent => "torrent_url",
-        })?
-        .as_str()?
-        .trim();
+    let download_url = match mode {
+        DownloadMode::Nzb => &item.nzb_url,
+        DownloadMode::Torrent => &item.torrent_url,
+    }
+    .as_ref()?
+    .as_str()?
+    .trim();
     if download_url.is_empty() {
         return None;
     }
 
-    let seeders = json_i64(item, "seeders");
-    let leechers = json_i64(item, "leechers");
+    let seeders = json_i64(&item.seeders);
+    let leechers = json_i64(&item.leechers);
     let mut provider_extra = HashMap::new();
-    for key in ["anidb_aid", "anidb_eid", "num_files"] {
-        if let Some(value) = item.get(key).and_then(serde_json::Value::as_i64) {
+    for (key, member) in [
+        ("anidb_aid", &item.anidb_aid),
+        ("anidb_eid", &item.anidb_eid),
+        ("num_files", &item.num_files),
+    ] {
+        if let Some(value) = member
+            .as_ref()
+            .and_then(Loose::as_number)
+            .and_then(serde_json::Number::as_i64)
+        {
             provider_extra.insert(key.to_string(), serde_json::Value::from(value));
         }
     }
-    let external_ids = json_i64(item, "anidb_aid")
+    let external_ids = json_i64(&item.anidb_aid)
         .map(|id| HashMap::from([("anidb_id".to_string(), id.to_string())]))
         .unwrap_or_default();
     let info_hash_v1 = matches!(mode, DownloadMode::Torrent)
-        .then(|| item.get("info_hash").and_then(serde_json::Value::as_str))
+        .then(|| item.info_hash.as_ref().and_then(Loose::as_str))
         .flatten()
         .map(normalize_info_hash)
         .filter(|hash| hash.len() == 40);
     let info_hash_v2 = matches!(mode, DownloadMode::Torrent)
-        .then(|| item.get("info_hash_v2").and_then(serde_json::Value::as_str))
+        .then(|| item.info_hash_v2.as_ref().and_then(Loose::as_str))
         .flatten()
         .map(normalize_info_hash)
         .filter(|hash| hash.len() == 64);
-    let link = json_string(item, "link");
+    let link = json_string(&item.link);
 
     Some(SearchResult {
         title: title.to_string(),
         link: link.clone(),
         download_url: Some(download_url.to_string()),
-        size_bytes: json_i64(item, "total_size"),
-        published_at: json_i64(item, "timestamp").map(format_timestamp),
-        grabs: json_i64(item, "torrent_downloaded_count"),
+        size_bytes: json_i64(&item.total_size),
+        published_at: json_i64(&item.timestamp).map(format_timestamp),
+        grabs: json_i64(&item.torrent_downloaded_count),
         provider_extra,
         external_ids,
         magnet_url: matches!(mode, DownloadMode::Torrent)
-            .then(|| json_string(item, "magnet_uri"))
+            .then(|| json_string(&item.magnet_uri))
             .flatten(),
         info_hash_v1,
         info_hash_v2,
@@ -510,17 +550,19 @@ fn native_search_result(item: &serde_json::Value, mode: DownloadMode) -> Option<
     })
 }
 
-fn json_i64(item: &serde_json::Value, key: &str) -> Option<i64> {
-    item.get(key).and_then(|value| {
+fn json_i64(member: &Option<Loose<'_>>) -> Option<i64> {
+    member.as_ref().and_then(|value| {
         value
-            .as_i64()
+            .as_number()
+            .and_then(serde_json::Number::as_i64)
             .or_else(|| value.as_str()?.trim().parse().ok())
     })
 }
 
-fn json_string(item: &serde_json::Value, key: &str) -> Option<String> {
-    item.get(key)
-        .and_then(serde_json::Value::as_str)
+fn json_string(member: &Option<Loose<'_>>) -> Option<String> {
+    member
+        .as_ref()
+        .and_then(Loose::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToString::to_string)
@@ -984,6 +1026,8 @@ mod tests {
             "leechers": 28
         });
 
+        let item = item.to_string();
+        let item: NativeItem<'_> = scryer_plugin_json::from_str(&item).expect("item decodes");
         let result = native_search_result(&item, DownloadMode::Torrent)
             .expect("synthetic native result should map");
 
@@ -1003,6 +1047,63 @@ mod tests {
         assert_eq!(result.leechers, Some(28));
         assert_eq!(result.peers, Some(31));
         assert_eq!(result.published_at.as_deref(), Some("2023-11-14T22:13:20Z"));
+    }
+
+    #[test]
+    fn loose_feed_entries_read_as_before() {
+        let body = r#"[
+            7, "x", null, [1],
+            {"title": " T1 ", "title": "Synthetic Show 01", "nzb_url": " https://example.test/nzb/1 ",
+             "torrent_url": null, "seeders": "4", "leechers": 2.0, "total_size": " 99 ",
+             "timestamp": 18446744073709551615, "anidb_aid": "15", "anidb_eid": 9, "num_files": 1.0,
+             "link": "   ", "extra": {"deep": [[{}]]}},
+            {"title": "", "nzb_url": "https://example.test/nzb/2"},
+            {"title": 5, "nzb_url": "https://example.test/nzb/3"}
+        ]"#;
+        let items = parse_native_page(body).expect("page parses");
+        assert_eq!(items.len(), 7);
+        let results: Vec<SearchResult> = items
+            .into_iter()
+            .filter_map(ObjectOr::into_object)
+            .filter_map(|item| native_search_result(&item, DownloadMode::Nzb))
+            .collect();
+        assert_eq!(results.len(), 1);
+        let result = &results[0];
+        assert_eq!(result.title, "Synthetic Show 01");
+        assert_eq!(
+            result.download_url.as_deref(),
+            Some("https://example.test/nzb/1")
+        );
+        assert_eq!(result.size_bytes, Some(99));
+        assert_eq!(result.published_at, None);
+        assert_eq!(result.link, None);
+        assert_eq!(result.seeders, None);
+        assert_eq!(
+            result.external_ids.get("anidb_id").map(String::as_str),
+            Some("15")
+        );
+        let mut extra: Vec<(&str, String)> = result
+            .provider_extra
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.to_string()))
+            .collect();
+        extra.sort();
+        assert_eq!(extra, [("anidb_eid", "9".to_string())]);
+
+        let torrent: NativeItem<'_> = scryer_plugin_json::from_str(
+            r#"{"title":"T","torrent_url":"u","seeders":"4","leechers":2.0,"info_hash":"AB"}"#,
+        )
+        .unwrap();
+        let result = native_search_result(&torrent, DownloadMode::Torrent).unwrap();
+        assert_eq!(
+            (result.seeders, result.leechers, result.peers),
+            (Some(4), None, None)
+        );
+        assert_eq!(result.info_hash_v1, None);
+
+        for body in [r#"{"title":"T"}"#, "", "[", "12"] {
+            assert!(parse_native_page(body).is_err(), "{body}");
+        }
     }
 }
 
