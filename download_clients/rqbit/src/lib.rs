@@ -515,7 +515,7 @@ fn http_failure(
     retry_after: Option<&str>,
     body: &str,
 ) -> Error {
-    let debug = format!("{method} {path} returned HTTP {status}: {body}");
+    let debug = format!("{method} {path} returned HTTP {status}: {}", truncate(body));
     let on_torrent = path.starts_with("/torrents/");
     let is_add = method == "POST" && path.starts_with("/torrents?");
     match status {
@@ -553,9 +553,18 @@ fn parse_json<T: serde::de::DeserializeOwned>(body: &str) -> Result<T, Error> {
             codes::INVALID_RESPONSE
         };
         plugin_error(code, "RQBit returned a response Scryer could not read.")
-            .debug(format!("{error}: {body}"))
+            .debug(format!("{error}: {}", truncate(body)))
             .into_error()
     })
+}
+
+/// The start of a body, for debug text.
+fn truncate(body: &str) -> String {
+    const LIMIT: usize = 512;
+    match body.char_indices().nth(LIMIT) {
+        Some((index, _)) => format!("{}…", &body[..index]),
+        None => body.to_string(),
+    }
 }
 
 fn api_url(config: &RqbitConfig, path: &str) -> String {
@@ -1261,6 +1270,30 @@ mod tests {
             ),
             Some(true)
         );
+    }
+
+    /// Debug text carries the start of a body, never all of it.
+    #[test]
+    fn an_unreadable_body_is_quoted_up_to_a_bound() {
+        let body = format!("[{}", "é".repeat(5_000));
+        let error = parse_json::<ListTorrentsResponse>(&body)
+            .err()
+            .expect("not a listing");
+        let error = scryer_plugin_pdk::error::plugin_error_from(&error);
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        let debug = error.debug_message.expect("debug text");
+        assert!(
+            debug.ends_with(&format!(": [{}…", "é".repeat(511))),
+            "{debug}"
+        );
+        assert_eq!(debug.matches('é').count(), 511);
+
+        let error = http_failure("GET", "/torrents", 500, None, &body);
+        let debug = scryer_plugin_pdk::error::plugin_error_from(&error)
+            .debug_message
+            .expect("debug text");
+        assert_eq!(debug.matches('é').count(), 511);
+        assert_eq!(truncate("short"), "short");
     }
 
     #[test]
