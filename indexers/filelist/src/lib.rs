@@ -2983,4 +2983,31 @@ mod tests {
         }
         assert!(parse_torrents(&test_config(), "[]").unwrap().is_empty());
     }
+
+    /// PHP writes an object without members as `[]`: such an entry has no id
+    /// and becomes no release, and the entries beside it are kept.
+    #[test]
+    fn an_empty_array_entry_is_an_entry_without_members() {
+        let results = parse_torrents(
+            &test_config(),
+            r#"[[], {"id": 41, "name": "Show.S01E01.720p"}]"#,
+        )
+        .expect("entries parse");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].title, "Show.S01E01.720p");
+    }
+
+    /// The fault text is read whatever else the answer carries.
+    #[test]
+    fn a_fault_beside_unreadable_rows_is_still_the_fault() {
+        let error = parse_torrents(
+            &test_config(),
+            r#"{"rows":[{"id":[]}, 7],"error":"Invalid passkey"}"#,
+        )
+        .unwrap_err();
+        assert_eq!(
+            plugin_error(&error).code,
+            PluginErrorCode::from(codes::INVALID_PASSKEY)
+        );
+    }
 }

@@ -182,9 +182,15 @@ impl<'de> Deserialize<'de> for Key<'de> {
 /// present and decoded as the field's type, unless the member is marked
 /// `| null`, which stores `None` for it as a derived `Option` field does.
 /// A repeated member keeps its last value, as a `serde_json` object did;
-/// members not named are skipped. Any JSON value that is not an object fails the decode with a
-/// data error; wrap the struct in [`ObjectOr`](crate::shape::ObjectOr) to
-/// skip those instead.
+/// members not named are skipped.
+///
+/// An array is read by position, as a derived struct reads one: the elements
+/// fill the fields in the order they are declared, and fields past the end
+/// stay `None`. So `[]`, which PHP writes for an object without members, is
+/// the struct with every field `None`. An element of the wrong type, or more
+/// elements than fields, fails the decode with a data error, as does any
+/// other JSON value. Wrap the struct in
+/// [`ObjectOr`](crate::shape::ObjectOr) to skip everything but objects.
 ///
 /// ```
 /// use scryer_plugin_json::loose::Loose;
@@ -202,6 +208,9 @@ impl<'de> Deserialize<'de> for Key<'de> {
 /// assert_eq!(row.id.unwrap().as_str(), Some("2"));
 /// assert!(row.id_lower.is_none());
 /// assert!(row.size.is_none());
+///
+/// let empty: Row<'_> = scryer_plugin_json::from_str("[]").unwrap();
+/// assert!(empty.id.is_none());
 /// ```
 #[macro_export]
 macro_rules! loose_object {
@@ -255,9 +264,41 @@ macro_rules! loose_object {
                         }
                         ::core::result::Result::Ok(object)
                     }
+
+                    fn visit_seq<A>(self, mut seq: A) -> ::core::result::Result<Self::Value, A::Error>
+                    where
+                        A: $crate::loose::__serde::de::SeqAccess<'__de>,
+                    {
+                        let mut object = $name::default();
+                        let mut fields = 0_usize;
+                        $(
+                            object.$field = $crate::__loose_element!(seq, $ty $(, $null)?);
+                            fields += 1;
+                        )*
+                        let mut extra = 0_usize;
+                        while seq
+                            .next_element::<$crate::loose::__serde::de::IgnoredAny>()?
+                            .is_some()
+                        {
+                            extra += 1;
+                        }
+                        if extra > 0 {
+                            return ::core::result::Result::Err(
+                                $crate::loose::__serde::de::Error::invalid_length(
+                                    fields + extra,
+                                    &self,
+                                ),
+                            );
+                        }
+                        ::core::result::Result::Ok(object)
+                    }
                 }
 
-                deserializer.deserialize_map(ObjectVisitor(::core::marker::PhantomData))
+                deserializer.deserialize_struct(
+                    ::core::stringify!($name),
+                    &[$($key),*],
+                    ObjectVisitor(::core::marker::PhantomData),
+                )
             }
         }
     };
@@ -271,5 +312,17 @@ macro_rules! __loose_member {
     };
     ($map:ident, $ty:ty, null) => {
         $map.next_value::<::core::option::Option<$ty>>()?
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __loose_element {
+    ($seq:ident, $ty:ty) => {
+        $seq.next_element::<$ty>()?
+    };
+    ($seq:ident, $ty:ty, null) => {
+        $seq.next_element::<::core::option::Option<$ty>>()?
+            .flatten()
     };
 }
