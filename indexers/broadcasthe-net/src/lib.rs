@@ -605,10 +605,11 @@ async fn execute_query(
         .err();
     }
 
-    let rpc: JsonRpcResponse<BtnTorrents> = serde_json::from_str(&body_text).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "BTN returned a response that could not be read",
-    )?;
+    let rpc: JsonRpcResponse<BtnTorrents> = scryer_plugin_json::from_str(&body_text)
+        .or_plugin_error(
+            codes::INVALID_RESPONSE,
+            "BTN returned a response that could not be read",
+        )?;
     if let Some(error) = rpc.error {
         return rpc_error(&error);
     }
