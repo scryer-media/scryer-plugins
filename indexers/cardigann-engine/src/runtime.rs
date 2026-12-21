@@ -897,7 +897,11 @@ fn resume_step(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineEr
                         ));
                     }
                 };
-            context.results.extend(parsed);
+            if context.results.is_empty() {
+                context.results = parsed;
+            } else {
+                context.results.extend(parsed);
+            }
             context.search_path += 1;
             next_search(&definition, context)
         }
@@ -3855,7 +3859,7 @@ fn parse_xml_results(
         document.root(),
         &render(&definition.search.rows.selector, variables)?,
     )?;
-    let mut results = Vec::new();
+    let mut results = Vec::with_capacity(rows.len());
     for row in rows {
         let mut row_variables = variables.clone();
         // A row that will not parse is skipped on its own, and a feed whose
@@ -3873,6 +3877,7 @@ fn parse_xml_results(
             Err(_) => continue,
         }
     }
+    results.shrink_to_fit();
     Ok(results)
 }
 
@@ -4061,7 +4066,9 @@ fn parse_markup_results(
     let row_selector_text = render(&definition.search.rows.selector, variables)?;
     let row_selector = parse_selector(&row_selector_text)?;
     let rows = document.select(&row_selector.css).collect::<Vec<_>>();
-    let mut results = Vec::new();
+    // At most one release per row group; rows that yield none give the space
+    // back below.
+    let mut results = Vec::with_capacity(rows.len().div_ceil(definition.search.rows.after + 1));
     let mut index = 0;
     while index < rows.len() {
         let row = &rows[index];
@@ -4106,6 +4113,7 @@ fn parse_markup_results(
         }
         index += definition.search.rows.after + 1;
     }
+    results.shrink_to_fit();
     Ok(results)
 }
 
@@ -4297,7 +4305,12 @@ fn parse_json_results(
             row => vec![row],
         })
         .collect::<Vec<_>>();
-    let mut results = Vec::new();
+    // Without `multiple` a row yields at most one release.
+    let mut results = if definition.search.rows.multiple {
+        Vec::new()
+    } else {
+        Vec::with_capacity(rows.len())
+    };
     for parent in rows {
         let selected = if let Some(attribute) = definition.search.rows.attribute.as_deref() {
             match json_select_one(parent, attribute) {
@@ -4354,6 +4367,7 @@ fn parse_json_results(
             }
         }
     }
+    results.shrink_to_fit();
     Ok(results)
 }
 
