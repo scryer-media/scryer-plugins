@@ -1,0 +1,506 @@
+//! Peak live heap and wall time of one search over a large synthetic HTML,
+//! JSON and XML answer, plus the exact results each answer must produce.
+//!
+//! The counting allocator below wraps the system allocator for the whole test
+//! binary; nextest runs every test in its own process, so the counters of one
+//! test never see another's allocations. The measurement tests are ignored by
+//! default and printed with
+//! `cargo nextest run --locked --cargo-profile release --run-ignored only measure_`.
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use scryer_plugin_sdk::{PluginSearchRequest, PluginSearchResult};
+
+use scryer_plugin_sdk::host::PluginHttpRequest;
+
+use super::{EngineError, EngineHost, PluginHttpResponse, parse_definition, search_with_host};
+
+struct CountingAllocator;
+
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+static PEAK: AtomicUsize = AtomicUsize::new(0);
+
+// SAFETY: every call forwards to `System` with the caller's layout unchanged;
+// the counters only observe sizes and never touch the returned memory.
+unsafe impl GlobalAlloc for CountingAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: forwarded unchanged.
+        let pointer = unsafe { System.alloc(layout) };
+        if !pointer.is_null() {
+            let live = LIVE.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
+            PEAK.fetch_max(live, Ordering::Relaxed);
+        }
+        pointer
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        // SAFETY: forwarded unchanged.
+        unsafe { System.dealloc(pointer, layout) };
+        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
+    }
+
+    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        // SAFETY: forwarded unchanged.
+        let moved = unsafe { System.realloc(pointer, layout, new_size) };
+        if !moved.is_null() {
+            if new_size >= layout.size() {
+                let grown = new_size - layout.size();
+                let live = LIVE.fetch_add(grown, Ordering::Relaxed) + grown;
+                PEAK.fetch_max(live, Ordering::Relaxed);
+            } else {
+                LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
+            }
+        }
+        moved
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountingAllocator = CountingAllocator;
+
+/// A host that answers every request with the one prepared response.
+struct FixedHost {
+    response: Option<PluginHttpResponse>,
+    requests: Vec<String>,
+}
+
+impl EngineHost for FixedHost {
+    async fn http(
+        &mut self,
+        request: PluginHttpRequest,
+    ) -> Result<PluginHttpResponse, EngineError> {
+        self.requests.push(request.url);
+        self.response
+            .take()
+            .ok_or_else(|| EngineError::Message("unexpected HTTP request".to_string()))
+    }
+
+    async fn state_get(&mut self, _key: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
+
+    async fn state_set(&mut self, _key: &str, _value: Vec<u8>) -> Result<(), String> {
+        Ok(())
+    }
+
+    async fn wall_now_millis(&mut self) -> Result<u64, String> {
+        Ok(0)
+    }
+
+    async fn pace_request(&mut self, _state_key: &str, _delay: Duration) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    let waker = std::task::Waker::noop();
+    let mut context = std::task::Context::from_waker(waker);
+    let mut future = std::pin::pin!(future);
+    loop {
+        if let std::task::Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+    }
+}
+
+const HTML_DEFINITION: &str = r#"
+id: synthetic-html
+name: Synthetic HTML Tracker
+type: private
+links: [https://tracker.example.invalid/]
+caps:
+  categorymappings:
+    - { id: 1, cat: Movies, desc: Movies }
+    - { id: 2, cat: TV, desc: TV }
+search:
+  paths:
+    - path: browse.php
+      inputs: { q: "{{ .Keywords }}" }
+  error:
+    - selector: div.error
+  rows:
+    selector: "table#torrents > tbody > tr:has(a.title)"
+  fields:
+    category:
+      selector: td.cat a
+      attribute: href
+      filters:
+        - { name: regexp, args: "cat=(\\d+)" }
+    title:
+      selector: a.title
+    details:
+      selector: a.title
+      attribute: href
+    download:
+      selector: a.dl
+      attribute: href
+    size:
+      selector: td.size
+    seeders:
+      selector: td.seeders
+    leechers:
+      selector: td.leechers
+    date:
+      selector: td.date
+      filters:
+        - { name: re_replace, args: ["\\s+", " "] }
+        - { name: dateparse, args: "yyyy-MM-dd HH:mm" }
+    downloadvolumefactor:
+      case:
+        "span:contains(\"Freeleech\")": 0
+        "*": 1
+    uploadvolumefactor:
+      text: 1
+"#;
+
+const JSON_DEFINITION: &str = r#"
+id: synthetic-json
+name: Synthetic JSON Tracker
+type: private
+links: [https://api.example.invalid/]
+caps:
+  categorymappings:
+    - { id: 1, cat: Movies, desc: Movies }
+    - { id: 2, cat: TV, desc: TV }
+search:
+  paths:
+    - path: api/torrents
+      inputs: { q: "{{ .Keywords }}" }
+      response: { type: json }
+  rows:
+    selector: data
+  fields:
+    category: { selector: category }
+    title: { selector: name }
+    details: { selector: info }
+    download: { selector: link }
+    infohash: { selector: hash }
+    size: { selector: size }
+    seeders: { selector: seeders }
+    leechers: { selector: leechers }
+    date: { selector: added }
+"#;
+
+const XML_DEFINITION: &str = r#"
+id: synthetic-xml
+name: Synthetic XML Tracker
+type: private
+links: [https://feed.example.invalid/]
+caps:
+  categorymappings:
+    - { id: 1, cat: Movies, desc: Movies }
+    - { id: 2, cat: TV, desc: TV }
+search:
+  paths:
+    - path: rss
+      inputs: { q: "{{ .Keywords }}" }
+      response: { type: xml }
+  rows:
+    selector: item
+  fields:
+    category: { selector: category }
+    title: { selector: title }
+    details: { selector: guid }
+    download: { selector: enclosure, attribute: url }
+    size: { selector: size }
+    seeders: { selector: seeders }
+    leechers: { selector: peers }
+    date: { selector: pubDate }
+"#;
+
+fn html_page(rows: usize) -> String {
+    let mut page = String::from(
+        "<!DOCTYPE html><html><head><title>Browse</title><style>td{color:red}</style></head>\
+         <body><div id=nav><a href=/>Home</a></div><table id=torrents><thead><tr><th>Cat</th>\
+         <th>Name</th><th>DL</th><th>Size</th><th>S</th><th>L</th><th>Added</th></tr></thead><tbody>",
+    );
+    for index in 0..rows {
+        let category = index % 2 + 1;
+        let label = if category == 1 { "Movies" } else { "TV" };
+        let freeleech = if index % 3 == 0 {
+            " <span class=tag>Freeleech</span>"
+        } else {
+            ""
+        };
+        page.push_str(&format!(
+            "<tr><td class=cat><a href=\"browse.php?cat={category}\">{label}</a></td>\
+             <td><a class=title href=\"details.php?id={index}\">Synthetic Release {index} 1080p</a>{freeleech}</td>\
+             <td><a class=dl href=\"download.php?id={index}\">DL</a></td>\
+             <td class=size>1.5 GB</td><td class=seeders>{}</td><td class=leechers>{}</td>\
+             <td class=date>2026-01-02   10:30</td></tr>",
+            index % 100,
+            index % 7
+        ));
+    }
+    page.push_str("</tbody></table><div id=footer>Synthetic footer</div></body></html>");
+    page
+}
+
+fn json_page(rows: usize) -> String {
+    let mut page = String::from("{\"total\":");
+    page.push_str(&rows.to_string());
+    page.push_str(",\"data\":[");
+    for index in 0..rows {
+        if index > 0 {
+            page.push(',');
+        }
+        page.push_str(&format!(
+            "{{\"id\":{index},\"name\":\"Synthetic Release {index} 1080p\",\"category\":{},\
+             \"info\":\"https://api.example.invalid/t/{index}\",\
+             \"link\":\"https://api.example.invalid/dl/{index}.torrent\",\
+             \"hash\":\"{index:040x}\",\"size\":1610612736,\"seeders\":{},\"leechers\":{},\
+             \"added\":\"2026-01-02T10:30:00Z\",\"tags\":[\"x264\",\"web\"],\
+             \"uploader\":{{\"name\":\"synthetic\",\"rank\":3}}}}",
+            index % 2 + 1,
+            index % 100,
+            index % 7
+        ));
+    }
+    page.push_str("]}");
+    page
+}
+
+fn xml_page(rows: usize) -> String {
+    let mut page = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel>\
+         <title>Synthetic Feed</title>",
+    );
+    for index in 0..rows {
+        page.push_str(&format!(
+            "<item><title>Synthetic Release {index} 1080p</title>\
+             <guid>https://feed.example.invalid/t/{index}</guid>\
+             <enclosure url=\"https://feed.example.invalid/dl/{index}.torrent\" length=\"1610612736\" type=\"application/x-bittorrent\"/>\
+             <category>{}</category><size>1610612736</size><seeders>{}</seeders><peers>{}</peers>\
+             <pubDate>Fri, 02 Jan 2026 10:30:00 +0000</pubDate></item>",
+            index % 2 + 1,
+            index % 100,
+            index % 7
+        ));
+    }
+    page.push_str("</channel></rss>");
+    page
+}
+
+struct Measured {
+    results: Vec<PluginSearchResult>,
+    requests: Vec<String>,
+    peak_bytes: usize,
+    elapsed: Duration,
+}
+
+fn run(definition: &str, body: String) -> Measured {
+    let definition = parse_definition(definition).unwrap();
+    let request = PluginSearchRequest {
+        query: "synthetic".to_string(),
+        ..PluginSearchRequest::default()
+    };
+    let mut host = FixedHost {
+        response: Some(PluginHttpResponse {
+            status: 200,
+            headers: BTreeMap::new(),
+            set_cookie_headers: Vec::new(),
+            body: body.into_bytes(),
+        }),
+        requests: Vec::new(),
+    };
+    let baseline = LIVE.load(Ordering::Relaxed);
+    PEAK.store(baseline, Ordering::Relaxed);
+    let started = Instant::now();
+    let response = block_on(search_with_host(
+        &mut host,
+        definition,
+        request,
+        BTreeMap::new(),
+    ));
+    let elapsed = started.elapsed();
+    let peak_bytes = PEAK.load(Ordering::Relaxed).saturating_sub(baseline);
+    let response = match response {
+        Ok(response) => response,
+        Err(error) => panic!("search failed: {error}"),
+    };
+    Measured {
+        results: response.results,
+        requests: host.requests,
+        peak_bytes,
+        elapsed,
+    }
+}
+
+fn report(label: &str, body_bytes: usize, measured: &Measured) {
+    eprintln!(
+        "measure {label}: body={body_bytes} B rows={} peak_heap={} B ({:.2}x body) time={:.1} ms",
+        measured.results.len(),
+        measured.peak_bytes,
+        measured.peak_bytes as f64 / body_bytes as f64,
+        measured.elapsed.as_secs_f64() * 1000.0
+    );
+}
+
+const MEASURED_ROWS: usize = 5_000;
+const CHECKED_ROWS: usize = 30;
+
+fn assert_html_results(results: &[PluginSearchResult], rows: usize) {
+    assert_eq!(results.len(), rows);
+    for (index, result) in [(0, &results[0]), (rows - 1, &results[rows - 1])] {
+        assert_eq!(result.title, format!("Synthetic Release {index} 1080p"));
+        assert_eq!(
+            result.info_url.as_deref(),
+            Some(format!("https://tracker.example.invalid/details.php?id={index}").as_str())
+        );
+        assert_eq!(
+            result.download_url.as_deref(),
+            Some(format!("https://tracker.example.invalid/download.php?id={index}").as_str())
+        );
+        assert_eq!(
+            result.guid.as_deref(),
+            Some(format!("download.php?id={index}").as_str())
+        );
+        assert_eq!(result.size_bytes, Some(1_610_612_736));
+        assert_eq!(result.seeders, Some((index % 100) as i64));
+        assert_eq!(result.leechers, Some((index % 7) as i64));
+        assert_eq!(result.peers, Some((index % 100 + index % 7) as i64));
+        assert_eq!(
+            result.published_at.as_deref(),
+            Some("2026-01-02T10:30:00+00:00")
+        );
+        let category = index % 2 + 1;
+        assert_eq!(result.provider_categories, vec![category.to_string()]);
+        assert_eq!(
+            result.categories,
+            vec![if category == 1 { "Movies" } else { "TV" }.to_string()]
+        );
+        let freeleech = index % 3 == 0;
+        assert_eq!(
+            result.download_volume_factor,
+            Some(if freeleech { 0.0 } else { 1.0 })
+        );
+        assert_eq!(result.upload_volume_factor, Some(1.0));
+    }
+    // The `:contains` case is read per row, not leaked from a neighbour.
+    for (index, result) in results.iter().enumerate() {
+        assert_eq!(
+            result.download_volume_factor,
+            Some(if index % 3 == 0 { 0.0 } else { 1.0 }),
+            "row {index}"
+        );
+    }
+}
+
+fn assert_json_results(results: &[PluginSearchResult], rows: usize) {
+    assert_eq!(results.len(), rows);
+    for (index, result) in [(0, &results[0]), (rows - 1, &results[rows - 1])] {
+        assert_eq!(result.title, format!("Synthetic Release {index} 1080p"));
+        assert_eq!(
+            result.info_url.as_deref(),
+            Some(format!("https://api.example.invalid/t/{index}").as_str())
+        );
+        assert_eq!(
+            result.download_url.as_deref(),
+            Some(format!("https://api.example.invalid/dl/{index}.torrent").as_str())
+        );
+        assert_eq!(result.info_hash_v1, Some(format!("{index:040x}")));
+        assert_eq!(result.size_bytes, Some(1_610_612_736));
+        assert_eq!(result.seeders, Some((index % 100) as i64));
+        assert_eq!(result.leechers, Some((index % 7) as i64));
+        assert_eq!(
+            result.published_at.as_deref(),
+            Some("2026-01-02T10:30:00+00:00")
+        );
+        let category = index % 2 + 1;
+        assert_eq!(result.provider_categories, vec![category.to_string()]);
+        assert_eq!(
+            result.categories,
+            vec![if category == 1 { "Movies" } else { "TV" }.to_string()]
+        );
+    }
+}
+
+fn assert_xml_results(results: &[PluginSearchResult], rows: usize) {
+    assert_eq!(results.len(), rows);
+    for (index, result) in [(0, &results[0]), (rows - 1, &results[rows - 1])] {
+        assert_eq!(result.title, format!("Synthetic Release {index} 1080p"));
+        assert_eq!(
+            result.info_url.as_deref(),
+            Some(format!("https://feed.example.invalid/t/{index}").as_str())
+        );
+        assert_eq!(
+            result.download_url.as_deref(),
+            Some(format!("https://feed.example.invalid/dl/{index}.torrent").as_str())
+        );
+        assert_eq!(result.size_bytes, Some(1_610_612_736));
+        assert_eq!(result.seeders, Some((index % 100) as i64));
+        assert_eq!(result.leechers, Some((index % 7) as i64));
+        assert_eq!(
+            result.published_at.as_deref(),
+            Some("2026-01-02T10:30:00+00:00")
+        );
+        let category = index % 2 + 1;
+        assert_eq!(
+            result.categories,
+            vec![if category == 1 { "Movies" } else { "TV" }.to_string()]
+        );
+    }
+}
+
+#[test]
+fn a_synthetic_html_page_yields_every_row_exactly() {
+    let measured = run(HTML_DEFINITION, html_page(CHECKED_ROWS));
+    assert_eq!(
+        measured.requests,
+        vec!["https://tracker.example.invalid/browse.php?q=synthetic".to_string()]
+    );
+    assert_html_results(&measured.results, CHECKED_ROWS);
+}
+
+#[test]
+fn a_synthetic_json_answer_yields_every_row_exactly() {
+    let measured = run(JSON_DEFINITION, json_page(CHECKED_ROWS));
+    assert_eq!(
+        measured.requests,
+        vec!["https://api.example.invalid/api/torrents?q=synthetic".to_string()]
+    );
+    assert_json_results(&measured.results, CHECKED_ROWS);
+}
+
+#[test]
+fn a_synthetic_xml_feed_yields_every_row_exactly() {
+    let measured = run(XML_DEFINITION, xml_page(CHECKED_ROWS));
+    assert_eq!(
+        measured.requests,
+        vec!["https://feed.example.invalid/rss?q=synthetic".to_string()]
+    );
+    assert_xml_results(&measured.results, CHECKED_ROWS);
+}
+
+#[test]
+#[ignore = "measurement; run explicitly in release"]
+fn measure_html_search() {
+    let page = html_page(MEASURED_ROWS);
+    let bytes = page.len();
+    let measured = run(HTML_DEFINITION, page);
+    report("html", bytes, &measured);
+    assert_html_results(&measured.results, MEASURED_ROWS);
+}
+
+#[test]
+#[ignore = "measurement; run explicitly in release"]
+fn measure_json_search() {
+    let page = json_page(MEASURED_ROWS);
+    let bytes = page.len();
+    let measured = run(JSON_DEFINITION, page);
+    report("json", bytes, &measured);
+    assert_json_results(&measured.results, MEASURED_ROWS);
+}
+
+#[test]
+#[ignore = "measurement; run explicitly in release"]
+fn measure_xml_search() {
+    let page = xml_page(MEASURED_ROWS);
+    let bytes = page.len();
+    let measured = run(XML_DEFINITION, page);
+    report("xml", bytes, &measured);
+    assert_xml_results(&measured.results, MEASURED_ROWS);
+}

@@ -26,6 +26,8 @@ use crate::template::{Variables, render, render_search_path};
 
 mod nab;
 #[cfg(test)]
+mod measure_tests;
+#[cfg(test)]
 mod nab_tests;
 
 #[derive(Debug)]
