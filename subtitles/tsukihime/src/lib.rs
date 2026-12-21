@@ -468,7 +468,7 @@ fn fetch_typed<T: for<'de> Deserialize<'de>>(
 }
 
 /// A body Tsukihime sent that is not the JSON this plugin reads.
-fn invalid_response(error: &serde_json::Error) -> TsukihimeError {
+fn invalid_response(error: &dyn std::fmt::Display) -> TsukihimeError {
     TsukihimeError::Plugin(
         plugin_error(
             codes::INVALID_RESPONSE,
