@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use scryer_plugin_json::loose::Loose;
+use scryer_plugin_json::shape::ObjectOr;
 use scryer_plugin_pdk::runtime::PluginHttpRequest;
 use scryer_plugin_pdk::{
     Error,
@@ -436,31 +438,54 @@ fn parse_page(body: &[u8]) -> Result<Page, Error> {
     if body.len() > 8 * 1024 * 1024 {
         return Err(invalid(IndexerSearchInvalidResponseKind::MalformedBody));
     }
-    let root: Value = serde_json::from_slice(body)
+    let root: ObjectOr<EztvPage<'_>> = scryer_plugin_json::from_slice(body)
         .map_err(|_| invalid(IndexerSearchInvalidResponseKind::MalformedBody))?;
+    let root = root.into_object().unwrap_or_default();
     let total = root
-        .get("torrents_count")
-        .and_then(number)
+        .torrents_count
+        .as_ref()
+        .and_then(loose_number)
         .and_then(|n| usize::try_from(n).ok())
         .ok_or_else(|| invalid(IndexerSearchInvalidResponseKind::InvalidRoot))?;
-    let rows = match root.get("torrents") {
-        None if total == 0 => Vec::new(),
-        Some(Value::Array(rows)) if rows.len() <= 100 => rows.clone(),
-        _ => return Err(invalid(IndexerSearchInvalidResponseKind::InvalidRoot)),
-    };
-    let echoed_number = |key| {
-        root.get(key)
-            .and_then(number)
+    let echoed_number = |member: &Option<Loose<'_>>| {
+        member
+            .as_ref()
+            .and_then(loose_number)
             .and_then(|n| usize::try_from(n).ok())
             .filter(|n| *n > 0)
             .ok_or_else(|| invalid(IndexerSearchInvalidResponseKind::InvalidRoot))
     };
+    let rows = match root.torrents {
+        None if total == 0 => Vec::new(),
+        Some(Value::Array(rows)) if rows.len() <= 100 => rows,
+        _ => return Err(invalid(IndexerSearchInvalidResponseKind::InvalidRoot)),
+    };
     Ok(Page {
         rows,
         total,
-        page: echoed_number("page")?,
-        limit: echoed_number("limit")?,
+        page: echoed_number(&root.page)?,
+        limit: echoed_number(&root.limit)?,
     })
+}
+
+scryer_plugin_json::loose_object! {
+    /// One page of the `get-torrents` answer. Rows stay JSON values: every
+    /// member of a row is handed to the host as provider data.
+    struct EztvPage<'a> {
+        torrents_count: Loose<'a> = "torrents_count",
+        torrents: Value = "torrents",
+        page: Loose<'a> = "page",
+        limit: Loose<'a> = "limit",
+    }
+}
+
+/// [`number`] for a member read in the decode pass.
+fn loose_number(value: &Loose<'_>) -> Option<u64> {
+    match value {
+        Loose::Number(number) => number.as_u64(),
+        Loose::Str(text) => text.parse().ok(),
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => None,
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -733,6 +758,9 @@ scryer_plugin_pdk::scryer_indexer_component_main!(
     search = search,
     action = action,
 );
+
+#[cfg(test)]
+mod measure_tests;
 
 #[cfg(test)]
 mod tests;
