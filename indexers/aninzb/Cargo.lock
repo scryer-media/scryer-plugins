@@ -18,7 +18,7 @@ dependencies = [
 
 [[package]]
 name = "aninzb-indexer"
-version = "2.3.6"
+version = "2.3.5"
 dependencies = [
  "newznab-common",
  "scryer-plugin-json",

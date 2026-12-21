@@ -1,6 +1,6 @@
 [package]
 name = "amenzb-indexer"
-version = "2.4.6"
+version = "2.4.5"
 edition = "2024"
 autolib = false
 license = "GPL-3.0-only"
@@ -33,3 +33,9 @@ opt-level = 3
 lto = "fat"
 strip = true
 panic = "abort"
+
+# The engine comes from the Scryer repository, where it builds against that
+# workspace's own copy of the SDK. Building it against the published SDK this
+# plugin already uses keeps one SDK, and one set of wire types, in the plugin.
+[patch."https://github.com/scryer-media/scryer.git"]
+scryer-plugin-sdk = "3.20.0"
