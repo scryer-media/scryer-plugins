@@ -8,6 +8,7 @@
 //! `DownloadItemState`s, `completed_at`, transfer rates) and to execute what
 //! the core routes to it.
 
+use scryer_plugin_json::shape::ObjectOr;
 use std::fmt;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -1087,6 +1088,17 @@ fn rpc(
     method: &str,
     arguments: Option<serde_json::Value>,
 ) -> Result<RpcResponse, PluginError> {
+    let body_text = rpc_text(config, method, arguments)?;
+    parse_rpc(method, &body_text)
+}
+
+/// Sends one RPC call and returns the answer's text once its HTTP status is
+/// acceptable.
+fn rpc_text(
+    config: &TransmissionConfig,
+    method: &str,
+    arguments: Option<serde_json::Value>,
+) -> Result<String, PluginError> {
     let body = match arguments {
         Some(arguments) => serde_json::json!({ "method": method, "arguments": arguments }),
         None => serde_json::json!({ "method": method }),
@@ -1115,8 +1127,11 @@ fn rpc(
     ) {
         return Err(error);
     }
+    Ok(body_text)
+}
 
-    let parsed: RpcResponse = serde_json::from_str(&body_text).map_err(|error| {
+fn parse_rpc(method: &str, body_text: &str) -> Result<RpcResponse, PluginError> {
+    let parsed: RpcResponse = serde_json::from_str(body_text).map_err(|error| {
         // A web page where the RPC endpoint should be is the wrong URL base;
         // anything else is Transmission answering with something unreadable.
         let code = if looks_like_html(&body_text) {
@@ -1127,11 +1142,11 @@ fn rpc(
         detailed_error(
             code,
             "The configured URL did not answer with a Transmission RPC response; check host, port and URL base.",
-            format!("{error}: {}", truncate(&body_text)),
+            format!("{error}: {}", truncate(body_text)),
         )
     })?;
     if parsed.result != "success" {
-        return Err(rpc_result_error(method, &parsed.result, &body_text));
+        return Err(rpc_result_error(method, &parsed.result, body_text));
     }
     Ok(parsed)
 }
@@ -1400,11 +1415,41 @@ fn list_torrents(config: &TransmissionConfig) -> Result<Vec<TransmissionTorrent>
         "file-count",
         "labels",
     ];
-    let response = rpc(
+    let body_text = rpc_text(
         config,
         "torrent-get",
         Some(serde_json::json!({ "fields": fields })),
     )?;
+    read_torrents(&body_text)
+}
+
+#[derive(Deserialize)]
+struct TorrentGetAnswer<'a> {
+    result: String,
+    #[serde(default, borrow)]
+    arguments: Option<ObjectOr<TorrentGetArguments<'a>>>,
+}
+
+scryer_plugin_json::loose_object! {
+    struct TorrentGetArguments<'a> {
+        torrents: Vec<TransmissionTorrent> = "torrents",
+    }
+}
+
+/// Reads a `torrent-get` answer in one pass. An answer that pass refuses, or
+/// that does not report success, is read the general way, which reports it
+/// exactly as before.
+fn read_torrents(body_text: &str) -> Result<Vec<TransmissionTorrent>, PluginError> {
+    if let Ok(answer) = scryer_plugin_json::from_str::<TorrentGetAnswer>(body_text)
+        && answer.result == "success"
+    {
+        return Ok(answer
+            .arguments
+            .and_then(ObjectOr::into_object)
+            .and_then(|arguments| arguments.torrents)
+            .unwrap_or_default());
+    }
+    let response = parse_rpc("torrent-get", body_text)?;
     parse_torrents(&response)
 }
 
@@ -1431,7 +1476,7 @@ fn torrent_labels(
     config: &TransmissionConfig,
     hash: &str,
 ) -> Result<Option<Vec<String>>, PluginError> {
-    let response = rpc(
+    let body_text = rpc_text(
         config,
         "torrent-get",
         Some(serde_json::json!({
@@ -1439,7 +1484,7 @@ fn torrent_labels(
             "ids": [hash],
         })),
     )?;
-    Ok(parse_torrents(&response)?
+    Ok(read_torrents(&body_text)?
         .into_iter()
         .next()
         .map(|torrent| torrent.labels))
@@ -2125,8 +2170,88 @@ fn is_localhost_url(url: &str) -> bool {
 }
 
 #[cfg(test)]
+mod measure_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn torrent_get_answers_read_as_before() {
+        let names = |body: &str| -> Vec<(Option<i64>, String, i64, Vec<String>)> {
+            read_torrents(body)
+                .expect("answer reads")
+                .into_iter()
+                .map(|torrent| (torrent.id, torrent.name, torrent.total_size, torrent.labels))
+                .collect()
+        };
+        assert_eq!(
+            names(
+                r#"{"arguments":{"torrents":[{"id":1,"name":"Synthetic.A","totalSize":5,"labels":["tv"],"extra":{"x":[1]}},{}]},"result":"success","tag":3}"#
+            ),
+            [
+                (
+                    Some(1),
+                    "Synthetic.A".to_string(),
+                    5,
+                    vec!["tv".to_string()]
+                ),
+                (None, String::new(), 0, Vec::new()),
+            ]
+        );
+        // A member repeated inside a torrent keeps its last value.
+        assert_eq!(
+            names(r#"{"result":"success","arguments":{"torrents":[{"name":"Old","name":"New"}]}}"#),
+            [(None, "New".to_string(), 0, Vec::new())]
+        );
+        // Repeated `torrents` keeps the last list.
+        assert_eq!(
+            names(r#"{"result":"success","arguments":{"torrents":[{"id":1}],"torrents":[]}}"#),
+            []
+        );
+        for body in [
+            r#"{"result":"success"}"#,
+            r#"{"result":"success","arguments":null}"#,
+            r#"{"result":"success","arguments":[1]}"#,
+            r#"{"result":"success","arguments":{"other":1}}"#,
+        ] {
+            assert!(names(body).is_empty(), "{body}");
+        }
+
+        let error =
+            read_torrents(r#"{"result":"success","arguments":{"torrents":null}}"#).unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        assert_eq!(
+            error.public_message,
+            "Transmission returned a torrent listing this plugin could not read."
+        );
+        let error = read_torrents(r#"{"result":"success","arguments":{"torrents":[{"id":"7"}]}}"#)
+            .unwrap_err();
+        assert_eq!(
+            error.public_message,
+            "Transmission returned a torrent listing this plugin could not read."
+        );
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("invalid type: string \"7\", expected i64")
+        );
+        let error = read_torrents(r#"{"result":"no such method","arguments":{"torrents":[7]}}"#)
+            .unwrap_err();
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some(
+                r#"Transmission rejected torrent-get: no such method: {"result":"no such method","arguments":{"torrents":[7]}}"#
+            )
+        );
+        let error = read_torrents("<html><body>login</body></html>").unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
+        let error = read_torrents(r#"{"arguments":{}}"#).unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some(r#"missing field `result` at line 1 column 16: {"arguments":{}}"#)
+        );
+    }
 
     #[test]
     fn a_stored_empty_category_means_none_and_only_an_absent_one_takes_the_default() {
