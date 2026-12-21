@@ -603,3 +603,93 @@ fn measure_definition_load() {
         round_trip.as_secs_f64() * 1000.0
     );
 }
+
+/// A JSON answer with repeated keys, escaped and non-BMP strings, numbers in
+/// every form, rows keyed by id under `multiple`, and a `:contains` row
+/// filter, read field by field.
+#[test]
+fn a_json_answer_reads_repeated_keys_escapes_and_numbers_exactly() {
+    let definition = JSON_DEFINITION
+        .replace(
+            "    selector: data\n",
+            "    selector: \"data:not(hidden):contains(keep)\"\n    attribute: byid\n    multiple: true\n",
+        )
+        .replace(
+            "    category: { selector: category }\n",
+            "    category: { selector: category }\n    description: { selector: notes }\n",
+        );
+    let body = r#"{"data": [
+        {"tag": "keep", "byid": {
+            "b": {"name": "Second \u00e9\ud83d\ude00 \"quoted\"", "name": "Second wins", "category": 2,
+                  "info": "https://api.example.invalid/t/b", "link": "https://api.example.invalid/dl/b",
+                  "size": 1.5e3, "seeders": 7, "leechers": 0, "notes": [1.0, null, "n"], "added": "2026-01-02T10:30:00Z"},
+            "a": {"name": "First 😀", "category": 1, "info": "https://api.example.invalid/t/a",
+                  "link": "https://api.example.invalid/dl/a", "size": 2048, "seeders": 3,
+                  "leechers": 1, "notes": {"z": 1, "y": true}, "added": "2026-01-02T10:30:00Z"},
+            "b": {"name": "Second, last value", "category": 2, "info": "https://api.example.invalid/t/b2",
+                  "link": "https://api.example.invalid/dl/b2", "size": 1e2, "seeders": 9,
+                  "leechers": 2, "notes": "plain", "added": "2026-01-02T10:30:00Z"}
+        }},
+        {"tag": "keep", "hidden": true, "byid": {"c": {"name": "Hidden", "link": "https://api.example.invalid/dl/c"}}},
+        {"tag": "drop", "byid": {"d": {"name": "Dropped", "link": "https://api.example.invalid/dl/d"}}}
+    ]}"#;
+    let measured = run(&definition, body.to_string());
+    let read = measured
+        .results
+        .iter()
+        .map(|result| {
+            (
+                result.title.as_str(),
+                result.download_url.as_deref(),
+                result.size_bytes,
+                result.seeders,
+                result
+                    .provider_extra
+                    .get("description")
+                    .and_then(serde_json::Value::as_str),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        read,
+        [
+            (
+                "Second, last value",
+                Some("https://api.example.invalid/dl/b2"),
+                Some(100),
+                Some(9),
+                Some("plain"),
+            ),
+            (
+                "First 😀",
+                Some("https://api.example.invalid/dl/a"),
+                Some(2048),
+                Some(3),
+                Some(r#"{"z":1,"y":true}"#),
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_invalid_json_answer_fails_with_the_decoder_s_reason() {
+    let definition = parse_definition(JSON_DEFINITION).unwrap();
+    for (body, reason) in [
+        (
+            r#"{"data": ["\udc00"]}"#,
+            "invalid JSON search response: lone leading surrogate in hex escape at line 1 column 17",
+        ),
+        (
+            r#"{"data": [1e400]}"#,
+            "invalid JSON search response: number out of range at line 1 column 15",
+        ),
+        (
+            r#"{"data": []} trailing"#,
+            "invalid JSON search response: trailing characters at line 1 column 14",
+        ),
+    ] {
+        let error =
+            super::parse_json_results(&definition, body, &mut super::Variables::new()).unwrap_err();
+        assert_eq!(error, reason);
+    }
+}

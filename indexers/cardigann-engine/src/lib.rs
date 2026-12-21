@@ -22,6 +22,7 @@ mod filters;
 #[cfg(test)]
 mod gate;
 mod info_text;
+mod json_doc;
 #[cfg(test)]
 mod risk;
 mod runtime;

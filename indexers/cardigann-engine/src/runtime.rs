@@ -27,6 +27,7 @@ use crate::definition::{
     SelectorField, scalar_to_string,
 };
 use crate::filters::{apply_filters_with_encoding, normalize_unknown_date};
+use crate::json_doc::{self, JsonNode};
 use crate::template::{Variables, render, render_search_path};
 
 #[cfg(test)]
@@ -3844,16 +3845,13 @@ fn parse_search_body(
     match path.response.response_type {
         ResponseType::Json => {
             drop(document);
-            let document = {
-                let text = decode_body(definition, &body);
-                if matches_no_results_message(&text, path.response.no_results_message.as_ref()) {
-                    return Ok(Vec::new());
-                }
-                serde_json::from_str::<Value>(&text)
-                    .map_err(|error| format!("invalid JSON search response: {error}"))?
-            };
-            drop(body);
-            parse_json_document(definition, &document, variables)
+            let text = decode_body(definition, &body);
+            if matches_no_results_message(&text, path.response.no_results_message.as_ref()) {
+                return Ok(Vec::new());
+            }
+            json_doc::validate(&text)
+                .map_err(|error| format!("invalid JSON search response: {error}"))?;
+            parse_json_document(definition, JsonNode::root(&text), variables)
         }
         ResponseType::Xml => {
             drop(document);
@@ -4405,24 +4403,23 @@ fn parse_json_results(
     body: &str,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let document: Value = serde_json::from_str(body)
-        .map_err(|error| format!("invalid JSON search response: {error}"))?;
-    parse_json_document(definition, &document, variables)
+    json_doc::validate(body).map_err(|error| format!("invalid JSON search response: {error}"))?;
+    parse_json_document(definition, JsonNode::root(body), variables)
 }
 
 fn parse_json_document(
     definition: &Definition,
-    document: &Value,
+    document: JsonNode<'_>,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
     if let Some(count) = definition.search.rows.count.as_ref() {
-        let count = json_field_value(definition, &document, count, variables, false)?;
+        let count = json_field_value(definition, document, count, variables, false)?;
         if parse_i64(&count).is_some_and(|count| count < 1) {
             return Ok(Vec::new());
         }
     }
     let rows_selector = render(&definition.search.rows.selector, variables)?;
-    let rows = match json_select_rows(&document, &rows_selector) {
+    let rows = match json_select_rows(document, &rows_selector) {
         Ok(rows) => rows,
         Err(_) if definition.search.rows.missing_attribute_equals_no_results => {
             return Ok(Vec::new());
@@ -4431,9 +4428,12 @@ fn parse_json_document(
     };
     let rows = rows
         .into_iter()
-        .flat_map(|row| match row {
-            Value::Array(rows) => rows.iter().collect::<Vec<_>>(),
-            row => vec![row],
+        .flat_map(|row| {
+            if row.is_array() {
+                row.elements().collect::<Vec<_>>()
+            } else {
+                vec![row]
+            }
         })
         .collect::<Vec<_>>();
     // Without `multiple` a row yields at most one release.
@@ -4453,10 +4453,12 @@ fn parse_json_document(
             parent
         };
         let values = if definition.search.rows.multiple {
-            match selected {
-                Value::Array(values) => values.iter().collect::<Vec<_>>(),
-                Value::Object(values) => values.values().collect::<Vec<_>>(),
-                _ => vec![selected],
+            if selected.is_array() {
+                selected.elements().collect::<Vec<_>>()
+            } else if selected.is_object() {
+                selected.object_values()
+            } else {
+                vec![selected]
             }
         } else {
             vec![selected]
@@ -4504,7 +4506,7 @@ fn parse_json_document(
 
 fn json_field_value(
     definition: &Definition,
-    root: &Value,
+    root: JsonNode<'_>,
     field: &SelectorField,
     variables: &Variables,
     required: bool,
@@ -4526,10 +4528,10 @@ fn json_field_value(
     let mut value = match selected {
         Some(value) if let Some(attribute) = field.attribute.as_deref() => {
             json_select_one(value, attribute)
-                .map(json_value_string)
+                .map(JsonNode::text)
                 .ok_or_else(|| format!("attribute `{attribute}` did not match"))?
         }
-        Some(value) => json_value_string(value),
+        Some(value) => value.text(),
         None if !required => field
             .default_value
             .as_ref()
@@ -4550,12 +4552,12 @@ fn json_field_value(
     apply_definition_filters(definition, &value, &field.filters, variables)
 }
 
-fn json_select_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Value>, String> {
+fn json_select_many<'a>(root: JsonNode<'a>, path: &str) -> Result<Vec<JsonNode<'a>>, String> {
     let (path, pseudos) = split_json_selector(path)?;
     let values = json_select_path_many(root, &path)?;
     let values = values
         .into_iter()
-        .filter(|value| json_pseudos_match(value, &pseudos))
+        .filter(|value| json_pseudos_match(*value, &pseudos))
         .collect::<Vec<_>>();
     if values.is_empty() {
         Err(format!("JSON rows selector `{path}` did not match"))
@@ -4564,7 +4566,7 @@ fn json_select_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Value>, S
     }
 }
 
-fn json_select_path_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Value>, String> {
+fn json_select_path_many<'a>(root: JsonNode<'a>, path: &str) -> Result<Vec<JsonNode<'a>>, String> {
     let path = path.trim().trim_start_matches('$').trim_start_matches('.');
     if path.is_empty() {
         return Ok(vec![root]);
@@ -4584,14 +4586,16 @@ fn json_select_path_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Valu
                 continue;
             };
             match accessor {
-                Some("*") | Some("") if segment.contains('[') => match value {
-                    Value::Array(values) => next.extend(values),
-                    Value::Object(values) => next.extend(values.values()),
-                    _ => {}
-                },
+                Some("*") | Some("") if segment.contains('[') => {
+                    if value.is_array() {
+                        next.extend(value.elements());
+                    } else if value.is_object() {
+                        next.extend(value.object_values());
+                    }
+                }
                 Some(index) => {
                     if let Ok(index) = index.parse::<usize>()
-                        && let Some(value) = value.get(index)
+                        && let Some(value) = value.index(index)
                     {
                         next.push(value);
                     }
@@ -4608,24 +4612,26 @@ fn json_select_path_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Valu
     }
 }
 
-fn json_select_rows<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Value>, String> {
+fn json_select_rows<'a>(root: JsonNode<'a>, path: &str) -> Result<Vec<JsonNode<'a>>, String> {
     let (path, pseudos) = split_json_selector(path)?;
     let selected = json_select_path_many(root, &path)?;
     let mut rows = Vec::new();
     for value in selected {
-        match value {
-            Value::Array(values) => rows.extend(
-                values
-                    .iter()
-                    .filter(|row| json_pseudos_match(row, &pseudos)),
-            ),
-            Value::Object(values) if !pseudos.is_empty() => rows.extend(
-                values
-                    .values()
-                    .filter(|row| json_pseudos_match(row, &pseudos)),
-            ),
-            value if json_pseudos_match(value, &pseudos) => rows.push(value),
-            _ => {}
+        if value.is_array() {
+            rows.extend(
+                value
+                    .elements()
+                    .filter(|row| json_pseudos_match(*row, &pseudos)),
+            );
+        } else if value.is_object() && !pseudos.is_empty() {
+            rows.extend(
+                value
+                    .object_values()
+                    .into_iter()
+                    .filter(|row| json_pseudos_match(*row, &pseudos)),
+            );
+        } else if json_pseudos_match(value, &pseudos) {
+            rows.push(value);
         }
     }
     Ok(rows)
@@ -4708,15 +4714,15 @@ fn split_json_selector(path: &str) -> Result<(String, Vec<JsonPseudo>), String> 
     Ok((base, pseudos))
 }
 
-fn json_pseudos_match(value: &Value, pseudos: &[JsonPseudo]) -> bool {
+fn json_pseudos_match(value: JsonNode<'_>, pseudos: &[JsonPseudo]) -> bool {
     pseudos.iter().all(|pseudo| match pseudo {
         JsonPseudo::Has(selector) => json_selector_matches(value, selector),
         JsonPseudo::Not(selector) => !json_selector_matches(value, selector),
-        JsonPseudo::Contains(needle) => value.to_string().contains(needle),
+        JsonPseudo::Contains(needle) => value.compact().contains(needle),
     })
 }
 
-fn json_selector_matches(root: &Value, selector: &str) -> bool {
+fn json_selector_matches(root: JsonNode<'_>, selector: &str) -> bool {
     let Ok((path, pseudos)) = split_json_selector(selector) else {
         return false;
     };
@@ -4727,23 +4733,8 @@ fn json_selector_matches(root: &Value, selector: &str) -> bool {
     })
 }
 
-fn json_select_one<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
+fn json_select_one<'a>(root: JsonNode<'a>, path: &str) -> Option<JsonNode<'a>> {
     json_select_many(root, path).ok()?.into_iter().next()
-}
-
-fn json_value_string(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(value) => value.clone(),
-        Value::Bool(value) => value.to_string(),
-        Value::Number(value) => value.to_string(),
-        Value::Array(values) => values
-            .iter()
-            .map(json_value_string)
-            .collect::<Vec<_>>()
-            .join(","),
-        other => other.to_string(),
-    }
 }
 
 fn split_field_name(field: &str) -> (&str, Vec<&str>) {
@@ -8574,7 +8565,12 @@ search:
                 "data:contains(Free)",
             ),
         ] {
-            assert!(json_select_rows(&document, selector).unwrap().is_empty());
+            let text = document.to_string();
+            assert!(
+                json_select_rows(JsonNode::root(&text), selector)
+                    .unwrap()
+                    .is_empty()
+            );
         }
     }
 
@@ -8589,21 +8585,29 @@ search:
             ],
             "genres": ["drama", "comedy"]
         });
+        let text = document.to_string();
+        let document = JsonNode::root(&text);
         let rows = json_select_rows(
-            &document,
+            document,
             "items:has(meta:contains(free)):not(hidden):contains(Free)",
         )
         .unwrap();
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0]["name"], "Free release");
+        assert_eq!(
+            rows[0].get("name").map(JsonNode::text).as_deref(),
+            Some("Free release")
+        );
         let array = serde_json::json!([
             {"meta": {"label": "free"}},
             {"meta": {"label": "normal"}}
         ]);
         assert_eq!(
-            json_select_rows(&array, ":has(meta:contains(free))")
-                .unwrap()
-                .len(),
+            json_select_rows(
+                JsonNode::root(&array.to_string()),
+                ":has(meta:contains(free))"
+            )
+            .unwrap()
+            .len(),
             1
         );
         let field: SelectorField =
@@ -8612,7 +8616,7 @@ search:
         assert_eq!(
             json_field_value(
                 &definition,
-                &serde_json::json!({"status": true}),
+                JsonNode::root(r#"{"status": true}"#),
                 &field,
                 &Variables::new(),
                 true,
@@ -8626,7 +8630,7 @@ search:
         assert_eq!(
             json_field_value(
                 &definition,
-                &serde_json::json!({"status": true}),
+                JsonNode::root(r#"{"status": true}"#),
                 &field,
                 &Variables::new(),
                 true,
@@ -8634,7 +8638,10 @@ search:
             .unwrap(),
             "freeleech"
         );
-        assert_eq!(json_value_string(&document["genres"]), "drama,comedy");
+        assert_eq!(
+            document.get("genres").map(JsonNode::text).as_deref(),
+            Some("drama,comedy")
+        );
     }
 
     #[test]

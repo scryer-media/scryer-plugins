@@ -11,6 +11,8 @@ use chrono::{
     DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
 };
 use encoding_rs::Encoding;
+
+use crate::json_doc::JsonNode;
 use percent_encoding::percent_decode_str;
 use regex::Regex;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
@@ -768,28 +770,21 @@ fn json_join_array(value: &str, args: &[String]) -> Result<String, String> {
     let separator = args
         .get(1)
         .ok_or_else(|| "jsonjoinarray requires a separator argument".to_string())?;
-    let document: serde_json::Value = serde_json::from_str(value)
+    crate::json_doc::validate(value)
         .map_err(|error| format!("jsonjoinarray input is not JSON: {error}"))?;
-    let values = select_json_path(&document, path)?;
-    let values = if values.len() == 1 {
-        match values[0] {
-            serde_json::Value::Array(values) => values.iter().collect(),
-            _ => values,
-        }
-    } else {
-        values
+    let values = select_json_path(JsonNode::root(value), path)?;
+    let values = match values.as_slice() {
+        [array] if array.is_array() => array.elements().collect(),
+        _ => values,
     };
     Ok(values
         .into_iter()
-        .map(json_value_as_string)
+        .map(JsonNode::string_or_compact)
         .collect::<Vec<_>>()
         .join(separator))
 }
 
-fn select_json_path<'a>(
-    document: &'a serde_json::Value,
-    path: &str,
-) -> Result<Vec<&'a serde_json::Value>, String> {
+fn select_json_path<'a>(document: JsonNode<'a>, path: &str) -> Result<Vec<JsonNode<'a>>, String> {
     let mut remaining = path
         .strip_prefix('$')
         .ok_or_else(|| format!("unsupported jsonjoinarray JSONPath `{path}`: expected `$`"))?;
@@ -807,10 +802,7 @@ fn select_json_path<'a>(
                 .collect();
             remaining = &rest[end..];
         } else if let Some(rest) = remaining.strip_prefix("[*]") {
-            values = values
-                .into_iter()
-                .flat_map(|value| value.as_array().into_iter().flatten())
-                .collect();
+            values = values.into_iter().flat_map(JsonNode::elements).collect();
             remaining = rest;
         } else if let Some(rest) = remaining.strip_prefix('[') {
             let end = rest.find(']').ok_or_else(|| {
@@ -821,7 +813,7 @@ fn select_json_path<'a>(
             })?;
             values = values
                 .into_iter()
-                .filter_map(|value| value.get(index))
+                .filter_map(|value| value.index(index))
                 .collect();
             remaining = &rest[end + 1..];
         } else {
@@ -829,13 +821,6 @@ fn select_json_path<'a>(
         }
     }
     Ok(values)
-}
-
-fn json_value_as_string(value: &serde_json::Value) -> String {
-    match value {
-        serde_json::Value::String(value) => value.clone(),
-        other => other.to_string(),
-    }
 }
 
 fn validate(value: &str, args: &[String]) -> Result<String, String> {
@@ -896,6 +881,32 @@ mod tests {
         assert_eq!(
             apply_filters("size=2 GB", &filters, &Variables::new()).unwrap(),
             "2 GiB verified"
+        );
+    }
+
+    /// Strings join as their contents, anything else as compact JSON; one
+    /// selected array joins its elements; a repeated key reads its last value.
+    #[test]
+    fn jsonjoinarray_writes_each_kind_of_value_as_before() {
+        let join =
+            |input: &str, path: &str| json_join_array(input, &[path.to_string(), "|".to_string()]);
+        let input = r#"{"items": ["a\u00e9", 1.0, 1e2, null, true, {"k": "v", "k": "w"}, [1, "x"]],
+                        "one": "solo", "one": "last"}"#;
+        assert_eq!(
+            join(input, "$.items").unwrap(),
+            r#"aé|1.0|100.0|null|true|{"k":"w"}|[1,"x"]"#
+        );
+        assert_eq!(
+            join(input, "$.items[*]").unwrap(),
+            r#"aé|1.0|100.0|null|true|{"k":"w"}|[1,"x"]"#
+        );
+        assert_eq!(join(input, "$.items[5].k").unwrap(), "w");
+        assert_eq!(join(input, "$.one").unwrap(), "last");
+        assert_eq!(join(input, "$.missing").unwrap(), "");
+        assert_eq!(join(input, "$.one[0]").unwrap(), "");
+        assert_eq!(
+            join("[1,", "$").unwrap_err(),
+            "jsonjoinarray input is not JSON: EOF while parsing a value at line 1 column 3"
         );
     }
 
