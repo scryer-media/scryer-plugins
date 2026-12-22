@@ -68,7 +68,7 @@ impl FixtureFetch {
     fn only_body(&self) -> Value {
         let calls = self.calls();
         assert_eq!(calls.len(), 1, "expected exactly one call");
-        serde_json::from_str(&calls[0].body()).unwrap()
+        serde_json::from_str(&calls[0].body().unwrap()).unwrap()
     }
 }
 
@@ -84,7 +84,7 @@ impl Fetch for FixtureFetch {
     async fn post(&self, call: &QueryCall) -> Result<HttpReply, MvwError> {
         self.calls.borrow_mut().push(call.clone());
         let mut replies = self.replies.borrow_mut();
-        assert!(!replies.is_empty(), "unexpected call: {}", call.body());
+        assert!(!replies.is_empty(), "unexpected call: {}", call.query);
         replies.remove(0)
     }
 }
@@ -303,7 +303,7 @@ fn query_body_matches_the_api_contract() {
         offset: 0,
         size: 5,
     };
-    let body: Value = serde_json::from_str(&call.body()).unwrap();
+    let body: Value = serde_json::from_str(&call.body().unwrap()).unwrap();
     assert_eq!(
         body,
         json!({
@@ -322,7 +322,7 @@ fn query_body_matches_the_api_contract() {
         size: 500,
         ..call
     };
-    let body: Value = serde_json::from_str(&narrowed.body()).unwrap();
+    let body: Value = serde_json::from_str(&narrowed.body().unwrap()).unwrap();
     assert_eq!(
         body["queries"][1],
         json!({"fields": ["channel"], "query": "KiKA"})
@@ -1303,7 +1303,7 @@ impl Fetch for CurlFetch {
                 "-H",
                 "Accept: application/json",
                 "--data-binary",
-                &call.body(),
+                &call.body()?,
                 "-w",
                 "\n%{http_code}",
                 crate::api::API_URL,
@@ -1381,4 +1381,20 @@ fn live_search_maps_releases() {
         "no direct_file resource"
     );
     eprintln!("next_cursor: {:?}", outcome.response.next_cursor);
+}
+
+/// The bytes sent keep their member order, escapes and number forms.
+#[test]
+fn request_bodies_are_written_byte_for_byte() {
+    const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+    let call = QueryCall {
+        query: TEXT.to_string(),
+        channel: Some("KiKA".to_string()),
+        offset: 50,
+        size: 5,
+    };
+    assert_eq!(
+        call.body().unwrap(),
+        r#"{"queries":[{"fields":["title","topic"],"query":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"},{"fields":["channel"],"query":"KiKA"}],"sortBy":"timestamp","sortOrder":"desc","future":false,"offset":50,"size":5}"#
+    );
 }

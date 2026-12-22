@@ -1424,7 +1424,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let (payload, warnings) = build_payload(req, &settings);
-    let body = match serde_json::to_vec(&payload) {
+    let body = match scryer_plugin_json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -2545,6 +2545,22 @@ mod tests {
         assert_eq!(
             slack_detail(&headers, b"<html>synthetic page</html>"),
             "content type text/html, 27 bytes"
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::HealthIssue);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&render(&req).0).unwrap(),
+            r#"{"text":"Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀","attachments":[{"color":"warning","fallback":"Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀 - Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀","blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀*\nCafé \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀"}},{"type":"context","elements":[{"type":"mrkdwn","text":"Scryer"}]}]}],"username":"Scryer"}"#
         );
     }
 }

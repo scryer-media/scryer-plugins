@@ -1300,7 +1300,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
 
     for batch in &batches {
         let payload = build_payload(&message, &settings, batch);
-        let body = match serde_json::to_vec(&payload) {
+        let body = match scryer_plugin_json::to_vec(&payload) {
             Ok(body) => body,
             Err(error) => {
                 return PluginResult::Err(plugin_error(
@@ -3081,5 +3081,20 @@ mod tests {
             assert!(!text.contains("15550001111"), "{text}");
             assert!(!text.contains("signal.test"), "{text}");
         }
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let settings = Settings {
+            notify_self: true,
+            ..settings()
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&build_payload(TEXT, &settings, &settings.recipients))
+                .unwrap(),
+            r#"{"message":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","number":"+15550001111","recipients":["+15550002222"],"text_mode":"normal","notify_self":true}"#
+        );
     }
 }

@@ -552,14 +552,13 @@ fn graphql_request(
     request
         .headers
         .insert("Authorization".to_string(), format!("Bearer {token}"));
-    request.body = serde_json::to_vec(&json!({ "query": query, "variables": variables })).map_err(
-        |error| {
-            with_debug(
-                permanent("the AniList request could not be encoded"),
-                format_args!("{error}"),
-            )
-        },
-    )?;
+    request.body = scryer_plugin_json::to_vec(&json!({ "query": query, "variables": variables }))
+        .map_err(|error| {
+        with_debug(
+            permanent("the AniList request could not be encoded"),
+            format_args!("{error}"),
+        )
+    })?;
     Ok(request)
 }
 

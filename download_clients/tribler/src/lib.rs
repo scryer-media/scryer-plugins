@@ -832,14 +832,12 @@ fn add_uri(
     safe_seeding: bool,
     anon_hops: i64,
 ) -> Result<AddDownloadResponse, PluginError> {
-    let body = serde_json::to_value(AddDownloadRequest {
+    let payload = encode(&AddDownloadRequest {
         destination,
         uri,
         safe_seeding,
         anon_hops,
-    })
-    .map_err(encoding_error)?;
-    let payload = serde_json::to_vec(&body).map_err(encoding_error)?;
+    })?;
     let response = send(
         config,
         "PUT",
@@ -942,10 +940,9 @@ fn control(input: &str) -> Result<(), PluginError> {
     let hash = normalize_hash(&request.client_item_id);
     match request.action {
         DownloadControlAction::Remove => {
-            let body = serde_json::to_value(RemoveDownloadRequest {
+            let body = encode(&RemoveDownloadRequest {
                 remove_data: request.remove_data,
-            })
-            .map_err(encoding_error)?;
+            })?;
             request_ignoring_missing(&config, "DELETE", &format!("/downloads/{hash}"), Some(body))?;
             forget_download_state(&hash);
         }
@@ -955,8 +952,7 @@ fn control(input: &str) -> Result<(), PluginError> {
             } else {
                 "resume"
             };
-            let body =
-                serde_json::to_value(UpdateDownloadRequest { state }).map_err(encoding_error)?;
+            let body = encode(&UpdateDownloadRequest { state })?;
             request_ignoring_missing(&config, "PATCH", &format!("/downloads/{hash}"), Some(body))?;
         }
         DownloadControlAction::ForceStart => {
@@ -1448,13 +1444,9 @@ fn request_json<T: DeserializeOwned>(
     config: &TriblerConfig,
     method: &str,
     path: &str,
-    body: Option<serde_json::Value>,
+    body: Option<Vec<u8>>,
 ) -> Result<T, PluginError> {
-    let payload = body
-        .map(|body| serde_json::to_vec(&body))
-        .transpose()
-        .map_err(encoding_error)?;
-    let response = send(config, method, path, payload, "application/json")?;
+    let response = send(config, method, path, body, "application/json")?;
     if let Some(error) = classify_http_status(&response) {
         return Err(error);
     }
@@ -1473,13 +1465,9 @@ fn request_ignoring_missing(
     config: &TriblerConfig,
     method: &str,
     path: &str,
-    body: Option<serde_json::Value>,
+    body: Option<Vec<u8>>,
 ) -> Result<(), PluginError> {
-    let payload = body
-        .map(|body| serde_json::to_vec(&body))
-        .transpose()
-        .map_err(encoding_error)?;
-    let response = send(config, method, path, payload, "application/json")?;
+    let response = send(config, method, path, body, "application/json")?;
     if response.answer.status == 404 {
         warn_log!(
             "Tribler no longer knows about this download; treating {method} {path} as already done."
@@ -1509,12 +1497,15 @@ fn parse_json<T: DeserializeOwned>(answer: &Answer) -> Result<T, PluginError> {
     })
 }
 
-fn encoding_error(error: serde_json::Error) -> PluginError {
-    detailed_error(
-        PluginErrorCode::Permanent,
-        "Scryer could not encode a request for Tribler.",
-        error.to_string(),
-    )
+/// A request body.
+fn encode<T: Serialize>(body: &T) -> Result<Vec<u8>, PluginError> {
+    scryer_plugin_json::to_vec(body).map_err(|error| {
+        detailed_error(
+            PluginErrorCode::Permanent,
+            "Scryer could not encode a request for Tribler.",
+            error.to_string(),
+        )
+    })
 }
 
 fn get_settings(config: &TriblerConfig) -> Result<TriblerSettings, PluginError> {
@@ -2680,6 +2671,31 @@ mod tests {
     fn an_unreadable_request_is_permanent_not_temporary() {
         let error = parse_request::<PluginDownloadClientControlRequest>("not json").unwrap_err();
         assert_eq!(error.code, PluginErrorCode::Permanent);
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+
+        assert_eq!(
+            scryer_plugin_json::to_string(&AddDownloadRequest {
+                destination: Some(TEXT.to_string()),
+                uri: "magnet:?xt=urn:btih:abc&dn=a%20b".to_string(),
+                safe_seeding: true,
+                anon_hops: 2
+            })
+            .unwrap(),
+            r#"{"destination":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","uri":"magnet:?xt=urn:btih:abc&dn=a%20b","safe_seeding":true,"anon_hops":2}"#
+        );
+        assert_eq!(
+            scryer_plugin_json::to_string(&RemoveDownloadRequest { remove_data: true }).unwrap(),
+            r#"{"remove_data":true}"#
+        );
+        assert_eq!(
+            scryer_plugin_json::to_string(&UpdateDownloadRequest { state: "stop" }).unwrap(),
+            r#"{"state":"stop"}"#
+        );
     }
 }
 

@@ -1114,6 +1114,13 @@ fn rpc<T: DeserializeOwned>(
     )
 }
 
+fn rpc_body(method: &str, arguments: Option<serde_json::Value>) -> serde_json::Value {
+    match arguments {
+        Some(arguments) => serde_json::json!({ "method": method, "arguments": arguments }),
+        None => serde_json::json!({ "method": method }),
+    }
+}
+
 /// Sends one RPC call and returns the answer once its HTTP status is
 /// acceptable.
 fn rpc_answer(
@@ -1121,11 +1128,7 @@ fn rpc_answer(
     method: &str,
     arguments: Option<serde_json::Value>,
 ) -> Result<Answer, PluginError> {
-    let body = match arguments {
-        Some(arguments) => serde_json::json!({ "method": method, "arguments": arguments }),
-        None => serde_json::json!({ "method": method }),
-    };
-    let encoded = serde_json::to_vec(&body).map_err(|error| encode_error(error.into()))?;
+    let encoded = scryer_plugin_json::to_vec(&rpc_body(method, arguments)).map_err(encode_error)?;
 
     let mut response = rpc_once(config, &encoded, cached_var(SESSION_VAR_KEY))?;
     if response.status_code() == 409 {
@@ -3514,6 +3517,27 @@ mod tests {
             ..complete_torrent(STATUS_STOPPED)
         };
         assert_eq!(derive_can_remove(&session, &torrent, true, Some(9.0)), None);
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+
+        assert_eq!(
+            scryer_plugin_json::to_string(&rpc_body("session-get", None)).unwrap(),
+            r#"{"method":"session-get"}"#
+        );
+        assert_eq!(
+            scryer_plugin_json::to_string(&rpc_body(
+                "torrent-set",
+                Some(
+                    serde_json::json!({ "ids": ["abc"], "labels": [TEXT], "seedRatioLimit": 1.0 })
+                )
+            ))
+            .unwrap(),
+            r#"{"method":"torrent-set","arguments":{"ids":["abc"],"labels":["Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"],"seedRatioLimit":1.0}}"#
+        );
     }
 }
 

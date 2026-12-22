@@ -1173,20 +1173,24 @@ struct RawResponse {
     cookie: Option<String>,
 }
 
+fn rpc_body(method: &str, params: serde_json::Value, id: u64) -> serde_json::Value {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "method": method,
+        "params": params,
+        "id": id,
+    })
+}
+
 fn raw_call(
     config: &DelugeConfig,
     method: &str,
     params: serde_json::Value,
     cookie: Option<String>,
 ) -> DelugeResult<RawResponse> {
-    let body = serde_json::json!({
-        "jsonrpc": "2.0",
-        "method": method,
-        "params": params,
-        // Deluge only echoes the id back, but every other client in the fleet — and
-        // Sonarr's `JsonRpcRequestBuilder` — uses an incrementing integer.
-        "id": next_request_id(),
-    });
+    // Deluge only echoes the id back, but every other client in the fleet — and
+    // Sonarr's `JsonRpcRequestBuilder` — uses an incrementing integer.
+    let body = rpc_body(method, params, next_request_id());
     let mut request = HttpRequest::new(&config.json_url)
         .with_method("POST")
         .with_header("Content-Type", "application/json")
@@ -1194,7 +1198,7 @@ fn raw_call(
     if let Some(cookie) = cookie {
         request = request.with_header("Cookie", cookie);
     }
-    let payload = serde_json::to_vec(&body).map_err(|error| {
+    let payload = scryer_plugin_json::to_vec(&body).map_err(|error| {
         DelugeFailure::new(
             PluginErrorCode::Permanent,
             "Deluge request could not be encoded",
@@ -3239,6 +3243,40 @@ mod tests {
             download_directory: String::new(),
             completed_directory: String::new(),
         }
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let config = DelugeConfig {
+            completed_directory: "/done".to_string(),
+            ..test_config()
+        };
+        let options = add_options(&config, &add_request("magnet:?xt=urn:btih:abc"));
+        assert_eq!(
+            scryer_plugin_json::to_string(&rpc_body("auth.login", serde_json::json!([TEXT]), 1))
+                .unwrap(),
+            r#"{"jsonrpc":"2.0","method":"auth.login","params":["Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"],"id":1}"#
+        );
+        assert_eq!(
+            scryer_plugin_json::to_string(&rpc_body(
+                "core.add_torrent_magnet",
+                serde_json::json!([TEXT, options]),
+                2
+            ))
+            .unwrap(),
+            r#"{"jsonrpc":"2.0","method":"core.add_torrent_magnet","params":["Café \"Quote\" \\ a/b <i>&\t\u0001\n😀",{"add_paused":false,"remove_at_ratio":false,"move_completed_path":"/done","move_completed":true}],"id":2}"#
+        );
+        assert_eq!(
+            scryer_plugin_json::to_string(&rpc_body(
+                "core.set_torrent_options",
+                serde_json::json!([["abc"], { "stop_ratio": 1.0, "stop_at_ratio": 1 }]),
+                3
+            ))
+            .unwrap(),
+            r#"{"jsonrpc":"2.0","method":"core.set_torrent_options","params":[["abc"],{"stop_ratio":1.0,"stop_at_ratio":1}],"id":3}"#
+        );
     }
 }
 

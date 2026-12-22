@@ -1013,7 +1013,7 @@ impl Outbound {
     fn json(mut self, payload: &Value) -> Self {
         self.headers
             .push(("Content-Type", "application/json".to_string()));
-        self.body = Some(serde_json::to_vec(payload).unwrap_or_default());
+        self.body = Some(scryer_plugin_json::to_vec(payload).unwrap_or_default());
         self
     }
 }

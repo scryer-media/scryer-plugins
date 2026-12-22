@@ -1,6 +1,6 @@
 [package]
 name = "jellyfin-notification"
-version = "1.2.2"
+version = "1.2.3"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Targeted Jellyfin or Silo library refresh notifications using mapped media paths, with provider-id fallbacks on Jellyfin"
@@ -23,6 +23,7 @@ source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/notifica
 crate-type = ["cdylib"]
 
 [dependencies]
+scryer-plugin-json = { path = "../../pdk/scryer-plugin-json" }
 scryer-plugin-pdk = "0.8.0"
 scryer-plugin-sdk = "3.18.0"
 serde = { version = "1", features = ["derive"] }

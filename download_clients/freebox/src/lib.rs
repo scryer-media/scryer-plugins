@@ -1456,7 +1456,7 @@ fn send(
         }
         RequestBody::Json(value) => {
             request = request.with_header("Content-Type", "application/json");
-            Some(serde_json::to_vec(value).map_err(|error| {
+            Some(scryer_plugin_json::to_vec(value).map_err(|error| {
                 ApiError::new(detailed_error(
                     PluginErrorCode::Permanent,
                     "Failed to encode a Freebox API request.",
@@ -3098,6 +3098,22 @@ mod tests {
         assert_eq!(
             USER_AGENT,
             format!("scryer-freebox-plugin/{}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        let config = FreeboxConfig {
+            add_paused: true,
+            recent_priority: PluginTorrentQueuePlacement::First,
+            older_priority: PluginTorrentQueuePlacement::First,
+            ..test_config()
+        };
+        let request = request_with("{}", "{}", Some(r#"{"seed_goal_ratio":1.5}"#));
+        assert_eq!(
+            scryer_plugin_json::to_string(&torrent_settings_body(&config, &request)).unwrap(),
+            r#"{"status":"stopped","queue_pos":1,"stop_ratio":150}"#
         );
     }
 }

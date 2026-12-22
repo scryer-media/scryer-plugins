@@ -147,20 +147,20 @@ pub struct QueryCall {
 impl QueryCall {
     /// The JSON document the API reads. It is sent as `text/plain`, which is
     /// what the MediathekViewWeb web client sends.
-    pub fn body(&self) -> String {
+    pub fn body(&self) -> Result<String, MvwError> {
         let mut queries = vec![json!({"fields": ["title", "topic"], "query": self.query})];
         if let Some(channel) = &self.channel {
             queries.push(json!({"fields": ["channel"], "query": channel}));
         }
-        json!({
+        scryer_plugin_json::to_string(&json!({
             "queries": queries,
             "sortBy": "timestamp",
             "sortOrder": "desc",
             "future": false,
             "offset": self.offset,
             "size": self.size.clamp(1, MAX_RESULTS),
-        })
-        .to_string()
+        }))
+        .map_err(|error| MvwError::Unencodable(error.to_string()))
     }
 }
 
@@ -284,6 +284,8 @@ pub enum MvwError {
     Rejected(String),
     /// The body was not the documented JSON.
     Malformed(String),
+    /// The query could not be written as JSON.
+    Unencodable(String),
     Transport(String),
     TimedOut(String),
     Cancelled,
@@ -328,6 +330,9 @@ impl fmt::Display for MvwError {
                     formatter,
                     "MediathekViewWeb sent an unreadable response: {message}"
                 )
+            }
+            Self::Unencodable(message) => {
+                write!(formatter, "the query could not be encoded: {message}")
             }
             Self::Transport(message) => {
                 write!(

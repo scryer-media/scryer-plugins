@@ -82,7 +82,7 @@ Many plugins run at once on small machines. Linear memory never shrinks, so one 
 
 ## JSON and XML
 
-- **One JSON module:** `pdk/scryer-plugin-json`. Provider JSON goes through it, bounded. No direct `sonic-rs`, no second wrapper. One exception stands: `cardigann-engine` walks arbitrary documents with `sonic-rs` itself. `xtask ci strict` refuses a direct call that is not listed, with its reason, in `xtask/src/json_guard.rs`.
+- **One JSON module:** `pdk/scryer-plugin-json`. Provider JSON goes through it, bounded. Request bodies are written by it as well. No direct `sonic-rs`, no second wrapper. One exception stands: `cardigann-engine` walks arbitrary documents with `sonic-rs` itself. `xtask ci strict` refuses a direct call that is not listed, with its reason, in `xtask/src/json_guard.rs`.
 - **Newznab and Torznab go through the shared engine** behind `indexers/newznab-common`. No plugin parses a Nab feed itself. Other XML uses `quick-xml`, as events or typed.
 - **Typed direct.** Body to struct. No `Value` stop, no `from_value`, no `Value` indexed by string keys.
 - **What stays on `serde_json`:** SDK types that hold a `serde_json::Value`, a value the host compares byte for byte, the plugin's own stored state and download references, and the shared module's own fallbacks. A new call site states its reason. Encoding and decoding the SDK envelope follows the PDK.

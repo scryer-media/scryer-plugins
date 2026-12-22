@@ -2136,7 +2136,7 @@ fn file_station_info(
             params: vec![
                 (
                     "path".to_string(),
-                    serde_json::to_string(&[path]).unwrap_or_default(),
+                    scryer_plugin_json::to_string(&[path]).unwrap_or_default(),
                 ),
                 ("additional".to_string(), "[\"real_path\"]".to_string()),
             ],
@@ -3817,6 +3817,17 @@ mod tests {
                 "category",
                 "directory"
             ]
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+
+        assert_eq!(
+            scryer_plugin_json::to_string(&[TEXT]).unwrap(),
+            r#"["Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"]"#
         );
     }
 }

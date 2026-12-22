@@ -187,6 +187,7 @@ enum Failure {
     UnexpectedStatus { status: u16, detail: String },
     InvalidResponse { detail: String },
     InvalidReference,
+    Unencodable { detail: String },
 }
 
 impl Failure {
@@ -259,6 +260,12 @@ impl Failure {
                 "The Legendas.net subtitle reference is not valid.",
             )
             .build(),
+            Self::Unencodable { detail } => plugin_error(
+                PluginErrorCode::Permanent,
+                "The Legendas.net request could not be encoded.",
+            )
+            .debug(detail)
+            .build(),
         }
     }
 
@@ -275,7 +282,8 @@ impl Failure {
             Self::NotFound { .. }
             | Self::UnexpectedStatus { .. }
             | Self::InvalidResponse { .. }
-            | Self::InvalidReference => SubtitleValidateConfigStatus::Unsupported,
+            | Self::InvalidReference
+            | Self::Unencodable { .. } => SubtitleValidateConfigStatus::Unsupported,
         }
     }
 
@@ -320,6 +328,13 @@ struct Session {
     token: String,
 }
 
+fn login_body(credentials: &Credentials) -> serde_json::Value {
+    serde_json::json!({
+        "email": credentials.email,
+        "password": credentials.password,
+    })
+}
+
 async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure> {
     if !renew
         && let Ok(Some(saved)) = var::get::<Session>(TOKEN_STATE_KEY)
@@ -328,12 +343,11 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
     {
         return Ok(saved.token);
     }
-    let body = serde_json::json!({
-        "email": credentials.email,
-        "password": credentials.password,
-    })
-    .to_string()
-    .into_bytes();
+    let body = scryer_plugin_json::to_vec(&login_body(credentials)).map_err(|error| {
+        Failure::Unencodable {
+            detail: error.to_string(),
+        }
+    })?;
     let response = send(
         &format!("{API_BASE}/login"),
         "POST",
@@ -1106,6 +1120,20 @@ mod tests {
                 status: 502,
                 detail: "content type text/html, 27 bytes".to_string()
             })
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let credentials = Credentials {
+            email: "user@example.invalid".to_string(),
+            password: TEXT.to_string(),
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&login_body(&credentials)).unwrap(),
+            r#"{"email":"user@example.invalid","password":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"}"#
         );
     }
 }
