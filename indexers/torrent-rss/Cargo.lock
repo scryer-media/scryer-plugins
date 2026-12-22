@@ -42,12 +42,6 @@ dependencies = [
 
 [[package]]
 name = "base64"
-version = "0.22.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
-
-[[package]]
-name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -545,6 +539,7 @@ name = "scryer-plugin-pdk"
 version = "0.9.0"
 dependencies = [
  "anyhow",
+ "base64",
  "futures-util",
  "postcard",
  "scryer-plugin-sdk",
@@ -556,11 +551,11 @@ dependencies = [
 
 [[package]]
 name = "scryer-plugin-sdk"
-version = "3.18.0"
+version = "3.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a045c679044705d66fa330cc0e59ba1d12dcab84e354c6f37705efdf7444b3f2"
+checksum = "6f92d108d63ebc03c26a2a6cbcdcf16d6b347548b0a05236f0b04c1123019f8a"
 dependencies = [
- "base64 0.22.1",
+ "base64",
  "schemars",
  "semver",
  "serde",
@@ -745,9 +740,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "torrent-rss-indexer"
-version = "2.3.3"
+version = "2.4.0"
 dependencies = [
- "base64 0.23.1",
+ "base64",
  "quick-xml",
  "regex",
  "scryer-plugin-pdk",

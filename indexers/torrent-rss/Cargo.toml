@@ -1,6 +1,6 @@
 [package]
 name = "torrent-rss-indexer"
-version = "2.3.3"
+version = "2.4.0"
 edition = "2024"
 autolib = false
 license = "GPL-3.0-only"
@@ -10,7 +10,9 @@ description = "Generic torrent RSS indexer for trackers and aggregators that exp
 official = true
 plugin_id = "torrent-rss"
 catalog_versions = ["v3"]
-min_scryer_version = "0.21.21"
+# 0.24.1 is the first host of world 1.2 of `scryer:indexer`, which keeps a
+# grabbed file on the host. Earlier hosts cannot instantiate this artifact.
+min_scryer_version = "0.24.1"
 docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/indexers/torrent-rss"
 source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/indexers/torrent-rss"
 
@@ -21,9 +23,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 base64 = "0.23"
-scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 quick-xml = "0.42"
-scryer-plugin-sdk = "3.18.0"
+scryer-plugin-sdk = "3.24.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"

@@ -119,7 +119,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "eztv-indexer"
-version = "0.1.3"
+version = "0.2.0"
 dependencies = [
  "scryer-plugin-measure",
  "scryer-plugin-pdk",
@@ -653,6 +653,7 @@ name = "scryer-plugin-pdk"
 version = "0.9.0"
 dependencies = [
  "anyhow",
+ "base64",
  "futures-util",
  "postcard",
  "scryer-plugin-sdk",
@@ -664,9 +665,9 @@ dependencies = [
 
 [[package]]
 name = "scryer-plugin-sdk"
-version = "3.20.0"
+version = "3.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ecff99d3595deebadb6a66bb74f1a8a65b4eb3382dfefec96d9139b743ce240"
+checksum = "6f92d108d63ebc03c26a2a6cbcdcf16d6b347548b0a05236f0b04c1123019f8a"
 dependencies = [
  "base64",
  "schemars",
