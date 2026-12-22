@@ -86,6 +86,8 @@ pub struct GrabFile {
 /// takes anything that converts into it.
 ///
 /// [`component::dispatch_action`]: crate::component::dispatch_action
+// A held file has one owner, so the reply cannot be cloned with `payload`.
+#[cfg_attr(not(feature = "payload"), derive(Clone))]
 #[derive(Debug)]
 pub enum ActionReply {
     /// Any JSON the action defines.

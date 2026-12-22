@@ -324,7 +324,7 @@ fn a_json_body_takes_the_payload_at_the_placeholder() {
     answer(204, &[], b"");
     let body = HeldBody::new()
         .json(
-            &serde_json::json!({"image": JSON_PLACEHOLDER, "text": "a \"b\""}),
+            &BTreeMap::from([("image", JSON_PLACEHOLDER), ("text", "a \"b\"")]),
             &image,
         )
         .unwrap();
