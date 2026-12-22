@@ -125,6 +125,16 @@ func fullEngineCases(tables Tables) []map[string]any {
 	for i := 0; i < len(collisions); i += step(len(collisions), 100) {
 		cases = append(cases, map[string]any{"title": collisions[i] + ".mkv", "group": "G", "score": 0})
 	}
+	batches := keys(tables.Batch)
+	for i := 0; i < len(batches); i += step(len(batches), 300) {
+		parts := strings.Split(batches[i], "|")
+		title := "[" + parts[0] + "] " + parts[1] + " " + parts[2] + " " + parts[3]
+		cases = append(cases, map[string]any{"title": title, "group": parts[0], "score": tables.Batch[batches[i]], "legacy_score": 0})
+	}
+	hashes := keys(tables.InfoHash)
+	for i := 0; i < len(hashes); i += step(len(hashes), 300) {
+		cases = append(cases, map[string]any{"title": "Never Listed Fixture Galaxy S01", "group": "G", "info_hash": hashes[i], "score": tables.InfoHash[hashes[i]], "legacy_score": 0})
+	}
 	for i := 0; i < 100; i++ {
 		cases = append(cases, map[string]any{"title": "Never Listed Fixture Galaxy - 01v2 1080p-G", "group": "G", "score": 0})
 	}

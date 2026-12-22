@@ -6,10 +6,20 @@ strict_direct_buckets := __STRICT_DIRECT__
 strict_template_routes := __STRICT_ROUTES__
 tolerant_direct_buckets := __TOLERANT_DIRECT__
 tolerant_template_routes := __TOLERANT_ROUTES__
+# Framed records share one newline between neighbours.
+info_hash_buckets := __INFO_HASHES__
+batch_buckets := __BATCHES__
 
 default selected_match := []
 
-selected_match := ["strict", score] if {
+# A hash names exactly one torrent, so it decides before any name does.
+selected_match := ["info_hash", score] if {
+    anime_context
+    score := framed_recommendation(info_hash_buckets[substring(known_info_hash, 0, 1)], known_info_hash)
+} else := [] if {
+    anime_context
+    contains(info_hash_buckets[substring(known_info_hash, 0, 1)], sprintf("\nX%s\n", [known_info_hash]))
+} else := ["strict", score] if {
     anime_context
     strict_key := strict_signature(input.release.raw_title)
     score := strict_recommendation(strict_key)
@@ -29,6 +39,21 @@ selected_match := ["strict", score] if {
     has_edge_group(raw_title, release_group)
     key := sprintf("%s|%s", [group_key, tolerant_signature(raw_title, release_group)])
     score := tolerant_recommendation(key)
+} else := ["batch", score] if {
+    anime_context
+    lacks_info_hash
+    release_group := input.release.release_group
+    release_group != null
+    key := batch_key(input.release.raw_title, release_group)
+    score := framed_recommendation(batch_buckets[bucket_length(key)], key)
+}
+
+score_entry["seadex_info_hash_best"] := 400 if {
+    selected_match == ["info_hash", 400]
+}
+
+score_entry["seadex_info_hash_listed"] := 200 if {
+    selected_match == ["info_hash", 200]
 }
 
 score_entry["seadex_strict_best"] := 400 if {
@@ -45,6 +70,34 @@ score_entry["seadex_tolerant_best"] := 400 if {
 
 score_entry["seadex_tolerant_listed"] := 200 if {
     selected_match == ["tolerant", 200]
+}
+
+score_entry["seadex_batch_best"] := 400 if {
+    selected_match == ["batch", 400]
+}
+
+score_entry["seadex_batch_listed"] := 200 if {
+    selected_match == ["batch", 200]
+}
+
+# Hosts that predate the field have no such key and reject a direct reference to
+# it, so it is read through its section. There it reads as "", which is neither a
+# known hash nor a stated absence, and only the name rules above apply.
+release_info_hash := object.get(input.release, "info_hash", "")
+
+known_info_hash := release_info_hash if {
+    is_string(release_info_hash)
+    release_info_hash != ""
+}
+
+lacks_info_hash if {
+    release_info_hash == null
+}
+
+framed_recommendation(records, key) := 400 if {
+    contains(records, sprintf("\nB%s\n", [key]))
+} else := 200 if {
+    contains(records, sprintf("\nL%s\n", [key]))
 }
 
 strict_recommendation(key) := 400 if {
@@ -229,4 +282,38 @@ has_title_evidence(raw_title, release_group) if {
     normalized := regex.replace(without_crc, "[^a-z0-9]+", " ")
     some token in split(normalized, " ")
     title_token(token)
+}
+
+# The whole title is used here: a slash in a batch title belongs to the show's
+# name, and a batch title is never a path.
+batch_key(raw_title, release_group) := key if {
+    regex.match("^[\\x00-\\x7f]*$", raw_title)
+    regex.match("^[\\x00-\\x7f]*$", release_group)
+    group_key := group_signature(release_group)
+    group_key != ""
+    title := trim_space(lower(raw_title))
+    without_group := strip_edge_group(title, release_group)
+    without_group != title
+    without_crc := regex.replace(without_group, "\\[[ \\t\\r\\n]*[0-9a-f]{8}[ \\t\\r\\n]*\\]", "")
+    parts := batch_parts(without_crc)
+    key := concat("|", [group_key, regex.replace(parts[0], "[^a-z0-9]+", ""), parts[1], technical_key(parts[2])])
+}
+
+batch_parts(title) := [match[1], concat("", ["s", match[2]]), match[3]] if {
+    matches := regex.find_all_string_submatch_n("^(.*?)(?:^|[^a-z0-9])(?:s|season[ ._]?)0*([0-9]{1,2})((?:[^a-z0-9].*)?)$", title, 1)
+    match := matches[0]
+} else := [match[1], concat("-", [match[2], match[3]]), match[4]] if {
+    matches := regex.find_all_string_submatch_n("^(.*?)(?:^|[^a-z0-9])0*([0-9]{1,4}) ?[-~] ?0*([0-9]{1,4})((?:[^a-z0-9].*)?)$", title, 1)
+    match := matches[0]
+}
+
+batch_filler_tokens := {"batch", "complete"}
+
+technical_key(value) := key if {
+    tokens := {token |
+        some token in split(regex.replace(value, "[^a-z0-9]+", " "), " ")
+        token != ""
+        not batch_filler_tokens[token]
+    }
+    key := concat(" ", sort(tokens))
 }

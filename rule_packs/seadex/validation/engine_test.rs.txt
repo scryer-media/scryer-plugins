@@ -36,6 +36,10 @@ fn live_bytes() -> usize { LIVE_BYTES.load(std::sync::atomic::Ordering::Relaxed)
 
 __SYNTHETIC_INPUT__
 
+// Hosts gained the info hash field after this pack was first published. The
+// harness writes these two items to match the crate it copied.
+__INFO_HASH_SUPPORT__
+
 fn rss_kib() -> Option<u64> {
     let output = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output().ok()?;
     String::from_utf8_lossy(&output.stdout).trim().parse().ok()
@@ -49,6 +53,7 @@ fn case_input(case: &Value) -> UserRuleInput {
     input.release.extra.clear();
     input.release.age_days=None; input.release.thumbs_up=None; input.release.thumbs_down=None;
     input.release.is_password_protected=None;
+    set_info_hash(&mut input, case["info_hash"].as_str());
     input.context.category=case["facet"].as_str().unwrap_or("anime").into();
     input.context.media_type=input.context.category.clone();
     input.context.is_anime=case["is_anime"].as_bool().unwrap_or(true);
@@ -115,8 +120,10 @@ fn seadex_pack_compatibility() {
             timings.push(started.elapsed().as_secs_f64()*1000.0);
             reused_entries.push(result.entries.iter().map(|e|(e.code.clone(),e.delta,e.rule_set_id.clone())).collect::<Vec<_>>());
             let score:i32=result.entries.iter().map(|entry|entry.delta).sum();
-            let expected=case["score"].as_i64().unwrap() as i32;
-            let wrong_code=case["code"].as_str().is_some_and(|code|result.entries.first().map(|e|e.code.as_str())!=Some(code));
+            // A case that depends on the field states what an older host scores.
+            let legacy=case["legacy_score"].as_i64().filter(|_|!HOST_HAS_INFO_HASH);
+            let expected=legacy.unwrap_or_else(||case["score"].as_i64().unwrap()) as i32;
+            let wrong_code=legacy.is_none() && case["code"].as_str().is_some_and(|code|result.entries.first().map(|e|e.code.as_str())!=Some(code));
             if !result.errors.is_empty() || result.entries.len()>1 || score!=expected || wrong_code {
                 failures.push(format!("{case}: entries={:?}, errors={:?}",result.entries,result.errors));
             }
@@ -136,6 +143,7 @@ fn seadex_pack_compatibility() {
             input.release.raw_title = case["title"].as_str().unwrap().into();
             input.release.release_group = case["group"].as_str().map(str::to_owned);
             input.release.extra.clear();
+            set_info_hash(&mut input, case["info_hash"].as_str());
             input.context.is_anime = true;
             let mut prepared = engine.evaluator();
             assert!(prepared.evaluate(&input,"anime").unwrap().errors.is_empty());
@@ -159,7 +167,7 @@ fn seadex_pack_compatibility() {
         }
         let fresh_batch_ms:f64=fresh_timings.iter().sum();
         fresh_timings.sort_by(f64::total_cmp);
-        reports.push(json!({"name":job["name"],"source_bytes":source_bytes,"policies":policy_count,"cases":cases.len(),
+        reports.push(json!({"name":job["name"],"source_bytes":source_bytes,"policies":policy_count,"cases":cases.len(),"host_has_info_hash":HOST_HAS_INFO_HASH,
           "memory_lifecycle":"reused evaluator before fresh comparison",
           "memory_phase":memory_phase,"validation_executed":memory_phase=="installation","source_rewrite_ms":source_rewrite_ms,
           "validation_ms":validation_ms,"parse_build_ms":parse_build_ms,"first_eval_ms":first_eval_ms,"reused_evaluator_batch_ms":batch_ms,

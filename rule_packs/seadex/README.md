@@ -9,8 +9,8 @@ host functions.
 
 This directory builds a schema-v1 community rule pack from a SeaDex snapshot.
 It uses only the Go standard library. The generated pack has one installed
-anime ruleset with four mutually exclusive scoring branches: strict/tolerant
-and best/listed.
+anime ruleset with eight mutually exclusive scoring branches: info hash,
+strict, tolerant and batch, each best or listed.
 
 ## Build commands
 
@@ -18,8 +18,8 @@ Run commands from this directory:
 
 ```sh
 go run . fetch --output snapshot.json.gz
-go run . generate --snapshot snapshot.json.gz --output-dir .. --pack-version 1.0.1
-go run . check --snapshot snapshot.json.gz --output-dir .. --pack-version 1.0.1
+go run . generate --snapshot snapshot.json.gz --output-dir .. --pack-version 1.1.0
+go run . check --snapshot snapshot.json.gz --output-dir .. --pack-version 1.1.0
 ```
 
 `fetch` retrieves every SeaDex page and writes a normalized snapshot. It
@@ -73,8 +73,8 @@ generated-only pull request that publishes after it merges. See the
 [refresh helper README](../refresh/README.md) for the shared activation steps.
 
 `--pack-version` sets the immutable SemVer version written to both the pack
-and coverage report. It defaults to `1.0.0`; the committed pack is `1.0.1`,
-which marks the pack non-customizable (`customizable: false`). Supply the
+and coverage report. It defaults to `1.0.0`. The pack is non-customizable
+(`customizable: false`). Supply the
 same explicit version to `generate` and `check`; a different version makes
 `check` report the existing artifacts as outdated.
 
@@ -87,8 +87,9 @@ merge remains a separately authorized operator action.
 ## Snapshot and overrides
 
 The normalized snapshot preserves SeaDex entry IDs, AniList IDs, timestamps,
-notes, theoretical-best text, release IDs, release groups, best flags, and
-file names and sizes, including excluded files. Notes and theoretical-best
+notes, theoretical-best text, release IDs, release groups, best flags, torrent
+info hashes where SeaDex publishes them, and file names and sizes, including
+excluded files. A hash SeaDex withholds is left out. Notes and theoretical-best
 text are retained for review only; they are never converted into scoring rules.
 
 Overrides are intentionally narrow and keyed by a SeaDex release ID:
@@ -113,8 +114,12 @@ lists override keys whose release IDs no longer exist upstream.
 ## Matching and scoring
 
 The rule applies only to the `anime` facet and requires `input.context.is_anime`.
-It does not inspect protocol, info hash, or listing metadata, so it works with
-the canonical input when `input.release.extra` is empty.
+It does not inspect protocol or `input.release.extra`.
+
+Info hash matching runs first. When the candidate's `info_hash` is one that
+SeaDex lists, that listing's level decides, whatever the title says. A hash
+listed at both levels receives no bonus and also stops name matching. A hash
+SeaDex does not list falls through to strict and tolerant matching.
 
 Strict matching compares lower-cased video basenames after path removal,
 recognized video-extension removal, and basic whitespace normalization. It
@@ -131,9 +136,9 @@ The policy stores repeated literal filename text once, with exact correlated
 tuples for numeric tokens and CRCs. Constant captures are checked explicitly;
 season, episode, version, resolution, codec and checksum values cannot be
 recombined across records. Names that do not share a template remain complete
-framed strings. Both indexes select buckets by Unicode-scalar length, then
+framed strings. Both name indexes select buckets by Unicode-scalar length, then
 compare exact evidence within that bucket. This is reversible encoding, not a
-hash or a broadened filename pattern. One cached match result supplies all four
+hash or a broadened filename pattern. One cached match result supplies all
 score branches for each candidate.
 
 Tolerant matching runs only after a strict miss. It normalizes separators and
@@ -143,8 +148,24 @@ The source filename must carry the same edge group. Tolerant matching skips
 non-ASCII evidence to avoid collapsing non-Latin titles. It never treats every
 release from a recommended group as recommended.
 
-Samples, extras, trailers, non-video files, generic numeric-only names, and
-unreviewed whole-season inference are excluded. Duplicate recommendations can
+Batch matching runs last, and only for a candidate the host reports as having
+no info hash. A release supports a batch match when its video files share one
+name template that differs only in episode number and CRC, form one complete run
+of episodes, and carry a resolution, source or codec token. The candidate must
+then show the same edge group, the same title, exactly the same set of other
+tokens, and either that season alone (`S01`, `Season 1`) or, for files without a
+season, that exact episode range (`01-12`). `Batch` and `Complete` are ignored.
+The whole title is compared, so `In/Spectre` equals `InSpectre`. A key receives
+no bonus when releases with different files, levels or AniList entries share it,
+when a release without one file template shares it, or when a strict key equals
+it. Coverage reports these cases.
+
+A host whose rule input has no `info_hash` field runs strict and tolerant
+matching only. The policy reads the field through `input.release`, because such
+a host rejects a direct reference to a field it does not know.
+
+Samples, extras, trailers, non-video files and generic numeric-only names are
+excluded. Duplicate recommendations can
 collapse only when AniList ID, raw group spelling, score level, signature, and
 file size agree. Conflicts, CRC-only variants, different sizes, and normalized
 group ambiguities receive no bonus and are reported. A strict collision also
@@ -155,10 +176,10 @@ An accepted release yields exactly one entry:
 - `+400` for a SeaDex best release.
 - `+200` for another listed release.
 
-The score codes distinguish strict and tolerant best/listed matches. Existing
+The score codes name the kind of match and its level. Existing
 quality-profile restrictions remain in effect.
 
-The rendered source has one ruleset and four scoring branches, plus shared
+The rendered source has one ruleset and eight scoring branches, plus shared
 normalization, decoding and collision helpers. The helper count exceeds the
 original 10–15 estimate; it does not create rules per anime or per release.
 
@@ -294,4 +315,4 @@ harness measures fresh evaluators and sequential batch reuse separately.
 
 The pack is a regenerated snapshot, not a live synchronization mechanism. A
 name match is release-name evidence only; it does not verify an identical
-torrent or Usenet payload.
+torrent or Usenet payload. An info hash match does identify the torrent.
