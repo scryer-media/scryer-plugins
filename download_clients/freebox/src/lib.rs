@@ -2103,22 +2103,24 @@ fn is_localhost_host(host: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// One listed task as its id, name and size.
+    type TaskRow = (String, String, i64);
+
     #[test]
     fn download_listings_read_as_before() {
-        let read =
-            |status: u16, body: &str| -> Result<Option<Vec<(String, String, i64)>>, ApiError> {
-                let tasks = interpret_as::<Vec<FreeboxDownloadTask>>(&RawResponse {
-                    status,
-                    location: None,
-                    body: body.to_string(),
-                })?;
-                Ok(tasks.map(|tasks| {
-                    tasks
-                        .into_iter()
-                        .map(|task| (task.id, task.name, task.size))
-                        .collect()
-                }))
-            };
+        let read = |status: u16, body: &str| -> Result<Option<Vec<TaskRow>>, ApiError> {
+            let tasks = interpret_as::<Vec<FreeboxDownloadTask>>(&RawResponse {
+                status,
+                location: None,
+                body: body.to_string(),
+            })?;
+            Ok(tasks.map(|tasks| {
+                tasks
+                    .into_iter()
+                    .map(|task| (task.id, task.name, task.size))
+                    .collect()
+            }))
+        };
         assert_eq!(
             read(200, r#"{"success":true,"result":[{"id":7,"name":"Synthetic.A","size":3,"extra":{"x":[1]}},{"id":"8","name":null}]}"#)
                 .unwrap(),
