@@ -1474,9 +1474,9 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scryer-plugin-sdk"
-version = "3.20.0"
+version = "3.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ecff99d3595deebadb6a66bb74f1a8a65b4eb3382dfefec96d9139b743ce240"
+checksum = "6f92d108d63ebc03c26a2a6cbcdcf16d6b347548b0a05236f0b04c1123019f8a"
 dependencies = [
  "base64",
  "schemars",

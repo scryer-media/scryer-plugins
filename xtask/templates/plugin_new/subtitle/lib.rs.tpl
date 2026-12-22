@@ -30,7 +30,7 @@ use scryer_plugin_pdk::sdk::{
     PluginDescriptor, PluginError, PluginErrorCode, PluginResult, ProviderDescriptor, SDK_VERSION,
     SubtitleCapabilities, SubtitlePluginSearchResponse, SubtitlePluginValidateConfigResponse,
     SubtitleProviderMode, SubtitleQueryMediaKind, SubtitleValidateConfigStatus,
-    current_sdk_constraint,
+    sdk_constraint_since,
 };
 use scryer_plugin_pdk::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 
@@ -63,7 +63,9 @@ fn build_descriptor() -> PluginDescriptor {
         name: PROVIDER_TYPE.to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         sdk_version: SDK_VERSION.to_string(),
-        sdk_constraint: current_sdk_constraint(),
+        // The oldest SDK whose hosts run this plugin; it goes with
+        // `min_scryer_version`. Raise both when the plugin needs a newer host.
+        sdk_constraint: sdk_constraint_since(3, 18),
         // Subtitle providers reach their upstream over HTTP; raw sockets are a
         // notification-family concern.
         socket_permissions: vec![],
@@ -134,6 +136,9 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
         ),
         PluginSubtitleCommand::Sync(_request) => PluginSubtitleCommandResult::Sync(
             PluginResult::Err(unsupported("this is a catalog provider and cannot align")),
+        ),
+        PluginSubtitleCommand::Cleanup(_request) => PluginSubtitleCommandResult::Cleanup(
+            PluginResult::Err(unsupported("this is a catalog provider and cannot repair")),
         ),
     }
 }

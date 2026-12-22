@@ -14,7 +14,7 @@
 use scryer_plugin_pdk::sdk::{
     NotificationCapabilities, NotificationDescriptor, PluginDescriptor, PluginError,
     PluginErrorCode, PluginNotificationResponse, PluginResult, ProviderDescriptor, SDK_VERSION,
-    current_sdk_constraint,
+    sdk_constraint_since,
 };
 use scryer_plugin_pdk::{PluginNotificationCommand, PluginNotificationCommandResult};
 
@@ -46,7 +46,9 @@ fn build_descriptor() -> PluginDescriptor {
         name: PROVIDER_TYPE.to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         sdk_version: SDK_VERSION.to_string(),
-        sdk_constraint: current_sdk_constraint(),
+        // The oldest SDK whose hosts run this plugin; it goes with
+        // `min_scryer_version`. Raise both when the plugin needs a newer host.
+        sdk_constraint: sdk_constraint_since(3, 18),
         // Only an SMTP-style channel needs these; an HTTP channel leaves them
         // empty and reaches its provider through `scryer_plugin_pdk::http`.
         socket_permissions: vec![],

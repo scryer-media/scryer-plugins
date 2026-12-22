@@ -15,7 +15,7 @@ use client_strata::{TARGET_WASIP1, TARGET_WASIP2};
 use scryer_plugin_sdk::{
     EXPORT_DESCRIBE, PluginDescriptor, ProviderDescriptor, SDK_VERSION,
     host_version_matches_constraint, plugin_descriptor_sdk_constraint,
-    validate_plugin_descriptor_host_permissions, validate_sdk_contract,
+    validate_plugin_descriptor_host_permissions, validate_plugin_descriptor_sdk_contract,
 };
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -4077,13 +4077,8 @@ custom section; core modules are no longer a supported plugin artifact — rebui
 }
 
 fn validate_descriptor_contract(descriptor: &PluginDescriptor) -> Result<()> {
-    validate_sdk_contract(
-        &descriptor.id,
-        &descriptor.sdk_version,
-        &descriptor.sdk_constraint,
-        &descriptor.sdk_version,
-    )
-    .map_err(anyhow::Error::msg)?;
+    validate_plugin_descriptor_sdk_contract(descriptor, &descriptor.sdk_version)
+        .map_err(anyhow::Error::msg)?;
     if descriptor.id.trim().is_empty() {
         bail!("descriptor id must not be empty");
     }
@@ -10444,6 +10439,37 @@ support_tier = "verified_community"
                 "src"
             ]
         );
+    }
+
+    /// Scryer refuses a plugin whose SDK floor is below what a capability it
+    /// declares needs, so such a plugin is not packaged.
+    #[test]
+    fn validate_descriptor_contract_refuses_a_floor_below_a_declared_capability() {
+        let descriptor = |minor| PluginDescriptor {
+            id: "held".to_string(),
+            name: "Held".to_string(),
+            version: "1.0.0".to_string(),
+            sdk_version: "3.24.0".to_string(),
+            sdk_constraint: scryer_plugin_sdk::sdk_constraint_since(3, minor),
+            socket_permissions: vec![],
+            settings: vec![],
+            provider: ProviderDescriptor::Notification(NotificationDescriptor {
+                provider_type: "held".to_string(),
+                provider_aliases: vec![],
+                config_fields: vec![],
+                default_base_url: None,
+                allowed_hosts: vec![],
+                capabilities: NotificationCapabilities {
+                    host_held_payload: true,
+                    ..NotificationCapabilities::default()
+                },
+            }),
+        };
+        validate_descriptor_contract(&descriptor(24)).expect("the floor has held payloads");
+        let refusal = validate_descriptor_contract(&descriptor(18))
+            .expect_err("the floor is too low")
+            .to_string();
+        assert!(refusal.contains("host_held_payload"), "{refusal}");
     }
 
     #[test]
