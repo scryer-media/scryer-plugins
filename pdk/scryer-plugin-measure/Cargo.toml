@@ -1,0 +1,10 @@
+[package]
+name = "scryer-plugin-measure"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.1"
+license = "GPL-3.0-only"
+description = "Counting allocator for the measurement tests of Scryer plugins. Dev-dependency only."
+repository = "https://github.com/scryer-media/scryer-plugins"
+# Never published: it replaces the global allocator of the binary it links into.
+publish = false

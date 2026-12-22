@@ -30,7 +30,6 @@ serde_json = "1"
 wit-bindgen = { version = "0.61", features = ["async"] }
 
 [dev-dependencies]
-scryer-plugin-json = { path = "../../pdk/scryer-plugin-json", features = ["measure"] }
 list-provider-common = { path = "../list-common", features = ["testing"] }
 regex = "1"
 

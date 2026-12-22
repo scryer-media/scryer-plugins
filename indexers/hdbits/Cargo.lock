@@ -204,6 +204,7 @@ name = "hdbits-indexer"
 version = "2.4.3"
 dependencies = [
  "scryer-plugin-json",
+ "scryer-plugin-measure",
  "scryer-plugin-pdk",
  "scryer-plugin-sdk",
  "serde",
@@ -652,6 +653,10 @@ dependencies = [
  "serde_json",
  "sonic-rs",
 ]
+
+[[package]]
+name = "scryer-plugin-measure"
+version = "0.1.0"
 
 [[package]]
 name = "scryer-plugin-pdk"

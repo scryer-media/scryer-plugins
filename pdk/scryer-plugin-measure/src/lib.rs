@@ -1,9 +1,8 @@
 //! Peak live heap and wall time of one call, for measurement tests.
 //!
-//! Enabling the `measure` feature installs a counting allocator as the global
-//! allocator of the binary it links into. Enable it from `dev-dependencies`
-//! only; nextest runs each test in its own process, so one test's counters
-//! never see another's allocations.
+//! Using this crate installs a counting allocator as the global allocator of the
+//! binary it links into. It is a dev-dependency only; nextest runs each test in
+//! its own process, so one test's counters never see another's allocations.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -72,4 +71,19 @@ pub fn measure<R>(rounds: usize, mut run: impl FnMut() -> R) -> (R, usize, Durat
         last = once();
     }
     (last, peak, best)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::measure;
+
+    #[test]
+    fn the_peak_counts_what_a_call_allocated_and_already_freed() {
+        let (length, peak, _) = measure(3, || {
+            drop(vec![1u8; 64 * 1024]);
+            vec![1u8; 16 * 1024].len()
+        });
+        assert_eq!(length, 16 * 1024);
+        assert!((64 * 1024..80 * 1024).contains(&peak), "{peak} bytes");
+    }
 }
