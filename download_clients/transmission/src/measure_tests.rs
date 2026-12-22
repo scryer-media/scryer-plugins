@@ -2,7 +2,7 @@
 //! Ignored by default; run with
 //! `cargo nextest run --locked --cargo-profile release --run-ignored only measure_ --no-capture`.
 
-use scryer_plugin_json::measure::measure;
+use scryer_plugin_measure::measure;
 
 use super::*;
 

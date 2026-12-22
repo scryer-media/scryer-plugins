@@ -10,10 +10,6 @@ keywords = ["scryer", "plugin", "json", "wasm"]
 categories = ["encoding", "wasm"]
 include = ["/src", "/LICENSE"]
 
-[features]
-# Counting global allocator for measurement tests; dev-dependencies only.
-measure = []
-
 [dependencies]
 serde = "1"
 # The one JSON decoder and encoder.

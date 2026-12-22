@@ -32,7 +32,6 @@ serde_json = "1"
 wit-bindgen = "0.61"
 
 [dev-dependencies]
-scryer-plugin-json = { path = "../../pdk/scryer-plugin-json", features = ["measure"] }
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [
     "notification",
 ] }

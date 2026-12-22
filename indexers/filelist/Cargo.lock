@@ -141,6 +141,7 @@ version = "2.3.3"
 dependencies = [
  "base64 0.23.1",
  "scryer-plugin-json",
+ "scryer-plugin-measure",
  "scryer-plugin-pdk",
  "scryer-plugin-sdk",
  "serde",
@@ -660,6 +661,10 @@ dependencies = [
  "serde_json",
  "sonic-rs",
 ]
+
+[[package]]
+name = "scryer-plugin-measure"
+version = "0.1.0"
 
 [[package]]
 name = "scryer-plugin-pdk"

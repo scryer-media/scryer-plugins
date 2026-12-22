@@ -1312,6 +1312,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "scryer-plugin-measure"
+version = "0.1.0"
+
+[[package]]
 name = "scryer-plugin-pdk"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1663,6 +1667,7 @@ dependencies = [
  "base64 0.23.1",
  "scryer-plugin-conformance",
  "scryer-plugin-json",
+ "scryer-plugin-measure",
  "scryer-plugin-pdk",
  "scryer-plugin-sdk",
  "serde",

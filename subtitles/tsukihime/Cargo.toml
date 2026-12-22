@@ -33,7 +33,6 @@ serde_json = "1"
 wit-bindgen = { version = "0.61", features = ["async"] }
 
 [dev-dependencies]
-scryer-plugin-json = { path = "../../pdk/scryer-plugin-json", features = ["measure"] }
 # The whole host-conformance suite: it links wasmtime and drives the release
 # artifact. Dev-dependency only — see the crate's own manifest for why.
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [

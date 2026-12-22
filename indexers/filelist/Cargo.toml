@@ -30,7 +30,7 @@ url = "2"
 urlencoding = "2"
 
 [dev-dependencies]
-scryer-plugin-json = { path = "../../pdk/scryer-plugin-json", features = ["measure"] }
+scryer-plugin-measure = { path = "../../pdk/scryer-plugin-measure" }
 
 [profile.plugin-release]
 inherits = "release"

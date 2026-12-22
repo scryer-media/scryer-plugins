@@ -31,7 +31,6 @@ url = "2"
 
 [dev-dependencies]
 newznab-common = { path = "../newznab-common", features = ["test-host"] }
-scryer-plugin-json = { path = "../../pdk/scryer-plugin-json", features = ["measure"] }
 
 [profile.plugin-release]
 inherits = "release"

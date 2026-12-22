@@ -78,7 +78,7 @@ Many plugins run at once on small machines. Linear memory never shrinks, so one 
 - **Binary payloads** (archives, images, torrents) are held once. Where the contract carries base64, decode it once and drop the encoded form.
 - **Artifact size is a cost** every operator downloads and every host compiles. A new dependency, embedded table or enabled feature states the change in component size, in bytes, before and after.
 - **Variants behave alike.** Most plugins build one baseline artifact. A plugin that declares SIMD `feature_sets` builds and tests every variant; results, errors and descriptor are identical, only speed differs. A scalar path always exists.
-- Measurement tests are `#[ignore]`d, use the shared `measure` allocator from dev-dependencies, and run in release.
+- Measurement tests are `#[ignore]`d, use the shared allocator of `pdk/scryer-plugin-measure` from dev-dependencies, and run in release.
 
 ## JSON and XML
 
@@ -132,12 +132,12 @@ A plugin spends the operator's account standing. A ban costs them more than a mi
 
 ## Shared crates and the Nab engine
 
-- Shared crates (`pdk/scryer-plugin-conformance`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. `pdk/scryer-plugin-json` is a crates.io package, because the PDK depends on it; plugins here use it by path. The PDK and SDK come from crates.io.
+- Shared crates (`pdk/scryer-plugin-conformance`, `pdk/scryer-plugin-measure`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. `pdk/scryer-plugin-json` is a crates.io package, because the PDK depends on it; plugins here use it by path. The PDK and SDK come from crates.io.
 - **No path dependency outside this repository.** The local SDK override (`SCRYER_PLUGIN_SDK_LOCAL_PATH`) is for development only. `xtask` refuses it for a PDK release and nowhere else, so unset it before building anything that ships.
 - **A shared change is a change to every dependent.** List them, run their tests, bump each one whose artifact changes.
 - Behaviour that differs by provider is a parameter or a trait implementation, not a branch on a plugin id in the shared crate.
 - **Two copies of one job:** extend the shared path, do not add a third. Report the duplicates.
-- The conformance crate and the `measure` feature are dev-dependencies only. Neither may enter a component's build graph.
+- The conformance and measure crates are dev-dependencies only. Neither may enter a component's build graph.
 
 The engine is a git dependency on the Scryer repository.
 

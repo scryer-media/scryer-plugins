@@ -1056,7 +1056,7 @@ mod tests {
     fn a_refused_answer_is_described_without_a_copy_of_its_body() {
         for bytes in [4 * 1024, 4 * 1024 * 1024] {
             let page = vec![b'x'; bytes];
-            let (failure, peak, _) = scryer_plugin_json::measure::measure(1, || {
+            let (failure, peak, _) = scryer_plugin_measure::measure(1, || {
                 map_download_status_details(
                     AnswerSummary::new(502, Some("text/html"), page.len()),
                     None,

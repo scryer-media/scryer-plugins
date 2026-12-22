@@ -2206,7 +2206,7 @@ mod tests {
     #[test]
     fn a_large_error_page_is_judged_without_copying_it() {
         let page = vec![b'x'; 4 * 1024 * 1024];
-        let (failure, peak, _) = scryer_plugin_json::measure::measure(1, || {
+        let (failure, peak, _) = scryer_plugin_measure::measure(1, || {
             describe_http_failure(
                 "login",
                 AnswerSummary::new(401, Some("text/html"), page.len()),
