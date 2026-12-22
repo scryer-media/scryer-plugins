@@ -1,6 +1,6 @@
 //! `serde_json` decoding, for the documented exceptions only.
 //!
-//! Everything else uses the `sonic-rs` functions in the crate root. Use this
+//! Everything else uses the `sonic-rs` functions in [`json`](crate::json). Use this
 //! path only:
 //!
 //! 1. **An API that requires `serde_json` itself**, for example the SDK's
@@ -9,7 +9,7 @@
 //!
 //! Mark each call site with the reason on the same line.
 //!
-//! Same signatures, limits and error type as the crate root. Differences:
+//! Same signatures, limits and error type as [`json`](crate::json). Differences:
 //! invalid UTF-8 inside a decoded string is reported as
 //! [`JsonErrorKind::Syntax`](crate::json::JsonErrorKind::Syntax), and a document
 //! nested past 127 levels is refused by `serde_json` itself, reported as
