@@ -544,9 +544,9 @@ impl StartRateGate {
                 .as_deref()
                 .and_then(|value| value.try_into().ok().map(u64::from_le_bytes));
             let now = monotonic_now_ms();
-            let eligible_at = previous
-                .unwrap_or(now.saturating_sub(self.interval_ms))
-                .saturating_add(self.interval_ms);
+            // Nothing stored, or nothing readable: no start to keep apart from.
+            let eligible_at =
+                previous.map_or(now, |previous| previous.saturating_add(self.interval_ms));
             if eligible_at > now {
                 sleep_until_deadline(eligible_at.saturating_sub(now)).await?;
                 continue;
@@ -673,7 +673,150 @@ fn encode_quota_state(bucket: u64, used: u32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Mutex, MutexGuard};
+    use std::task::{Context, Poll, Waker};
+
     use super::*;
+
+    /// A host with one state value and a clock that only [`HostRuntime::sleep`]
+    /// moves.
+    struct FakeHost {
+        now: Mutex<u64>,
+        deadline: u64,
+        state: Mutex<Option<Vec<u8>>>,
+        sleeps: Mutex<Vec<u64>>,
+    }
+
+    impl HostRuntime for FakeHost {
+        fn http_fields(
+            &self,
+            _: PluginHttpRequest,
+        ) -> BoxFuture<'_, Result<PluginHttpFieldsResponse, HostError>> {
+            Box::pin(std::future::ready(Err(HostError::Transport)))
+        }
+
+        fn sleep(&self, duration_ms: u64) -> BoxFuture<'_, ()> {
+            *self.now.lock().unwrap() += duration_ms;
+            self.sleeps.lock().unwrap().push(duration_ms);
+            Box::pin(std::future::ready(()))
+        }
+
+        fn monotonic_now_ms(&self) -> u64 {
+            *self.now.lock().unwrap()
+        }
+
+        fn operation_deadline_monotonic_ms(&self) -> u64 {
+            self.deadline
+        }
+
+        fn wall_now_ms(&self) -> u64 {
+            0
+        }
+
+        fn config_get(&self, _: &str) -> Option<String> {
+            None
+        }
+
+        fn provider_profile_bytes(&self) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn state_get(&self, _: &str) -> Option<Vec<u8>> {
+            self.state.lock().unwrap().clone()
+        }
+
+        fn state_cas(&self, _: &str, expected: Option<&[u8]>, replacement: Option<&[u8]>) -> bool {
+            let mut state = self.state.lock().unwrap();
+            if state.as_deref() != expected {
+                return false;
+            }
+            *state = replacement.map(<[u8]>::to_vec);
+            true
+        }
+
+        fn log(&self, _: crate::log::LogLevel, _: &str) {}
+    }
+
+    /// Install a host for one test. The registry is shared by the process, so
+    /// the guard keeps two such tests from running at once.
+    fn install(
+        now: u64,
+        deadline: u64,
+        state: Option<Vec<u8>>,
+    ) -> (&'static FakeHost, MutexGuard<'static, ()>) {
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+        let host: &'static FakeHost = Box::leak(Box::new(FakeHost {
+            now: Mutex::new(now),
+            deadline,
+            state: Mutex::new(state),
+            sleeps: Mutex::new(Vec::new()),
+        }));
+        install_host_runtime(host);
+        (host, guard)
+    }
+
+    /// Every future of [`FakeHost`] is ready at once.
+    fn ready<F: Future>(future: F) -> F::Output {
+        match std::pin::pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(output) => output,
+            Poll::Pending => panic!("the future waits on something the fake host never does"),
+        }
+    }
+
+    #[test]
+    fn the_first_start_does_not_wait_and_the_next_keeps_the_interval() {
+        // The clock starts near zero when the host creates the instance, so
+        // the first request always arrives inside one interval of it.
+        let (host, _guard) = install(100, 60_000, None);
+        let gate = StartRateGate::new("gate", 1, 2_000);
+
+        assert_eq!(ready(gate.acquire()), Ok(()));
+        assert_eq!(host.monotonic_now_ms(), 100);
+        assert_eq!(*host.sleeps.lock().unwrap(), []);
+        assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
+
+        assert_eq!(ready(gate.acquire()), Ok(()));
+        assert_eq!(*host.sleeps.lock().unwrap(), [2_000]);
+        assert_eq!(
+            host.state_get("gate"),
+            Some(2_100_u64.to_le_bytes().to_vec())
+        );
+    }
+
+    #[test]
+    fn a_stored_start_from_a_released_build_is_honoured() {
+        let (host, _guard) = install(1_500, 60_000, Some(vec![0xE8, 3, 0, 0, 0, 0, 0, 0]));
+        assert_eq!(
+            ready(StartRateGate::new("gate", 1, 2_000).acquire()),
+            Ok(())
+        );
+        assert_eq!(*host.sleeps.lock().unwrap(), [1_500]);
+        assert_eq!(host.monotonic_now_ms(), 3_000);
+    }
+
+    #[test]
+    fn an_unreadable_stored_start_counts_as_none() {
+        let (host, _guard) = install(100, 60_000, Some(vec![1, 2, 3]));
+        assert_eq!(
+            ready(StartRateGate::new("gate", 1, 2_000).acquire()),
+            Ok(())
+        );
+        assert_eq!(*host.sleeps.lock().unwrap(), []);
+        assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
+    }
+
+    #[test]
+    fn a_start_past_the_deadline_is_deferred_without_waiting() {
+        let (host, _guard) = install(1_500, 2_000, Some(1_000_u64.to_le_bytes().to_vec()));
+        assert_eq!(
+            ready(StartRateGate::new("gate", 1, 2_000).acquire()),
+            Err(DeadlineExceeded {
+                retry_after_ms: 1_500
+            })
+        );
+        assert_eq!(*host.sleeps.lock().unwrap(), []);
+    }
 
     #[test]
     fn a_provider_profile_reads_the_bytes_a_host_sends() {
