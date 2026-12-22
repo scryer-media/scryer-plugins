@@ -545,7 +545,7 @@ impl StartRateGate {
         self.wait_for_start().await.map_err(|error| match error {
             StartRateError::DeadlineExceeded(wait) => wait,
             StartRateError::StateWriteRefused(refused) => {
-                crate::log::log(crate::log::LogLevel::Warn, &refused.to_string());
+                log(crate::log::LogLevel::Warn, refused.to_string());
                 DeadlineExceeded {
                     retry_after_ms: self.interval_ms,
                 }
@@ -740,7 +740,7 @@ impl CooldownGate {
     /// reports that to the caller.
     pub fn defer_for(&self, duration_ms: u64) {
         if let Err(refused) = self.try_defer_for(duration_ms) {
-            crate::log::log(crate::log::LogLevel::Warn, &refused.to_string());
+            log(crate::log::LogLevel::Warn, refused.to_string());
         }
     }
 
@@ -776,7 +776,7 @@ impl WindowQuota {
         self.try_reserve(uses).map_err(|error| match error {
             QuotaError::Exhausted(exhausted) => exhausted,
             QuotaError::StateWriteRefused(refused) => {
-                crate::log::log(crate::log::LogLevel::Warn, &refused.to_string());
+                log(crate::log::LogLevel::Warn, refused.to_string());
                 QuotaExhausted {
                     retry_after_ms: self
                         .window_remaining_ms(wall_now_ms())
