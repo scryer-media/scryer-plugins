@@ -30,6 +30,9 @@ var matcherSource []byte
 //go:embed encoding.go
 var encodingSource []byte
 
+//go:embed batch.go
+var batchSourceCode []byte
+
 const (
 	schemaVersion      = 1
 	packID             = "seadex-scoring-pack"
@@ -62,7 +65,9 @@ type Release struct {
 	Group     string `json:"release_group"`
 	Best      bool   `json:"is_best"`
 	UpdatedAt string `json:"updated_at"`
-	Files     []File `json:"files"`
+	// InfoHash is the lowercase hex v1 hash, absent when SeaDex withholds it.
+	InfoHash string `json:"info_hash,omitempty"`
+	Files    []File `json:"files"`
 }
 
 type File struct {
@@ -97,6 +102,7 @@ type rawRelease struct {
 	Group     string    `json:"releaseGroup"`
 	Best      bool      `json:"isBest"`
 	UpdatedAt string    `json:"updated"`
+	InfoHash  *string   `json:"infoHash"`
 	Files     []rawFile `json:"files"`
 }
 
@@ -480,6 +486,11 @@ func validateRawReleaseWire(data json.RawMessage) error {
 	if err := wireBool(release, "isBest"); err != nil {
 		return err
 	}
+	if _, present := release["infoHash"]; present {
+		if err := wireString(release, "infoHash", true); err != nil {
+			return err
+		}
+	}
 	filesRaw, err := requiredWire(release, "files")
 	if err != nil {
 		return err
@@ -555,6 +566,11 @@ func validateNormalizedWire(data []byte) error {
 			}
 			if err := wireBool(release, "is_best"); err != nil {
 				return err
+			}
+			if _, present := release["info_hash"]; present {
+				if err := wireString(release, "info_hash", false); err != nil {
+					return err
+				}
 			}
 			filesRaw, err := requiredWire(release, "files")
 			if err != nil {
@@ -752,7 +768,7 @@ func normalizeRawEntry(raw rawEntry) (Entry, error) {
 		entry.TheoreticalBest = nil
 	}
 	for _, rawRelease := range raw.Expand.TRs {
-		release := Release{ID: rawRelease.ID, Group: rawRelease.Group, Best: rawRelease.Best, UpdatedAt: rawRelease.UpdatedAt, Files: make([]File, 0, len(rawRelease.Files))}
+		release := Release{ID: rawRelease.ID, Group: rawRelease.Group, Best: rawRelease.Best, UpdatedAt: rawRelease.UpdatedAt, InfoHash: normalizeInfoHash(rawRelease.InfoHash), Files: make([]File, 0, len(rawRelease.Files))}
 		for _, rawFile := range rawRelease.Files {
 			release.Files = append(release.Files, File{Name: rawFile.Name, Size: rawFile.Size})
 		}
@@ -804,6 +820,9 @@ func validateSnapshot(snapshot *Snapshot) error {
 				return fmt.Errorf("entry %q has duplicate release ID %q", entry.ID, release.ID)
 			}
 			seenReleases[release.ID] = true
+			if release.InfoHash != "" && !infoHashPattern.MatchString(release.InfoHash) {
+				return fmt.Errorf("release %q has an invalid info hash", release.ID)
+			}
 			for _, file := range release.Files {
 				if strings.TrimSpace(file.Name) == "" || file.Size < 0 {
 					return fmt.Errorf("release %q has an invalid file", release.ID)
@@ -1072,6 +1091,7 @@ func sourceRevision() string {
 		{"main.go", converterSource},
 		{"matcher.go", matcherSource},
 		{"encoding.go", encodingSource},
+		{"batch.go", batchSourceCode},
 		{"policy.rego", []byte(policyTemplate)},
 	} {
 		digest.Write([]byte(source.name))

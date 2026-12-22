@@ -60,13 +60,31 @@ func prepare(scryer, scratch string, experiment bool) error {
 		return err
 	}
 	depRE := regexp.MustCompile(`(?m)^([a-zA-Z0-9_-]+)\s*=\s*\{\s*workspace\s*=\s*true\s*\}`)
+	// Hosts from 0.20.0 keep part of the rule input in a sibling crate.
+	siblings := map[string]string{}
+	for _, match := range regexp.MustCompile(`path\s*=\s*"\.\./([a-z0-9-]+)"`).FindAllStringSubmatch(manifest, -1) {
+		sibling, err := read(filepath.Join(scryer, "crates", match[1], "Cargo.toml"))
+		if err != nil {
+			return err
+		}
+		siblings[match[1]] = sibling
+	}
 	section := strings.SplitN(root, "[workspace.dependencies]", 2)
 	if len(section) != 2 {
 		return fmt.Errorf("missing workspace.dependencies")
 	}
 	dependencies := strings.SplitN(section[1], "\n[", 2)[0]
+	manifests := manifest
+	for _, sibling := range siblings {
+		manifests += "\n" + sibling
+	}
 	var declarations []string
-	for _, match := range depRE.FindAllStringSubmatch(manifest, -1) {
+	declared := map[string]bool{}
+	for _, match := range depRE.FindAllStringSubmatch(manifests, -1) {
+		if declared[match[1]] {
+			continue
+		}
+		declared[match[1]] = true
 		re := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(match[1]) + `\s*=.*$`)
 		line := re.FindString(dependencies)
 		if line == "" {
@@ -94,6 +112,11 @@ func prepare(scryer, scratch string, experiment bool) error {
 	if err := copyTree(crate, target); err != nil {
 		return err
 	}
+	for name := range siblings {
+		if err := copyTree(filepath.Join(scryer, "crates", name), filepath.Join(scratch, "crates", name)); err != nil {
+			return err
+		}
+	}
 	validation, err := read(filepath.Join(crate, "src/validation.rs"))
 	if err != nil {
 		return err
@@ -103,7 +126,12 @@ func prepare(scryer, scratch string, experiment bool) error {
 		return fmt.Errorf("Scryer validation fixture changed; update harness")
 	}
 	sample := "fn synthetic_test_input()" + strings.SplitN(parts[1], "#[cfg(test)]", 2)[0]
-	if err := write(filepath.Join(target, "tests/seadex_pack.rs"), strings.ReplaceAll(engineTest, "__SYNTHETIC_INPUT__", sample)); err != nil {
+	release, err := read(filepath.Join(crate, "src/release.rs"))
+	if err != nil {
+		return err
+	}
+	harness := strings.NewReplacer("__SYNTHETIC_INPUT__", sample, "__INFO_HASH_SUPPORT__", infoHashSupport(release)).Replace(engineTest)
+	if err := write(filepath.Join(target, "tests/seadex_pack.rs"), harness); err != nil {
 		return err
 	}
 	if !experiment {
@@ -123,6 +151,15 @@ func prepare(scryer, scratch string, experiment bool) error {
 		}
 	}
 	return nil
+}
+
+// infoHashSupport returns the setter the copied host can compile, so the same
+// corpus runs on hosts with and without the field.
+func infoHashSupport(release string) string {
+	if regexp.MustCompile(`(?m)^\s*pub info_hash: Option<String>,`).MatchString(release) {
+		return "const HOST_HAS_INFO_HASH: bool = true;\nfn set_info_hash(input: &mut UserRuleInput, value: Option<&str>) { input.release.info_hash = value.map(str::to_owned); }"
+	}
+	return "const HOST_HAS_INFO_HASH: bool = false;\nfn set_info_hash(input: &mut UserRuleInput, value: Option<&str>) { if let Some(value) = value { input.release.extra.insert(\"info_hash\".into(), serde_json::Value::String(value.to_owned())); } }"
 }
 
 // Compare exact package identities after Cargo prunes the copied workspace lock.

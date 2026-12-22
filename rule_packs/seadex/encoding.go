@@ -78,7 +78,11 @@ func renderEncodedPolicy(tables Tables) (string, EncodingStats, error) {
 	if err != nil {
 		return "", EncodingStats{}, err
 	}
+	infoHashes := renderFramedBuckets(func(key string) string { return key[:1] }, tables.InfoHash, collisionScores(tables.InfoHashCollisions))
+	batches := renderFramedBuckets(bucketIdentifier, tables.Batch)
 	policy := strings.NewReplacer(
+		"__INFO_HASHES__", infoHashes,
+		"__BATCHES__", batches,
 		"__STRICT_DIRECT__", strictDirect,
 		"__STRICT_ROUTES__", strictRoutes,
 		"__TOLERANT_DIRECT__", tolerantDirect,
@@ -324,6 +328,32 @@ func blobKey(key string) string {
 	key = strings.ReplaceAll(key, "`", "%60")
 	key = strings.ReplaceAll(key, "\n", "%0A")
 	return strings.ReplaceAll(key, "\r", "%0D")
+}
+
+// renderFramedBuckets writes keys that hold only ASCII letters, digits, spaces,
+// "-" and "|". Neighbouring records share one newline, which keeps the info hash
+// table near its raw size.
+func renderFramedBuckets(bucket func(string) string, valueMaps ...map[string]int) string {
+	buckets := map[string][]string{}
+	for _, values := range valueMaps {
+		for key, value := range values {
+			name := bucket(key)
+			buckets[name] = append(buckets[name], string(scoreCode(value))+key)
+		}
+	}
+	var output strings.Builder
+	output.WriteString("{")
+	names := sortedMapKeys(buckets)
+	for _, name := range names {
+		records := buckets[name]
+		sort.Strings(records)
+		output.WriteString("\n  " + strconv.Quote(name) + ": `\n" + strings.Join(records, "\n") + "\n`,")
+	}
+	if len(names) > 0 {
+		output.WriteByte('\n')
+	}
+	output.WriteString("}")
+	return output.String()
 }
 
 func renderRawBuckets(values map[string]map[string]string) (string, error) {

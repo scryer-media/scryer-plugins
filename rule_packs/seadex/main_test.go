@@ -314,6 +314,7 @@ func TestSourceRevisionUsesEmbeddedSources(t *testing.T) {
 		{"main.go", converterSource},
 		{"matcher.go", matcherSource},
 		{"encoding.go", encodingSource},
+		{"batch.go", batchSourceCode},
 		{"policy.rego", []byte(policyTemplate)},
 	} {
 		digest.Write([]byte(source.name))
