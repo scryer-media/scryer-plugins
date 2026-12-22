@@ -9,8 +9,8 @@ use newznab_common::{
     SearchRequest, SearchResponse, SearchResult, current_sdk_constraint, execute_full_search,
     extract_base_metadata, polite_http_get,
 };
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::shape::ObjectOr;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::{ConfigFieldOption, ConfigFieldValueSource};
 
@@ -444,13 +444,13 @@ fn native_search_url(
 /// One page of the JSON feed: entries that are not objects count toward the
 /// page but are skipped.
 fn parse_native_page(body: &str) -> Result<Vec<ObjectOr<NativeItem<'_>>>, Error> {
-    scryer_plugin_json::from_str(body).or_plugin_error(
+    scryer_plugin_pdk::json::from_str(body).or_plugin_error(
         codes::INVALID_RESPONSE,
         "AnimeTosho returned a response that could not be read",
     )
 }
 
-scryer_plugin_json::loose_object! {
+scryer_plugin_pdk::json::loose_object! {
     /// One entry of the JSON feed, holding the members the plugin reads.
     struct NativeItem<'a> {
         title: Loose<'a> = "title",
@@ -1027,7 +1027,7 @@ mod tests {
         });
 
         let item = item.to_string();
-        let item: NativeItem<'_> = scryer_plugin_json::from_str(&item).expect("item decodes");
+        let item: NativeItem<'_> = scryer_plugin_pdk::json::from_str(&item).expect("item decodes");
         let result = native_search_result(&item, DownloadMode::Torrent)
             .expect("synthetic native result should map");
 
@@ -1090,7 +1090,7 @@ mod tests {
         extra.sort();
         assert_eq!(extra, [("anidb_eid", "9".to_string())]);
 
-        let torrent: NativeItem<'_> = scryer_plugin_json::from_str(
+        let torrent: NativeItem<'_> = scryer_plugin_pdk::json::from_str(
             r#"{"title":"T","torrent_url":"u","seeders":"4","leechers":2.0,"info_hash":"AB"}"#,
         )
         .unwrap();

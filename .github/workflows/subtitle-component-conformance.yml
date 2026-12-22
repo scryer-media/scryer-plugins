@@ -30,7 +30,6 @@ on:
       - subtitles/tsukihime/**
       - subtitles/wizdom/**
       - indexers/newznab-common/**
-      - pdk/scryer-plugin-json/**
       - pdk/scryer-plugin-pdk/**
       # The shared conformance harness: a change to it changes every
       # plugin's suite in this matrix.

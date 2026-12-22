@@ -645,13 +645,14 @@ fn execute_media_refresh(
             build_item_lookup_request(lookup, config),
             "Emby item lookup",
         )?;
-        let value: serde_json::Value = scryer_plugin_json::from_slice(&body).map_err(|error| {
-            plugin_error(
-                codes::INVALID_RESPONSE,
-                "Emby answered the item lookup with a body that is not valid JSON",
-                Some(format!("Emby item lookup body: {error}")),
-            )
-        })?;
+        let value: serde_json::Value =
+            scryer_plugin_pdk::json::from_slice(&body).map_err(|error| {
+                plugin_error(
+                    codes::INVALID_RESPONSE,
+                    "Emby answered the item lookup with a body that is not valid JSON",
+                    Some(format!("Emby item lookup body: {error}")),
+                )
+            })?;
         let paths = matching_item_paths(&value, lookup);
         merge_lookup_paths(&mut plan, paths)?;
     }
@@ -721,7 +722,7 @@ fn build_media_updated_request(
             })
         })
         .collect::<Vec<_>>();
-    let body = scryer_plugin_json::to_vec(&serde_json::json!({ "Updates": payload_updates }))
+    let body = scryer_plugin_pdk::json::to_vec(&serde_json::json!({ "Updates": payload_updates }))
         .map_err(|error| {
             plugin_error(
                 PluginErrorCode::Permanent,
@@ -757,14 +758,14 @@ fn execute_http(prepared: PreparedHttpRequest, operation: &str) -> Result<Vec<u8
             retry_after_header(response.headers()),
         ));
     }
-    if response.body().len() > MAX_JSON_RESPONSE_BYTES {
+    if response.body_len() > MAX_JSON_RESPONSE_BYTES {
         return Err(plugin_error(
             codes::INVALID_RESPONSE,
             "Emby answered with a response larger than the plugin accepts",
             Some(format!("{operation} response exceeded the size limit")),
         ));
     }
-    Ok(response.body())
+    Ok(response.into_body())
 }
 
 /// A non-success Emby answer. Emby checks only the API key, so a 401 or 403

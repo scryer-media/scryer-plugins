@@ -1,6 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_json::loose::{Loose, LooseOwned};
-use scryer_plugin_json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
+use scryer_plugin_pdk::json::loose::{Loose, LooseOwned};
+use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -8,14 +8,15 @@ use scryer_plugin_sdk::{
     DownloadControlAction, DownloadInputKind, DownloadIsolationMode, DownloadItemState,
     DownloadTorrentCapabilities, PluginCompletedDownload, PluginDescriptor,
     PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
-    PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
-    PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginError,
-    PluginErrorCode, PluginResult, PluginTorrentItem, ProviderDescriptor, SDK_VERSION,
+    PluginDownloadClientControlRequest, PluginDownloadClientStatus, PluginDownloadItem,
+    PluginDownloadOutputKind, PluginError, PluginErrorCode, PluginResult, PluginTorrentItem,
+    ProviderDescriptor, SDK_VERSION,
 };
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 const SID_VAR_KEY: &str = "downloadstation.sid";
 const APIS_VAR_KEY: &str = "downloadstation.apis";
@@ -93,12 +94,11 @@ impl DsError {
     }
 }
 
-fn respond<T: Serialize>(result: Result<T, DsError>) -> FnResult<String> {
-    let payload = match result {
+fn respond<T>(result: Result<T, DsError>) -> PluginResult<T> {
+    match result {
         Ok(value) => PluginResult::Ok(value),
         Err(error) => PluginResult::Err(error.into_plugin_error()),
-    };
-    Ok(serde_json::to_string(&payload)?)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -660,8 +660,8 @@ fn is_supported_task_type(task: &DsTask) -> bool {
 // Descriptor
 // ---------------------------------------------------------------------------
 
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "downloadstation".to_string(),
         name: "Download Station".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -753,8 +753,7 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 mark_imported_non_destructive: false,
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
 fn config_fields() -> Vec<ConfigFieldDef> {
@@ -830,15 +829,9 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // Operations
 // ---------------------------------------------------------------------------
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    respond(add_download(&input))
-}
-
-fn add_download(input: &str) -> Result<PluginDownloadClientAddResponse, DsError> {
-    let request: PluginDownloadClientAddRequest = serde_json::from_str(input).map_err(|error| {
-        DsError::new(PluginErrorCode::Permanent, "malformed download add request")
-            .with_debug(error.to_string())
-    })?;
+fn add_download(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, DsError> {
     let config = DsConfig::load();
     // Category and directory together is rejected by `test_connection`, not
     // here: `download_directory` and `matches_scope` both let the directory
@@ -859,7 +852,7 @@ fn add_download(input: &str) -> Result<PluginDownloadClientAddResponse, DsError>
         .map(|task| task.id)
         .collect::<HashSet<_>>();
 
-    let expected = submit_task(&config, &apis, &request, destination.as_deref())?;
+    let expected = submit_task(&config, &apis, &mut request, destination.as_deref())?;
     let tasks = list_tasks(&config, &apis)?;
     let id = identify_added_task(&tasks, &expected, &before)?;
 
@@ -886,20 +879,20 @@ struct ExpectedTask {
 fn submit_task(
     config: &DsConfig,
     apis: &ApiSelection,
-    request: &PluginDownloadClientAddRequest,
+    request: &mut PluginDownloadClientAddRequest,
     destination: Option<&str>,
 ) -> Result<ExpectedTask, DsError> {
-    let source = &request.source;
-    if let Some(bytes) = source.torrent_bytes_base64.as_deref() {
+    if let Some(bytes_base64) = request.source.torrent_bytes_base64.take() {
         let file_name = upload_file_name(request, ".torrent");
         add_file(
             config,
             apis,
             FileUpload {
                 file_name: &file_name,
-                bytes_base64: bytes,
+                bytes_base64,
                 destination,
-                content_type: source
+                content_type: request
+                    .source
                     .torrent_content_type
                     .as_deref()
                     .unwrap_or("application/x-bittorrent"),
@@ -913,16 +906,17 @@ fn submit_task(
             is_nzb: false,
         });
     }
-    if let Some(bytes) = source.nzb_bytes_base64.as_deref() {
+    if let Some(bytes_base64) = request.source.nzb_bytes_base64.take() {
         let file_name = upload_file_name(request, ".nzb");
         add_file(
             config,
             apis,
             FileUpload {
                 file_name: &file_name,
-                bytes_base64: bytes,
+                bytes_base64,
                 destination,
-                content_type: source
+                content_type: request
+                    .source
                     .nzb_content_type
                     .as_deref()
                     .unwrap_or("application/x-nzb"),
@@ -946,7 +940,7 @@ fn submit_task(
     Ok(ExpectedTask {
         uris: vec![url],
         is_nzb: matches!(
-            source.kind,
+            request.source.kind,
             DownloadInputKind::Nzb | DownloadInputKind::NzbUrl
         ),
     })
@@ -1072,10 +1066,6 @@ fn ensure_routed_directory_is_in_scope(config: &DsConfig, routed: &str) -> Resul
     Ok(())
 }
 
-pub fn scryer_download_list_queue(_input: String) -> FnResult<String> {
-    respond(list_queue())
-}
-
 fn list_queue() -> Result<Vec<PluginDownloadItem>, DsError> {
     let config = DsConfig::load();
     let apis = select_apis(&config)?;
@@ -1089,18 +1079,6 @@ fn list_queue() -> Result<Vec<PluginDownloadItem>, DsError> {
     };
     cache.save(&config);
     items
-}
-
-/// Download Station keeps no separate failed history: a failed task stays in
-/// the same task list the queue poll already reads, and the PDK bridge merges
-/// `list_queue` with the terminal rows of `list_history`. Repeating the (v2:
-/// two-request) listing here would only double every poll.
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    respond(Ok::<Vec<PluginDownloadItem>, DsError>(Vec::new()))
-}
-
-pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
-    respond(list_completed())
 }
 
 fn list_completed() -> Result<Vec<PluginCompletedDownload>, DsError> {
@@ -1118,16 +1096,7 @@ fn list_completed() -> Result<Vec<PluginCompletedDownload>, DsError> {
     downloads
 }
 
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    respond(control(&input))
-}
-
-fn control(input: &str) -> Result<(), DsError> {
-    let request: PluginDownloadClientControlRequest =
-        serde_json::from_str(input).map_err(|error| {
-            DsError::new(PluginErrorCode::Permanent, "malformed control request")
-                .with_debug(error.to_string())
-        })?;
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), DsError> {
     match request.action {
         DownloadControlAction::Remove => {
             if request.remove_data {
@@ -1163,25 +1132,6 @@ fn control(input: &str) -> Result<(), DsError> {
             "Download Station control action is not implemented by Scryer's Download Station client",
         )),
     }
-}
-
-/// Download Station has no per-task label, tag or category to write back to, so
-/// there is no post-import mark to apply and this is a documented no-op.
-///
-/// In particular `request.post_import_isolation` is **not** a destination: the
-/// core builds it from the download's own grab category, replicated across the
-/// isolation modes, so it describes what the download was grabbed under rather
-/// than where it should move. Nothing here re-applies it.
-///
-/// Removal of a finished task is the core's decision through the seeding gate,
-/// never this plugin's.
-pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
-    let _request: PluginDownloadClientMarkImportedRequest = serde_json::from_str(&input)?;
-    respond(Ok::<(), DsError>(()))
-}
-
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
-    respond(client_status())
 }
 
 fn client_status() -> Result<PluginDownloadClientStatus, DsError> {
@@ -1226,10 +1176,6 @@ fn client_status() -> Result<PluginDownloadClientStatus, DsError> {
             "Remove with data is unavailable: Download Station's delete API has no delete-data flag".to_string(),
         ],
     })
-}
-
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
-    respond(test_connection())
 }
 
 /// Sonarr's `Test(failures)` = `TestConnection()` + `TestOutputPath()` +
@@ -1481,57 +1427,58 @@ fn request_disk_json<T: DeserializeOwned>(
         .with_header("User-Agent", user_agent());
     let response =
         http::request::<Vec<u8>>(&request, body).map_err(|error| transport_error(&error))?;
-    let answer = accepted_answer(&response)?;
+    let answer = accepted_answer(response)?;
     parse_disk_response(api, &answer)
 }
 
 /// The answer kept for reading, or the failure its HTTP status means.
-fn accepted_answer(response: &HttpResponse) -> Result<Answer, DsError> {
-    let body = response.body();
+fn accepted_answer(response: HttpResponse) -> Result<Answer, DsError> {
     let summary = AnswerSummary::new(
         response.status_code(),
         content_type(response.headers()),
-        body.len(),
+        response.body_len(),
     );
     if summary.status >= 300 {
-        return Err(http_status_error(retry_after(response), summary));
+        return Err(http_status_error(retry_after(&response), summary));
     }
-    Ok(Answer::new(summary.status, response.headers(), body))
+    let headers = response.headers().clone();
+    Ok(Answer::new(summary.status, &headers, response.into_body()))
 }
 
 /// The `data` of a successful answer. A failure counts whatever `data` looks
 /// like.
 fn parse_disk_response<T: DeserializeOwned>(api: DsApi, answer: &Answer) -> Result<T, DsError> {
     let text = answer.text.as_str();
-    let error = match scryer_plugin_json::from_slice_last_wins::<DiskResponse<T>>(text.as_bytes()) {
-        Ok(DiskResponse {
-            success: true,
-            data: Some(data),
-            ..
-        }) => return Ok(data),
-        // Absent data is `null` data.
-        Ok(DiskResponse {
-            success: true,
-            data: None,
-            ..
-        }) => {
-            return scryer_plugin_json::from_str("null")
-                .map_err(|error| unreadable_answer(answer, &error));
-        }
-        Ok(DiskResponse {
-            success: false,
-            error,
-            ..
-        }) => return Err(refused_answer(api, error)),
-        Err(error) => error,
-    };
+    let error =
+        match scryer_plugin_pdk::json::from_slice_last_wins::<DiskResponse<T>>(text.as_bytes()) {
+            Ok(DiskResponse {
+                success: true,
+                data: Some(data),
+                ..
+            }) => return Ok(data),
+            // Absent data is `null` data.
+            Ok(DiskResponse {
+                success: true,
+                data: None,
+                ..
+            }) => {
+                return scryer_plugin_pdk::json::from_str("null")
+                    .map_err(|error| unreadable_answer(answer, &error));
+            }
+            Ok(DiskResponse {
+                success: false,
+                error,
+                ..
+            }) => return Err(refused_answer(api, error)),
+            Err(error) => error,
+        };
     // Only the data may be at fault; the rest is then still an answer.
     if error.kind() == JsonErrorKind::Data
         && let Ok(DiskResponse {
             success: false,
             error,
             ..
-        }) = scryer_plugin_json::from_str::<DiskResponse<IgnoredAny>>(text)
+        }) = scryer_plugin_pdk::json::from_str::<DiskResponse<IgnoredAny>>(text)
     {
         return Err(refused_answer(api, error));
     }
@@ -1663,20 +1610,14 @@ fn add_url(
 
 struct FileUpload<'a> {
     file_name: &'a str,
-    bytes_base64: &'a str,
+    /// Taken from the request and dropped once it is in the body.
+    bytes_base64: String,
     destination: Option<&'a str>,
     content_type: &'a str,
     payload_label: &'a str,
 }
 
 fn add_file(config: &DsConfig, apis: &ApiSelection, upload: FileUpload<'_>) -> Result<(), DsError> {
-    let bytes = STANDARD.decode(upload.bytes_base64).map_err(|error| {
-        DsError::new(
-            PluginErrorCode::Permanent,
-            format!("invalid {}", upload.payload_label),
-        )
-        .with_debug(error.to_string())
-    })?;
     let destination = upload.destination.filter(|value| !value.is_empty());
     let mut fields = if apis.task_v2 {
         // Proxies/DownloadStationTaskProxyV2.cs:25-41.
@@ -1725,7 +1666,8 @@ fn add_file(config: &DsConfig, apis: &ApiSelection, upload: FileUpload<'_>) -> R
             file_field: if apis.task_v2 { "fileData" } else { "file" },
             file_name: upload.file_name,
             content_type: upload.content_type,
-            file_bytes: &bytes,
+            bytes_base64: upload.bytes_base64,
+            payload_label: upload.payload_label,
         },
     )?;
     Ok(())
@@ -1739,18 +1681,20 @@ struct MultipartUpload<'a> {
     file_field: &'a str,
     file_name: &'a str,
     content_type: &'a str,
-    file_bytes: &'a [u8],
+    bytes_base64: String,
+    payload_label: &'a str,
 }
 
 fn api_multipart(
     config: &DsConfig,
     apis: &ApiSelection,
-    upload: MultipartUpload<'_>,
+    mut upload: MultipartUpload<'_>,
 ) -> Result<IgnoredAny, DsError> {
-    let boundary = "scryer-downloadstation-boundary";
+    let mut sid = authenticate(config, &apis.auth, false)?;
+    // Built once: a second attempt sends the same bytes with the new session.
+    let mut form = UploadForm::build(&mut upload, &sid)?;
     let mut force_login = false;
     loop {
-        let sid = authenticate(config, &apis.auth, force_login)?;
         let url = if upload.sid_in_query {
             format!(
                 "{}/webapi/{}?_sid={}",
@@ -1765,42 +1709,76 @@ fn api_multipart(
                 upload.info.path.trim_start_matches('/')
             )
         };
-        let mut body = Vec::new();
-        if !upload.sid_in_query {
-            write_form_field(&mut body, boundary, "_sid", &sid);
-        }
-        for (key, value) in upload.fields {
-            write_form_field(&mut body, boundary, key, value);
-        }
-        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-        body.extend_from_slice(
-            format!(
-                "Content-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\n",
-                upload.file_field,
-                upload.file_name.replace('"', "")
-            )
-            .as_bytes(),
-        );
-        body.extend_from_slice(format!("Content-Type: {}\r\n\r\n", upload.content_type).as_bytes());
-        body.extend_from_slice(upload.file_bytes);
-        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-
         let request = HttpRequest::new(url)
             .with_method("POST")
             .with_header(
                 "Content-Type",
-                format!("multipart/form-data; boundary={boundary}"),
+                format!("multipart/form-data; boundary={UPLOAD_BOUNDARY}"),
             )
             .with_header("User-Agent", user_agent());
-        let response = http::request::<Vec<u8>>(&request, Some(body))
+        let response = http::request_with_body(&request, &form.body)
             .map_err(|error| transport_error(&error))?;
-        let answer = accepted_answer(&response)?;
+        let answer = accepted_answer(response)?;
         match parse_disk_response(upload.api, &answer) {
             Err(error) if error.is_session_error() && !force_login => {
                 let _ = var::remove(SID_VAR_KEY);
                 force_login = true;
+                sid = authenticate(config, &apis.auth, true)?;
+                form.set_sid(&sid);
             }
             other => return other,
+        }
+    }
+}
+
+const UPLOAD_BOUNDARY: &str = "scryer-downloadstation-boundary";
+
+/// The whole body of an upload, with the file decoded straight into it.
+struct UploadForm {
+    body: Vec<u8>,
+    /// Where the session id is, when the form carries it.
+    sid: Option<Range<usize>>,
+}
+
+impl UploadForm {
+    fn build(upload: &mut MultipartUpload<'_>, sid: &str) -> Result<Self, DsError> {
+        let boundary = UPLOAD_BOUNDARY;
+        let base64 = std::mem::take(&mut upload.bytes_base64);
+        let end = format!("\r\n--{boundary}--\r\n");
+        let mut body = Vec::new();
+        let sid = (!upload.sid_in_query).then(|| {
+            write_form_field(&mut body, boundary, "_sid", sid);
+            let end = body.len() - b"\r\n".len();
+            end - sid.len()..end
+        });
+        for (key, value) in upload.fields {
+            write_form_field(&mut body, boundary, key, value);
+        }
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
+                upload.file_field,
+                upload.file_name.replace('"', ""),
+                upload.content_type
+            )
+            .as_bytes(),
+        );
+        body.reserve_exact(base64::decoded_len_estimate(base64.len()) + end.len());
+        STANDARD.decode_vec(&base64, &mut body).map_err(|error| {
+            DsError::new(
+                PluginErrorCode::Permanent,
+                format!("invalid {}", upload.payload_label),
+            )
+            .with_debug(error.to_string())
+        })?;
+        body.extend_from_slice(end.as_bytes());
+        Ok(Self { body, sid })
+    }
+
+    fn set_sid(&mut self, sid: &str) {
+        if let Some(range) = &mut self.sid {
+            self.body.splice(range.clone(), sid.bytes());
+            range.end = range.start + sid.len();
         }
     }
 }
@@ -2136,7 +2114,7 @@ fn file_station_info(
             params: vec![
                 (
                     "path".to_string(),
-                    scryer_plugin_json::to_string(&[path]).unwrap_or_default(),
+                    scryer_plugin_pdk::json::to_string(&[path]).unwrap_or_default(),
                 ),
                 ("additional".to_string(), "[\"real_path\"]".to_string()),
             ],
@@ -2760,7 +2738,7 @@ mod tests {
 
     macro_rules! loose {
         ($value:expr) => {
-            scryer_plugin_json::from_str::<LooseOwned>(&serde_json::json!($value).to_string())
+            scryer_plugin_pdk::json::from_str::<LooseOwned>(&serde_json::json!($value).to_string())
                 .expect("a scalar")
         };
     }
@@ -3500,6 +3478,48 @@ mod tests {
     }
 
     #[test]
+    fn an_upload_is_one_body_that_takes_a_new_session_in_place() {
+        let fields = [("api".to_string(), "SYNO.Example".to_string())];
+        let info = ApiInfo::default();
+        let mut upload = MultipartUpload {
+            api: DsApi::DownloadStationTask,
+            info: &info,
+            sid_in_query: false,
+            fields: &fields,
+            file_field: "file",
+            file_name: "Example \"1\".torrent",
+            content_type: "application/x-bittorrent",
+            bytes_base64: "YWJjZA==".to_string(),
+            payload_label: "torrent_bytes_base64",
+        };
+        let expected = |sid: &str| {
+            format!(
+                concat!(
+                    "--scryer-downloadstation-boundary\r\n",
+                    "Content-Disposition: form-data; name=\"_sid\"\r\n\r\n{}\r\n",
+                    "--scryer-downloadstation-boundary\r\n",
+                    "Content-Disposition: form-data; name=\"api\"\r\n\r\nSYNO.Example\r\n",
+                    "--scryer-downloadstation-boundary\r\n",
+                    "Content-Disposition: form-data; name=\"file\"; filename=\"Example 1.torrent\"\r\n",
+                    "Content-Type: application/x-bittorrent\r\n\r\nabcd",
+                    "\r\n--scryer-downloadstation-boundary--\r\n",
+                ),
+                sid
+            )
+        };
+
+        let mut form = UploadForm::build(&mut upload, "first").expect("a form");
+        assert_eq!(String::from_utf8_lossy(&form.body), expected("first"));
+        form.set_sid("a-longer-second");
+        assert_eq!(
+            String::from_utf8_lossy(&form.body),
+            expected("a-longer-second")
+        );
+        form.set_sid("3");
+        assert_eq!(String::from_utf8_lossy(&form.body), expected("3"));
+    }
+
+    #[test]
     fn an_upload_is_named_after_the_release_instead_of_a_placeholder() {
         let mut request = add_request(DownloadInputKind::Nzb);
         request.release.release_title = Some("Show.S01E01.1080p.WEB-DL".to_string());
@@ -3780,8 +3800,7 @@ mod tests {
 
     #[test]
     fn the_descriptor_advertises_only_isolation_download_station_actually_has() {
-        let raw = scryer_describe(String::new()).expect("descriptor");
-        let value: serde_json::Value = serde_json::from_str(&raw).expect("json");
+        let value = serde_json::to_value(build_descriptor()).expect("json");
         assert_eq!(
             value["provider"]["isolation_modes"],
             serde_json::json!(["category", "directory"])
@@ -3826,7 +3845,7 @@ mod tests {
         const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
 
         assert_eq!(
-            scryer_plugin_json::to_string(&[TEXT]).unwrap(),
+            scryer_plugin_pdk::json::to_string(&[TEXT]).unwrap(),
             r#"["Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"]"#
         );
     }
@@ -3841,10 +3860,9 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
@@ -3860,24 +3878,37 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| respond(add_download(request)),
+        list_queue: || respond(list_queue()),
+        // Download Station keeps no separate failed history: a failed task
+        // stays in the same task list the queue poll already reads, and the
+        // PDK bridge merges `list_queue` with the terminal rows of
+        // `list_history`. Repeating the (v2: two-request) listing here would
+        // only double every poll.
+        list_history: || PluginResult::Ok(Vec::new()),
+        list_completed: || respond(list_completed()),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
+        scoped: None,
+        control: |request| respond(control(request)),
+        // Download Station has no per-task label, tag or category to write
+        // back to, so there is no post-import mark to apply and this is a
+        // documented no-op.
+        //
+        // In particular `request.post_import_isolation` is **not** a
+        // destination: the core builds it from the download's own grab
+        // category, replicated across the isolation modes, so it describes
+        // what the download was grabbed under rather than where it should
+        // move. Nothing here re-applies it.
+        //
+        // Removal of a finished task is the core's decision through the
+        // seeding gate, never this plugin's.
+        mark_imported: |_| PluginResult::Ok(()),
         mark_imported_non_destructive: None,
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        status: || respond(client_status()),
+        test_connection: || respond(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(

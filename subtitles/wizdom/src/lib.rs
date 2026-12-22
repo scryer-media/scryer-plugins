@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::host::{HostCallError, archive_extract};
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -168,8 +168,8 @@ fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> Result<SubtitlePluginDownloadResponse, Failure> {
     let config = WizdomConfig::from_host()?;
-    let reference: WizdomDownloadRef =
-        serde_json::from_str(&request.provider_file_id).map_err(|error| {
+    let reference: WizdomDownloadRef = scryer_plugin_pdk::json::from_str(&request.provider_file_id)
+        .map_err(|error| {
             Failure::new(
                 FailureKind::Unsupported,
                 format!("Wizdom subtitle reference is not valid: {error}"),
@@ -478,11 +478,11 @@ fn fetch_releases(
         return Ok(WizdomReleases::default());
     }
     map_http_status("Wizdom releases", &response)?;
-    let body = response.body();
+    let body = response.body_bytes();
     if allow_missing && body.is_empty() {
         return Ok(WizdomReleases::default());
     }
-    scryer_plugin_json::from_slice(&body).map_err(|error| {
+    scryer_plugin_pdk::json::from_slice(body).map_err(|error| {
         Failure::new(
             FailureKind::Unsupported,
             format!("Wizdom JSON parse error: {error}"),
@@ -529,7 +529,7 @@ fn sub_to_candidate(
     imdb_id: &str,
 ) -> Option<SubtitlePluginCandidate> {
     let subtitle_id = subtitle_id(sub)?;
-    let provider_file_id = serde_json::to_string(&WizdomDownloadRef {
+    let provider_file_id = scryer_plugin_pdk::json::to_string(&WizdomDownloadRef {
         filename: format!("{subtitle_id}.zip"),
         subtitle_id,
         page_url: Some(page_url(config, imdb_id, request.media_kind)),
@@ -602,20 +602,17 @@ fn download_subtitle_impl(
     )?;
     map_download_status(&response)?;
 
-    let bytes = response.body();
-    if bytes.is_empty() {
+    let size = response.body_len();
+    if size == 0 {
         return Err(Failure::new(
             FailureKind::Unsupported,
             "Wizdom download returned an empty body",
         ));
     }
-    if bytes.len() > MAX_DOWNLOAD_BYTES {
+    if size > MAX_DOWNLOAD_BYTES {
         return Err(Failure::new(
             FailureKind::Unsupported,
-            format!(
-                "Wizdom download exceeded {MAX_DOWNLOAD_BYTES} bytes ({} bytes)",
-                bytes.len()
-            ),
+            format!("Wizdom download exceeded {MAX_DOWNLOAD_BYTES} bytes ({size} bytes)"),
         ));
     }
 
@@ -624,7 +621,7 @@ fn download_subtitle_impl(
         .or_else(|| normalize_non_empty(&reference.filename))
         .unwrap_or_else(|| format!("{}.zip", reference.subtitle_id));
     let extracted = archive_extract(PluginArchiveExtractRequest {
-        content: bytes,
+        content: response.into_body(),
         format: "zip".to_string(),
         filename: Some(filename),
         password: None,
@@ -772,7 +769,7 @@ fn srt_time(value: &str) -> Option<u64> {
 fn http_get_json(label: &str, url: &str) -> Result<Value, Failure> {
     let response = http_get(label, url, "application/json", None)?;
     map_http_status(label, &response)?;
-    scryer_plugin_json::from_slice(&response.body()).map_err(|error| {
+    scryer_plugin_pdk::json::from_slice(response.body_bytes()).map_err(|error| {
         Failure::new(
             FailureKind::Unsupported,
             format!("{label} JSON parse error: {error}"),
@@ -874,7 +871,7 @@ fn map_response_status(
         AnswerSummary::new(
             status,
             content_type(response.headers()),
-            response.body().len(),
+            response.body_len(),
         ),
         retry_after_seconds,
     )

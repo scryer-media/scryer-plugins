@@ -99,7 +99,7 @@ fn parse_bool(key: &str, raw: Option<String>) -> Result<bool, MvwError> {
 pub fn parse_channels(raw: &str) -> Result<Vec<String>, MvwError> {
     let raw = raw.trim();
     let parts: Vec<String> = if raw.starts_with('[') {
-        serde_json::from_str::<Vec<String>>(raw).map_err(|_| {
+        scryer_plugin_pdk::json::from_str::<Vec<String>>(raw).map_err(|_| {
             MvwError::InvalidConfig("channels is not a valid list of channel names".into())
         })?
     } else {
@@ -152,7 +152,7 @@ impl QueryCall {
         if let Some(channel) = &self.channel {
             queries.push(json!({"fields": ["channel"], "query": channel}));
         }
-        scryer_plugin_json::to_string(&json!({
+        scryer_plugin_pdk::json::to_string(&json!({
             "queries": queries,
             "sortBy": "timestamp",
             "sortOrder": "desc",
@@ -386,7 +386,7 @@ fn sanitize(text: &str) -> String {
 
 /// The API's message from an error body, when it is the documented JSON.
 fn body_message(body: &[u8]) -> Option<String> {
-    scryer_plugin_json::from_slice::<QueryResponse>(body)
+    scryer_plugin_pdk::json::from_slice::<QueryResponse>(body)
         .ok()
         .and_then(|response| response.err)
         .and_then(|err| error_text(&err))
@@ -441,7 +441,7 @@ pub fn parse_reply(
             });
         }
     }
-    let response: QueryResponse = scryer_plugin_json::from_slice(body)
+    let response: QueryResponse = scryer_plugin_pdk::json::from_slice(body)
         .map_err(|error| MvwError::Malformed(format!("query response: {error}")))?;
     if let Some(message) = response.err.as_ref().and_then(error_text) {
         return Err(MvwError::Rejected(message));

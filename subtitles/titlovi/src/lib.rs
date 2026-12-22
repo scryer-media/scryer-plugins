@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
     HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var,
@@ -357,26 +357,26 @@ async fn session(credentials: &Credentials, renew: bool) -> Result<Session, Fail
         encode_component(&credentials.password)
     );
     let response = send(&url, "POST").await?;
-    let body = response.body();
+    let body = response.body_bytes();
     match response.status_code() {
         401 | 403 => {
             let _ = var::remove(TOKEN_STATE_KEY);
             return Err(Failure::AuthFailed);
         }
         status => {
-            if let Some(failure) = http_failure(status, content_type(response.headers()), &body) {
+            if let Some(failure) = http_failure(status, content_type(response.headers()), body) {
                 return Err(failure);
             }
         }
     }
-    let session = parse_token(&body, &credentials.username, runtime::wall_now_ms())?;
+    let session = parse_token(body, &credentials.username, runtime::wall_now_ms())?;
     let _ = var::set(TOKEN_STATE_KEY, session.clone());
     Ok(session)
 }
 
 fn parse_token(body: &[u8], username: &str, now_ms: u64) -> Result<Session, Failure> {
     let dto: TokenDto =
-        scryer_plugin_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
+        scryer_plugin_pdk::json::from_slice(body).map_err(|error| Failure::InvalidResponse {
             detail: error.to_string(),
         })?;
     let token = dto
@@ -571,7 +571,7 @@ async fn search(
             }
         );
         let response = send(&url, "GET").await?;
-        let body = response.body();
+        let body = response.body_bytes();
         if matches!(response.status_code(), 401 | 403) {
             // A token Titlovi no longer accepts is renewed once.
             if renewed {
@@ -584,14 +584,15 @@ async fn search(
         if let Some(failure) = http_failure(
             response.status_code(),
             content_type(response.headers()),
-            &body,
+            body,
         ) {
             return Err(failure);
         }
-        let dto: SearchDto =
-            scryer_plugin_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
+        let dto: SearchDto = scryer_plugin_pdk::json::from_slice(body).map_err(|error| {
+            Failure::InvalidResponse {
                 detail: error.to_string(),
-            })?;
+            }
+        })?;
         let rows = dto.results.unwrap_or_default();
         let empty = rows.is_empty();
         results.extend(rows);
@@ -810,14 +811,14 @@ async fn download(
         "GET",
     )
     .await?;
-    let body = response.body();
+    let body = response.body_bytes();
     if matches!(response.status_code(), 401 | 403) {
         return Err(Failure::AuthFailed);
     }
     if let Some(failure) = http_failure(
         response.status_code(),
         content_type(response.headers()),
-        &body,
+        body,
     ) {
         return Err(failure);
     }
@@ -840,10 +841,10 @@ async fn download(
     let filename = response
         .header("content-disposition")
         .and_then(content_disposition_filename);
-    let format = file_format(&body, filename.as_deref());
+    let format = file_format(body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("titlovi-{media}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(&body),
+        content_base64: BASE64.encode(body),
         format: format.to_string(),
         filename: Some(filename),
         content_type,

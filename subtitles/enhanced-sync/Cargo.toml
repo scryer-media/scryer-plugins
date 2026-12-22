@@ -32,10 +32,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 base64 = "0.23"
-scryer-plugin-pdk = "0.8.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
 scryer-plugin-sdk = "3.20.0"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 rustfft = "6"
 encoding_rs = "0.8"
 chardetng = "1.0"
@@ -57,6 +56,7 @@ tempfile = "3"
 # The sync family's authority is WASI preopens, not host services, so this
 # suite stages its own `WasiCtx` rather than taking the shared one.
 wasmtime-wasi = "~51.0.1"
+serde_json = "1"
 
 [profile.plugin-release]
 inherits = "release"

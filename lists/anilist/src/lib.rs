@@ -30,9 +30,9 @@ use list_provider_common::error::{
 use list_provider_common::http::{HostHttp, ListHttp, encode_component, get};
 use list_provider_common::ids::{dedupe_and_rank, loose_id, loose_text, loose_year};
 use list_provider_common::page::{numeric_cursor, single_page};
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::loose_object;
-use scryer_plugin_json::shape::{ArrayOr, ObjectOr};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::loose_object;
+use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
 use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
 use scryer_plugin_sdk::{
@@ -552,13 +552,14 @@ fn graphql_request(
     request
         .headers
         .insert("Authorization".to_string(), format!("Bearer {token}"));
-    request.body = scryer_plugin_json::to_vec(&json!({ "query": query, "variables": variables }))
-        .map_err(|error| {
-        with_debug(
-            permanent("the AniList request could not be encoded"),
-            format_args!("{error}"),
-        )
-    })?;
+    request.body =
+        scryer_plugin_pdk::json::to_vec(&json!({ "query": query, "variables": variables }))
+            .map_err(|error| {
+                with_debug(
+                    permanent("the AniList request could not be encoded"),
+                    format_args!("{error}"),
+                )
+            })?;
     Ok(request)
 }
 
@@ -603,7 +604,7 @@ fn classify_response<'a>(
         }
         _ => {}
     }
-    let parsed = scryer_plugin_json::from_slice::<ObjectOr<Reply<'_>>>(&response.body);
+    let parsed = scryer_plugin_pdk::json::from_slice::<ObjectOr<Reply<'_>>>(&response.body);
     let errors = parsed
         .as_ref()
         .ok()

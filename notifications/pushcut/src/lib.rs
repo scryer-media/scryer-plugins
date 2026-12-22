@@ -76,7 +76,7 @@
 //! or status is published, so a 429 is handled generically from `Retry-After`.
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationExternalIds, current_sdk_constraint,
@@ -1393,13 +1393,13 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         .with_header("Content-Type", "application/json")
         .with_header("Accept", "application/json")
         .with_header("User-Agent", USER_AGENT);
-    let body = scryer_plugin_json::to_vec(&payload).unwrap_or_default();
+    let body = scryer_plugin_pdk::json::to_vec(&payload).unwrap_or_default();
 
     match http::request::<Vec<u8>>(&request, Some(body)) {
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             &notification_name,
             warnings,
         ),
@@ -1447,11 +1447,11 @@ fn resolve_notification_name(
             return Ok(None);
         }
     };
-    let (status, body) = (response.status_code(), response.body());
+    let (status, body) = (response.status_code(), response.body_bytes());
 
     if matches!(status, 401 | 403) {
         return Err(rejected_key(
-            &parse_body(response.headers(), &body).detail(),
+            &parse_body(response.headers(), body).detail(),
         ));
     }
     if !(200..300).contains(&status) {
@@ -1461,7 +1461,7 @@ fn resolve_notification_name(
         return Ok(None);
     }
 
-    let Some(names) = id_list(&body) else {
+    let Some(names) = id_list(body) else {
         warnings.push(
             "the account's notification list could not be read; notification_name was not verified"
                 .to_string(),
@@ -1516,11 +1516,11 @@ fn verify_devices(settings: &Settings, warnings: &mut Vec<String>) -> Result<(),
             return Ok(());
         }
     };
-    let (status, body) = (response.status_code(), response.body());
+    let (status, body) = (response.status_code(), response.body_bytes());
 
     if matches!(status, 401 | 403) {
         return Err(rejected_key(
-            &parse_body(response.headers(), &body).detail(),
+            &parse_body(response.headers(), body).detail(),
         ));
     }
     if !(200..300).contains(&status) {
@@ -1530,7 +1530,7 @@ fn verify_devices(settings: &Settings, warnings: &mut Vec<String>) -> Result<(),
         return Ok(());
     }
 
-    let Some(known) = id_list(&body) else {
+    let Some(known) = id_list(body) else {
         warnings.push(
             "the account's device list could not be read; devices was not verified".to_string(),
         );
@@ -1572,7 +1572,7 @@ fn verify_devices(settings: &Settings, warnings: &mut Vec<String>) -> Result<(),
 /// `GetDevices`/`GetNotifications`). `None` means the body was not that shape,
 /// which is a reason to skip the check rather than to fail it.
 fn id_list(body: &[u8]) -> Option<Vec<String>> {
-    let Ok(Value::Array(entries)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Array(entries)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return None;
     };
     Some(
@@ -1625,7 +1625,7 @@ impl PushcutBody {
 
 fn parse_body(headers: &BTreeMap<String, String>, body: &[u8]) -> PushcutBody {
     let described = describe_body(content_type(headers), body.len());
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return PushcutBody {
             described,
             ..PushcutBody::default()
@@ -2808,7 +2808,7 @@ mod tests {
             req
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&build_payload(&req, &settings()).0).unwrap(),
+            scryer_plugin_pdk::json::to_string(&build_payload(&req, &settings()).0).unwrap(),
             r#"{"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","text":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","isTimeSensitive":false,"actions":[]}"#
         );
     }

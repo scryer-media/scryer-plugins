@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_json::{Answer, AnswerSummary, content_type};
+use scryer_plugin_pdk::json::{Answer, AnswerSummary, content_type};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -7,9 +7,8 @@ use scryer_plugin_sdk::{
     DownloadClientDescriptor, DownloadControlAction, DownloadInputKind, DownloadIsolationMode,
     DownloadItemState, DownloadTorrentCapabilities, PluginCompletedDownload, PluginDescriptor,
     PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
-    PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
-    PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginErrorCode,
-    PluginResult, PluginTorrentItem, ProviderDescriptor, SDK_VERSION,
+    PluginDownloadClientControlRequest, PluginDownloadClientStatus, PluginDownloadItem,
+    PluginDownloadOutputKind, PluginErrorCode, PluginTorrentItem, ProviderDescriptor, SDK_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -103,15 +102,8 @@ struct RqbitSeedConfig {
     seed_time_seconds: Option<i64>,
 }
 
-fn error_result<T>(
-    code: impl Into<PluginErrorCode>,
-    public_message: impl Into<String>,
-) -> PluginResult<T> {
-    PluginResult::Err(plugin_error(code, public_message).build())
-}
-
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "rqbit".to_string(),
         name: "RQBit".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -188,27 +180,22 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 mark_imported_non_destructive: false,
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientAddRequest = serde_json::from_str(&input)?;
+fn add(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, Error> {
     let config = RqbitConfig::from_config()?;
-    let body = if let Some(bytes) = request.source.torrent_bytes_base64.as_deref() {
-        STANDARD.decode(bytes).or_plugin_error(
+    let body = if let Some(torrent_base64) = request.source.torrent_bytes_base64.take() {
+        STANDARD.decode(&torrent_base64).or_plugin_error(
             PluginErrorCode::Permanent,
             "Scryer sent torrent bytes RQBit could not accept.",
         )?
     } else if let Some(source) = source_url(&request) {
         source.into_bytes()
     } else {
-        return Ok(serde_json::to_string(&error_result::<
-            PluginDownloadClientAddResponse,
-        >(
-            PluginErrorCode::Permanent,
-            "download source is missing",
-        ))?);
+        return plugin_error(PluginErrorCode::Permanent, "download source is missing").err();
     };
 
     let response = post_bytes(&config, &add_torrent_path(&config), body)?;
@@ -234,35 +221,23 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
         })?;
     store_seed_config(&hash, &request)?;
 
-    Ok(serde_json::to_string(&PluginResult::Ok(
-        PluginDownloadClientAddResponse {
-            client_item_id: hash.clone(),
-            info_hash: Some(hash),
-        },
-    ))?)
+    Ok(PluginDownloadClientAddResponse {
+        client_item_id: hash.clone(),
+        info_hash: Some(hash),
+    })
 }
 
-pub fn scryer_download_list_queue(_input: String) -> FnResult<String> {
+fn list_items() -> Result<Vec<PluginDownloadItem>, Error> {
     let config = RqbitConfig::from_config()?;
     let items = list_torrents(&config)?
         .into_iter()
         .filter(|torrent| is_visible_torrent(&config, torrent))
         .map(torrent_to_item)
         .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
+    Ok(items)
 }
 
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    let config = RqbitConfig::from_config()?;
-    let items = list_torrents(&config)?
-        .into_iter()
-        .filter(|torrent| is_visible_torrent(&config, torrent))
-        .map(torrent_to_item)
-        .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
-}
-
-pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
+fn list_completed() -> Result<Vec<PluginCompletedDownload>, Error> {
     let config = RqbitConfig::from_config()?;
     let downloads = list_torrents(&config)?
         .into_iter()
@@ -270,18 +245,14 @@ pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
         .filter(|torrent| torrent.stats.finished)
         .map(torrent_to_completed)
         .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(downloads))?)
+    Ok(downloads)
 }
 
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientControlRequest = serde_json::from_str(&input)?;
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), Error> {
     let config = RqbitConfig::from_config()?;
     let hash = normalize_hash(&request.client_item_id);
     if hash.is_empty() {
-        return Ok(serde_json::to_string(&error_result::<()>(
-            PluginErrorCode::Permanent,
-            "client_item_id is required",
-        ))?);
+        return plugin_error(PluginErrorCode::Permanent, "client_item_id is required").err();
     }
     match request.action {
         DownloadControlAction::Remove => {
@@ -295,51 +266,51 @@ pub fn scryer_download_control(input: String) -> FnResult<String> {
         DownloadControlAction::Pause
         | DownloadControlAction::Resume
         | DownloadControlAction::ForceStart => {
-            return Ok(serde_json::to_string(&error_result::<()>(
+            return plugin_error(
                 PluginErrorCode::Unsupported,
                 "RQBit does not support this control action through Scryer's client",
-            ))?);
+            )
+            .err();
         }
     }
-    Ok(serde_json::to_string(&PluginResult::Ok(()))?)
+    Ok(())
 }
 
-pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
-    let _: PluginDownloadClientMarkImportedRequest = serde_json::from_str(&input)?;
-    Ok(serde_json::to_string(&error_result::<()>(
+fn mark_imported() -> Result<(), Error> {
+    plugin_error(
         PluginErrorCode::Unsupported,
         "RQBit has no category, label, or imported view to mark after import",
-    ))?)
+    )
+    .err()
 }
 
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
+fn status() -> Result<PluginDownloadClientStatus, Error> {
     let config = RqbitConfig::from_config()?;
     let root: RootResponse = parse_json(&get_text(&config, "")?)?;
-    Ok(serde_json::to_string(&PluginResult::Ok(
-        PluginDownloadClientStatus {
-            version: Some(root.version),
-            is_localhost: Some(is_localhost_url(&config.base_url)),
-            remote_output_roots: output_roots(&config),
-            removes_completed_downloads: Some(false),
-            sorting_mode: Some("rqbit-rest".to_string()),
-            warnings: Vec::new(),
-        },
-    ))?)
+    Ok(PluginDownloadClientStatus {
+        version: Some(root.version),
+        is_localhost: Some(is_localhost_url(&config.base_url)),
+        remote_output_roots: output_roots(&config),
+        removes_completed_downloads: Some(false),
+        sorting_mode: Some("rqbit-rest".to_string()),
+        warnings: Vec::new(),
+    })
 }
 
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
+fn test_connection() -> Result<String, Error> {
     let config = RqbitConfig::from_config()?;
     let root: RootResponse = parse_json(&get_text(&config, "")?)?;
     if version_lt(&root.version, "8.0.0") {
-        return Ok(serde_json::to_string(&error_result::<String>(
+        return plugin_error(
             PluginErrorCode::Permanent,
             format!(
                 "RQBit {} is older than Scryer's required 8.0.0",
                 root.version
             ),
-        ))?);
+        )
+        .err();
     }
-    Ok(serde_json::to_string(&PluginResult::Ok(root.version))?)
+    Ok(root.version)
 }
 
 impl RqbitConfig {
@@ -474,7 +445,7 @@ fn get_text(config: &RqbitConfig, path: &str) -> Result<Answer, Error> {
         .with_header("User-Agent", "scryer-rqbit-plugin/0.1");
     let response = http::request::<Vec<u8>>(&request, None)
         .map_err(|error| error.context("RQBit request failed"))?;
-    checked_body("GET", path, &response)
+    checked_body("GET", path, response)
 }
 
 fn post_bytes(config: &RqbitConfig, path: &str, body: Vec<u8>) -> Result<Answer, Error> {
@@ -483,15 +454,14 @@ fn post_bytes(config: &RqbitConfig, path: &str, body: Vec<u8>) -> Result<Answer,
         .with_header("User-Agent", "scryer-rqbit-plugin/0.1");
     let response = http::request::<Vec<u8>>(&request, Some(body))
         .map_err(|error| error.context("RQBit request failed"))?;
-    checked_body("POST", path, &response)
+    checked_body("POST", path, response)
 }
 
-fn checked_body(method: &str, path: &str, response: &HttpResponse) -> Result<Answer, Error> {
-    let body = response.body();
+fn checked_body(method: &str, path: &str, response: HttpResponse) -> Result<Answer, Error> {
     let summary = AnswerSummary::new(
         response.status_code(),
         content_type(response.headers()),
-        body.len(),
+        response.body_len(),
     );
     if summary.status >= 400 {
         let retry_after = response
@@ -501,7 +471,9 @@ fn checked_body(method: &str, path: &str, response: &HttpResponse) -> Result<Ans
             .map(|(_, value)| value.clone());
         return Err(http_failure(method, path, retry_after.as_deref(), summary));
     }
-    Ok(Answer::new(summary.status, response.headers(), body))
+    let status = summary.status;
+    let headers = response.headers().clone();
+    Ok(Answer::new(status, &headers, response.into_body()))
 }
 
 /// What an HTTP failure from rqbit's REST API means. rqbit has no credential
@@ -544,7 +516,7 @@ fn http_failure(
 }
 
 fn parse_json<T: serde::de::DeserializeOwned>(answer: &Answer) -> Result<T, Error> {
-    scryer_plugin_json::from_str(&answer.text).map_err(|error| {
+    scryer_plugin_pdk::json::from_str(&answer.text).map_err(|error| {
         let code = if answer.text.trim_start().starts_with('<') {
             codes::ENDPOINT_NOT_FOUND
         } else {
@@ -738,10 +710,7 @@ fn store_seed_config(hash: &str, request: &PluginDownloadClientAddRequest) -> Re
 
     let _ = var::remove(finished_at_var_key(hash));
     if seed_config.ratio.is_some() || seed_config.seed_time_seconds.is_some() {
-        var::set(
-            seed_config_var_key(hash),
-            serde_json::to_string(&seed_config)?,
-        )?;
+        var::set(seed_config_var_key(hash), json::to_string(&seed_config)?)?;
     }
 
     Ok(())
@@ -752,7 +721,7 @@ fn seed_config(hash: &str) -> Option<RqbitSeedConfig> {
     var::get::<String>(&key)
         .ok()
         .flatten()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .and_then(|raw| json::from_str(&raw).ok())
 }
 
 fn finished_at(hash: &str, torrent: &TorrentWithStats) -> Option<i64> {
@@ -1080,15 +1049,12 @@ mod tests {
     }
 
     fn parse_torrent(json: &str) -> TorrentWithStats {
-        scryer_plugin_json::from_str(json).expect("rqbit torrent JSON should parse")
+        scryer_plugin_pdk::json::from_str(json).expect("rqbit torrent JSON should parse")
     }
 
     #[test]
     fn descriptor_does_not_advertise_post_import_marking() {
-        let descriptor: PluginDescriptor =
-            serde_json::from_str(&scryer_describe(String::new()).expect("describe rqbit"))
-                .expect("parse rqbit descriptor");
-        let ProviderDescriptor::DownloadClient(client) = descriptor.provider else {
+        let ProviderDescriptor::DownloadClient(client) = build_descriptor().provider else {
             panic!("rqbit must be a download client");
         };
 
@@ -1103,18 +1069,8 @@ mod tests {
     }
 
     #[test]
-    fn mark_imported_reports_unsupported_after_validating_the_request() {
-        let result: PluginResult<()> = serde_json::from_str(
-            &scryer_download_mark_imported(
-                r#"{"client_item_id":"abcdef0123456789abcdef0123456789abcdef01"}"#.to_string(),
-            )
-            .expect("mark imported response"),
-        )
-        .expect("parse mark imported response");
-
-        let PluginResult::Err(error) = result else {
-            panic!("rqbit mark imported must be unsupported");
-        };
+    fn mark_imported_reports_unsupported() {
+        let error = classified(mark_imported().unwrap_err());
         assert_eq!(error.code, PluginErrorCode::Unsupported);
     }
 
@@ -1197,11 +1153,6 @@ mod tests {
     }
 
     #[test]
-    fn mark_imported_rejects_an_invalid_request() {
-        assert!(scryer_download_mark_imported("not json".to_string()).is_err());
-    }
-
-    #[test]
     fn maps_all_rqbit_string_states() {
         assert_eq!(
             map_state(&stats("live", false)),
@@ -1245,7 +1196,7 @@ mod tests {
 
     #[test]
     fn parses_string_states_from_rqbit_list_json() {
-        let parsed: ListTorrentsResponse = scryer_plugin_json::from_str(
+        let parsed: ListTorrentsResponse = scryer_plugin_pdk::json::from_str(
             r#"{
               "torrents": [
                 { "id": 0, "info_hash": "aa", "name": "a", "output_folder": "/downloads/a", "stats": { "state": "paused", "finished": true } },
@@ -1328,7 +1279,7 @@ mod tests {
 
     #[test]
     fn rejects_numeric_torrent_state() {
-        let error = match scryer_plugin_json::from_str::<ListTorrentsResponse>(
+        let error = match scryer_plugin_pdk::json::from_str::<ListTorrentsResponse>(
             r#"{
               "torrents": [
                 {
@@ -1490,10 +1441,9 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
@@ -1509,24 +1459,20 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| to_plugin_result(add(request)),
+        list_queue: || to_plugin_result(list_items()),
+        list_history: || to_plugin_result(list_items()),
+        list_completed: || to_plugin_result(list_completed()),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
+        scoped: None,
+        control: |request| to_plugin_result(control(request)),
+        mark_imported: |_| to_plugin_result(mark_imported()),
         mark_imported_non_destructive: None,
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        status: || to_plugin_result(status()),
+        test_connection: || to_plugin_result(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(

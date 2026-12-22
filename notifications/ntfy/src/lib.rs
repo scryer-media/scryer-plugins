@@ -100,7 +100,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationTargetResult, current_sdk_constraint,
@@ -1821,7 +1821,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     let mut delivery_id = None;
 
     for topic in &settings.topics {
-        let body = match scryer_plugin_json::to_vec(&message.to_json(topic)) {
+        let body = match scryer_plugin_pdk::json::to_vec(&message.to_json(topic)) {
             Ok(body) => body,
             Err(error) => {
                 return PluginResult::Err(plugin_error(
@@ -1982,7 +1982,7 @@ fn publish(
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             auth,
         ),
         // The host answers a refused or failed egress in-band, and the PDK
@@ -2031,7 +2031,7 @@ fn probe_health(server: &str, headers: &[(String, String)]) -> Vec<String> {
             "GET {server}{HEALTH_PATH} answered HTTP {status}: check that server_url points at an ntfy server"
         )];
     }
-    match scryer_plugin_json::from_slice::<Value>(&response.body())
+    match scryer_plugin_pdk::json::from_slice::<Value>(response.body_bytes())
         .ok()
         .and_then(|body| body.get("healthy").and_then(Value::as_bool))
     {
@@ -2086,7 +2086,7 @@ impl NtfyBody {
 
 fn parse_ntfy_body(headers: &BTreeMap<String, String>, body: &[u8]) -> NtfyBody {
     let described = describe_body(content_type(headers), body.len());
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return NtfyBody {
             described,
             ..NtfyBody::default()
@@ -3548,7 +3548,7 @@ mod tests {
             req
         };
         assert_eq!(
-            scryer_plugin_json::to_string(
+            scryer_plugin_pdk::json::to_string(
                 &build_message(&req, &settings(), &mut Vec::new()).to_json("scryer")
             )
             .unwrap(),

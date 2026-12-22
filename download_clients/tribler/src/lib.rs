@@ -14,9 +14,9 @@
 //! honestly (tri-state `can_remove`, richer `DownloadItemState`s, `completed_at`,
 //! rates, content paths) and to execute what the core routes to it.
 
-use scryer_plugin_json::Answer;
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::shape::ObjectOr;
+use scryer_plugin_pdk::json::Answer;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -24,9 +24,9 @@ use scryer_plugin_sdk::{
     DownloadClientDescriptor, DownloadControlAction, DownloadInputKind, DownloadIsolationMode,
     DownloadItemState, DownloadTorrentCapabilities, PluginCompletedDownload, PluginDescriptor,
     PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
-    PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
-    PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginErrorCode,
-    PluginResult, PluginTorrentItem, ProviderDescriptor, SDK_VERSION,
+    PluginDownloadClientControlRequest, PluginDownloadClientStatus, PluginDownloadItem,
+    PluginDownloadOutputKind, PluginErrorCode, PluginResult, PluginTorrentItem, ProviderDescriptor,
+    SDK_VERSION,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -422,22 +422,11 @@ fn detailed_error(
         .build()
 }
 
-fn respond<T: Serialize>(result: Result<T, PluginError>) -> FnResult<String> {
-    let result = match result {
+fn respond<T>(result: Result<T, PluginError>) -> PluginResult<T> {
+    match result {
         Ok(value) => PluginResult::Ok(value),
         Err(error) => PluginResult::Err(error),
-    };
-    Ok(serde_json::to_string(&result)?)
-}
-
-fn parse_request<T: DeserializeOwned>(input: &str) -> Result<T, PluginError> {
-    serde_json::from_str(input).map_err(|error| {
-        detailed_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent a request this Tribler plugin could not read.",
-            error.to_string(),
-        )
-    })
+    }
 }
 
 /// Every Tribler REST failure carries the same envelope,
@@ -445,17 +434,17 @@ fn parse_request<T: DeserializeOwned>(input: &str) -> Result<T, PluginError> {
 /// (`rest_manager.py::error_middleware`, `ApiKeyMiddleware`), so the message is
 /// worth lifting out of the body for `debug_message`.
 fn tribler_error_message(body: &str) -> Option<String> {
-    scryer_plugin_json::loose_object! {
+    scryer_plugin_pdk::json::loose_object! {
         struct ErrorEnvelope<'a> {
             error: ObjectOr<ErrorBody<'a>> = "error"
         }
     }
-    scryer_plugin_json::loose_object! {
+    scryer_plugin_pdk::json::loose_object! {
         struct ErrorBody<'a> {
             message: Loose<'a> = "message"
         }
     }
-    let envelope = scryer_plugin_json::from_str::<ObjectOr<ErrorEnvelope<'_>>>(body)
+    let envelope = scryer_plugin_pdk::json::from_str::<ObjectOr<ErrorEnvelope<'_>>>(body)
         .ok()?
         .into_object()?;
     envelope
@@ -575,8 +564,8 @@ fn classify_transport_error(error: &Error) -> PluginError {
 // Descriptor
 // ---------------------------------------------------------------------------
 
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "tribler".to_string(),
         name: "Tribler".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -655,12 +644,11 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 // Tribler has no label, tag, category or view — a "category" here
                 // is only a child directory under its save-as root — so there is
                 // nothing to write back after an import. See
-                // `scryer_download_mark_imported`.
+                // `functions`.
                 mark_imported_non_destructive: false,
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
 fn config_fields() -> Vec<ConfigFieldDef> {
@@ -743,12 +731,9 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // Operations
 // ---------------------------------------------------------------------------
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    respond(add(&input))
-}
-
-fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
-    let request: PluginDownloadClientAddRequest = parse_request(input)?;
+fn add(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, PluginError> {
     let config = TriblerConfig::from_config();
     validate_add_config(&config)?;
 
@@ -783,14 +768,15 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
     // itself sends no indexer cookies.
     let response: AddDownloadResponse = if let Some(uri) = request.source.magnet_uri.clone() {
         add_uri(&config, uri, destination, safe_seeding, anon_hops)?
-    } else if let Some(encoded) = request.source.torrent_bytes_base64.as_deref() {
-        let bytes = STANDARD.decode(encoded).map_err(|error| {
+    } else if let Some(encoded) = request.source.torrent_bytes_base64.take() {
+        let bytes = STANDARD.decode(&encoded).map_err(|error| {
             detailed_error(
                 PluginErrorCode::Permanent,
                 "Scryer sent a torrent file this Tribler plugin could not decode.",
                 error.to_string(),
             )
         })?;
+        drop(encoded);
         add_torrent_bytes(&config, bytes, destination, safe_seeding, anon_hops)?
     } else if let Some(uri) = request
         .source
@@ -887,10 +873,6 @@ fn add_torrent_bytes(
     parse_json(&response.answer)
 }
 
-pub fn scryer_download_list_queue(_input: String) -> FnResult<String> {
-    respond(list_queue())
-}
-
 fn list_queue() -> Result<Vec<PluginDownloadItem>, PluginError> {
     let config = TriblerConfig::from_config();
     let settings = get_settings(&config)?;
@@ -900,19 +882,6 @@ fn list_queue() -> Result<Vec<PluginDownloadItem>, PluginError> {
         .filter(is_visible_download)
         .map(|download| torrent_to_item(&config, &settings, download, now))
         .collect()
-}
-
-/// Scryer merges failed history into the queue itself; Sonarr has no separate
-/// history call for Tribler either (`GetItems` is the only listing).
-/// Re-listing `/downloads` here would double every poll's request count — and,
-/// before the per-hash file cache below, every download's files with it — for a
-/// list the bridge already has.
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    respond(Ok::<Vec<PluginDownloadItem>, PluginError>(Vec::new()))
-}
-
-pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
-    respond(list_completed())
 }
 
 fn list_completed() -> Result<Vec<PluginCompletedDownload>, PluginError> {
@@ -930,12 +899,7 @@ fn list_completed() -> Result<Vec<PluginCompletedDownload>, PluginError> {
         .collect()
 }
 
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    respond(control(&input))
-}
-
-fn control(input: &str) -> Result<(), PluginError> {
-    let request: PluginDownloadClientControlRequest = parse_request(input)?;
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginError> {
     let config = TriblerConfig::from_config();
     let hash = normalize_hash(&request.client_item_id);
     match request.action {
@@ -965,28 +929,6 @@ fn control(input: &str) -> Result<(), PluginError> {
     Ok(())
 }
 
-/// Tribler has no label, tag, category or view — its "category" is a child
-/// directory chosen at add time and never mutated afterwards — so there is
-/// nothing to write back to it after an import.
-///
-/// The descriptor says so (`mark_imported_non_destructive: false`), which is what
-/// the core reads before it schedules a handoff, and the function table leaves
-/// the non-destructive slot empty so the bridge answers `Ok(())` itself. This
-/// body exists only because the legacy table requires the destructive slot to be
-/// filled; the core has no caller for it. Removing a finished torrent stays the
-/// core's decision through the seeding gate, never the plugin's.
-pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
-    let _request: PluginDownloadClientMarkImportedRequest = match parse_request(&input) {
-        Ok(request) => request,
-        Err(error) => return respond(Err::<(), PluginError>(error)),
-    };
-    respond(Ok::<(), PluginError>(()))
-}
-
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
-    respond(client_status())
-}
-
 fn client_status() -> Result<PluginDownloadClientStatus, PluginError> {
     let config = TriblerConfig::from_config();
     let settings = get_settings(&config)?;
@@ -999,10 +941,6 @@ fn client_status() -> Result<PluginDownloadClientStatus, PluginError> {
         warnings: provider_warnings(version.as_deref()),
         version,
     })
-}
-
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
-    respond(test_connection())
 }
 
 /// Sonarr's `Test` is `TestConnection()`, which is `GetItems()` plus the two
@@ -1433,10 +1371,14 @@ fn send(
     .with_header("User-Agent", user_agent());
     let response = http::request::<Vec<u8>>(&request, body)
         .map_err(|error| classify_transport_error(&error))?;
+    let location = response.header("Location").map(str::to_string);
+    let retry_after = response.header("Retry-After").map(str::to_string);
+    let status = response.status_code();
+    let headers = response.headers().clone();
     Ok(TriblerHttpResponse {
-        answer: Answer::new(response.status_code(), response.headers(), response.body()),
-        location: response.header("Location").map(str::to_string),
-        retry_after: response.header("Retry-After").map(str::to_string),
+        answer: Answer::new(status, &headers, response.into_body()),
+        location,
+        retry_after,
     })
 }
 
@@ -1481,7 +1423,7 @@ fn request_ignoring_missing(
 }
 
 fn parse_json<T: DeserializeOwned>(answer: &Answer) -> Result<T, PluginError> {
-    scryer_plugin_json::from_str(&answer.text).map_err(|error| {
+    scryer_plugin_pdk::json::from_str(&answer.text).map_err(|error| {
         // An HTML page where the REST API should answer is a proxy or web UI
         // at this address, not Tribler's API.
         let code = if answer.text.trim_start().starts_with('<') {
@@ -1499,7 +1441,7 @@ fn parse_json<T: DeserializeOwned>(answer: &Answer) -> Result<T, PluginError> {
 
 /// A request body.
 fn encode<T: Serialize>(body: &T) -> Result<Vec<u8>, PluginError> {
-    scryer_plugin_json::to_vec(body).map_err(|error| {
+    scryer_plugin_pdk::json::to_vec(body).map_err(|error| {
         detailed_error(
             PluginErrorCode::Permanent,
             "Scryer could not encode a request for Tribler.",
@@ -2177,7 +2119,7 @@ mod tests {
     /// payload; 8.x nests it under `libtorrent`.
     #[test]
     fn the_save_as_root_is_read_from_either_settings_layout() {
-        let eight: TriblerSettings = scryer_plugin_json::from_str(
+        let eight: TriblerSettings = scryer_plugin_pdk::json::from_str(
             r#"{"libtorrent":{"download_defaults":{"saveas":"/eight","seeding_mode":"ratio"}}}"#,
         )
         .expect("8.x settings");
@@ -2187,7 +2129,7 @@ mod tests {
             Some("ratio")
         );
 
-        let seven: TriblerSettings = scryer_plugin_json::from_str(
+        let seven: TriblerSettings = scryer_plugin_pdk::json::from_str(
             r#"{"download_defaults":{"saveas":"/seven/","seeding_mode":"time"}}"#,
         )
         .expect("7.x settings");
@@ -2272,13 +2214,13 @@ mod tests {
     #[test]
     fn seven_x_transfer_counters_are_read_as_fallbacks() {
         let seven: TriblerDownload =
-            scryer_plugin_json::from_str(r#"{"ratio":1.25,"total_up":10,"total_down":20}"#)
+            scryer_plugin_pdk::json::from_str(r#"{"ratio":1.25,"total_up":10,"total_down":20}"#)
                 .expect("7.x download");
         assert_eq!(seven.seed_ratio(), Some(1.25));
         assert_eq!(seven.uploaded_bytes(), Some(10));
         assert_eq!(seven.downloaded_bytes(), Some(20));
 
-        let eight: TriblerDownload = scryer_plugin_json::from_str(
+        let eight: TriblerDownload = scryer_plugin_pdk::json::from_str(
             r#"{"all_time_ratio":2.5,"all_time_upload":30,"all_time_download":40,"total_down":1}"#,
         )
         .expect("8.x download");
@@ -2562,8 +2504,7 @@ mod tests {
 
     #[test]
     fn the_descriptor_reports_what_this_client_can_actually_do() {
-        let raw = scryer_describe(String::new()).expect("describe");
-        let value: serde_json::Value = serde_json::from_str(&raw).expect("descriptor json");
+        let value = serde_json::to_value(build_descriptor()).expect("descriptor json");
         let capabilities = &value["provider"]["capabilities"];
 
         assert_eq!(capabilities["pause"], true);
@@ -2652,25 +2593,22 @@ mod tests {
 
     #[test]
     fn history_is_empty_because_the_queue_already_carries_everything() {
-        let raw = scryer_download_list_history(String::new()).expect("list history");
-        let value: serde_json::Value = serde_json::from_str(&raw).expect("history json");
-        assert_eq!(value["ok"], serde_json::json!([]));
+        assert!(matches!(
+            (functions().list_history)(),
+            PluginResult::Ok(items) if items.is_empty()
+        ));
     }
 
     #[test]
     fn a_force_start_is_refused_as_unsupported() {
-        let request = serde_json::json!({
-            "action": "force_start",
-            "client_item_id": "abcdef0123456789abcdef0123456789abcdef01",
-        });
-        let error = control(&request.to_string()).unwrap_err();
+        let error = control(PluginDownloadClientControlRequest {
+            action: DownloadControlAction::ForceStart,
+            client_item_id: "abcdef0123456789abcdef0123456789abcdef01".to_string(),
+            remove_data: false,
+            is_history: false,
+        })
+        .unwrap_err();
         assert_eq!(error.code, PluginErrorCode::Unsupported);
-    }
-
-    #[test]
-    fn an_unreadable_request_is_permanent_not_temporary() {
-        let error = parse_request::<PluginDownloadClientControlRequest>("not json").unwrap_err();
-        assert_eq!(error.code, PluginErrorCode::Permanent);
     }
 
     /// The bytes sent keep their member order, escapes and number forms.
@@ -2679,7 +2617,7 @@ mod tests {
         const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
 
         assert_eq!(
-            scryer_plugin_json::to_string(&AddDownloadRequest {
+            scryer_plugin_pdk::json::to_string(&AddDownloadRequest {
                 destination: Some(TEXT.to_string()),
                 uri: "magnet:?xt=urn:btih:abc&dn=a%20b".to_string(),
                 safe_seeding: true,
@@ -2689,11 +2627,12 @@ mod tests {
             r#"{"destination":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","uri":"magnet:?xt=urn:btih:abc&dn=a%20b","safe_seeding":true,"anon_hops":2}"#
         );
         assert_eq!(
-            scryer_plugin_json::to_string(&RemoveDownloadRequest { remove_data: true }).unwrap(),
+            scryer_plugin_pdk::json::to_string(&RemoveDownloadRequest { remove_data: true })
+                .unwrap(),
             r#"{"remove_data":true}"#
         );
         assert_eq!(
-            scryer_plugin_json::to_string(&UpdateDownloadRequest { state: "stop" }).unwrap(),
+            scryer_plugin_pdk::json::to_string(&UpdateDownloadRequest { state: "stop" }).unwrap(),
             r#"{"state":"stop"}"#
         );
     }
@@ -2708,10 +2647,9 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
@@ -2727,24 +2665,31 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| respond(add(request)),
+        list_queue: || respond(list_queue()),
+        // Scryer merges failed history into the queue itself; Sonarr has no
+        // separate history call for Tribler either (`GetItems` is the only
+        // listing). Re-listing `/downloads` here would double every poll's
+        // request count for a list the bridge already has.
+        list_history: || PluginResult::Ok(Vec::new()),
+        list_completed: || respond(list_completed()),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
+        scoped: None,
+        control: |request| respond(control(request)),
+        // Tribler has no label, tag, category or view — its "category" is a
+        // child directory chosen at add time and never mutated afterwards —
+        // so there is nothing to write back to it after an import. The
+        // descriptor says so (`mark_imported_non_destructive: false`), which
+        // is what the core reads before it schedules a handoff. Removing a
+        // finished torrent stays the core's decision through the seeding
+        // gate, never the plugin's.
+        mark_imported: |_| PluginResult::Ok(()),
         mark_imported_non_destructive: None,
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        status: || respond(client_status()),
+        test_connection: || respond(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(

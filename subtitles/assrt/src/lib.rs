@@ -20,9 +20,9 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::shape::ObjectOr;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -845,7 +845,7 @@ async fn download(
 
     // The link is unique and short-lived, and needs no token.
     let response = send(url, None).await?;
-    let body = response.body();
+    let body = response.body_bytes();
     if let Some(failure) = http_failure(response.status_code(), || {
         describe_body(content_type(response.headers()), body.len())
     }) {
@@ -882,10 +882,10 @@ async fn download(
             detail: "an image subtitle, which is not text".to_string(),
         });
     }
-    let format = file_format(&body, filename.as_deref());
+    let format = file_format(body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("assrt-{reference}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(&body),
+        content_base64: BASE64.encode(body),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -996,7 +996,7 @@ async fn get_api<T: ApiAnswer>(token: &str, url: &str) -> Result<T, Failure> {
     let outcome = parse_api(
         response.status_code(),
         content_type(response.headers()),
-        &response.body(),
+        response.body_bytes(),
     );
     if let Err(Failure::QuotaExceeded {
         retry_after_seconds,
@@ -1016,10 +1016,10 @@ fn parse_api<T: ApiAnswer>(
     media_type: Option<&str>,
     body: &[u8],
 ) -> Result<T, Failure> {
-    let answer = scryer_plugin_json::from_slice_last_wins::<T>(body).map_err(|error| {
+    let answer = scryer_plugin_pdk::json::from_slice_last_wins::<T>(body).map_err(|error| {
         // An error answer need not have the shape of a result; its status
         // still says what went wrong.
-        match scryer_plugin_json::from_slice_last_wins::<ObjectOr<StatusOnly>>(body) {
+        match scryer_plugin_pdk::json::from_slice_last_wins::<ObjectOr<StatusOnly>>(body) {
             Ok(status) => (status.api_status(), error.to_string()),
             Err(_) => (0, error.to_string()),
         }

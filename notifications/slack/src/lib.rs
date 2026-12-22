@@ -76,7 +76,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, current_sdk_constraint,
@@ -1424,7 +1424,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let (payload, warnings) = build_payload(req, &settings);
-    let body = match scryer_plugin_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -1445,7 +1445,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             warnings,
         ),
         // The send is one request, so a request that got no answer at all is
@@ -1595,7 +1595,7 @@ const WEBHOOK_ERRORS: [&str; 16] = [
 /// instead, so both are read. Plain text that is none of Slack's own errors is
 /// described and not repeated.
 fn slack_detail(headers: &BTreeMap<String, String>, body: &[u8]) -> String {
-    if let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body)
+    if let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body)
         && let Some(error) = map
             .get("error")
             .and_then(Value::as_str)
@@ -2559,7 +2559,7 @@ mod tests {
             req
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&render(&req).0).unwrap(),
+            scryer_plugin_pdk::json::to_string(&render(&req).0).unwrap(),
             r#"{"text":"Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀","attachments":[{"color":"warning","fallback":"Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀 - Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀","blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀*\nCafé \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀"}},{"type":"context","elements":[{"type":"mrkdwn","text":"Scryer"}]}]}],"username":"Scryer"}"#
         );
     }

@@ -46,7 +46,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{AnswerSummary, content_type};
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -296,18 +296,19 @@ fn download(
         Ok(config) => config,
         Err(failure) => return PluginResult::Err(failure.into_plugin_error()),
     };
-    let reference: SubdlDownloadRef = match serde_json::from_str(&request.provider_file_id) {
-        Ok(reference) => reference,
-        Err(error) => {
-            return PluginResult::Err(
-                Failure::new(
-                    FailureKind::Unsupported,
-                    format!("Subdl subtitle reference is not valid: {error}"),
-                )
-                .into_plugin_error(),
-            );
-        }
-    };
+    let reference: SubdlDownloadRef =
+        match scryer_plugin_pdk::json::from_str(&request.provider_file_id) {
+            Ok(reference) => reference,
+            Err(error) => {
+                return PluginResult::Err(
+                    Failure::new(
+                        FailureKind::Unsupported,
+                        format!("Subdl subtitle reference is not valid: {error}"),
+                    )
+                    .into_plugin_error(),
+                );
+            }
+        };
     match download_subtitle_impl(&config, &reference) {
         Ok(response) => PluginResult::Ok(response),
         Err(failure) => PluginResult::Err(failure.into_plugin_error()),
@@ -817,8 +818,8 @@ fn http_get_json(url: &str) -> Result<SubdlSearchResponse, Failure> {
         .map_err(|error| transport_failure("Subdl request failed", &error))?;
 
     map_http_status("Subdl search", &response)?;
-    let parsed: SubdlSearchResponse =
-        scryer_plugin_json::from_slice(&response.body()).map_err(|error| {
+    let parsed: SubdlSearchResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
+        .map_err(|error| {
             Failure::new(
                 FailureKind::Unsupported,
                 format!("Subdl JSON parse error: {error}"),
@@ -852,23 +853,25 @@ fn http_get_download(url: &str) -> Result<DownloadArtifact, Failure> {
         .map_err(|error| transport_failure("Subdl download request failed", &error))?;
 
     if response.status_code() != 200 {
-        let body = response.body();
+        let body = response.body_bytes();
         download_status_failure(
             AnswerSummary::new(
                 response.status_code(),
                 content_type(response.headers()),
                 body.len(),
             ),
-            &body,
+            body,
             retry_after_seconds(&response),
         )?;
     }
+    let content_type = response_header(&response, "content-type")
+        .and_then(|value| normalize_non_empty(value.as_str()));
+    let filename = response_header(&response, "content-disposition")
+        .and_then(|value| content_disposition_filename(value.as_str()));
     Ok(DownloadArtifact {
-        bytes: response.body(),
-        content_type: response_header(&response, "content-type")
-            .and_then(|value| normalize_non_empty(value.as_str())),
-        filename: response_header(&response, "content-disposition")
-            .and_then(|value| content_disposition_filename(value.as_str())),
+        bytes: response.into_body(),
+        content_type,
+        filename,
     })
 }
 
@@ -917,7 +920,7 @@ fn map_http_status(label: &str, response: &HttpResponse) -> Result<(), Failure> 
         AnswerSummary::new(
             response.status_code(),
             content_type(response.headers()),
-            response.body().len(),
+            response.body_len(),
         ),
         retry_after_seconds(response),
     )
@@ -1179,7 +1182,7 @@ fn provider_file_id(
     content_type: Option<String>,
     page_url: Option<String>,
 ) -> Option<String> {
-    serde_json::to_string(&SubdlDownloadRef {
+    scryer_plugin_pdk::json::to_string(&SubdlDownloadRef {
         download_url,
         filename,
         content_type,

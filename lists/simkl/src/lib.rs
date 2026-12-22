@@ -52,8 +52,8 @@ use list_provider_common::ids::{
     Ids, dedupe_and_rank, external_ids, item_key, json_id, json_text, json_year, kind_str,
 };
 use list_provider_common::page::single_page;
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::shape::ObjectOr;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
 use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
 use scryer_plugin_sdk::{ConfigFieldDef, ConfigFieldType};
@@ -717,12 +717,12 @@ fn plain_error_name(name: &str) -> Option<&str> {
 }
 
 fn response_error_name(response: &PluginHttpResponse) -> Option<String> {
-    scryer_plugin_json::loose_object! {
+    scryer_plugin_pdk::json::loose_object! {
         struct Refusal<'a> {
             error: Loose<'a> = "error",
         }
     }
-    let refusal = scryer_plugin_json::from_slice::<ObjectOr<Refusal<'_>>>(&response.body)
+    let refusal = scryer_plugin_pdk::json::from_slice::<ObjectOr<Refusal<'_>>>(&response.body)
         .ok()?
         .into_object()?;
     plain_error_name(refusal.error?.as_str()?).map(str::to_string)

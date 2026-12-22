@@ -80,7 +80,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -1389,7 +1389,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             &settings,
             warnings,
         ),
@@ -1461,7 +1461,7 @@ impl MailgunBody {
 
 fn parse_mailgun_body(headers: &BTreeMap<String, String>, body: &[u8]) -> MailgunBody {
     let described = describe_body(content_type(headers), body.len());
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return MailgunBody {
             described,
             ..MailgunBody::default()
@@ -1705,8 +1705,8 @@ fn probe_domain(settings: &Settings) -> Vec<String> {
         return warnings;
     }
 
-    let body = response.body();
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(&body) else {
+    let body = response.body_bytes();
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return warnings;
     };
     let state = map

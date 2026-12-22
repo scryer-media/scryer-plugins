@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -473,9 +473,9 @@ async fn episode_listing(
         Lookup::Episode => episode_url(tvdb_id),
     };
     let response = get(&url, Some(key)).await?;
-    let body = response.body();
+    let body = response.body_bytes();
     let described = || describe_body(content_type(response.headers()), body.len());
-    let parsed = scryer_plugin_json::from_slice::<EpisodesResponse>(&body);
+    let parsed = scryer_plugin_pdk::json::from_slice::<EpisodesResponse>(body);
     let error_codes = parsed
         .as_ref()
         .map(|parsed| error_codes(&parsed.errors))
@@ -656,7 +656,7 @@ async fn download(
     // The file link needs no key; none is sent.
     let url = format!("https://{FILE_HOST}/srt/{reference}");
     let response = get(&url, None).await?;
-    let body = response.body();
+    let body = response.body_bytes();
     if let Some(failure) = status_failure(response.status_code(), &[], || {
         describe_body(content_type(response.headers()), body.len())
     }) {
@@ -679,10 +679,10 @@ async fn download(
         .filter(|value| !value.is_empty());
     let filename = header(&response, "content-disposition")
         .and_then(|value| content_disposition_filename(&value));
-    let format = file_format(&body, filename.as_deref());
+    let format = file_format(body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("betaseries-{reference}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(&body),
+        content_base64: BASE64.encode(body),
         format: format.to_string(),
         filename: Some(filename),
         content_type,

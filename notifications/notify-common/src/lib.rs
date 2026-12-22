@@ -416,7 +416,7 @@ pub fn send_json(
         url,
         method,
         &[headers, &[("Content-Type", "application/json".to_string())]].concat(),
-        serde_json::to_vec(&body).unwrap_or_default(),
+        scryer_plugin_pdk::json::to_vec(&body).unwrap_or_default(),
     )
 }
 
@@ -460,7 +460,7 @@ pub fn send_bytes(
             if (200..300).contains(&status) {
                 ok_response()
             } else {
-                let body_text = String::from_utf8_lossy(&response.body()).to_string();
+                let body_text = String::from_utf8_lossy(response.body_bytes()).into_owned();
                 error_response(
                     format!("HTTP {}: {}", status, body_text),
                     Some(format!("http_{status}")),

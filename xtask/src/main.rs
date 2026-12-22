@@ -4466,7 +4466,7 @@ fn run_ci_direct_json_guard(ctx: &TaskContext) -> Result<()> {
     let violations = json_guard::direct_json_violations(&ctx.repo_root)?;
     if !violations.is_empty() {
         bail!(
-            "plugins read or write JSON without pdk/scryer-plugin-json:\n{}",
+            "plugins read or write JSON without scryer_plugin_pdk::json:\n{}",
             violations.join("\n")
         );
     }

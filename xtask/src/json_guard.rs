@@ -1,6 +1,6 @@
 //! Refuses JSON that a plugin reads or writes without the shared module.
 //!
-//! `pdk/scryer-plugin-json` bounds what it decodes and keeps a provider's
+//! The PDK's `json` module bounds what it decodes and keeps a provider's
 //! text out of its errors. A call straight to `serde_json` or `sonic-rs` does
 //! neither, so plugin sources may hold only the ones listed in [`EXEMPTIONS`].
 //! Tests are not read.
@@ -51,107 +51,9 @@ struct Exemption {
     reason: &'static str,
 }
 
-const HOST_CALL: &str = "reads the host's request or writes its answer";
-const STORED: &str = "reads or writes the plugin's own stored state or download reference";
 const RESULT_VALUE: &str = "builds a value the host's result type holds as a tree";
 
 const EXEMPTIONS: &[Exemption] = &[
-    Exemption {
-        path: "archive_extractors/archive-extraction/src/lib.rs",
-        functions: &["describe", "process"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/aria2/src/lib.rs",
-        functions: &["parse_request", "respond", "scryer_*"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/deluge/src/lib.rs",
-        functions: &[
-            "mark_imported_non_destructive",
-            "respond",
-            "scoped_feedback_scope",
-            "scryer_*",
-        ],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/downloadstation/src/lib.rs",
-        functions: &["add_download", "control", "respond", "scryer_*"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/flood/src/lib.rs",
-        functions: &["parse_request", "respond", "scryer_*"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/flood/src/lib.rs",
-        functions: &["seed_config", "store_seed_config"],
-        reason: STORED,
-    },
-    Exemption {
-        path: "download_clients/freebox/src/lib.rs",
-        functions: &["parse_request", "respond", "scryer_*"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/qbittorrent/src/lib.rs",
-        functions: &[
-            "build_descriptor_json",
-            "mark_imported_non_destructive",
-            "plugin_error_response",
-            "scoped_feedback_request",
-            "scryer_*",
-        ],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/rqbit/src/lib.rs",
-        functions: &["scryer_*"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/rqbit/src/lib.rs",
-        functions: &["seed_config", "store_seed_config"],
-        reason: STORED,
-    },
-    Exemption {
-        path: "download_clients/rtorrent/src/lib.rs",
-        functions: &["scoped_feedback_scope", "scryer_*"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/rtorrent/src/lib.rs",
-        functions: &["seed_config", "store_seed_config"],
-        reason: STORED,
-    },
-    Exemption {
-        path: "download_clients/torrent-blackhole/src/lib.rs",
-        functions: &["control_download", "scryer_*"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/transmission/src/lib.rs",
-        functions: &[
-            "parse_request",
-            "respond",
-            "scoped_feedback_scope",
-            "scryer_*",
-        ],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/tribler/src/lib.rs",
-        functions: &["parse_request", "respond", "scryer_*"],
-        reason: HOST_CALL,
-    },
-    Exemption {
-        path: "download_clients/usenet-blackhole/src/lib.rs",
-        functions: &["control_download", "scryer_*"],
-        reason: HOST_CALL,
-    },
     Exemption {
         path: "indexers/broadcasthe-net/src/lib.rs",
         functions: &["parse_response"],
@@ -164,13 +66,8 @@ const EXEMPTIONS: &[Exemption] = &[
     },
     Exemption {
         path: "indexers/eztv/src/lib.rs",
-        functions: &["binding", "execute"],
-        reason: STORED,
-    },
-    Exemption {
-        path: "indexers/mediathekviewweb/src/api.rs",
-        functions: &["parse_channels"],
-        reason: "reads a list the operator typed into a setting",
+        functions: &["binding"],
+        reason: "ties a page cursor to its request through a value tree with sorted ids",
     },
     Exemption {
         path: "indexers/newznab-common/",
@@ -201,56 +98,6 @@ const EXEMPTIONS: &[Exemption] = &[
         path: "indexers/tsukihime/src/lib.rs",
         functions: &["insert_json"],
         reason: RESULT_VALUE,
-    },
-    Exemption {
-        path: "lists/simkl/src/custom_lists.rs",
-        functions: &["custom_list"],
-        reason: STORED,
-    },
-    Exemption {
-        path: "notifications/notify-common/src/lib.rs",
-        functions: &["send_json"],
-        reason: "only archived plugins send through it",
-    },
-    Exemption {
-        path: "subtitles/amenzb/src/lib.rs",
-        functions: &[
-            "candidate_for_link",
-            "download",
-            "load_hit_budget_state",
-            "save_hit_budget_state",
-        ],
-        reason: STORED,
-    },
-    Exemption {
-        path: "subtitles/animetosho-xyz/src/lib.rs",
-        functions: &["candidate_for_link", "download"],
-        reason: STORED,
-    },
-    Exemption {
-        path: "subtitles/jimaku/src/lib.rs",
-        functions: &["download", "search_entry_subtitles"],
-        reason: STORED,
-    },
-    Exemption {
-        path: "subtitles/subdl/src/lib.rs",
-        functions: &["download", "provider_file_id"],
-        reason: STORED,
-    },
-    Exemption {
-        path: "subtitles/tsukihime/src/lib.rs",
-        functions: &[
-            "append_detail_candidates",
-            "download",
-            "load_rate_limit_state",
-            "save_rate_limit_state",
-        ],
-        reason: STORED,
-    },
-    Exemption {
-        path: "subtitles/wizdom/src/lib.rs",
-        functions: &["download", "sub_to_candidate"],
-        reason: STORED,
     },
 ];
 
@@ -341,7 +188,7 @@ fn scan_crate(
             }
             if !allowed {
                 found.push(format!(
-                    "{relative}:{} `{}` calls {} directly; use scryer_plugin_json",
+                    "{relative}:{} `{}` calls {} directly; use scryer_plugin_pdk::json",
                     call.line, call.function, call.call
                 ));
             }
@@ -624,13 +471,6 @@ impl<'a> Scan<'a> {
                     self.check_path(index + 3, krate, krate == "sonic_rs", &mut calls);
                 }
             }
-            // `HttpResponse::json` decodes with `serde_json`.
-            Some("json") if index > 0 && self.mark(index - 1, '.') => {
-                let no_arguments = self.mark(index + 1, '(') && self.mark(index + 2, ')');
-                if no_arguments || self.separator(index + 1) {
-                    calls.push((index, "HttpResponse::json".to_string()));
-                }
-            }
             // Printing a value encodes it.
             Some("json") if self.mark(index + 1, '!') => {
                 let after = self.close(index + 2);
@@ -829,18 +669,17 @@ impl Client {
     }
 }
 fn lazy(text: &str) { sonic_rs::to_array_iter(text); }
-fn fine() -> Value { scryer_plugin_json::from_str("1").unwrap_or(serde_json::json!(1)) }
+fn fine() -> Value { scryer_plugin_pdk::json::from_str("1").unwrap_or(serde_json::json!(1)) }
 "#;
         assert_eq!(
             check(&[("indexers/fixture/src/lib.rs", source)], &[]),
             [
-                "indexers/fixture/src/lib.rs:2 `(no function)` calls serde_json::from_slice directly; use scryer_plugin_json",
-                "indexers/fixture/src/lib.rs:4 `read` calls serde_json::from_slice directly; use scryer_plugin_json",
-                "indexers/fixture/src/lib.rs:9 `write` calls serde_json::to_value directly; use scryer_plugin_json",
-                "indexers/fixture/src/lib.rs:10 `write` calls HttpResponse::json directly; use scryer_plugin_json",
-                "indexers/fixture/src/lib.rs:11 `write` calls serde_json::to_vec directly; use scryer_plugin_json",
-                "indexers/fixture/src/lib.rs:12 `write` calls json!(..).to_string directly; use scryer_plugin_json",
-                "indexers/fixture/src/lib.rs:15 `lazy` calls sonic_rs::to_array_iter directly; use scryer_plugin_json",
+                "indexers/fixture/src/lib.rs:2 `(no function)` calls serde_json::from_slice directly; use scryer_plugin_pdk::json",
+                "indexers/fixture/src/lib.rs:4 `read` calls serde_json::from_slice directly; use scryer_plugin_pdk::json",
+                "indexers/fixture/src/lib.rs:9 `write` calls serde_json::to_value directly; use scryer_plugin_pdk::json",
+                "indexers/fixture/src/lib.rs:11 `write` calls serde_json::to_vec directly; use scryer_plugin_pdk::json",
+                "indexers/fixture/src/lib.rs:12 `write` calls json!(..).to_string directly; use scryer_plugin_pdk::json",
+                "indexers/fixture/src/lib.rs:15 `lazy` calls sonic_rs::to_array_iter directly; use scryer_plugin_pdk::json",
             ]
         );
     }
@@ -860,7 +699,7 @@ fn loud() { serde_json::value::to_value(1); }
         assert_eq!(
             check(&[("notifications/fixture/src/lib.rs", source)], &[]),
             [
-                "notifications/fixture/src/lib.rs:9 `loud` calls serde_json::value::to_value directly; use scryer_plugin_json"
+                "notifications/fixture/src/lib.rs:9 `loud` calls serde_json::value::to_value directly; use scryer_plugin_pdk::json"
             ]
         );
     }
@@ -886,7 +725,7 @@ fn loud() { serde_json::value::to_value(1); }
                 &[]
             ),
             [
-                "lists/fixture/src/live.rs:1 `read` calls serde_json::from_str directly; use scryer_plugin_json"
+                "lists/fixture/src/live.rs:1 `read` calls serde_json::from_str directly; use scryer_plugin_pdk::json"
             ]
         );
     }
@@ -905,7 +744,7 @@ fn loud() { serde_json::value::to_value(1); }
                 FIXTURE_EXEMPTIONS
             ),
             [
-                "indexers/fixture/src/lib.rs:3 `search` calls serde_json::to_string directly; use scryer_plugin_json"
+                "indexers/fixture/src/lib.rs:3 `search` calls serde_json::to_string directly; use scryer_plugin_pdk::json"
             ]
         );
         assert_eq!(

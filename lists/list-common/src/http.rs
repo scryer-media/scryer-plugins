@@ -87,7 +87,7 @@ pub fn body_text(response: &PluginHttpResponse) -> String {
 /// Decode a JSON body; a body that is not JSON is an unreadable answer
 /// (`invalid_response`), which the host does not retry as transient.
 pub fn json_body(response: &PluginHttpResponse) -> Result<serde_json::Value, PluginError> {
-    scryer_plugin_json::from_slice(&response.body)
+    scryer_plugin_pdk::json::from_slice(&response.body)
         .map_err(|error| invalid_response(format_args!("the response is not valid JSON: {error}")))
 }
 
