@@ -33,6 +33,7 @@
 //! directly. A long string reserves about its own length.
 
 mod answer;
+mod bytes;
 mod depth;
 mod encode;
 mod error;
@@ -45,6 +46,7 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::loose_object;
 pub use answer::{Answer, AnswerSummary, content_type, describe_answer, describe_body};
+pub(crate) use bytes::{byte_array_len, push_byte_array};
 pub use error::{JsonError, JsonErrorKind};
 
 use depth::{Depth, Guarded};

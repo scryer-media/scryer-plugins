@@ -125,6 +125,7 @@
 //! flavor to build until a toolchain emits them. See `README.md` for the full
 //! build matrix and rationale.
 
+mod action_reply;
 pub mod component;
 mod download_client_bridge;
 pub mod error;
