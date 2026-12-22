@@ -30,10 +30,11 @@
 //! type and length only.
 //!
 //! Encoding ([`to_vec`], [`to_string`]) serializes from the caller's type
-//! directly.
+//! directly. A long string reserves about its own length.
 
 mod answer;
 mod depth;
+mod encode;
 mod error;
 pub mod legacy;
 pub mod loose;
@@ -214,12 +215,14 @@ fn decode_with<'a, T: Deserialize<'a>>(
 
 /// Serialize `value` to JSON bytes.
 pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, JsonError> {
-    sonic_rs::to_vec(value).map_err(JsonError::from_sonic)
+    encode::to_vec(value).map_err(JsonError::from_sonic)
 }
 
 /// Serialize `value` to a JSON string.
 pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
-    sonic_rs::to_string(value).map_err(JsonError::from_sonic)
+    let encoded = to_vec(value)?;
+    // A string is written in whole characters, so this check does not fail.
+    String::from_utf8(encoded).map_err(|_| JsonError::bare(JsonErrorKind::InvalidUtf8))
 }
 
 #[cfg(test)]
