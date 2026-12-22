@@ -521,7 +521,8 @@ fn loose_objects_let_a_later_value_replace_one_that_does_not_fit() {
         }
     }
     for bad in ["null", "7", r#"{"a":[1]}"#, r#"["x"]"#, "[1,[2]]"] {
-        let rows = read(&format!(r#"[{{"tags":{bad},"tags":[1,2]}}]"#)).unwrap();
+        let replaced = format!(r#"[{{"tags":{bad},"tags":[1,2]}}]"#);
+        let rows = read(&replaced).unwrap();
         assert_eq!(rows[0].tags, Some(vec![1, 2]), "{bad}");
         for refused in [
             format!(r#"[{{"tags":[1],"tags":{bad}}}]"#),
