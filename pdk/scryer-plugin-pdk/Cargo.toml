@@ -16,7 +16,7 @@ serde = { version = "1", features = ["derive"] }
 # `json`: the one JSON decoder and encoder.
 sonic-rs = "=0.5.12"
 # `json::legacy` only.
-serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 postcard = { version = "1", features = ["use-std"] }
 anyhow = "1"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }

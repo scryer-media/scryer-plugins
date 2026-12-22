@@ -18,9 +18,9 @@ pub enum JsonErrorKind {
     /// Arrays and objects nest deeper than
     /// [`Limits::max_depth`](crate::json::Limits::max_depth).
     TooDeep,
-    /// The input is not valid UTF-8. Plugin decodes do not return it: byte
-    /// input that is not UTF-8 goes to the legacy decoder, which reports a
-    /// bad byte inside a decoded string as [`Self::Syntax`].
+    /// The input is not valid UTF-8. Plugin decodes do not return it: a stray
+    /// byte inside a string becomes U+FFFD, and one outside a string is
+    /// [`Self::Syntax`].
     InvalidUtf8,
     /// Reading or writing the underlying stream failed.
     Io,
@@ -61,7 +61,7 @@ pub struct JsonError {
 }
 
 impl JsonError {
-    fn bare(kind: JsonErrorKind) -> Self {
+    pub(crate) fn bare(kind: JsonErrorKind) -> Self {
         Self {
             kind,
             line: None,

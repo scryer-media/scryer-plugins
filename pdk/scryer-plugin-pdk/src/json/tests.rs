@@ -196,10 +196,10 @@ fn errors_never_repeat_the_input() {
     }
 }
 
-/// A stray byte in a skipped field decodes as `serde_json` decoded it; one in
-/// a decoded string fails.
+/// A stray byte in a skipped field is ignored; one in a decoded string is
+/// replaced.
 #[test]
-fn invalid_utf8_keeps_the_old_outcome() {
+fn a_stray_byte_costs_only_its_own_character() {
     #[derive(Debug, Deserialize)]
     struct Only {
         keep: String,
@@ -207,10 +207,64 @@ fn invalid_utf8_keeps_the_old_outcome() {
     let skipped = b"{\"skip\":\"caf\xe9\",\"keep\":\"ok\"}";
     assert_eq!(from_slice::<Only>(skipped).unwrap().keep, "ok");
     let decoded = b"{\"keep\":\"caf\xe9\"}";
+    assert_eq!(from_slice::<Only>(decoded).unwrap().keep, "caf\u{fffd}");
     assert_eq!(
-        from_slice::<Only>(decoded).unwrap_err().kind(),
-        JsonErrorKind::Syntax
+        from_slice::<Only>(b"{\"keep\":\"caf\xe9\"")
+            .unwrap_err()
+            .kind(),
+        JsonErrorKind::UnexpectedEnd
     );
+    for (refused, kind) in [
+        (&b"{\"keep\":\"caf\xe9\" x}"[..], JsonErrorKind::Syntax),
+        (b"{\"keep\":\"caf\xe9\"} x", JsonErrorKind::Syntax),
+        (b"{\"keep\":\xe9}", JsonErrorKind::Syntax),
+        (b"{\"skip\":\"caf\xe9\",\"keep\":7}", JsonErrorKind::Data),
+        (b"{\"skip\":\"caf\xe9\"}", JsonErrorKind::Data),
+    ] {
+        let error = from_slice::<Only>(refused).unwrap_err();
+        assert_eq!(error.kind(), kind, "{}", refused.escape_ascii());
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct Borrowing<'a> {
+        #[serde(borrow)]
+        plain: Cow<'a, str>,
+        #[serde(borrow)]
+        stray: Cow<'a, str>,
+    }
+    let read: Borrowing<'_> =
+        from_slice(b"{\"stray\":\"a\xffb \xc3\xa9\",\"plain\":\"ok \xc3\xa9\"}").unwrap();
+    assert_eq!(read.stray, "a\u{fffd}b \u{e9}");
+    assert_eq!(read.plain, "ok \u{e9}");
+    let repeated = b"{\"skip\":\"\xe9\",\"keep\":\"first\",\"keep\":\"caf\xe9\"}";
+    assert_eq!(
+        crate::json::from_slice_last_wins::<Only>(repeated)
+            .unwrap()
+            .keep,
+        "caf\u{fffd}"
+    );
+}
+
+/// The last value of a repeated member keeps its exact number and text.
+#[test]
+fn last_wins_keeps_numbers_and_text_as_sent() {
+    #[derive(Debug, Deserialize)]
+    struct Kept {
+        id: u64,
+        low: i64,
+        ratio: f64,
+        large: f64,
+        text: String,
+    }
+    let read: Kept = crate::json::from_slice_last_wins(
+        br#"{"id":1,"id":18446744073709551615,"low":-9223372036854775808,"ratio":0.1,"large":1e300,"text":"a\"\\\n\u0001\u00e9\ud83d\ude00/"}"#,
+    )
+    .unwrap();
+    assert_eq!(read.id, 18_446_744_073_709_551_615);
+    assert_eq!(read.low, -9_223_372_036_854_775_808);
+    assert_eq!(read.ratio, 0.1);
+    assert_eq!(read.large, 1e300);
+    assert_eq!(read.text, "a\"\\\n\u{1}\u{e9}\u{1f600}/");
 }
 
 #[test]
@@ -305,19 +359,15 @@ fn encoding_writes_the_same_bytes() {
         none: None,
         list: vec![true, false],
     };
-    for written in [to_string(&body), crate::json::legacy::to_string(&body)] {
-        assert_eq!(
-            written.unwrap(),
-            "{\"text\":\"a\\\"b\\\\c\\n\\t\\u0001\u{7f}\u{2028}é😀/<>&\\r\\b\\f\",\"int\":-42,\"float\":0.1,\"whole\":3.0,\"none\":null,\"list\":[true,false]}"
-        );
-    }
+    assert_eq!(
+        to_string(&body).unwrap(),
+        "{\"text\":\"a\\\"b\\\\c\\n\\t\\u0001\u{7f}\u{2028}é😀/<>&\\r\\b\\f\",\"int\":-42,\"float\":0.1,\"whole\":3.0,\"none\":null,\"list\":[true,false]}"
+    );
     let numbers = [1.5e300, 1e-7, 123456789.0, 1e21, 1e15, 2.5e-5, f64::NAN];
-    for written in [to_vec(&numbers), crate::json::legacy::to_vec(&numbers)] {
-        assert_eq!(
-            written.unwrap(),
-            b"[1.5e+300,1e-7,123456789.0,1e+21,1000000000000000.0,0.000025,null]"
-        );
-    }
+    assert_eq!(
+        to_vec(&numbers).unwrap(),
+        b"[1.5e+300,1e-7,123456789.0,1e+21,1000000000000000.0,0.000025,null]"
+    );
 }
 
 /// A body built as a tree keeps its member order and number forms.
@@ -326,12 +376,10 @@ fn encoding_a_tree_writes_the_same_bytes() {
     let body = serde_json::json!({
         "z": 1, "a": {"text": "a\"b\\é/", "none": null}, "m": [true, 2.0, u64::MAX, i64::MIN, 0.1]
     });
-    for written in [to_string(&body), crate::json::legacy::to_string(&body)] {
-        assert_eq!(
-            written.unwrap(),
-            "{\"z\":1,\"a\":{\"text\":\"a\\\"b\\\\é/\",\"none\":null},\"m\":[true,2.0,18446744073709551615,-9223372036854775808,0.1]}"
-        );
-    }
+    assert_eq!(
+        to_string(&body).unwrap(),
+        "{\"z\":1,\"a\":{\"text\":\"a\\\"b\\\\é/\",\"none\":null},\"m\":[true,2.0,18446744073709551615,-9223372036854775808,0.1]}"
+    );
 }
 
 /// A value a plugin stored with `serde_json` before it used this module, or
@@ -672,6 +720,11 @@ fn a_replaced_value_may_hold_or_sit_inside_other_loose_objects() {
             .kind(),
         JsonErrorKind::Data
     );
+    // A value read again borrows from the answer, or owns what had escapes.
+    let row: Positional<'_> = from_str(r#"{"id":{},"name":"plain","id":4}"#).unwrap();
+    assert!(matches!(row.name, Some(Loose::Str(Cow::Borrowed("plain")))));
+    let row: Positional<'_> = from_str(r#"{"id":{},"name":"a \"b\" \u00e9","id":4}"#).unwrap();
+    assert_eq!(row.name.unwrap().as_str(), Some("a \"b\" \u{e9}"));
     // The second read finds no less wrong with the rest of the answer.
     for refused in [
         r#"{"row":{"id":{},"id":4}"#.to_string(),
