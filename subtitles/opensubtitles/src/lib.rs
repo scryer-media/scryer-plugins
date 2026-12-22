@@ -52,7 +52,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::Answer;
+use scryer_plugin_json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -1590,9 +1590,15 @@ fn download_http_error(
     action: &str,
     response: &HttpResponse,
 ) -> PluginError {
+    let body = response.body();
     download_http_failure(
         action,
-        &Answer::new(response.status_code(), response.headers(), &response.body()),
+        AnswerSummary::new(
+            response.status_code(),
+            content_type(response.headers()),
+            body.len(),
+        ),
+        names_api_key(response.status_code(), &body),
         retry_after_seconds(response),
         current_token(config).is_some(),
         &current_api_host(),
@@ -1608,7 +1614,8 @@ fn download_http_error(
 /// classification it always had.
 fn download_http_failure(
     action: &str,
-    answer: &Answer,
+    answer: AnswerSummary<'_>,
+    api_key_named: bool,
     retry_after: Option<u64>,
     bearer_present: bool,
     api_host: &str,
@@ -1627,6 +1634,7 @@ fn download_http_failure(
     classify_error(describe_http_failure(
         action,
         answer,
+        api_key_named,
         retry_after,
         bearer_present,
         api_host,
@@ -1634,13 +1642,31 @@ fn download_http_failure(
 }
 
 fn http_error(config: &OpenSubtitlesConfig, action: &str, response: &HttpResponse) -> String {
+    let body = response.body();
     describe_http_failure(
         action,
-        &Answer::new(response.status_code(), response.headers(), &response.body()),
+        AnswerSummary::new(
+            response.status_code(),
+            content_type(response.headers()),
+            body.len(),
+        ),
+        names_api_key(response.status_code(), &body),
         retry_after_seconds(response),
         current_token(config).is_some(),
         &current_api_host(),
     )
+}
+
+/// Whether a 401 blames the `Api-Key` rather than the login. No other status
+/// needs its body read.
+fn names_api_key(status: u16, body: &[u8]) -> bool {
+    status == 401
+        && ["api key", "apikey", "api-key", "consume this service"]
+            .iter()
+            .any(|phrase| {
+                body.windows(phrase.len())
+                    .any(|window| window.eq_ignore_ascii_case(phrase.as_bytes()))
+            })
 }
 
 /// The message for a failed OpenSubtitles call, worded so `classify_error`
@@ -1651,19 +1677,15 @@ fn http_error(config: &OpenSubtitlesConfig, action: &str, response: &HttpRespons
 /// bearer token it no longer accepts after the one re-login retry.
 fn describe_http_failure(
     action: &str,
-    answer: &Answer,
+    answer: AnswerSummary<'_>,
+    api_key_named: bool,
     retry_after: Option<u64>,
     bearer_present: bool,
     api_host: &str,
 ) -> String {
     let status = answer.status;
-    let lowered = answer.text.to_ascii_lowercase();
-    let names_api_key = lowered.contains("api key")
-        || lowered.contains("apikey")
-        || lowered.contains("api-key")
-        || lowered.contains("consume this service");
     match status {
-        401 | 403 if names_api_key || status == 403 => format!(
+        401 | 403 if api_key_named || status == 403 => format!(
             "OpenSubtitles {action} authentication failed: {API_KEY_REJECTED} on {api_host}: {}",
             answer.describe()
         ),
@@ -2073,10 +2095,11 @@ fn config_bool(key: &str, default: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Answer, FeatureDetails, FeatureLookupResponse, FeatureLookupResult, MAX_SEARCH_REQUESTS,
-        OpenSubtitlesConfig, SearchAttributes, SearchResult, SearchTransport, SubtitleSearch,
-        append_translation_filter_params, config_auth_fingerprint, descriptor, encode_query,
-        from_opensubtitles_language, is_real_forced, to_opensubtitles_language, validate_username,
+        AnswerSummary, FeatureDetails, FeatureLookupResponse, FeatureLookupResult,
+        MAX_SEARCH_REQUESTS, OpenSubtitlesConfig, SearchAttributes, SearchResult, SearchTransport,
+        SubtitleSearch, append_translation_filter_params, config_auth_fingerprint, descriptor,
+        encode_query, from_opensubtitles_language, is_real_forced, names_api_key,
+        to_opensubtitles_language, validate_username,
     };
     use super::{classify_error, describe_http_failure, download_http_failure};
     use scryer_plugin_pdk::codes;
@@ -2088,12 +2111,8 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    fn answer(status: u16, body: &str) -> Answer {
-        let headers = std::collections::BTreeMap::from([(
-            "Content-Type".to_string(),
-            "text/html".to_string(),
-        )]);
-        Answer::new(status, &headers, body.as_bytes())
+    fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
+        AnswerSummary::new(status, Some("text/html"), body.len())
     }
 
     #[test]
@@ -2184,10 +2203,31 @@ mod tests {
         assert!(structured.retry_after_seconds.is_none());
     }
 
+    #[test]
+    fn a_large_error_page_is_judged_without_copying_it() {
+        let page = vec![b'x'; 4 * 1024 * 1024];
+        let (failure, peak, _) = scryer_plugin_json::measure::measure(1, || {
+            describe_http_failure(
+                "login",
+                AnswerSummary::new(401, Some("text/html"), page.len()),
+                names_api_key(401, &page),
+                None,
+                false,
+                "api.fixture.invalid",
+            )
+        });
+        assert!(
+            failure.ends_with("HTTP 401, content type text/html, 4194304 bytes"),
+            "{failure}"
+        );
+        assert!(peak < 1024, "{peak} bytes");
+    }
+
     fn verdict(action: &str, status: u16, body: &str) -> PluginError {
         classify_error(describe_http_failure(
             action,
-            &answer(status, body),
+            answer(status, body),
+            names_api_key(status, body.as_bytes()),
             Some(120),
             true,
             "api.fixture.invalid",
@@ -2235,7 +2275,8 @@ mod tests {
     fn download_verdict(action: &str, status: u16, body: &str) -> PluginError {
         download_http_failure(
             action,
-            &answer(status, body),
+            answer(status, body),
+            names_api_key(status, body.as_bytes()),
             Some(120),
             true,
             "api.fixture.invalid",

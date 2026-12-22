@@ -1335,9 +1335,10 @@ impl TelegramBody {
 fn parse_telegram_body(headers: &BTreeMap<String, String>, body: &[u8]) -> TelegramBody {
     let described = describe_body(content_type(headers), body.len());
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+        let text = String::from_utf8_lossy(body);
+        let text = text.trim();
         return TelegramBody {
-            opening_text: non_empty(Some(String::from_utf8_lossy(body).to_string()))
-                .map(|text| ellipsize(&text, 500)),
+            opening_text: (!text.is_empty()).then(|| ellipsize(text, 500)),
             described,
             ..TelegramBody::default()
         };

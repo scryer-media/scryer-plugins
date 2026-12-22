@@ -1697,9 +1697,9 @@ impl SignalBody {
 
 fn parse_signal_body(headers: &BTreeMap<String, String>, body: &[u8]) -> SignalBody {
     let described = describe_body(content_type(headers), body.len());
-    let plain_http_to_https = String::from_utf8_lossy(body)
-        .to_ascii_lowercase()
-        .contains(PLAIN_HTTP_TO_HTTPS);
+    let plain_http_to_https = body
+        .windows(PLAIN_HTTP_TO_HTTPS.len())
+        .any(|window| window.eq_ignore_ascii_case(PLAIN_HTTP_TO_HTTPS.as_bytes()));
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return SignalBody {
             plain_http_to_https,

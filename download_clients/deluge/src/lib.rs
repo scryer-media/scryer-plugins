@@ -1196,7 +1196,7 @@ fn raw_call(
     })?;
     let response = http::request::<Vec<u8>>(&request, Some(payload))
         .map_err(|error| transport_failure(&error))?;
-    let answer = Answer::new(response.status_code(), response.headers(), &response.body());
+    let answer = Answer::new(response.status_code(), response.headers(), response.body());
 
     // Deluge answers 200 with `error` set for almost everything, so the body is read
     // before the status is judged; only a body that is not a JSON-RPC envelope falls
@@ -2094,7 +2094,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     pub(super) fn answer(status: u16, body: &str) -> Answer {
-        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
     }
 
     #[test]

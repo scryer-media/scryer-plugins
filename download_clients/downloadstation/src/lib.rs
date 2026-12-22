@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_json::{Answer, JsonError};
+use scryer_plugin_json::{Answer, AnswerSummary, JsonError, content_type};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -1471,15 +1471,22 @@ fn request_disk_json<T: DeserializeOwned>(
         .with_header("User-Agent", user_agent());
     let response =
         http::request::<Vec<u8>>(&request, body).map_err(|error| transport_error(&error))?;
-    let answer = read_answer(&response);
-    if answer.status >= 300 {
-        return Err(http_status_error(retry_after(&response), &answer));
-    }
+    let answer = accepted_answer(&response)?;
     parse_disk_response(api, &answer)
 }
 
-fn read_answer(response: &HttpResponse) -> Answer {
-    Answer::new(response.status_code(), response.headers(), &response.body())
+/// The answer kept for reading, or the failure its HTTP status means.
+fn accepted_answer(response: &HttpResponse) -> Result<Answer, DsError> {
+    let body = response.body();
+    let summary = AnswerSummary::new(
+        response.status_code(),
+        content_type(response.headers()),
+        body.len(),
+    );
+    if summary.status >= 300 {
+        return Err(http_status_error(retry_after(response), summary));
+    }
+    Ok(Answer::new(summary.status, response.headers(), body))
 }
 
 fn parse_disk_response<T: DeserializeOwned>(api: DsApi, answer: &Answer) -> Result<T, DsError> {
@@ -1537,7 +1544,7 @@ fn parse_disk_response<T: DeserializeOwned>(api: DsApi, answer: &Answer) -> Resu
     Err(error)
 }
 
-fn http_status_error(retry_after: Option<i64>, answer: &Answer) -> DsError {
+fn http_status_error(retry_after: Option<i64>, answer: AnswerSummary<'_>) -> DsError {
     let status = answer.status;
     let (code, message): (PluginErrorCode, String) = match status {
         401 | 403 => (
@@ -1769,10 +1776,7 @@ fn api_multipart(
             .with_header("User-Agent", user_agent());
         let response = http::request::<Vec<u8>>(&request, Some(body))
             .map_err(|error| transport_error(&error))?;
-        let answer = read_answer(&response);
-        if answer.status >= 300 {
-            return Err(http_status_error(retry_after(&response), &answer));
-        }
+        let answer = accepted_answer(&response)?;
         match parse_disk_response::<serde_json::Value>(upload.api, &answer) {
             Err(error) if error.is_session_error() && !force_login => {
                 let _ = var::remove(SID_VAR_KEY);
@@ -2738,7 +2742,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn answer(status: u16, body: &str) -> Answer {
-        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
     }
 
     fn task(status: DsStatus, downloaded: i64) -> DsTask {
@@ -3706,18 +3710,18 @@ mod tests {
     #[test]
     fn http_statuses_map_to_distinct_codes() {
         assert_eq!(
-            http_status_error(None, &answer(401, "")).code,
+            http_status_error(None, answer(401, "").summary()).code,
             PluginErrorCode::from(codes::INVALID_USERNAME_PASSWORD)
         );
         assert_eq!(
-            http_status_error(None, &answer(302, "")).code,
+            http_status_error(None, answer(302, "").summary()).code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
         assert_eq!(
-            http_status_error(None, &answer(503, "")).code,
+            http_status_error(None, answer(503, "").summary()).code,
             PluginErrorCode::UpstreamUnavailable
         );
-        let limited = http_status_error(Some(20), &answer(429, ""));
+        let limited = http_status_error(Some(20), answer(429, "").summary());
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
         assert_eq!(limited.into_plugin_error().retry_after_seconds, Some(20));
     }

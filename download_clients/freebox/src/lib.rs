@@ -8,7 +8,7 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hmac::{Hmac, KeyInit, Mac};
-use scryer_plugin_json::{Answer, JsonError};
+use scryer_plugin_json::{Answer, AnswerSummary, JsonError, content_type};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -1488,7 +1488,7 @@ fn send(
         .map_err(|error| ApiError::new(classify_transport_error(&error)))?;
     Ok(RawResponse {
         location: header_value(&response, "Location"),
-        answer: Answer::new(response.status_code(), response.headers(), &response.body()),
+        answer: Answer::new(response.status_code(), response.headers(), response.body()),
     })
 }
 
@@ -1811,21 +1811,27 @@ fn api_version(config: &FreeboxConfig) -> Result<FreeboxApiVersion, PluginError>
         .with_header("Accept", "application/json");
     let response = http::request::<Vec<u8>>(&request, None)
         .map_err(|error| classify_transport_error(&error))?;
-    let answer = Answer::new(response.status_code(), response.headers(), &response.body());
-    if answer.status >= 400 {
+    let body = response.body();
+    let summary = AnswerSummary::new(
+        response.status_code(),
+        content_type(response.headers()),
+        body.len(),
+    );
+    if summary.status >= 400 {
         return Err(detailed_error(
-            if answer.status == 404 {
+            if summary.status == 404 {
                 PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
             } else {
                 PluginErrorCode::UpstreamUnavailable
             },
             format!(
                 "The Freebox returned HTTP {} for /api_version.",
-                answer.status
+                summary.status
             ),
-            answer.describe(),
+            summary.describe(),
         ));
     }
+    let answer = Answer::new(summary.status, response.headers(), body);
     serde_json::from_str(&answer.text).map_err(|error| {
         detailed_error(
             codes::ENDPOINT_NOT_FOUND,
@@ -2096,7 +2102,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn answer(status: u16, body: &str) -> Answer {
-        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
     }
 
     /// One listed task as its id, name and size.

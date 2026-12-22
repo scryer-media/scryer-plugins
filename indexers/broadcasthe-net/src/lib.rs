@@ -567,7 +567,6 @@ async fn execute_query(
     .await
     .map_err(|error| Error::new(error).context("BTN request failed"))?;
     let status = response.status;
-    let body_text = String::from_utf8_lossy(&response.body).to_string();
     match status {
         200 => {}
         401 => {
@@ -592,11 +591,12 @@ async fn execute_query(
             )
             .debug(format!(
                 "BTN API returned {}",
-                describe_answer(status, content_type(&response.headers), body_text.len())
+                describe_answer(status, content_type(&response.headers), response.body.len())
             ))
             .err();
         }
     }
+    let body_text = String::from_utf8_lossy(&response.body);
     if body_text.contains("Call Limit Exceeded") {
         return quota_exceeded("BTN API answered Call Limit Exceeded");
     }
