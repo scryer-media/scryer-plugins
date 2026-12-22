@@ -1267,7 +1267,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let payload = build_payload(req, &settings, &mut warnings);
-    let body = match serde_json::to_vec(&payload) {
+    let body = match scryer_plugin_json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -2779,6 +2779,27 @@ mod tests {
                 .options
                 .iter()
                 .any(|option| option.value == NOTIFICATION_TYPE_AUTO)
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&build_payload(
+                &req,
+                &stateful_settings(),
+                &mut Vec::new()
+            ))
+            .unwrap(),
+            r#"{"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","body":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","type":"info","format":"text"}"#
         );
     }
 }

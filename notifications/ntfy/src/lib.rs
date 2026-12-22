@@ -1821,7 +1821,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     let mut delivery_id = None;
 
     for topic in &settings.topics {
-        let body = match serde_json::to_vec(&message.to_json(topic)) {
+        let body = match scryer_plugin_json::to_vec(&message.to_json(topic)) {
             Ok(body) => body,
             Err(error) => {
                 return PluginResult::Err(plugin_error(
@@ -3535,5 +3535,24 @@ mod tests {
             panic!("a 503 is a delivery failure");
         };
         assert_eq!(detail, "no content type, 0 bytes");
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(
+                &build_message(&req, &settings(), &mut Vec::new()).to_json("scryer")
+            )
+            .unwrap(),
+            r#"{"topic":"scryer","title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","message":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀\nScryer: https://github.com/scryer-media/scryer","priority":3,"click":"https://github.com/scryer-media/scryer"}"#
+        );
     }
 }

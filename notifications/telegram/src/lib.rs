@@ -1233,7 +1233,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let (payload, warnings) = build_payload(req, &settings);
-    let body = match serde_json::to_vec(&payload) {
+    let body = match scryer_plugin_json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -2532,5 +2532,21 @@ mod tests {
         assert_eq!(format_bytes(1024), "1 KB");
         assert_eq!(format_bytes(1_572_864), "1.5 MB");
         assert_eq!(format_bytes(2_147_483_648), "2 GB");
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&build_payload(&req, &settings()).0).unwrap(),
+            r#"{"chat_id":"-1001","parse_mode":"HTML","text":"<b>Café &quot;Quote&quot; \\ a/b &lt;i&gt;&amp;\t\u0001\n😀</b>\nCafé &quot;Quote&quot; \\ a/b &lt;i&gt;&amp;\t\u0001\n😀\n<a href=\"https://github.com/scryer-media/scryer\">Scryer</a>","disable_notification":false,"link_preview_options":{"is_disabled":true}}"#
+        );
     }
 }

@@ -913,7 +913,7 @@ fn api_call(
 ) -> Result<Answer, PluginError> {
     let encoded = body
         .as_ref()
-        .map(serde_json::to_vec)
+        .map(scryer_plugin_json::to_vec)
         .transpose()
         .map_err(|error| {
             detailed_error(
@@ -959,6 +959,13 @@ fn api_call(
     Ok(response.answer)
 }
 
+fn login_body(username: &str, password: &str) -> serde_json::Value {
+    serde_json::json!({
+        "username": username,
+        "password": password,
+    })
+}
+
 /// `POST /api/auth/authenticate` (`server/routes/api/auth.ts:70-118`): a JSON
 /// `{username, password}` body, a `jwt` httpOnly cookie on success, `400` for
 /// a missing field and `401 {"message":"Failed login."}` for bad credentials.
@@ -972,17 +979,14 @@ fn authenticate(config: &FloodConfig, force: bool) -> Result<String, PluginError
     {
         return Ok(cookie);
     }
-    let body = serde_json::to_vec(&serde_json::json!({
-        "username": config.username,
-        "password": config.password,
-    }))
-    .map_err(|error| {
-        detailed_error(
-            PluginErrorCode::Permanent,
-            "Failed to encode the Flood login request.",
-            error.to_string(),
-        )
-    })?;
+    let body = scryer_plugin_json::to_vec(&login_body(&config.username, &config.password))
+        .map_err(|error| {
+            detailed_error(
+                PluginErrorCode::Permanent,
+                "Failed to encode the Flood login request.",
+                error.to_string(),
+            )
+        })?;
     let response = send(config, "POST", "/auth/authenticate", None, Some(&body))?;
     if let Some(error) = classify_response(&response) {
         return Err(error);
@@ -3144,6 +3148,24 @@ mod tests {
             !config_fields()
                 .iter()
                 .any(|field| field.key == "post_import_action")
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+
+        assert_eq!(
+            scryer_plugin_json::to_string(&login_body("user", TEXT)).unwrap(),
+            r#"{"username":"user","password":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"}"#
+        );
+        assert_eq!(
+            scryer_plugin_json::to_string(
+                &serde_json::json!({ "hashes": ["ABC"], "deleteData": true })
+            )
+            .unwrap(),
+            r#"{"hashes":["ABC"],"deleteData":true}"#
         );
     }
 }

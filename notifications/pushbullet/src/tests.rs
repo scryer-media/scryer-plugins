@@ -1174,3 +1174,24 @@ fn the_device_list_action_reports_a_rejected_token_as_invalid_api_key() {
     };
     assert_eq!(error.code.as_str(), codes::INVALID_API_KEY);
 }
+
+/// The bytes sent keep their member order, escapes and number forms.
+#[test]
+fn request_bodies_are_written_byte_for_byte() {
+    const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+    let req = {
+        let mut req = request(NotificationEventType::Test);
+        req.summary_title = TEXT.to_string();
+        req.summary_message = TEXT.to_string();
+        req
+    };
+    assert_eq!(
+        scryer_plugin_json::to_string(&push_payload(
+            &req,
+            &settings(),
+            &Target::Device("device".to_string())
+        ))
+        .unwrap(),
+        r#"{"type":"note","title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","body":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","device_iden":"device"}"#
+    );
+}

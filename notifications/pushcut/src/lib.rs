@@ -1393,7 +1393,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         .with_header("Content-Type", "application/json")
         .with_header("Accept", "application/json")
         .with_header("User-Agent", USER_AGENT);
-    let body = serde_json::to_vec(&payload).unwrap_or_default();
+    let body = scryer_plugin_json::to_vec(&payload).unwrap_or_default();
 
     match http::request::<Vec<u8>>(&request, Some(body)) {
         Ok(response) => classify_response(
@@ -2794,6 +2794,22 @@ mod tests {
         assert_eq!(
             episode_display(&daily).as_deref(),
             Some("2026-09-02 - Tonight")
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&build_payload(&req, &settings()).0).unwrap(),
+            r#"{"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","text":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","isTimeSensitive":false,"actions":[]}"#
         );
     }
 }

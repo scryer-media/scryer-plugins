@@ -1227,7 +1227,7 @@ fn download_subtitle_file(
         "download",
         None,
         Some(
-            serde_json::to_vec(&DownloadRequestBody {
+            scryer_plugin_json::to_vec(&DownloadRequestBody {
                 file_id,
                 sub_format: "srt",
             })
@@ -1343,7 +1343,7 @@ fn ensure_authenticated(config: &OpenSubtitlesConfig) -> Result<(), String> {
         .with_header("Accept", "application/json")
         .with_header("Api-Key", &config.api_key)
         .with_header("Content-Type", "application/json");
-    let body = serde_json::to_vec(&LoginRequestBody {
+    let body = scryer_plugin_json::to_vec(&LoginRequestBody {
         username: &config.username,
         password: &config.password,
     })
@@ -2854,5 +2854,28 @@ mod tests {
         assert!(is_real_forced(true, false));
         assert!(!is_real_forced(true, true));
         assert!(!is_real_forced(false, false));
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        use crate::{DownloadRequestBody, LoginRequestBody};
+        assert_eq!(
+            scryer_plugin_json::to_string(&LoginRequestBody {
+                username: "user",
+                password: TEXT
+            })
+            .unwrap(),
+            r#"{"username":"user","password":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"}"#
+        );
+        assert_eq!(
+            scryer_plugin_json::to_string(&DownloadRequestBody {
+                file_id: 1234567,
+                sub_format: "srt"
+            })
+            .unwrap(),
+            r#"{"file_id":1234567,"sub_format":"srt"}"#
+        );
     }
 }

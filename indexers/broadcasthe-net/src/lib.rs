@@ -532,18 +532,22 @@ fn build_queries(req: &SearchRequest) -> Vec<BtnQuery> {
     queries
 }
 
+fn query_body(api_key: &str, query: &BtnQuery, offset: usize) -> serde_json::Value {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "method": "getTorrents",
+        "params": [api_key, query, PAGE_SIZE, offset],
+        "id": "scryer"
+    })
+}
+
 async fn execute_query(
     base_url: &str,
     api_key: &str,
     query: &BtnQuery,
     offset: usize,
 ) -> Result<BtnTorrents, Error> {
-    let body = serde_json::json!({
-        "jsonrpc": "2.0",
-        "method": "getTorrents",
-        "params": [api_key, query, PAGE_SIZE, offset],
-        "id": "scryer"
-    });
+    let body = query_body(api_key, query, offset);
     component::StartRateGate::new("broadcasthe-net.request-start", 1, 5_000)
         .acquire()
         .await
@@ -562,7 +566,7 @@ async fn execute_query(
                 "Scryer BroadcasTheNet Indexer/0.1".to_string(),
             ),
         ]),
-        body: serde_json::to_vec(&body)?,
+        body: scryer_plugin_json::to_vec(&body)?,
     })
     .await
     .map_err(|error| Error::new(error).context("BTN request failed"))?;
@@ -1680,5 +1684,21 @@ mod tests {
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::InvalidConfig);
         assert!(error.public_message.contains("api_key"));
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let query = BtnQuery {
+            category: Some("Episode".to_string()),
+            name: Some(TEXT.to_string()),
+            tvdb: Some("78901".to_string()),
+            ..BtnQuery::default()
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&query_body("key", &query, 100)).unwrap(),
+            r#"{"jsonrpc":"2.0","method":"getTorrents","params":["key",{"Category":"Episode","Name":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","Tvdb":"78901"},100,100],"id":"scryer"}"#
+        );
     }
 }

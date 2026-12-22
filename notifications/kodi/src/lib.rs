@@ -1385,14 +1385,17 @@ impl CallOutcome {
     }
 }
 
-fn json_rpc(settings: &Settings, method: &str, params: Value, strict: bool) -> CallOutcome {
-    let body = json!({
+fn rpc_body(method: &str, params: Value) -> Value {
+    json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": method,
         "params": params,
-    });
-    let body = match serde_json::to_vec(&body) {
+    })
+}
+
+fn json_rpc(settings: &Settings, method: &str, params: Value, strict: bool) -> CallOutcome {
+    let body = match scryer_plugin_json::to_vec(&rpc_body(method, params)) {
         Ok(body) => body,
         Err(error) => {
             return CallOutcome::Misconfigured(plugin_error(
@@ -3177,5 +3180,25 @@ mod tests {
         };
         assert!(response.success);
         assert_eq!(response.warnings, vec!["heads up".to_string()]);
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_json::to_string(&rpc_body(
+                "GUI.ShowNotification",
+                show_notification_params(&req, &settings(), &req.summary_message)
+            ))
+            .unwrap(),
+            r#"{"jsonrpc":"2.0","id":1,"method":"GUI.ShowNotification","params":{"title":"Scryer - Test Notification","message":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","image":"info","displaytime":5000}}"#
+        );
     }
 }

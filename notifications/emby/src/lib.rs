@@ -721,15 +721,14 @@ fn build_media_updated_request(
             })
         })
         .collect::<Vec<_>>();
-    let body = serde_json::to_vec(&serde_json::json!({ "Updates": payload_updates })).map_err(
-        |error| {
+    let body = scryer_plugin_json::to_vec(&serde_json::json!({ "Updates": payload_updates }))
+        .map_err(|error| {
             plugin_error(
                 PluginErrorCode::Permanent,
                 "the Emby media update payload could not be encoded",
                 Some(error.to_string()),
             )
-        },
-    )?;
+        })?;
     Ok(base_request(
         "POST",
         &format!("{}/Library/Media/Updated", config.base_url),
@@ -1430,5 +1429,31 @@ mod tests {
         };
         let error = merge_lookup_paths(&mut plan, Vec::new()).unwrap_err();
         assert_eq!(error.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let updates = [
+            MediaUpdate {
+                path: TEXT.to_string(),
+                update_type: MediaUpdateType::Created,
+            },
+            MediaUpdate {
+                path: "/media/b.mkv".to_string(),
+                update_type: MediaUpdateType::Deleted,
+            },
+        ];
+        assert_eq!(
+            String::from_utf8(
+                build_media_updated_request(&updates, &test_config(""))
+                    .unwrap()
+                    .body
+                    .unwrap()
+            )
+            .unwrap(),
+            r#"{"Updates":[{"Path":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","UpdateType":"Created"},{"Path":"/media/b.mkv","UpdateType":"Deleted"}]}"#
+        );
     }
 }
