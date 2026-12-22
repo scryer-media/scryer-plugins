@@ -91,6 +91,26 @@ impl fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
+/// Why one picture was left out. The stream goes on without it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureRefusal {
+    /// The packet sets no display area or no image data, or the area is upside
+    /// down or outside [`Limits::max_dimension`].
+    NoArea,
+    /// The palette the picture selects was never sent.
+    NoPalette,
+    /// An object the picture shows was never sent or is not complete.
+    NoObject,
+    /// Every object is cropped to nothing.
+    NothingPlaced,
+    /// The run-length data ends inside a code.
+    BrokenRuns,
+    /// The run-length data holds no row of the `stated` ones.
+    NoRows { stated: usize },
+    /// More pixels than [`Limits::max_canvas_pixels`].
+    TooLarge { pixels: usize, max: usize },
+}
+
 /// A decode failure or an error the event callback returned.
 #[derive(Debug, PartialEq, Eq)]
 pub enum StreamError<E> {
@@ -102,6 +122,20 @@ impl<E> From<DecodeError> for StreamError<E> {
     fn from(error: DecodeError) -> Self {
         Self::Decode(error)
     }
+}
+
+/// Refuse a bitmap of more pixels than the limit.
+pub(crate) fn check_pixels(
+    width: usize,
+    height: usize,
+    limits: &Limits,
+) -> Result<(), PictureRefusal> {
+    let pixels = width.saturating_mul(height);
+    let max = limits.max_canvas_pixels;
+    if pixels > max {
+        return Err(PictureRefusal::TooLarge { pixels, max });
+    }
+    Ok(())
 }
 
 /// Alpha from which a pixel counts as shown when the text colour is chosen.
@@ -238,6 +272,8 @@ pub struct Stats {
     pub display_sets: usize,
     pub events: usize,
     pub skipped_display_sets: usize,
+    /// Why the last picture that could not be read was left out.
+    pub last_refusal: Option<PictureRefusal>,
     pub merged_display_sets: usize,
     pub malformed: usize,
 }

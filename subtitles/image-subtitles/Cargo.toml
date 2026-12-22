@@ -10,3 +10,6 @@ publish = false
 # it. The OCR subtitle plugin depends on it by path.
 
 [dependencies]
+
+[dev-dependencies]
+scryer-plugin-measure = { path = "../../pdk/scryer-plugin-measure" }
