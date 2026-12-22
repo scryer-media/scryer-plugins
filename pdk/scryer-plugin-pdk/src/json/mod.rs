@@ -221,8 +221,10 @@ pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, JsonError> {
 /// Serialize `value` to a JSON string.
 pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
     let encoded = to_vec(value)?;
-    // A string is written in whole characters, so this check does not fail.
-    String::from_utf8(encoded).map_err(|_| JsonError::bare(JsonErrorKind::InvalidUtf8))
+    // SAFETY: `encode::to_vec` writes with `sonic-rs`, whose own `to_string`
+    // relies on it writing valid UTF-8, and `encode` hands it `&str` pieces cut
+    // on character boundaries and adds ASCII quotes.
+    Ok(unsafe { String::from_utf8_unchecked(encoded) })
 }
 
 #[cfg(test)]

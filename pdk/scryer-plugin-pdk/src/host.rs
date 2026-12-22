@@ -178,7 +178,31 @@ fn encode_request(request: PluginHostRequest) -> Result<Vec<u8>, HostCallError> 
         PluginHostRequest::Http(http) => http.body.len() + http.url.len() + 1024,
         _ => 0,
     };
-    postcard::to_extend(&request, Vec::with_capacity(capacity)).map_err(HostCallError::Encode)
+    postcard::serialize_with_flavor(&request, Reserved(Vec::with_capacity(capacity)))
+        .map_err(HostCallError::Encode)
+}
+
+/// A postcard output that starts with the room it is given.
+struct Reserved(Vec<u8>);
+
+impl postcard::ser_flavors::Flavor for Reserved {
+    type Output = Vec<u8>;
+
+    #[inline]
+    fn try_push(&mut self, byte: u8) -> postcard::Result<()> {
+        self.0.push(byte);
+        Ok(())
+    }
+
+    #[inline]
+    fn try_extend(&mut self, bytes: &[u8]) -> postcard::Result<()> {
+        self.0.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn finalize(self) -> postcard::Result<Vec<u8>> {
+        Ok(self.0)
+    }
 }
 
 /// Invoke a typed host service. Most plugins should prefer the specific

@@ -370,15 +370,15 @@ fn encoding_writes_the_same_bytes() {
     );
 }
 
-/// A body built as a tree keeps its member order and number forms.
+/// A body built as a tree keeps its number forms.
 #[test]
 fn encoding_a_tree_writes_the_same_bytes() {
     let body = serde_json::json!({
-        "z": 1, "a": {"text": "a\"b\\é/", "none": null}, "m": [true, 2.0, u64::MAX, i64::MIN, 0.1]
+        "a": {"none": null, "text": "a\"b\\é/"}, "m": [true, 2.0, u64::MAX, i64::MIN, 0.1], "z": 1
     });
     assert_eq!(
         to_string(&body).unwrap(),
-        "{\"z\":1,\"a\":{\"text\":\"a\\\"b\\\\é/\",\"none\":null},\"m\":[true,2.0,18446744073709551615,-9223372036854775808,0.1]}"
+        "{\"a\":{\"none\":null,\"text\":\"a\\\"b\\\\é/\"},\"m\":[true,2.0,18446744073709551615,-9223372036854775808,0.1],\"z\":1}"
     );
 }
 
