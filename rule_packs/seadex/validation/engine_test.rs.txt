@@ -37,7 +37,8 @@ fn live_bytes() -> usize { LIVE_BYTES.load(std::sync::atomic::Ordering::Relaxed)
 __SYNTHETIC_INPUT__
 
 // Hosts gained the info hash field after this pack was first published. The
-// harness writes these two items to match the crate it copied.
+// harness writes these two items to match the crate it copied: a host without
+// the field receives the hash the way it does in service, in `extra`.
 __INFO_HASH_SUPPORT__
 
 fn rss_kib() -> Option<u64> {
@@ -54,6 +55,7 @@ fn case_input(case: &Value) -> UserRuleInput {
     input.release.age_days=None; input.release.thumbs_up=None; input.release.thumbs_down=None;
     input.release.is_password_protected=None;
     set_info_hash(&mut input, case["info_hash"].as_str());
+    if let Some(announced)=case["extra_info_hash"].as_str() { input.release.extra.insert("info_hash".into(), Value::String(announced.to_owned())); }
     input.context.category=case["facet"].as_str().unwrap_or("anime").into();
     input.context.media_type=input.context.category.clone();
     input.context.is_anime=case["is_anime"].as_bool().unwrap_or(true);

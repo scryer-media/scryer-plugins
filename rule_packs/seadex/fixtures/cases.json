@@ -216,24 +216,21 @@
         "group": "Other",
         "score": 400,
         "code": "seadex_info_hash_best",
-        "info_hash": "1111111111111111111111111111111111111111",
-        "legacy_score": 0
+        "info_hash": "1111111111111111111111111111111111111111"
       },
       {
         "title": "Anything At All S01",
         "group": null,
         "score": 400,
         "code": "seadex_info_hash_best",
-        "info_hash": "1111111111111111111111111111111111111111",
-        "legacy_score": 0
+        "info_hash": "1111111111111111111111111111111111111111"
       },
       {
         "title": "Anything At All S01",
         "group": null,
         "score": 200,
         "code": "seadex_info_hash_listed",
-        "info_hash": "3333333333333333333333333333333333333333",
-        "legacy_score": 0
+        "info_hash": "3333333333333333333333333333333333333333"
       },
       {
         "title": "Anything At All S01",
@@ -254,29 +251,68 @@
         "group": "uba",
         "score": 400,
         "code": "seadex_info_hash_best",
-        "info_hash": "1111111111111111111111111111111111111111",
-        "legacy_score": 400
+        "info_hash": "1111111111111111111111111111111111111111"
       },
       {
         "title": "[Pair] Paired Story - 01.mkv",
         "group": "Pair",
         "score": 400,
         "code": "seadex_info_hash_best",
-        "info_hash": "1111111111111111111111111111111111111111",
-        "legacy_score": 200
+        "info_hash": "1111111111111111111111111111111111111111"
       },
       {
         "title": "[Hash] Split Level - 01.mkv",
         "group": "Hash",
         "score": 0,
-        "info_hash": "2222222222222222222222222222222222222222",
-        "legacy_score": 400
+        "info_hash": "2222222222222222222222222222222222222222"
       },
       {
         "title": "[Hash] Split Level - 01.mkv",
         "group": "Hash",
         "score": 400,
         "code": "seadex_strict_best"
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 0,
+        "extra_info_hash": "URN:BTIH:1111111111111111111111111111111111111111",
+        "legacy_score": 400
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 0,
+        "extra_info_hash": "  1111111111111111111111111111111111111111 ",
+        "legacy_score": 400
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 0,
+        "extra_info_hash": "111111111111111111111111111111111111111",
+        "legacy_score": 0
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 0,
+        "extra_info_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Hash] Split Level - 01.mkv",
+        "group": "Hash",
+        "score": 400,
+        "extra_info_hash": "urn:btih:2222222222222222222222222222222222222222",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Hash] Split Level - 01.mkv",
+        "group": "Hash",
+        "score": 400,
+        "extra_info_hash": "not a hash",
+        "legacy_score": 400
       },
       {
         "title": "[Hash] Split Level - 01.mkv",

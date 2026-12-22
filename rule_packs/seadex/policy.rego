@@ -82,12 +82,19 @@ score_entry["seadex_batch_listed"] := 200 if {
 
 # Hosts that predate the field have no such key and reject a direct reference to
 # it, so it is read through its section. There it reads as "", which is neither a
-# known hash nor a stated absence, and only the name rules above apply.
+# known hash nor a stated absence. Such a host passes the indexer's own value in
+# `extra` instead, in whatever spelling the indexer used.
 release_info_hash := object.get(input.release, "info_hash", "")
 
 known_info_hash := release_info_hash if {
     is_string(release_info_hash)
     release_info_hash != ""
+} else := legacy_info_hash if {
+    release_info_hash == ""
+    announced := object.get(object.get(input.release, "extra", {}), "info_hash", "")
+    is_string(announced)
+    legacy_info_hash := regex.replace(lower(trim_space(announced)), `^urn:btih:`, "")
+    regex.match(`^[0-9a-f]{40}$`, legacy_info_hash)
 }
 
 lacks_info_hash if {

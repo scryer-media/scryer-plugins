@@ -133,7 +133,7 @@ func fullEngineCases(tables Tables) []map[string]any {
 	}
 	hashes := keys(tables.InfoHash)
 	for i := 0; i < len(hashes); i += step(len(hashes), 300) {
-		cases = append(cases, map[string]any{"title": "Never Listed Fixture Galaxy S01", "group": "G", "info_hash": hashes[i], "score": tables.InfoHash[hashes[i]], "legacy_score": 0})
+		cases = append(cases, map[string]any{"title": "Never Listed Fixture Galaxy S01", "group": "G", "info_hash": hashes[i], "score": tables.InfoHash[hashes[i]]})
 	}
 	for i := 0; i < 100; i++ {
 		cases = append(cases, map[string]any{"title": "Never Listed Fixture Galaxy - 01v2 1080p-G", "group": "G", "score": 0})

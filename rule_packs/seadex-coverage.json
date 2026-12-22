@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.1.0",
+  "pack_version": "1.0.77",
   "snapshot_sha256": "c697a7c2eec9cede2b6c96376bdd61b326233da260e39c59f93e44c882a31965",
-  "converter_revision": "95dee1c69e68ae883beab56aab9097754a33cfe4b52c8f9771ef15ff7414b00c",
+  "converter_revision": "06f7e57005f0a7146b01b0f9ea7204ff7aa8bd3451abb98926fc1f2284cd865d",
   "included": [
     {
       "alias_sources": 0,
@@ -780657,8 +780657,8 @@
       },
       "direct_entries": 21460,
       "route_buckets": 262,
-      "source_bytes": 3148994,
-      "source_lines": 47381,
+      "source_bytes": 3149369,
+      "source_lines": 47388,
       "template_buckets": {
         "bucket_count": 262,
         "key_count": 6793,

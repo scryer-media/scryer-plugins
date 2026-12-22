@@ -159,7 +159,7 @@ func infoHashSupport(release string) string {
 	if regexp.MustCompile(`(?m)^\s*pub info_hash: Option<String>,`).MatchString(release) {
 		return "const HOST_HAS_INFO_HASH: bool = true;\nfn set_info_hash(input: &mut UserRuleInput, value: Option<&str>) { input.release.info_hash = value.map(str::to_owned); }"
 	}
-	return "const HOST_HAS_INFO_HASH: bool = false;\nfn set_info_hash(_: &mut UserRuleInput, _: Option<&str>) {}"
+	return "const HOST_HAS_INFO_HASH: bool = false;\nfn set_info_hash(input: &mut UserRuleInput, value: Option<&str>) { if let Some(value) = value { input.release.extra.insert(\"info_hash\".into(), serde_json::Value::String(value.to_owned())); } }"
 }
 
 // Compare exact package identities after Cargo prunes the copied workspace lock.

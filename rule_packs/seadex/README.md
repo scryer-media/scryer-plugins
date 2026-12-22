@@ -18,8 +18,8 @@ Run commands from this directory:
 
 ```sh
 go run . fetch --output snapshot.json.gz
-go run . generate --snapshot snapshot.json.gz --output-dir .. --pack-version 1.1.0
-go run . check --snapshot snapshot.json.gz --output-dir .. --pack-version 1.1.0
+go run . generate --snapshot snapshot.json.gz --output-dir .. --pack-version 1.0.77
+go run . check --snapshot snapshot.json.gz --output-dir .. --pack-version 1.0.77
 ```
 
 `fetch` retrieves every SeaDex page and writes a normalized snapshot. It
@@ -114,7 +114,8 @@ lists override keys whose release IDs no longer exist upstream.
 ## Matching and scoring
 
 The rule applies only to the `anime` facet and requires `input.context.is_anime`.
-It does not inspect protocol or `input.release.extra`.
+It does not inspect protocol. From `input.release.extra` it reads only
+`info_hash`, and only on a host whose rule input has no `info_hash` field.
 
 Info hash matching runs first. When the candidate's `info_hash` is one that
 SeaDex lists, that listing's level decides, whatever the title says. A hash
@@ -160,9 +161,13 @@ no bonus when releases with different files, levels or AniList entries share it,
 when a release without one file template shares it, or when a strict key equals
 it. Coverage reports these cases.
 
-A host whose rule input has no `info_hash` field runs strict and tolerant
-matching only. The policy reads the field through `input.release`, because such
-a host rejects a direct reference to a field it does not know.
+A host whose rule input has no `info_hash` field passes the indexer's own
+value as `input.release.extra.info_hash`. The policy lower-cases it, drops a
+`urn:btih:` prefix and uses it when 40 hex digits remain; any other value is
+ignored. Such a host never states that a release has no hash, so it runs info
+hash, strict and tolerant matching but not batch matching. The policy reads
+both fields through `input.release`, because such a host rejects a direct
+reference to a field it does not know.
 
 Samples, extras, trailers, non-video files and generic numeric-only names are
 excluded. Duplicate recommendations can
