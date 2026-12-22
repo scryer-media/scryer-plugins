@@ -1,0 +1,21 @@
+[package]
+name = "scryer-plugin-json"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "The one JSON decoder and encoder for Scryer plugins"
+publish = false
+
+[features]
+# Counting global allocator for measurement tests; dev-dependencies only.
+measure = []
+
+[dependencies]
+serde = "1"
+# The one JSON decoder and encoder.
+sonic-rs = "=0.5.12"
+# Legacy path only; see `legacy`.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
