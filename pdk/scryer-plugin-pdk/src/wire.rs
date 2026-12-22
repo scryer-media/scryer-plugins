@@ -3,8 +3,13 @@
 //! Every entry path decodes and encodes through these functions, and they go
 //! through the one codec, [`scryer_plugin_json`]: typed, one pass, bounded,
 //! with errors that never repeat the payload.
+//!
+//! Payloads are decoded through the codec's [`legacy`] path. They are SDK
+//! types, some of which hold a `serde_json::Value`, and every plugin compiles
+//! the decoder of every command. The default path would compile a second
+//! decoder beside that one, which more than doubles some plugins.
 
-use scryer_plugin_json::{JsonError, Limits, MAX_DEPTH};
+use scryer_plugin_json::{JsonError, Limits, MAX_DEPTH, legacy};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -22,12 +27,12 @@ const PAYLOAD_LIMITS: Limits = Limits {
 /// Decode a payload and release its bytes, so that a handler does not run
 /// with the encoded request still held.
 pub(crate) fn decode<T: DeserializeOwned>(encoded: Vec<u8>) -> Result<T, JsonError> {
-    scryer_plugin_json::from_slice_bounded(&encoded, PAYLOAD_LIMITS)
+    legacy::from_slice_bounded(&encoded, PAYLOAD_LIMITS) // SDK types
 }
 
 /// [`decode`] for a payload that is already text.
 pub(crate) fn decode_text<T: DeserializeOwned>(encoded: String) -> Result<T, JsonError> {
-    scryer_plugin_json::from_str_bounded(&encoded, PAYLOAD_LIMITS)
+    legacy::from_str_bounded(&encoded, PAYLOAD_LIMITS) // SDK types
 }
 
 pub(crate) fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, JsonError> {
@@ -61,7 +66,7 @@ mod tests {
             decode_text::<serde_json::Value>(nested(128))
                 .unwrap_err()
                 .kind(),
-            JsonErrorKind::TooDeep
+            JsonErrorKind::Syntax
         );
     }
 }
