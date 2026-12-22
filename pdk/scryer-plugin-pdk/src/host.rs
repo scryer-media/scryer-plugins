@@ -169,12 +169,85 @@ impl fmt::Display for HostCallError {
 
 impl std::error::Error for HostCallError {}
 
+/// Encode a request and release it, so that a large HTTP body is not held
+/// twice while the host runs the call.
+fn encode_request(request: PluginHostRequest) -> Result<Vec<u8>, HostCallError> {
+    match request {
+        PluginHostRequest::Http(mut http) => {
+            let body = std::mem::take(&mut http.body);
+            encode_http(http, &body)
+        }
+        request => encode_with_capacity(&request, 0),
+    }
+}
+
+/// Encode an HTTP request around a borrowed body. `request.body` is replaced.
+///
+/// The body is the last field, written as its length and its bytes. An empty
+/// one is a single zero, which the body takes the place of, so that it is
+/// copied once and in one piece.
+fn encode_http(mut request: PluginHttpRequest, body: &[u8]) -> Result<Vec<u8>, HostCallError> {
+    // Room for the method, the headers and the lengths besides.
+    let capacity = body.len() + request.url.len() + 1024;
+    request.body = Vec::new();
+    let mut encoded = encode_with_capacity(&PluginHostRequest::Http(request), capacity)?;
+    if encoded.pop() != Some(0) {
+        return Err(HostCallError::Encode(postcard::Error::SerdeSerCustom));
+    }
+    let mut length = body.len();
+    while length >= 0x80 {
+        encoded.push((length & 0x7f) as u8 | 0x80);
+        length >>= 7;
+    }
+    encoded.push(length as u8);
+    encoded.extend_from_slice(body);
+    Ok(encoded)
+}
+
+fn encode_with_capacity(
+    request: &PluginHostRequest,
+    capacity: usize,
+) -> Result<Vec<u8>, HostCallError> {
+    postcard::serialize_with_flavor(request, Reserved(Vec::with_capacity(capacity)))
+        .map_err(HostCallError::Encode)
+}
+
+/// A postcard output that starts with the room it is given.
+struct Reserved(Vec<u8>);
+
+impl postcard::ser_flavors::Flavor for Reserved {
+    type Output = Vec<u8>;
+
+    #[inline]
+    fn try_push(&mut self, byte: u8) -> postcard::Result<()> {
+        self.0.push(byte);
+        Ok(())
+    }
+
+    #[inline]
+    fn try_extend(&mut self, bytes: &[u8]) -> postcard::Result<()> {
+        self.0.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn finalize(self) -> postcard::Result<Vec<u8>> {
+        Ok(self.0)
+    }
+}
+
 /// Invoke a typed host service. Most plugins should prefer the specific
 /// convenience functions below, which also verify the response operation.
 pub fn call(request: PluginHostRequest) -> Result<PluginHostResponse, HostCallError> {
     let host_call = installed_host_call().ok_or(HostCallError::Unavailable)?;
-    let encoded = postcard::to_allocvec(&request).map_err(HostCallError::Encode)?;
+    call_encoded(host_call, encode_request(request)?)
+}
+
+fn call_encoded(
+    host_call: HostCall,
+    encoded: Vec<u8>,
+) -> Result<PluginHostResponse, HostCallError> {
     let response = host_call(&encoded).map_err(HostCallError::Transport)?;
+    drop(encoded);
     if response.len() > MAX_RESPONSE_BYTES {
         return Err(HostCallError::ResponseTooLarge(response.len()));
     }
@@ -225,7 +298,22 @@ pub fn state_delete(key: impl Into<String>) -> Result<bool, HostCallError> {
 }
 
 pub fn http(request: PluginHttpRequest) -> Result<PluginHttpResponse, HostCallError> {
-    match call(PluginHostRequest::Http(request))? {
+    http_response(call(PluginHostRequest::Http(request))?)
+}
+
+/// [`http`] with a body the caller keeps. It is encoded from where it is, so a
+/// request that may be sent again needs no copy of it. `request.body` is
+/// ignored.
+pub fn http_with_body(
+    request: PluginHttpRequest,
+    body: &[u8],
+) -> Result<PluginHttpResponse, HostCallError> {
+    let host_call = installed_host_call().ok_or(HostCallError::Unavailable)?;
+    http_response(call_encoded(host_call, encode_http(request, body)?)?)
+}
+
+fn http_response(response: PluginHostResponse) -> Result<PluginHttpResponse, HostCallError> {
+    match response {
         PluginHostResponse::Http(result) => result_value(result),
         _ => Err(HostCallError::UnexpectedResponse("http")),
     }
@@ -323,6 +411,80 @@ mod tests {
 
     fn clear_host_call() {
         *HOST_CALL.write().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    #[test]
+    fn a_large_body_is_encoded_into_one_buffer() {
+        let body = vec![7_u8; 1024 * 1024];
+        let encoded = encode_request(PluginHostRequest::Http(PluginHttpRequest {
+            url: "https://example.invalid".to_string(),
+            method: Some("POST".to_string()),
+            headers: Default::default(),
+            body: body.clone(),
+        }))
+        .expect("the request encodes");
+        assert!(encoded.capacity() <= body.len() + 2 * 1024);
+        assert!(encoded.ends_with(&body));
+        let decoded: PluginHostRequest = postcard::from_bytes(&encoded).expect("it decodes");
+        let PluginHostRequest::Http(decoded) = decoded else {
+            panic!("another operation was decoded");
+        };
+        assert_eq!(decoded.url, "https://example.invalid");
+        assert_eq!(decoded.body, body);
+    }
+
+    /// The host reads what `postcard` writes, at every size of the length.
+    #[test]
+    fn a_body_is_written_as_postcard_writes_it() {
+        for length in [0, 1, 127, 128, 16_383, 16_384, 2_097_152] {
+            let request = PluginHttpRequest {
+                url: "https://example.invalid".to_string(),
+                method: Some("POST".to_string()),
+                headers: [("X-Test".to_string(), "one".to_string())].into(),
+                body: (0..length).map(|index| (index % 251) as u8).collect(),
+            };
+            let written = postcard::to_allocvec(&PluginHostRequest::Http(request.clone())).unwrap();
+            let body = request.body.clone();
+            assert!(encode_http(request.clone(), &body).unwrap() == written);
+            assert!(encode_request(PluginHostRequest::Http(request)).unwrap() == written);
+        }
+    }
+
+    #[test]
+    fn a_borrowed_body_can_be_sent_again() {
+        static BODIES: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+        let _guard = lock_registry();
+
+        fn transport(request: &[u8]) -> Result<Vec<u8>, HostTransportError> {
+            let request: PluginHostRequest =
+                postcard::from_bytes(request).map_err(|_| HostTransportError::InvalidRequest)?;
+            let PluginHostRequest::Http(request) = request else {
+                return Err(HostTransportError::InvalidRequest);
+            };
+            BODIES.lock().unwrap().push(request.body);
+            let response = PluginHostResponse::Http(PluginResult::Ok(PluginHttpResponse {
+                status: 409,
+                headers: Default::default(),
+                body: b"again".to_vec(),
+            }));
+            postcard::to_allocvec(&response).map_err(|_| HostTransportError::Failed)
+        }
+
+        install_host_call(transport);
+        let request = crate::HttpRequest::new("https://example.invalid").with_method("POST");
+        let body = b"payload".to_vec();
+        for _ in 0..2 {
+            let response = crate::http::request_with_body(&request, &body).unwrap();
+            assert_eq!(response.status_code(), 409);
+            assert_eq!(response.body_bytes(), b"again");
+        }
+        crate::http::request(&request, Some(body)).unwrap();
+        assert_eq!(
+            *BODIES.lock().unwrap(),
+            [b"payload", b"payload", b"payload"]
+        );
+
+        clear_host_call();
     }
 
     #[test]

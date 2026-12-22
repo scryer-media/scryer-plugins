@@ -430,10 +430,12 @@ pub fn provider_profile_bytes() -> Option<Vec<u8>> {
 /// Decode the host-resolved provider profile through the SDK's stable runtime
 /// model. Catalog-only provenance and setup metadata do not cross the
 /// component boundary.
-pub fn provider_profile() -> Result<Option<PluginProviderProfile>, serde_json::Error> {
-    provider_profile_bytes()
-        .map(|encoded| serde_json::from_slice(&encoded))
-        .transpose()
+pub fn provider_profile() -> Result<Option<PluginProviderProfile>, crate::JsonError> {
+    provider_profile_bytes().map(decode_profile).transpose()
+}
+
+fn decode_profile(encoded: Vec<u8>) -> Result<PluginProviderProfile, crate::JsonError> {
+    crate::wire::decode(encoded)
 }
 
 /// Read one plugin-owned state value.
@@ -535,16 +537,34 @@ impl StartRateGate {
     }
 
     /// Wait until this request may begin according to the plugin's policy.
+    ///
+    /// A host that keeps refusing to record the start is reported as a delay
+    /// of one interval, with a warning in the log.
+    /// [`wait_for_start`](Self::wait_for_start) tells the two apart.
     pub async fn acquire(&self) -> Result<(), DeadlineExceeded> {
-        loop {
+        self.wait_for_start().await.map_err(|error| match error {
+            StartRateError::DeadlineExceeded(wait) => wait,
+            StartRateError::StateWriteRefused(refused) => {
+                log(crate::log::LogLevel::Warn, refused.to_string());
+                DeadlineExceeded {
+                    retry_after_ms: self.interval_ms,
+                }
+            }
+        })
+    }
+
+    /// Wait until this request may begin, naming the reason when it may not.
+    pub async fn wait_for_start(&self) -> Result<(), StartRateError> {
+        let mut refused = 0;
+        while refused < STATE_WRITE_ATTEMPTS {
             let expected = state_get(&self.state_key);
             let previous = expected
                 .as_deref()
                 .and_then(|value| value.try_into().ok().map(u64::from_le_bytes));
             let now = monotonic_now_ms();
-            let eligible_at = previous
-                .unwrap_or(now.saturating_sub(self.interval_ms))
-                .saturating_add(self.interval_ms);
+            // Nothing stored, or nothing readable: no start to keep apart from.
+            let eligible_at =
+                previous.map_or(now, |previous| previous.saturating_add(self.interval_ms));
             if eligible_at > now {
                 sleep_until_deadline(eligible_at.saturating_sub(now)).await?;
                 continue;
@@ -552,15 +572,129 @@ impl StartRateGate {
             if state_cas(&self.state_key, expected, Some(now.to_le_bytes().to_vec())) {
                 return Ok(());
             }
+            refused += 1;
+        }
+        Err(StateWriteRefused { attempts: refused }.into())
+    }
+}
+
+/// How often a gate offers a new value to the host before it gives up. A
+/// write is refused when another request changed the value in between, so a
+/// refusal that lasts this long is not contention.
+pub const STATE_WRITE_ATTEMPTS: u32 = 64;
+
+/// The host refused to record a gate's new value every time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StateWriteRefused {
+    pub attempts: u32,
+}
+
+impl fmt::Display for StateWriteRefused {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "the host refused to record the pacing state {} times",
+            self.attempts
+        )
+    }
+}
+
+impl std::error::Error for StateWriteRefused {}
+
+/// Replace one state value with what `next` makes of it, starting over when
+/// another request changed it in between.
+fn update_state<E: From<StateWriteRefused>>(
+    key: &str,
+    mut next: impl FnMut(Option<&[u8]>) -> Result<Vec<u8>, E>,
+) -> Result<(), E> {
+    for _ in 0..STATE_WRITE_ATTEMPTS {
+        let expected = state_get(key);
+        let replacement = next(expected.as_deref())?;
+        if state_cas(key, expected, Some(replacement)) {
+            return Ok(());
+        }
+    }
+    Err(StateWriteRefused {
+        attempts: STATE_WRITE_ATTEMPTS,
+    }
+    .into())
+}
+
+/// Why [`StartRateGate::wait_for_start`] did not admit a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartRateError {
+    /// The next start lies past the operation's deadline.
+    DeadlineExceeded(DeadlineExceeded),
+    /// The host refused to record the start every time.
+    StateWriteRefused(StateWriteRefused),
+}
+
+impl From<StateWriteRefused> for StartRateError {
+    fn from(refused: StateWriteRefused) -> Self {
+        Self::StateWriteRefused(refused)
+    }
+}
+
+impl From<DeadlineExceeded> for StartRateError {
+    fn from(wait: DeadlineExceeded) -> Self {
+        Self::DeadlineExceeded(wait)
+    }
+}
+
+impl fmt::Display for StartRateError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DeadlineExceeded(wait) => write!(
+                formatter,
+                "the next request may start in {} ms, past the operation deadline",
+                wait.retry_after_ms
+            ),
+            Self::StateWriteRefused(refused) => refused.fmt(formatter),
         }
     }
 }
+
+impl std::error::Error for StartRateError {}
 
 /// The result when a plugin-owned fixed-window quota cannot admit work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuotaExhausted {
     pub retry_after_ms: u64,
 }
+
+/// Why [`WindowQuota::try_reserve`] did not admit work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuotaError {
+    /// The current window has no room for it.
+    Exhausted(QuotaExhausted),
+    /// The host refused to record the reservation every time.
+    StateWriteRefused(StateWriteRefused),
+}
+
+impl From<StateWriteRefused> for QuotaError {
+    fn from(refused: StateWriteRefused) -> Self {
+        Self::StateWriteRefused(refused)
+    }
+}
+
+impl fmt::Display for QuotaError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Exhausted(exhausted) => write!(
+                formatter,
+                "the quota is used up for the next {} ms",
+                exhausted.retry_after_ms
+            ),
+            Self::StateWriteRefused(refused) => refused.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for QuotaError {}
+
+/// The longest [`WindowQuota::reserve`] asks a caller to wait when the host
+/// refuses to record a reservation. The window itself may last a day.
+const QUOTA_WRITE_RETRY_MS: u64 = 60_000;
 
 /// A plugin-owned quota window backed by component instance state.
 #[derive(Clone, Debug)]
@@ -600,23 +734,26 @@ impl CooldownGate {
     }
 
     /// Extend the shared cooldown without shortening a longer concurrent one.
+    ///
+    /// A host that keeps refusing to record it leaves the cooldown as it was,
+    /// with a warning in the log. [`try_defer_for`](Self::try_defer_for)
+    /// reports that to the caller.
     pub fn defer_for(&self, duration_ms: u64) {
+        if let Err(refused) = self.try_defer_for(duration_ms) {
+            log(crate::log::LogLevel::Warn, refused.to_string());
+        }
+    }
+
+    /// [`defer_for`](Self::defer_for), reporting a cooldown the host refused
+    /// to record.
+    pub fn try_defer_for(&self, duration_ms: u64) -> Result<(), StateWriteRefused> {
         let requested_until = monotonic_now_ms().saturating_add(duration_ms);
-        loop {
-            let expected = state_get(&self.state_key);
-            let existing_until = expected
-                .as_deref()
+        update_state(&self.state_key, |stored| {
+            let existing_until = stored
                 .and_then(|value| value.try_into().ok().map(u64::from_le_bytes))
                 .unwrap_or_default();
-            let replacement = existing_until.max(requested_until);
-            if state_cas(
-                &self.state_key,
-                expected,
-                Some(replacement.to_le_bytes().to_vec()),
-            ) {
-                return;
-            }
-        }
+            Ok(existing_until.max(requested_until).to_le_bytes().to_vec())
+        })
     }
 }
 
@@ -631,27 +768,44 @@ impl WindowQuota {
 
     /// Atomically reserve `uses` requests or report when the current window
     /// ends. A zero limit is intentionally never admitted.
+    ///
+    /// A host that keeps refusing to record the reservation admits nothing: it
+    /// is reported as a wait of at most one minute, with a warning in the log.
+    /// [`try_reserve`](Self::try_reserve) tells the two apart.
     pub fn reserve(&self, uses: u32) -> Result<(), QuotaExhausted> {
-        loop {
-            let expected = state_get(&self.state_key);
+        self.try_reserve(uses).map_err(|error| match error {
+            QuotaError::Exhausted(exhausted) => exhausted,
+            QuotaError::StateWriteRefused(refused) => {
+                log(crate::log::LogLevel::Warn, refused.to_string());
+                QuotaExhausted {
+                    retry_after_ms: self
+                        .window_remaining_ms(wall_now_ms())
+                        .min(QUOTA_WRITE_RETRY_MS),
+                }
+            }
+        })
+    }
+
+    /// Reserve `uses` requests, naming the reason when they are not admitted.
+    pub fn try_reserve(&self, uses: u32) -> Result<(), QuotaError> {
+        update_state(&self.state_key, |stored| {
             // Provider quota windows normally reset against wall-clock
             // boundaries; rate gates and cooldowns remain monotonic.
             let now = wall_now_ms();
             let bucket = now / self.window_ms;
-            let (stored_bucket, used) = expected
-                .as_deref()
-                .and_then(decode_quota_state)
-                .unwrap_or((bucket, 0));
+            let (stored_bucket, used) = stored.and_then(decode_quota_state).unwrap_or((bucket, 0));
             let used = if stored_bucket == bucket { used } else { 0 };
             if uses > self.limit.saturating_sub(used) {
-                let retry_after_ms = self.window_ms.saturating_sub(now % self.window_ms).max(1);
-                return Err(QuotaExhausted { retry_after_ms });
+                return Err(QuotaError::Exhausted(QuotaExhausted {
+                    retry_after_ms: self.window_remaining_ms(now),
+                }));
             }
-            let replacement = encode_quota_state(bucket, used.saturating_add(uses));
-            if state_cas(&self.state_key, expected, Some(replacement)) {
-                return Ok(());
-            }
-        }
+            Ok(encode_quota_state(bucket, used.saturating_add(uses)))
+        })
+    }
+
+    fn window_remaining_ms(&self, now: u64) -> u64 {
+        self.window_ms.saturating_sub(now % self.window_ms).max(1)
     }
 }
 
@@ -667,4 +821,335 @@ fn encode_quota_state(bucket: u64, used: u32) -> Vec<u8> {
     value.extend_from_slice(&bucket.to_le_bytes());
     value.extend_from_slice(&used.to_le_bytes());
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Mutex, MutexGuard};
+    use std::task::{Context, Poll, Waker};
+
+    use super::*;
+
+    /// A host with one state value and a clock that only [`HostRuntime::sleep`]
+    /// moves.
+    struct FakeHost {
+        now: Mutex<u64>,
+        deadline: u64,
+        state: Mutex<Option<Vec<u8>>>,
+        sleeps: Mutex<Vec<u64>>,
+        /// How many writes to refuse before accepting one.
+        refusals: Mutex<u32>,
+        writes: Mutex<u32>,
+        warnings: Mutex<u32>,
+    }
+
+    impl HostRuntime for FakeHost {
+        fn http_fields(
+            &self,
+            _: PluginHttpRequest,
+        ) -> BoxFuture<'_, Result<PluginHttpFieldsResponse, HostError>> {
+            Box::pin(std::future::ready(Err(HostError::Transport)))
+        }
+
+        fn sleep(&self, duration_ms: u64) -> BoxFuture<'_, ()> {
+            *self.now.lock().unwrap() += duration_ms;
+            self.sleeps.lock().unwrap().push(duration_ms);
+            Box::pin(std::future::ready(()))
+        }
+
+        fn monotonic_now_ms(&self) -> u64 {
+            *self.now.lock().unwrap()
+        }
+
+        fn operation_deadline_monotonic_ms(&self) -> u64 {
+            self.deadline
+        }
+
+        fn wall_now_ms(&self) -> u64 {
+            *self.now.lock().unwrap()
+        }
+
+        fn config_get(&self, _: &str) -> Option<String> {
+            None
+        }
+
+        fn provider_profile_bytes(&self) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn state_get(&self, _: &str) -> Option<Vec<u8>> {
+            self.state.lock().unwrap().clone()
+        }
+
+        fn state_cas(&self, _: &str, expected: Option<&[u8]>, replacement: Option<&[u8]>) -> bool {
+            *self.writes.lock().unwrap() += 1;
+            let mut refusals = self.refusals.lock().unwrap();
+            if *refusals > 0 {
+                *refusals -= 1;
+                return false;
+            }
+            let mut state = self.state.lock().unwrap();
+            if state.as_deref() != expected {
+                return false;
+            }
+            *state = replacement.map(<[u8]>::to_vec);
+            true
+        }
+
+        fn log(&self, level: crate::log::LogLevel, _: &str) {
+            if matches!(level, crate::log::LogLevel::Warn) {
+                *self.warnings.lock().unwrap() += 1;
+            }
+        }
+    }
+
+    /// Install a host for one test. The registry is shared by the process, so
+    /// the guard keeps two such tests from running at once.
+    fn install(
+        now: u64,
+        deadline: u64,
+        state: Option<Vec<u8>>,
+    ) -> (&'static FakeHost, MutexGuard<'static, ()>) {
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+        let host: &'static FakeHost = Box::leak(Box::new(FakeHost {
+            now: Mutex::new(now),
+            deadline,
+            state: Mutex::new(state),
+            sleeps: Mutex::new(Vec::new()),
+            refusals: Mutex::new(0),
+            writes: Mutex::new(0),
+            warnings: Mutex::new(0),
+        }));
+        install_host_runtime(host);
+        (host, guard)
+    }
+
+    /// Every future of [`FakeHost`] is ready at once.
+    fn ready<F: Future>(future: F) -> F::Output {
+        match std::pin::pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(output) => output,
+            Poll::Pending => panic!("the future waits on something the fake host never does"),
+        }
+    }
+
+    #[test]
+    fn the_first_start_does_not_wait_and_the_next_keeps_the_interval() {
+        // The clock starts near zero when the host creates the instance, so
+        // the first request always arrives inside one interval of it.
+        let (host, _guard) = install(100, 60_000, None);
+        let gate = StartRateGate::new("gate", 1, 2_000);
+
+        assert_eq!(ready(gate.acquire()), Ok(()));
+        assert_eq!(host.monotonic_now_ms(), 100);
+        assert!(host.sleeps.lock().unwrap().is_empty());
+        assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
+
+        assert_eq!(ready(gate.acquire()), Ok(()));
+        assert_eq!(*host.sleeps.lock().unwrap(), [2_000]);
+        assert_eq!(
+            host.state_get("gate"),
+            Some(2_100_u64.to_le_bytes().to_vec())
+        );
+    }
+
+    #[test]
+    fn a_stored_start_from_a_released_build_is_honoured() {
+        let (host, _guard) = install(1_500, 60_000, Some(vec![0xE8, 3, 0, 0, 0, 0, 0, 0]));
+        assert_eq!(
+            ready(StartRateGate::new("gate", 1, 2_000).acquire()),
+            Ok(())
+        );
+        assert_eq!(*host.sleeps.lock().unwrap(), [1_500]);
+        assert_eq!(host.monotonic_now_ms(), 3_000);
+    }
+
+    #[test]
+    fn an_unreadable_stored_start_counts_as_none() {
+        let (host, _guard) = install(100, 60_000, Some(vec![1, 2, 3]));
+        assert_eq!(
+            ready(StartRateGate::new("gate", 1, 2_000).acquire()),
+            Ok(())
+        );
+        assert!(host.sleeps.lock().unwrap().is_empty());
+        assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
+    }
+
+    #[test]
+    fn a_start_the_host_keeps_refusing_ends_after_64_writes() {
+        let gate = StartRateGate::new("gate", 1, 2_000);
+        let (host, _guard) = install(100, 60_000, None);
+
+        *host.refusals.lock().unwrap() = u32::MAX;
+        assert_eq!(
+            ready(gate.wait_for_start()),
+            Err(StartRateError::StateWriteRefused(StateWriteRefused {
+                attempts: 64
+            }))
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 64);
+        assert_eq!(host.monotonic_now_ms(), 100);
+
+        assert_eq!(
+            ready(gate.acquire()),
+            Err(DeadlineExceeded {
+                retry_after_ms: 2_000
+            })
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 128);
+    }
+
+    #[test]
+    fn a_start_refused_63_times_is_still_admitted() {
+        let (host, _guard) = install(100, 60_000, None);
+        *host.refusals.lock().unwrap() = 63;
+        assert_eq!(
+            ready(StartRateGate::new("gate", 1, 2_000).wait_for_start()),
+            Ok(())
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 64);
+        assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
+    }
+
+    #[test]
+    fn a_start_past_the_deadline_is_deferred_without_waiting() {
+        let (host, _guard) = install(1_500, 2_000, Some(1_000_u64.to_le_bytes().to_vec()));
+        assert_eq!(
+            ready(StartRateGate::new("gate", 1, 2_000).acquire()),
+            Err(DeadlineExceeded {
+                retry_after_ms: 1_500
+            })
+        );
+        assert!(host.sleeps.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_cooldown_is_extended_and_never_shortened() {
+        let (host, _guard) = install(100, 60_000, None);
+        let gate = CooldownGate::new("cooldown");
+        gate.defer_for(5_000);
+        gate.defer_for(1_000);
+        assert_eq!(
+            host.state_get("cooldown"),
+            Some(5_100_u64.to_le_bytes().to_vec())
+        );
+        assert_eq!(ready(gate.wait()), Ok(()));
+        assert_eq!(*host.sleeps.lock().unwrap(), [5_000]);
+    }
+
+    #[test]
+    fn a_cooldown_the_host_keeps_refusing_ends_after_64_writes() {
+        let (host, _guard) = install(100, 60_000, None);
+        let gate = CooldownGate::new("cooldown");
+
+        *host.refusals.lock().unwrap() = u32::MAX;
+        assert_eq!(
+            gate.try_defer_for(5_000),
+            Err(StateWriteRefused { attempts: 64 })
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 64);
+
+        gate.defer_for(5_000);
+        assert_eq!(*host.writes.lock().unwrap(), 128);
+        assert_eq!(*host.warnings.lock().unwrap(), 1);
+        assert_eq!(host.state_get("cooldown"), None);
+    }
+
+    #[test]
+    fn a_cooldown_refused_63_times_is_still_recorded() {
+        let (host, _guard) = install(100, 60_000, None);
+        *host.refusals.lock().unwrap() = 63;
+        assert_eq!(CooldownGate::new("cooldown").try_defer_for(5_000), Ok(()));
+        assert_eq!(*host.writes.lock().unwrap(), 64);
+        assert_eq!(
+            host.state_get("cooldown"),
+            Some(5_100_u64.to_le_bytes().to_vec())
+        );
+    }
+
+    #[test]
+    fn a_quota_admits_up_to_its_limit_in_each_window() {
+        let (host, _guard) = install(1_500, 60_000, None);
+        let quota = WindowQuota::new("quota", 3, 1_000);
+        assert_eq!(quota.reserve(2), Ok(()));
+        assert_eq!(
+            quota.reserve(2),
+            Err(QuotaExhausted {
+                retry_after_ms: 500
+            })
+        );
+        assert_eq!(quota.reserve(1), Ok(()));
+        *host.now.lock().unwrap() = 2_000;
+        assert_eq!(quota.reserve(3), Ok(()));
+    }
+
+    #[test]
+    fn a_reservation_the_host_keeps_refusing_ends_after_64_writes() {
+        const DAY_MS: u64 = 86_400_000;
+        let (host, _guard) = install(100, 60_000, None);
+        *host.refusals.lock().unwrap() = u32::MAX;
+
+        let daily = WindowQuota::new("quota", 3, DAY_MS);
+        assert_eq!(
+            daily.try_reserve(1),
+            Err(QuotaError::StateWriteRefused(StateWriteRefused {
+                attempts: 64
+            }))
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 64);
+        assert_eq!(
+            daily.reserve(1),
+            Err(QuotaExhausted {
+                retry_after_ms: 60_000
+            })
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 128);
+        assert_eq!(*host.warnings.lock().unwrap(), 1);
+
+        // The window ends sooner than that.
+        assert_eq!(
+            WindowQuota::new("quota", 3, 1_000).reserve(1),
+            Err(QuotaExhausted {
+                retry_after_ms: 900
+            })
+        );
+    }
+
+    #[test]
+    fn a_reservation_refused_63_times_is_counted_once() {
+        let (host, _guard) = install(100, 60_000, None);
+        *host.refusals.lock().unwrap() = 63;
+        let quota = WindowQuota::new("quota", 3, 1_000);
+        assert_eq!(quota.try_reserve(2), Ok(()));
+        assert_eq!(*host.writes.lock().unwrap(), 64);
+        assert_eq!(quota.reserve(1), Ok(()));
+        assert_eq!(
+            quota.try_reserve(1),
+            Err(QuotaError::Exhausted(QuotaExhausted {
+                retry_after_ms: 900
+            }))
+        );
+    }
+
+    #[test]
+    fn a_provider_profile_reads_the_bytes_a_host_sends() {
+        let encoded = br#"{"kind":"newznab","profile":{"profile_id":"example","canonical_base_url":"https://indexer.invalid","api_path":"/api","api_key_parameter":"apikey","request_interval_ms":2000,"daily_limit":100,"retry_default_ms":1000,"retry_max_ms":60000,"retry_max_attempts":3,"retry_total_budget_ms":120000,"page_size":100,"default_request_parameters":{"extended":"1"},"response_attribute_mappings":[{"provider_names":["up"],"canonical_field":"thumbs_up","value_kind":"integer"}],"added_later":true}}"#;
+        let PluginProviderProfile::Newznab(profile) = decode_profile(encoded.to_vec()).unwrap();
+        assert_eq!(profile.profile_id, "example");
+        assert_eq!(profile.request_interval_ms, 2_000);
+        assert_eq!(
+            (profile.hourly_limit, profile.daily_limit),
+            (None, Some(100))
+        );
+        assert_eq!(profile.default_request_parameters["extended"], "1");
+        assert_eq!(
+            profile.response_attribute_mappings[0].provider_names,
+            ["up"]
+        );
+
+        assert_eq!(
+            decode_profile(b"{\"kind\":".to_vec()).unwrap_err().kind(),
+            crate::JsonErrorKind::UnexpectedEnd
+        );
+    }
 }

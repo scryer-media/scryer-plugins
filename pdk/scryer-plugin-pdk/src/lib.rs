@@ -50,6 +50,22 @@
 //! `min_scryer_version = "0.21.21"`. SDK 3.18 also added
 //! `PluginDownloadItem::added_at`, which every struct literal must now set.
 //!
+//! ### What 0.9 changed
+//!
+//! [`json`] is the one JSON decoder and encoder: typed, bounded, with errors
+//! that never repeat the input. The PDK reads and writes its own JSON through
+//! it; the bytes that cross to and from Scryer, and stored state, are
+//! unchanged.
+//! [`runtime::provider_profile`] reports a [`JsonError`] instead of a
+//! `serde_json::Error`, and [`HttpResponse::json`] and [`var::get`] carry a
+//! [`JsonError`], which never repeats the input. [`HttpResponse`] lends its
+//! body through [`HttpResponse::body_bytes`] and hands it over through
+//! [`HttpResponse::into_body`], so neither needs a copy.
+//!
+//! [`runtime::StartRateGate`] admits the first request at once. It,
+//! [`runtime::CooldownGate`] and [`runtime::WindowQuota`] stop after
+//! [`runtime::STATE_WRITE_ATTEMPTS`] refused state writes.
+//!
 //! ## What this crate is (and is not)
 //!
 //! This crate serves **Scryer's plugin contract**. It is intentionally *not* a
@@ -115,17 +131,22 @@ pub mod error;
 pub mod family;
 pub mod host;
 mod host_api;
+pub mod json;
 pub mod log;
 pub mod runtime;
+mod wire;
 
 pub use download_client_bridge::{
-    LegacyDownloadClientFunctions, bridge_download_client_command,
-    legacy_download_client_descriptor,
+    DownloadClientFunctions, ListRecentCompleted, ScopedDownloadListings, ScopedListResult,
+    bridge_download_client_command,
 };
 pub use error::{
     PluginErrorBuilder, PluginResultExt, check_http_status, codes, plugin_error, to_plugin_result,
 };
 pub use host_api::{Error, FnResult, HttpRequest, HttpResponse, config, http, var};
+/// What [`HttpResponse::json`], [`var`] and [`runtime::provider_profile`]
+/// report for JSON that cannot be read.
+pub use json::{JsonError, JsonErrorKind};
 pub use scryer_plugin_sdk::{
     DynamicConfigFieldsCapability, PluginError, PluginErrorCode, PluginErrorDetails, PluginResult,
 };

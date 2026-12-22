@@ -223,8 +223,8 @@ impl From<PluginErrorBuilder> for crate::Error {
 /// use scryer_plugin_pdk::error::{codes, PluginResultExt};
 /// use scryer_plugin_pdk::FnResult;
 ///
-/// fn parse(body: &str) -> FnResult<serde_json::Value> {
-///     serde_json::from_str(body)
+/// fn parse(body: &str) -> FnResult<u16> {
+///     body.parse::<u16>()
 ///         .or_plugin_error(codes::INVALID_RESPONSE, "the service answered with something unreadable")
 /// }
 /// # assert!(parse("{").is_err());
@@ -432,7 +432,7 @@ fn from_host_service(service: &PluginError, debug: String) -> PluginError {
     if let Some(socket) = service
         .debug_message
         .as_deref()
-        .and_then(|message| serde_json::from_str::<SocketError>(message).ok())
+        .and_then(|message| crate::json::from_str::<SocketError>(message).ok())
     {
         let builder = match socket.code {
             SocketErrorCode::TlsVerificationFailed | SocketErrorCode::StartTlsFailed => {

@@ -4474,9 +4474,93 @@ fn run_ci_direct_json_guard(ctx: &TaskContext) -> Result<()> {
     Ok(())
 }
 
+/// Sites in the PDK that must name `serde_json` or `sonic_rs` because an SDK
+/// type leaves no other way: file under `pdk/scryer-plugin-pdk/src`, the exact
+/// trimmed line, and the reason. Empty on purpose: SDK types that hold a
+/// `serde_json::Value` are still read and written by the codec.
+const PDK_JSON_EXEMPTIONS: &[(&str, &str, &str)] = &[];
+
+/// PDK code outside tests that names a JSON library instead of going through
+/// the codec, `src/json`, the one place that may.
+fn pdk_json_guard_violations(
+    repo_root: &Path,
+    exemptions: &[(&str, &str, &str)],
+) -> Result<Vec<String>> {
+    let source_dir = repo_root.join("pdk/scryer-plugin-pdk/src");
+    let mut pending = vec![source_dir.clone()];
+    let mut files = Vec::new();
+    while let Some(dir) = pending.pop() {
+        for entry in
+            fs::read_dir(&dir).with_context(|| format!("failed to read {}", dir.display()))?
+        {
+            let path = entry?.path();
+            if path == source_dir.join("json") {
+                continue;
+            }
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().and_then(OsStr::to_str) == Some("rs") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+
+    let mut violations = Vec::new();
+    for path in files {
+        let contents = fs::read_to_string(&path)
+            .with_context(|| format!("failed to read {}", path.display()))?;
+        let file = path
+            .strip_prefix(&source_dir)
+            .with_context(|| format!("{} is outside the PDK", path.display()))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let mut after_cfg_test = false;
+        let mut in_tests = false;
+        for (index, line) in contents.lines().enumerate() {
+            if in_tests {
+                // rustfmt closes a top-level module in the first column.
+                in_tests = line != "}";
+                continue;
+            }
+            if after_cfg_test && line.starts_with("mod ") && line.ends_with('{') {
+                in_tests = true;
+                after_cfg_test = false;
+                continue;
+            }
+            after_cfg_test = line == "#[cfg(test)]";
+            let code = line.trim();
+            if code.starts_with("//")
+                || !(code.contains("serde_json") || code.contains("sonic_rs"))
+                || exemptions
+                    .iter()
+                    .any(|(exempt, text, _)| *exempt == file && *text == code)
+            {
+                continue;
+            }
+            violations.push(format!(
+                "pdk/scryer-plugin-pdk/src/{file}:{} names a JSON library; use crate::json",
+                index + 1
+            ));
+        }
+    }
+    Ok(violations)
+}
+
+fn run_ci_pdk_json_guard(ctx: &TaskContext) -> Result<()> {
+    step("Checking that the PDK reads and writes JSON through its codec");
+    let violations = pdk_json_guard_violations(&ctx.repo_root, PDK_JSON_EXEMPTIONS)?;
+    if !violations.is_empty() {
+        bail!("PDK JSON guard failed:\n{}", violations.join("\n"));
+    }
+    ok("PDK JSON guard passed");
+    Ok(())
+}
+
 fn run_ci_strict(ctx: &TaskContext, scope: &CiScopeArgs) -> Result<()> {
     run_ci_retired_catalog_v2_guard(ctx)?;
     run_ci_direct_json_guard(ctx)?;
+    run_ci_pdk_json_guard(ctx)?;
     run_ci_fmt_check(ctx, scope)?;
     run_ci_audit(ctx, scope)?;
     run_ci_strict_clippy(ctx, scope)?;
@@ -4625,6 +4709,8 @@ fn run_pdk_release(ctx: &TaskContext, args: PdkReleaseArgs) -> Result<()> {
         }
     }
     ok(format!("Branch {branch}; signed HEAD {head}; tag {tag}"));
+
+    run_ci_pdk_json_guard(ctx)?;
 
     step("Checking PDK formatting");
     let mut fmt = repo_cargo_command_in(ctx, pdk_dir)?;
@@ -9742,6 +9828,65 @@ mod tests {
 
         assert_eq!(violations.len(), 1);
         assert!(violations[0].contains("prepare-v2"));
+    }
+
+    #[test]
+    fn the_pdk_names_no_json_library_outside_tests() {
+        assert_eq!(
+            pdk_json_guard_violations(&repo_root(), PDK_JSON_EXEMPTIONS).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn pdk_json_guard_reports_code_and_skips_tests_comments_and_exemptions() {
+        let repo = tempfile::tempdir().expect("create temp repo");
+        let source = repo.path().join("pdk/scryer-plugin-pdk/src");
+        fs::create_dir_all(source.join("nested")).expect("create source dir");
+        fs::write(
+            source.join("lib.rs"),
+            "//! serde_json in a comment\n\
+             use serde_json::Value;\n\
+             #[cfg(test)]\n\
+             mod tests {\n    use serde_json::json;\n}\n\
+             type Kept = serde_json::Map;\n",
+        )
+        .expect("write source");
+        fs::write(
+            source.join("nested/a.rs"),
+            "fn a() { sonic_rs::to_vec(&1); }\n",
+        )
+        .expect("write nested source");
+
+        fs::create_dir_all(source.join("json")).expect("create codec dir");
+        fs::write(source.join("json/mod.rs"), "use sonic_rs::Value;\n").expect("write codec");
+
+        let found = |exemptions: &[(&str, &str, &str)]| -> Vec<String> {
+            pdk_json_guard_violations(repo.path(), exemptions)
+                .expect("guard should run")
+                .iter()
+                .map(|line| line.split(' ').next().unwrap_or_default().to_string())
+                .collect()
+        };
+        assert_eq!(
+            found(&[]),
+            [
+                "pdk/scryer-plugin-pdk/src/lib.rs:2",
+                "pdk/scryer-plugin-pdk/src/lib.rs:7",
+                "pdk/scryer-plugin-pdk/src/nested/a.rs:1",
+            ]
+        );
+        assert_eq!(
+            found(&[(
+                "lib.rs",
+                "type Kept = serde_json::Map;",
+                "an SDK type needs it"
+            )]),
+            [
+                "pdk/scryer-plugin-pdk/src/lib.rs:2",
+                "pdk/scryer-plugin-pdk/src/nested/a.rs:1",
+            ]
+        );
     }
 
     fn local_plugin() -> LocalPluginInfo {

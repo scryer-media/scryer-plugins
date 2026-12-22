@@ -63,12 +63,33 @@ impl HttpResponse {
         self.status
     }
 
+    /// A copy of the body. Prefer [`Self::body_bytes`] to read it and
+    /// [`Self::into_body`] to keep it; neither copies.
     pub fn body(&self) -> Vec<u8> {
         self.body.clone()
     }
 
+    /// The body, borrowed.
+    pub fn body_bytes(&self) -> &[u8] {
+        &self.body
+    }
+
+    /// The length of the body in bytes, as received.
+    pub fn body_len(&self) -> usize {
+        self.body.len()
+    }
+
+    /// The body itself, giving up the rest of the response.
+    pub fn into_body(self) -> Vec<u8> {
+        self.body
+    }
+
+    /// Decode the body as JSON, without copying it.
+    ///
+    /// A failure is a [`JsonError`](crate::JsonError), which names the cause
+    /// and the position and never repeats the body.
     pub fn json<T: serde::de::DeserializeOwned>(&self) -> FnResult<T> {
-        Ok(serde_json::from_slice(&self.body)?)
+        Ok(crate::json::from_slice(self.body_bytes())?)
     }
 
     pub fn headers(&self) -> &BTreeMap<String, String> {
@@ -130,7 +151,7 @@ pub mod var {
         T: serde::de::DeserializeOwned,
     {
         host::state_get(key)?
-            .map(|value| serde_json::from_slice(&value).map_err(anyhow::Error::from))
+            .map(|value| decode(&value))
             .transpose()
     }
 
@@ -138,8 +159,7 @@ pub mod var {
     where
         T: serde::Serialize,
     {
-        let value = serde_json::to_vec(&value)?;
-        let _ = host::state_set(key, value)?;
+        let _ = host::state_set(key, encode(&value)?)?;
         Ok(())
     }
 
@@ -147,27 +167,58 @@ pub mod var {
         let _ = host::state_delete(key)?;
         Ok(())
     }
+
+    /// The stored form. Released plugins have written it, so it is API.
+    pub(super) fn decode<T: serde::de::DeserializeOwned>(value: &[u8]) -> FnResult<T> {
+        Ok(crate::json::from_slice(value)?)
+    }
+
+    pub(super) fn encode<T: serde::Serialize>(value: &T) -> FnResult<Vec<u8>> {
+        Ok(crate::json::to_vec(value)?)
+    }
 }
 
 pub mod http {
     use super::{FnResult, HttpRequest, HttpResponse, PluginHttpRequest, host};
+    use crate::PluginHttpResponse;
 
     /// Execute an HTTP request through Scryer's descriptor-scoped egress host.
+    ///
+    /// A `Vec<u8>` or `String` body is moved, not copied, and is released
+    /// before the host runs the request. Use [`request_with_body`] for a body
+    /// that may be sent again.
     pub fn request<T: Into<Vec<u8>>>(
         request: &HttpRequest,
         body: Option<T>,
     ) -> FnResult<HttpResponse> {
-        let response = host::http(PluginHttpRequest {
+        let mut sent = head(request);
+        sent.body = body.map(Into::into).unwrap_or_default();
+        Ok(host::http(sent)?.into())
+    }
+
+    /// [`request`] with a body the caller keeps, for a request that may be
+    /// sent again. The body is not cloned.
+    pub fn request_with_body(request: &HttpRequest, body: &[u8]) -> FnResult<HttpResponse> {
+        Ok(host::http_with_body(head(request), body)?.into())
+    }
+
+    fn head(request: &HttpRequest) -> PluginHttpRequest {
+        PluginHttpRequest {
             url: request.url.clone(),
             method: request.method.clone(),
             headers: request.headers.clone(),
-            body: body.map(Into::into).unwrap_or_default(),
-        })?;
-        Ok(HttpResponse {
-            status: response.status,
-            headers: response.headers,
-            body: response.body,
-        })
+            body: Vec::new(),
+        }
+    }
+
+    impl From<PluginHttpResponse> for HttpResponse {
+        fn from(response: PluginHttpResponse) -> Self {
+            Self {
+                status: response.status,
+                headers: response.headers,
+                body: response.body,
+            }
+        }
     }
 }
 
@@ -210,5 +261,49 @@ mod tests {
         let _get: FnResult<Option<String>> = var::get("key");
         let _set: FnResult<()> = var::set("key", "value");
         let _remove: FnResult<()> = var::remove("key");
+    }
+
+    #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+    struct Stored {
+        token: String,
+        expires_at: u64,
+        ratio: f64,
+        #[serde(default)]
+        note: Option<String>,
+    }
+
+    #[test]
+    fn stored_state_keeps_its_bytes() {
+        let stored = Stored {
+            token: "a\"\\/\u{e9}\u{1}".to_string(),
+            expires_at: 1_700_000_000_000,
+            ratio: 1.5,
+            note: None,
+        };
+        let bytes = "{\"token\":\"a\\\"\\\\/\u{e9}\\u0001\",\"expires_at\":1700000000000,\"ratio\":1.5,\"note\":null}";
+        assert_eq!(var::encode(&stored).unwrap(), bytes.as_bytes());
+        assert_eq!(var::decode::<Stored>(bytes.as_bytes()).unwrap(), stored);
+        assert_eq!(var::encode(&"plain").unwrap(), b"\"plain\"");
+        assert_eq!(var::decode::<String>(b"\"plain\"").unwrap(), "plain");
+        assert_eq!(var::decode::<Vec<u32>>(b"[1, 2]").unwrap(), [1, 2]);
+    }
+
+    #[test]
+    fn unreadable_json_is_typed_and_does_not_repeat_the_input() {
+        let response = HttpResponse {
+            status: 200,
+            headers: BTreeMap::new(),
+            body: br#"{"expires_at":"synthetic-secret"}"#.to_vec(),
+        };
+        for error in [
+            response.json::<BTreeMap<String, u64>>().unwrap_err(),
+            var::decode::<BTreeMap<String, u64>>(response.body.as_slice()).unwrap_err(),
+        ] {
+            let json = error
+                .downcast_ref::<crate::JsonError>()
+                .expect("a typed JSON error");
+            assert_eq!(json.kind(), crate::JsonErrorKind::Data);
+            assert!(!format!("{error:#} {error:?}").contains("synthetic-secret"));
+        }
     }
 }
