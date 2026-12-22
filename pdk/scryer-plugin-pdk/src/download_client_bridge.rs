@@ -33,7 +33,7 @@ pub fn legacy_download_client_descriptor(
 ) -> sdk::PluginDescriptor {
     let raw = (functions.describe)(String::new())
         .expect("first-party command DLC descriptor must serialize successfully");
-    serde_json::from_str(&raw).expect("first-party command DLC descriptor must be valid")
+    crate::wire::decode_text(raw).expect("first-party command DLC descriptor must be valid")
 }
 
 /// Dispatch one download-client command against a legacy function table.
@@ -203,7 +203,7 @@ where
     Request: serde::Serialize,
     Response: serde::de::DeserializeOwned,
 {
-    let request = match serde_json::to_string(&request) {
+    let request = match crate::wire::encode_text(&request) {
         Ok(request) => request,
         Err(error) => {
             return bridge_error(format!("failed to encode command request: {error}"));
@@ -215,7 +215,7 @@ where
         // a bare one is classified like every other dispatch path's.
         Err(error) => return crate::error::to_plugin_result(Err(error)),
     };
-    match serde_json::from_str(&raw) {
+    match crate::wire::decode_text(raw) {
         Ok(result) => result,
         Err(error) => bridge_error(format!("plugin returned malformed response: {error}")),
     }
@@ -585,6 +585,82 @@ mod tests {
                 if downloads.len() == 1
                     && downloads[0].client_item_id == "completed-item"
         ));
+    }
+
+    /// The text a client's own functions exchange with the bridge.
+    #[test]
+    fn the_bridge_keeps_its_wire_text() {
+        fn control(input: String) -> FnResult<String> {
+            assert_eq!(
+                input,
+                r#"{"action":"pause","client_item_id":"a\"b","remove_data":false,"is_history":true}"#
+            );
+            Ok(r#"{"ok":null}"#.to_string())
+        }
+        fn completed(input: String) -> FnResult<String> {
+            assert_eq!(input, "null");
+            Ok(r#"{"ok":[{"client_item_id":"1","name":"caf\u00e9","dest_dir":"/d","size_bytes":5000000000,"added_later":1}]}"#.to_string())
+        }
+        let functions = LegacyDownloadClientFunctions {
+            describe: unused,
+            add: unused,
+            list_queue: unused,
+            list_history: unused,
+            list_completed: completed,
+            list_recent_completed: None,
+            control,
+            mark_imported: unused,
+            mark_imported_non_destructive: None,
+            status: unused,
+            test_connection: unused,
+        };
+        assert!(matches!(
+            bridge_download_client_command(
+                &functions,
+                PluginDownloadClientCommand::Control(sdk::PluginDownloadClientControlRequest {
+                    action: sdk::DownloadControlAction::Pause,
+                    client_item_id: "a\"b".to_string(),
+                    remove_data: false,
+                    is_history: true,
+                }),
+            ),
+            PluginDownloadClientCommandResult::Control(sdk::PluginResult::Ok(()))
+        ));
+        let PluginDownloadClientCommandResult::ListCompleted(sdk::PluginResult::Ok(items)) =
+            bridge_download_client_command(&functions, PluginDownloadClientCommand::ListCompleted)
+        else {
+            panic!("expected the completed list");
+        };
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].name, "café");
+        assert_eq!(items[0].size_bytes, Some(5_000_000_000));
+    }
+
+    #[test]
+    fn a_malformed_answer_is_reported_without_its_text() {
+        fn status(_input: String) -> FnResult<String> {
+            Ok(r#"{"ok":"synthetic-secret"}"#.to_string())
+        }
+        let functions = LegacyDownloadClientFunctions {
+            describe: unused,
+            add: unused,
+            list_queue: unused,
+            list_history: unused,
+            list_completed: unused,
+            list_recent_completed: None,
+            control: unused,
+            mark_imported: unused,
+            mark_imported_non_destructive: None,
+            status,
+            test_connection: unused,
+        };
+        let PluginDownloadClientCommandResult::Status(sdk::PluginResult::Err(error)) =
+            bridge_download_client_command(&functions, PluginDownloadClientCommand::Status)
+        else {
+            panic!("expected a bridge error");
+        };
+        assert_eq!(error.code, sdk::PluginErrorCode::Temporary);
+        assert!(!error.debug_message.unwrap().contains("synthetic-secret"));
     }
 
     #[test]

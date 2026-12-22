@@ -430,10 +430,12 @@ pub fn provider_profile_bytes() -> Option<Vec<u8>> {
 /// Decode the host-resolved provider profile through the SDK's stable runtime
 /// model. Catalog-only provenance and setup metadata do not cross the
 /// component boundary.
-pub fn provider_profile() -> Result<Option<PluginProviderProfile>, serde_json::Error> {
-    provider_profile_bytes()
-        .map(|encoded| serde_json::from_slice(&encoded))
-        .transpose()
+pub fn provider_profile() -> Result<Option<PluginProviderProfile>, crate::JsonError> {
+    provider_profile_bytes().map(decode_profile).transpose()
+}
+
+fn decode_profile(encoded: Vec<u8>) -> Result<PluginProviderProfile, crate::JsonError> {
+    crate::wire::decode(encoded)
 }
 
 /// Read one plugin-owned state value.
@@ -667,4 +669,31 @@ fn encode_quota_state(bucket: u64, used: u32) -> Vec<u8> {
     value.extend_from_slice(&bucket.to_le_bytes());
     value.extend_from_slice(&used.to_le_bytes());
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_provider_profile_reads_the_bytes_a_host_sends() {
+        let encoded = br#"{"kind":"newznab","profile":{"profile_id":"example","canonical_base_url":"https://indexer.invalid","api_path":"/api","api_key_parameter":"apikey","request_interval_ms":2000,"daily_limit":100,"retry_default_ms":1000,"retry_max_ms":60000,"retry_max_attempts":3,"retry_total_budget_ms":120000,"page_size":100,"default_request_parameters":{"extended":"1"},"response_attribute_mappings":[{"provider_names":["up"],"canonical_field":"thumbs_up","value_kind":"integer"}],"added_later":true}}"#;
+        let PluginProviderProfile::Newznab(profile) = decode_profile(encoded.to_vec()).unwrap();
+        assert_eq!(profile.profile_id, "example");
+        assert_eq!(profile.request_interval_ms, 2_000);
+        assert_eq!(
+            (profile.hourly_limit, profile.daily_limit),
+            (None, Some(100))
+        );
+        assert_eq!(profile.default_request_parameters["extended"], "1");
+        assert_eq!(
+            profile.response_attribute_mappings[0].provider_names,
+            ["up"]
+        );
+
+        assert_eq!(
+            decode_profile(b"{\"kind\":".to_vec()).unwrap_err().kind(),
+            crate::JsonErrorKind::UnexpectedEnd
+        );
+    }
 }

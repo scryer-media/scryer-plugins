@@ -93,16 +93,16 @@ pub enum InvocationFailure {
 /// path is unreachable.
 #[must_use]
 pub fn descriptor_bytes(descriptor: PluginDescriptor) -> Vec<u8> {
-    serde_json::to_vec(&descriptor).unwrap_or_default()
+    crate::wire::encode(&descriptor).unwrap_or_default()
 }
 
 /// Decode one command envelope and check its ABI version.
 ///
 /// Both dispatchers below share this so the envelope contract has exactly one
 /// implementation, whatever shape the world's `process` export has.
-fn decode_envelope(request: &[u8]) -> Result<PluginCommand, InvocationFailure> {
+fn decode_envelope(request: Vec<u8>) -> Result<PluginCommand, InvocationFailure> {
     let request: PluginCommandRequest =
-        serde_json::from_slice(request).map_err(|_| InvocationFailure::InvalidResponse)?;
+        crate::wire::decode(request).map_err(|_| InvocationFailure::InvalidResponse)?;
     if request.abi_version != COMMAND_ABI_VERSION {
         return Err(InvocationFailure::InvalidResponse);
     }
@@ -111,7 +111,7 @@ fn decode_envelope(request: &[u8]) -> Result<PluginCommand, InvocationFailure> {
 
 /// Encode one dispatch outcome as the world's response payload.
 fn encode_response(result: PluginCommandResult) -> Result<Vec<u8>, InvocationFailure> {
-    serde_json::to_vec(&PluginCommandResponse::new(result)).map_err(|_| InvocationFailure::Failed)
+    crate::wire::encode(&PluginCommandResponse::new(result)).map_err(|_| InvocationFailure::Failed)
 }
 
 /// Decode one command envelope, dispatch it, and encode the response.
@@ -123,7 +123,7 @@ pub fn dispatch_command<H>(request: Vec<u8>, handler: H) -> Result<Vec<u8>, Invo
 where
     H: FnOnce(PluginCommand) -> Result<PluginCommandResult, InvocationFailure>,
 {
-    encode_response(handler(decode_envelope(&request)?)?)
+    encode_response(handler(decode_envelope(request)?)?)
 }
 
 /// The suspending form of [`dispatch_command`].
@@ -141,7 +141,7 @@ where
     H: FnOnce(PluginCommand) -> F,
     F: Future<Output = Result<PluginCommandResult, InvocationFailure>>,
 {
-    encode_response(handler(decode_envelope(&request)?).await?)
+    encode_response(handler(decode_envelope(request)?).await?)
 }
 
 /// Dispatch one `scryer:subtitle/subtitle-provider@1.1.0` invocation.
@@ -297,14 +297,55 @@ mod tests {
         );
     }
 
+    /// The bytes a released host sends and the bytes it reads back.
+    #[test]
+    fn an_envelope_keeps_its_wire_bytes() {
+        let request = br#"{"abi_version":1,"command":{"family":"subtitle","operation_note":{"later":[1,2]},"command":{"operation":"validate_config","request":{"config_instance_name":"K\u00f6ln \"1\""}}}}"#;
+        let encoded = now_or_never(dispatch_subtitle(request.to_vec(), |command| async move {
+            let PluginSubtitleCommand::ValidateConfig(request) = command else {
+                panic!("expected validate_config");
+            };
+            PluginSubtitleCommandResult::ValidateConfig(PluginResult::Ok(
+                SubtitlePluginValidateConfigResponse {
+                    status: SubtitleValidateConfigStatus::RateLimited,
+                    message: request.config_instance_name,
+                    retry_after_seconds: Some(30),
+                },
+            ))
+        }))
+        .expect("dispatch succeeds");
+        assert_eq!(
+            String::from_utf8(encoded).unwrap(),
+            r#"{"abi_version":1,"response":{"family":"subtitle","result":{"operation":"validate_config","result":{"ok":{"status":"rate_limited","message":"Köln \"1\"","retry_after_seconds":30}}}}}"#
+        );
+    }
+
+    #[test]
+    fn a_payload_that_is_not_an_envelope_never_reaches_the_handler() {
+        for payload in [
+            &b""[..],
+            b"null",
+            b"{\"abi_version\":1",
+            br#"{"abi_version":1,"command":{"family":"unknown","command":{}}}"#,
+            br#"{"abi_version":1,"command":{"family":"subtitle","command":{"operation":"validate_config","request":{}}}} x"#,
+        ] {
+            assert_eq!(
+                now_or_never(dispatch_subtitle(payload.to_vec(), |_| async {
+                    panic!("the handler must not run")
+                })),
+                Err(InvocationFailure::InvalidResponse)
+            );
+        }
+    }
+
     #[test]
     fn a_descriptor_is_emitted_as_utf8_json() {
         let descriptor = PluginDescriptor {
             id: "test".to_string(),
-            name: "Test".to_string(),
+            name: "Tëst \"1\"".to_string(),
             version: "0.1.0".to_string(),
-            sdk_version: scryer_plugin_sdk::SDK_VERSION.to_string(),
-            sdk_constraint: scryer_plugin_sdk::current_sdk_constraint(),
+            sdk_version: "3.18.0".to_string(),
+            sdk_constraint: ">=3.18.0, <4.0.0".to_string(),
             socket_permissions: vec![],
             settings: vec![],
             provider: scryer_plugin_sdk::ProviderDescriptor::Notification(
@@ -319,8 +360,14 @@ mod tests {
             ),
         };
         let bytes = descriptor_bytes(descriptor);
-        let decoded: serde_json::Value =
-            serde_json::from_slice(&bytes).expect("descriptor is JSON");
-        assert_eq!(decoded["id"], "test");
+        let text = String::from_utf8(bytes).expect("descriptor is UTF-8");
+        assert!(
+            text.starts_with(
+                r#"{"id":"test","name":"Tëst \"1\"","version":"0.1.0","sdk_version":"3.18.0","sdk_constraint":">=3.18.0, <4.0.0","provider":{"#
+            ),
+            "{text}"
+        );
+        let decoded: PluginDescriptor = scryer_plugin_json::from_str(&text).expect("descriptor");
+        assert_eq!(decoded.name, "Tëst \"1\"");
     }
 }
