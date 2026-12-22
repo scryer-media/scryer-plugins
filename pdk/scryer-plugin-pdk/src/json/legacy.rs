@@ -13,9 +13,7 @@
 //! invalid UTF-8 inside a decoded string is reported as
 //! [`JsonErrorKind::Syntax`](crate::json::JsonErrorKind::Syntax), and a document
 //! nested past 127 levels is refused by `serde_json` itself, reported as
-//! [`JsonErrorKind::Syntax`](crate::json::JsonErrorKind::Syntax). The last
-//! digit of a decoded float may differ unless the plugin enables the
-//! `float_roundtrip` feature of `serde_json`.
+//! [`JsonErrorKind::Syntax`](crate::json::JsonErrorKind::Syntax).
 
 use serde::Deserialize;
 
