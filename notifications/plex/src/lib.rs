@@ -324,9 +324,9 @@ fn servers() -> Result<serde_json::Value, Error> {
 
     let resources: serde_json::Value = scryer_plugin_pdk::json::from_slice(response.body_bytes())
         .or_plugin_error(
-            codes::INVALID_RESPONSE,
-            "plex.tv answered the server discovery with something unreadable",
-        )?;
+        codes::INVALID_RESPONSE,
+        "plex.tv answered the server discovery with something unreadable",
+    )?;
     let options = resources
         .as_array()
         .into_iter()

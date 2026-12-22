@@ -1450,9 +1450,7 @@ fn resolve_notification_name(
     let (status, body) = (response.status_code(), response.body_bytes());
 
     if matches!(status, 401 | 403) {
-        return Err(rejected_key(
-            &parse_body(response.headers(), body).detail(),
-        ));
+        return Err(rejected_key(&parse_body(response.headers(), body).detail()));
     }
     if !(200..300).contains(&status) {
         warnings.push(format!(
@@ -1519,9 +1517,7 @@ fn verify_devices(settings: &Settings, warnings: &mut Vec<String>) -> Result<(),
     let (status, body) = (response.status_code(), response.body_bytes());
 
     if matches!(status, 401 | 403) {
-        return Err(rejected_key(
-            &parse_body(response.headers(), body).detail(),
-        ));
+        return Err(rejected_key(&parse_body(response.headers(), body).detail()));
     }
     if !(200..300).contains(&status) {
         warnings.push(format!(

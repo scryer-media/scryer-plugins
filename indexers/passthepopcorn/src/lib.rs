@@ -36,7 +36,7 @@ use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::loose_object;
 use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_pdk::*;
-use scryer_plugin_sdk::command::{PluginActionRequest, PluginActionResponse};
+use scryer_plugin_sdk::command::PluginActionRequest;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldRole, ConfigFieldType, IndexerCapabilities as Capabilities,
@@ -50,7 +50,7 @@ use scryer_plugin_sdk::{
     SDK_VERSION, derive_indexer_flags, torrent_result,
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 const DEFAULT_BASE_URL: &str = "https://passthepopcorn.me";
 /// Prowlarr `PassThePopcorn.PageSize => 50`.
@@ -405,7 +405,7 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
     Ok(SearchResponse::default())
 }
 
-async fn handle_action(req: PluginActionRequest) -> FnResult<PluginActionResponse> {
+async fn handle_action(req: PluginActionRequest) -> FnResult<component::GrabReply> {
     let action = req.action.trim();
     if action != "grab" {
         return Err(component::structured_plugin_error(
@@ -425,14 +425,15 @@ async fn handle_action(req: PluginActionRequest) -> FnResult<PluginActionRespons
 
     let config = PassThePopcornConfig::from_host()?;
     let grab = download_torrent_bytes(&config, &payload.download_url).await?;
-    let payload = json!({
-        "url": grab.resolved_url,
-        "body": grab.bytes,
-        "file_name": grab.filename,
-        "content_type": TORRENT_MIME_TYPE,
-    });
-
-    Ok(PluginActionResponse { payload })
+    Ok(component::GrabReply {
+        url: grab.resolved_url,
+        body: grab.bytes,
+        file: Some(component::GrabFile {
+            file_name: grab.filename,
+            content_type: TORRENT_MIME_TYPE.to_string(),
+        }),
+        ..component::GrabReply::default()
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2455,6 +2456,8 @@ mod measure_tests;
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
     use scryer_plugin_pdk::component::StructuredPluginError;
     use scryer_plugin_sdk::PluginError;
@@ -3449,19 +3452,19 @@ mod tests {
         };
         let action_resp = canned_host::run(handle_action(action_req)).expect("grab succeeds");
         assert_eq!(
-            action_resp.payload["url"],
+            action_resp.url,
             "https://passthepopcorn.me/torrents.php?action=download&id=506669"
         );
-        assert!(action_resp.payload.get("method").is_none());
-        assert!(action_resp.payload.get("headers").is_none());
+        assert_eq!(action_resp.method, None);
+        assert_eq!(action_resp.headers, None);
         assert_eq!(
-            action_resp.payload["file_name"],
-            "20th.Century.Women.torrent"
+            action_resp.file,
+            Some(component::GrabFile {
+                file_name: Some("20th.Century.Women.torrent".to_string()),
+                content_type: TORRENT_MIME_TYPE.to_string(),
+            })
         );
-        assert_eq!(action_resp.payload["content_type"], TORRENT_MIME_TYPE);
-        let body_bytes: Vec<u8> =
-            serde_json::from_value(action_resp.payload["body"].clone()).expect("byte array body");
-        assert_eq!(body_bytes, fake_torrent);
+        assert_eq!(action_resp.body, fake_torrent);
 
         // Also supports bare string URL payload
         let bare_req = PluginActionRequest {
@@ -3472,8 +3475,8 @@ mod tests {
         };
         let bare_resp = canned_host::run(handle_action(bare_req)).expect("bare string grab");
         assert_eq!(
-            bare_resp.payload["file_name"],
-            "passthepopcorn-506669.torrent"
+            bare_resp.file.and_then(|file| file.file_name).as_deref(),
+            Some("passthepopcorn-506669.torrent")
         );
 
         // Relative URLs resolve against base_url.
@@ -3484,7 +3487,7 @@ mod tests {
         let relative_resp =
             canned_host::run(handle_action(relative_req)).expect("relative url grab");
         assert_eq!(
-            relative_resp.payload["url"],
+            relative_resp.url,
             "https://passthepopcorn.me/torrents.php?action=download&id=506669"
         );
 
@@ -3497,6 +3500,60 @@ mod tests {
         assert_eq!(
             requests[0].headers.get("ApiKey").map(String::as_str),
             Some("secret123")
+        );
+    }
+
+    /// The bytes released Scryer versions read.
+    #[test]
+    fn a_grab_keeps_its_wire_bytes() {
+        canned_host::setup(
+            &[("api_user", "alice"), ("api_key", "secret123")],
+            vec![canned_host::CannedReply {
+                status: 200,
+                headers: vec![],
+                body: b"d4:infod4:name1:\xffee".to_vec(),
+            }],
+        );
+        let encoded = canned_host::run(component::dispatch_action(
+            br#"{"action":"grab","payload":{"url":"torrents.php?action=download&id=506669"}}"#
+                .to_vec(),
+            handle_action,
+        ))
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(encoded).unwrap(),
+            r#"{"ok":{"payload":{"url":"https://passthepopcorn.me/torrents.php?action=download&id=506669","body":[100,52,58,105,110,102,111,100,52,58,110,97,109,101,49,58,255,101,101],"file_name":"passthepopcorn-506669.torrent","content_type":"application/x-bittorrent"}}}"#
+        );
+    }
+
+    /// A body of the size a grab reply is measured at.
+    #[test]
+    #[ignore = "measurement; run explicitly in release"]
+    fn measure_passthepopcorn_grab() {
+        const FILE: usize = 15_000_000;
+        let mut body = b"d4:infod4:name1:a6:pieces".to_vec();
+        body.extend((body.len()..FILE - 1).map(|index| (index * 167) as u8));
+        body.push(b'e');
+        canned_host::setup(
+            &[("api_user", "alice"), ("api_key", "secret123")],
+            vec![canned_host::CannedReply {
+                status: 200,
+                headers: vec![],
+                body,
+            }],
+        );
+        let (reply, peak, time) = scryer_plugin_measure::measure_once(|| {
+            canned_host::run(component::dispatch_action(
+                br#"{"action":"grab","payload":{"url":"torrents.php?action=download&id=1"}}"#
+                    .to_vec(),
+                handle_action,
+            ))
+            .unwrap()
+        });
+        eprintln!(
+            "measure passthepopcorn grab torrent={FILE} B reply={} B peak_heap={peak} B time={:.2} ms",
+            reply.len(),
+            time.as_secs_f64() * 1000.0
         );
     }
 

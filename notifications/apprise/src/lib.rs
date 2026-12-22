@@ -1647,7 +1647,11 @@ fn probe_tags(settings: &Settings) -> Vec<String> {
     let Ok(response) = http::request::<Vec<u8>>(&request, None) else {
         return Vec::new();
     };
-    tag_warnings(response.status_code(), response.body_bytes(), &settings.tags)
+    tag_warnings(
+        response.status_code(),
+        response.body_bytes(),
+        &settings.tags,
+    )
 }
 
 fn tag_warnings(status: u16, body: &[u8], tags: &[String]) -> Vec<String> {
