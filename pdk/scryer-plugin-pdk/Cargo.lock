@@ -505,6 +505,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sonic-rs",
+ "wasmparser",
  "wit-bindgen",
 ]
 

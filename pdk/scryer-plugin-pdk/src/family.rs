@@ -65,6 +65,11 @@ use scryer_plugin_sdk::command::{
     PluginNotificationCommand, PluginNotificationCommandResult, PluginSubtitleCommand,
     PluginSubtitleCommandResult,
 };
+#[cfg(feature = "payload")]
+use scryer_plugin_sdk::{
+    ArchivePluginProcessRequest, ArchivePluginProcessResponse,
+    command::{PluginListCommand, PluginListCommandResult},
+};
 
 /// A world-level `invocation-error`, before it is mapped onto the plugin's own
 /// generated enum.
@@ -184,6 +189,55 @@ where
         }
         _ => Err(InvocationFailure::InvalidResponse),
     })
+}
+
+/// Dispatch one `scryer:lists/list-provider@1.1.0` invocation.
+#[cfg(feature = "payload")]
+pub async fn dispatch_list<H, F>(request: Vec<u8>, handler: H) -> Result<Vec<u8>, InvocationFailure>
+where
+    H: FnOnce(PluginListCommand) -> F,
+    F: Future<Output = PluginListCommandResult>,
+{
+    dispatch_command_async(request, |command| async move {
+        match command {
+            PluginCommand::List(command) => Ok(PluginCommandResult::List(handler(command).await)),
+            _ => Err(InvocationFailure::InvalidResponse),
+        }
+    })
+    .await
+}
+
+/// Dispatch one `scryer:notification/notification@1.1.0` invocation, whose
+/// handler is `async`.
+#[cfg(feature = "payload")]
+pub async fn dispatch_notification_async<H, F>(
+    request: Vec<u8>,
+    handler: H,
+) -> Result<Vec<u8>, InvocationFailure>
+where
+    H: FnOnce(PluginNotificationCommand) -> F,
+    F: Future<Output = PluginNotificationCommandResult>,
+{
+    dispatch_command_async(request, |command| async move {
+        match command {
+            PluginCommand::Notification(command) => {
+                Ok(PluginCommandResult::Notification(handler(command).await))
+            }
+            _ => Err(InvocationFailure::InvalidResponse),
+        }
+    })
+    .await
+}
+
+/// Dispatch one `scryer:archive/archive-extractor@1.2.0` invocation. An archive
+/// request has no command envelope around it.
+#[cfg(feature = "payload")]
+pub fn dispatch_archive<H>(request: Vec<u8>, handler: H) -> Result<Vec<u8>, InvocationFailure>
+where
+    H: FnOnce(ArchivePluginProcessRequest) -> ArchivePluginProcessResponse,
+{
+    let request = crate::wire::decode(request).map_err(|_| InvocationFailure::InvalidResponse)?;
+    crate::wire::encode(&handler(request)).map_err(|_| InvocationFailure::Failed)
 }
 
 /// Dispatch one `scryer:notification/notification` invocation.
@@ -336,6 +390,79 @@ mod tests {
                 Err(InvocationFailure::InvalidResponse)
             );
         }
+    }
+
+    #[cfg(feature = "payload")]
+    #[test]
+    fn a_list_command_keeps_its_wire_bytes() {
+        let request = br#"{"abi_version":1,"command":{"family":"list","command":{"operation":"health","request":{}}}}"#;
+        let encoded = now_or_never(dispatch_list(request.to_vec(), |command| async move {
+            assert!(matches!(command, PluginListCommand::Health(_)));
+            PluginListCommandResult::Health(PluginResult::Err(
+                crate::plugin_error(scryer_plugin_sdk::PluginErrorCode::Unsupported, "no").build(),
+            ))
+        }))
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(encoded).unwrap(),
+            r#"{"abi_version":1,"response":{"family":"list","result":{"operation":"health","result":{"err":{"code":"unsupported","public_message":"no","debug_message":null,"retry_after_seconds":null,"details":null}}}}}"#
+        );
+        assert_eq!(
+            now_or_never(dispatch_list(validate_config_request(), |_| async {
+                panic!("the handler must not run")
+            })),
+            Err(InvocationFailure::InvalidResponse)
+        );
+    }
+
+    #[cfg(feature = "payload")]
+    #[test]
+    fn a_notification_action_keeps_its_wire_bytes() {
+        let request = br#"{"abi_version":1,"command":{"family":"notification","command":{"operation":"action","request":{"action":"test"}}}}"#;
+        let encoded = now_or_never(dispatch_notification_async(
+            request.to_vec(),
+            |command| async move {
+                assert!(matches!(command, PluginNotificationCommand::Action(_)));
+                PluginNotificationCommandResult::Action(PluginResult::Err(
+                    crate::plugin_error(scryer_plugin_sdk::PluginErrorCode::Unsupported, "no")
+                        .build(),
+                ))
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(encoded).unwrap(),
+            r#"{"abi_version":1,"response":{"family":"notification","result":{"operation":"action","result":{"err":{"code":"unsupported","public_message":"no","debug_message":null,"retry_after_seconds":null,"details":null}}}}}"#
+        );
+        assert_eq!(
+            now_or_never(dispatch_notification_async(
+                validate_config_request(),
+                |_| async { panic!("the handler must not run") }
+            )),
+            Err(InvocationFailure::InvalidResponse)
+        );
+    }
+
+    /// An archive request and its response have no command envelope.
+    #[cfg(feature = "payload")]
+    #[test]
+    fn an_archive_request_is_dispatched_bare() {
+        let request = br#"{"operation":{"kind":"inspect","source_dir":"/in"},"limits":{}}"#;
+        let encoded = dispatch_archive(request.to_vec(), |request| {
+            assert!(matches!(
+                request.operation,
+                scryer_plugin_sdk::ArchivePluginOperation::Inspect { ref source_dir, .. }
+                    if source_dir == "/in"
+            ));
+            serde_json::from_str(r#"{"status":"unsupported_format"}"#).unwrap()
+        })
+        .unwrap();
+        let response: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(response["status"], "unsupported_format");
+        assert_eq!(
+            dispatch_archive(b"{}".to_vec(), |_| panic!("the handler must not run")),
+            Err(InvocationFailure::InvalidResponse)
+        );
     }
 
     #[test]

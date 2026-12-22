@@ -25,6 +25,8 @@ wit_bindgen::generate!({
 use self::scryer::indexer::host as component_host;
 pub use self::scryer::indexer::host::LogLevel;
 
+#[cfg(feature = "payload")]
+pub use crate::action_reply::HeldGrabReply;
 pub use crate::action_reply::{ActionReply, GrabFile, GrabReply};
 
 /// Re-export the minimal future utilities indexer plugins need to bound and

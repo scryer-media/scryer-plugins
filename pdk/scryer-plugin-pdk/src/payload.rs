@@ -143,20 +143,11 @@ impl PayloadBody {
     /// exactly [`JSON_PLACEHOLDER`].
     pub fn json<T: serde::Serialize>(self, value: &T) -> Result<Self, JsonError> {
         let encoded = crate::json::to_vec(value)?;
-        let marker = format!("\"{JSON_PLACEHOLDER}\"");
-        let mut body = self;
-        let mut rest = encoded.as_slice();
-        // A quote inside a JSON string is escaped, so the quoted marker is
-        // always a whole string.
-        while let Some(at) = rest
-            .windows(marker.len())
-            .position(|window| window == marker.as_bytes())
-        {
-            let (before, after) = rest.split_at(at + 1);
-            body = body.bytes(before).payload_base64();
-            rest = &after[JSON_PLACEHOLDER.len()..];
-        }
-        Ok(body.bytes(rest))
+        let (pieces, rest) = around_placeholders(&encoded);
+        Ok(pieces
+            .into_iter()
+            .fold(self, |body, piece| body.bytes(piece).payload_base64())
+            .bytes(rest))
     }
 
     #[must_use]
@@ -398,6 +389,25 @@ impl Payload {
         }
         Ok(found)
     }
+}
+
+/// The JSON before each [`JSON_PLACEHOLDER`] and the JSON after the last one.
+/// The quotes around a placeholder stay with the JSON.
+pub(crate) fn around_placeholders(encoded: &[u8]) -> (Vec<&[u8]>, &[u8]) {
+    let marker = format!("\"{JSON_PLACEHOLDER}\"");
+    let mut pieces = Vec::new();
+    let mut rest = encoded;
+    // A quote inside a JSON string is escaped, so the quoted marker is always a
+    // whole string.
+    while let Some(at) = rest
+        .windows(marker.len())
+        .position(|window| window == marker.as_bytes())
+    {
+        let (before, after) = rest.split_at(at + 1);
+        pieces.push(before);
+        rest = &after[JSON_PLACEHOLDER.len()..];
+    }
+    (pieces, rest)
 }
 
 /// The rules the 1.1 host applies, so that a body is accepted or refused alike
