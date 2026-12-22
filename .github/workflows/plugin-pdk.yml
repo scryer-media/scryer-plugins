@@ -3,6 +3,7 @@ name: plugin-pdk
 on:
   pull_request:
     paths:
+      - "pdk/scryer-plugin-json/**"
       - "pdk/scryer-plugin-pdk/**"
       - ".github/workflows/plugin-pdk.yml"
       - "rust-toolchain.toml"
@@ -72,6 +73,15 @@ jobs:
               )
           PY
 
+      - name: Check JSON codec formatting
+        run: cargo fmt --manifest-path pdk/scryer-plugin-json/Cargo.toml -- --check
+
+      - name: Test JSON codec
+        run: cargo test --no-fail-fast --locked --manifest-path pdk/scryer-plugin-json/Cargo.toml
+
+      - name: Lint JSON codec
+        run: cargo clippy --locked --manifest-path pdk/scryer-plugin-json/Cargo.toml --all-targets -- -D warnings
+
       - name: Check PDK formatting
         run: cargo fmt --manifest-path pdk/scryer-plugin-pdk/Cargo.toml -- --check
 
@@ -89,7 +99,16 @@ jobs:
       - name: Check PDK component consumer
         run: cargo check --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml --example component_smoke --target wasm32-wasip2
 
+      # A pull request may change the codec and the PDK together, before that
+      # codec version is on crates.io. A release resolves it from there.
+      - name: Package PDK with the codec from this checkout
+        if: github.event_name == 'pull_request'
+        run: >-
+          cargo package --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml
+          --config "patch.crates-io.scryer-plugin-json.path='${GITHUB_WORKSPACE}/pdk/scryer-plugin-json'"
+
       - name: Package PDK
+        if: github.event_name == 'push'
         run: cargo package --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml
 
   publish:
