@@ -14,3 +14,20 @@ fn usenet_blackhole_release_wasm_conforms_to_the_download_client_host_contract()
         .wasm("usenet_blackhole_download_client.wasm")
         .run();
 }
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    use scryer_plugin_conformance::HttpReply;
+    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
+
+    let measurement = AddMeasurement::new(
+        AddPayload::Nzb,
+        &[("nzb_folder", "/folder"), ("watch_folder", "/folder")],
+    )
+    .folder(&std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("measure-add"));
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "usenet-blackhole")
+        .wasm("usenet_blackhole_download_client.wasm")
+        .measure_add(&measurement, || |_: &_| HttpReply::ok(""));
+}

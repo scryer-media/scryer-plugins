@@ -14,3 +14,24 @@ fn rtorrent_release_wasm_conforms_to_the_download_client_host_contract() {
         .wasm("rtorrent_download_client.wasm")
         .run();
 }
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    use scryer_plugin_conformance::HttpReply;
+    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
+
+    let measurement =
+        AddMeasurement::new(AddPayload::Torrent, &[("host", "rtorrent.test.invalid")]);
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "rtorrent")
+        .wasm("rtorrent_download_client.wasm")
+        .measure_add(&measurement, || {
+            |_: &_| {
+                HttpReply::ok(concat!(
+                    "<?xml version=\"1.0\"?><methodResponse><params><param>",
+                    "<value><i4>0</i4></value></param></params></methodResponse>"
+                ))
+            }
+        });
+}

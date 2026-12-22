@@ -390,3 +390,38 @@ fn a_scoped_recent_listing_is_the_scoped_completed_listing() {
         [SERIES]
     );
 }
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    use scryer_plugin_conformance::HttpReply;
+    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
+    use scryer_plugin_sdk::host::PluginHttpRequest;
+    const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    let measurement = AddMeasurement::new(
+        AddPayload::Torrent,
+        &[("host", "transmission.test.invalid")],
+    );
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "transmission")
+        .wasm("transmission_download_client.wasm")
+        .measure_add(&measurement, || {
+            |request: &PluginHttpRequest| {
+                let rpc: serde_json::Value =
+                    serde_json::from_slice(&request.body).unwrap_or_default();
+                let arguments = match rpc["method"].as_str() {
+                    Some("session-get") => serde_json::json!({
+                        "rpc-version": 19, "version": "4.1.3 (synthetic)",
+                        "download-dir": "/downloads"
+                    }),
+                    Some("torrent-add") => {
+                        serde_json::json!({"torrent-added": {"id": 1, "hashString": HASH}})
+                    }
+                    _ => serde_json::json!({}),
+                };
+                let answer = serde_json::json!({"result": "success", "arguments": arguments});
+                HttpReply::ok(&answer.to_string())
+            }
+        });
+}

@@ -14,3 +14,28 @@ fn tribler_release_wasm_conforms_to_the_download_client_host_contract() {
         .wasm("tribler_download_client.wasm")
         .run();
 }
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    use scryer_plugin_conformance::HttpReply;
+    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
+
+    const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    let measurement = AddMeasurement::new(
+        AddPayload::Torrent,
+        &[
+            ("host", "tribler.test.invalid"),
+            ("api_key", "synthetic-key"),
+            ("directory", "/downloads"),
+            ("safe_seeding", "true"),
+        ],
+    );
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "tribler")
+        .wasm("tribler_download_client.wasm")
+        .measure_add(&measurement, || {
+            |_: &_| HttpReply::ok(&format!(r#"{{"started":true,"infohash":"{HASH}"}}"#))
+        });
+}
