@@ -28,7 +28,7 @@
 //!   files directly with `ApiUser`/`ApiKey` headers as Prowlarr's
 //!   `PassThePopcorn.GetDownloadRequest` does.
 
-use scryer_plugin_pdk::held::{self, HeldBody, HeldHttpError, HeldPayload};
+use scryer_plugin_pdk::held::{self, HeldBody, HeldError, HeldHttpError, HeldPayload};
 use scryer_plugin_pdk::json::{JsonError, content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
@@ -1079,22 +1079,7 @@ async fn download_torrent(
         .with_header("ApiKey", &config.api_key);
     let response = held::http(&request, HeldBody::new(), Some(MAX_TORRENT_BYTES))
         .await
-        .map_err(|error| match error {
-            HeldHttpError::ResponseTooLarge(limit) => typed_error(
-                PluginErrorCode::UpstreamUnavailable,
-                "PassThePopcorn returned an oversized torrent payload".to_string(),
-                format!("more than {limit} bytes"),
-                None,
-                None,
-            ),
-            error => typed_error(
-                PluginErrorCode::UpstreamUnavailable,
-                "PassThePopcorn torrent download failed".to_string(),
-                format!("PassThePopcorn download transport error: {error:?}"),
-                None,
-                None,
-            ),
-        })?;
+        .map_err(not_fetched)?;
 
     let headers = response.headers.into_iter().collect();
     let filename = torrent_filename_from_response(&headers, &resolved_url);
@@ -1442,6 +1427,23 @@ fn typed_error(
         error = error.details(PluginErrorDetails::IndexerSearch(details));
     }
     error.into_error()
+}
+
+/// A torrent the host did not hand over, by the host's own cause.
+fn not_fetched(error: HeldHttpError) -> Error {
+    let public = match error {
+        HeldHttpError::ResponseTooLarge(_) | HeldHttpError::Payload(HeldError::TooLarge(_)) => {
+            "PassThePopcorn returned an oversized torrent payload"
+        }
+        _ => "PassThePopcorn torrent download failed",
+    };
+    typed_error(
+        scryer_plugin_pdk::error::plugin_error_from(&error.into()).code,
+        public.to_string(),
+        format!("PassThePopcorn download failed: {error}"),
+        None,
+        None,
+    )
 }
 
 fn invalid_config_error(field: &str, detail: String) -> Error {
@@ -2467,6 +2469,27 @@ mod tests {
     use super::*;
     use scryer_plugin_pdk::component::StructuredPluginError;
     use scryer_plugin_sdk::PluginError;
+
+    #[test]
+    fn a_torrent_that_was_not_fetched_keeps_the_host_s_cause() {
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            let error = scryer_plugin_pdk::error::plugin_error_from(&not_fetched(cause));
+            assert_eq!(error.code, code, "{cause:?}");
+        }
+    }
 
     /// A host that holds what [`HeldPayload::from_bytes`] gives it.
     mod held_host {

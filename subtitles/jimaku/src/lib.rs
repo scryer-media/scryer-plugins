@@ -930,7 +930,7 @@ fn entry_files(
 async fn download_subtitle_impl(
     reference: &JimakuDownloadRef,
 ) -> Result<SubtitlePluginDownloadResponse, PluginError> {
-    let response = fetch_file(&reference.url).await.map_err(classify_error)?;
+    let response = fetch_file(&reference.url).await?;
     check_download(
         reference,
         response.status,
@@ -1108,14 +1108,28 @@ fn rate_limit_wait(
     Some(wait)
 }
 
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> PluginError {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "Jimaku could not be reached."
+    } else {
+        "The Jimaku file could not be fetched."
+    };
+    plugin_error(code, public)
+        .debug(format!("Jimaku download failed: {error}"))
+        .build()
+}
+
 /// Fetch a file and leave it on the host.
-async fn fetch_file(url: &str) -> Result<HeldResponse, String> {
+async fn fetch_file(url: &str) -> Result<HeldResponse, PluginError> {
     let request = get_request(url);
     let mut remaining = Duration::from_secs(MAX_RATE_LIMIT_TOTAL_WAIT_SECONDS);
     loop {
         let response = held::http(&request, HeldBody::new(), None)
             .await
-            .map_err(|error| format!("Jimaku request failed: {error}"))?;
+            .map_err(not_held)?;
         let retry_after = || parse_retry_after(|name| response.header(name));
         let Some(wait) = rate_limit_wait(response.status, retry_after, &mut remaining) else {
             return Ok(response);
@@ -1332,6 +1346,28 @@ fn url_encode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).code, code, "{cause:?}");
+        }
+    }
 
     fn host_response(status: u16, body: &str) -> JimakuHttpResponse {
         JimakuHttpResponse {

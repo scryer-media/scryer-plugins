@@ -601,9 +601,7 @@ async fn download_subtitle_impl(
         ));
     }
 
-    let response: HeldResponse = http_get_follow(&url, "application/octet-stream, */*")
-        .await
-        .map_err(classify_error)?;
+    let response: HeldResponse = http_get_follow(&url, "application/octet-stream, */*").await?;
     check_download_status(
         AnswerSummary::new(
             response.status,
@@ -612,10 +610,7 @@ async fn download_subtitle_impl(
         ),
         retry_after_seconds(&response),
     )?;
-    let start = response
-        .body
-        .read(0, XZ_MAGIC.len())
-        .map_err(|error| classify_error(format!("AnimeTosho request failed: {error}")))?;
+    let start = response.body.read(0, XZ_MAGIC.len()).map_err(not_held)?;
     if start != XZ_MAGIC {
         return Err(classify_error(
             "AnimeTosho subtitle is not an XZ stream".to_string(),
@@ -698,22 +693,69 @@ fn api_url(config: &AnimeToshoConfig, path: &str) -> String {
     url
 }
 
+/// Why a request got no answer.
+#[derive(Debug)]
+enum NoAnswer {
+    /// Text [`classify_error`] reads.
+    Described(String),
+    /// The host's own cause, classified.
+    Classified(PluginError),
+}
+
+impl From<String> for NoAnswer {
+    fn from(error: String) -> Self {
+        Self::Described(error)
+    }
+}
+
+impl From<NoAnswer> for String {
+    fn from(error: NoAnswer) -> Self {
+        match error {
+            NoAnswer::Described(error) => error,
+            NoAnswer::Classified(error) => error.public_message,
+        }
+    }
+}
+
+impl From<NoAnswer> for PluginError {
+    fn from(error: NoAnswer) -> Self {
+        match error {
+            NoAnswer::Described(error) => classify_error(error),
+            NoAnswer::Classified(error) => error,
+        }
+    }
+}
+
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> PluginError {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "AnimeTosho could not be reached."
+    } else {
+        "The AnimeTosho file could not be fetched."
+    };
+    plugin_error(code, public)
+        .debug(format!("AnimeTosho download failed: {error}"))
+        .build()
+}
+
 /// A response in the plugin's memory, or with its body left on the host.
 trait Answer: Sized {
-    async fn fetch(request: &HttpRequest) -> Result<Self, String>;
+    async fn fetch(request: &HttpRequest) -> Result<Self, NoAnswer>;
     fn status(&self) -> u16;
     fn field(&self, name: &str) -> Option<&str>;
 }
 
 impl Answer for HttpResponse {
-    async fn fetch(request: &HttpRequest) -> Result<Self, String> {
+    async fn fetch(request: &HttpRequest) -> Result<Self, NoAnswer> {
         http::request::<Vec<u8>>(request, None).map_err(|error| {
             let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
                 == PluginErrorCode::from(codes::TLS_ERROR);
             if tls {
-                format!("AnimeTosho {TLS_FAILED}: {error}")
+                NoAnswer::Described(format!("AnimeTosho {TLS_FAILED}: {error}"))
             } else {
-                format!("AnimeTosho request failed: {error}")
+                NoAnswer::Described(format!("AnimeTosho request failed: {error}"))
             }
         })
     }
@@ -728,10 +770,10 @@ impl Answer for HttpResponse {
 }
 
 impl Answer for HeldResponse {
-    async fn fetch(request: &HttpRequest) -> Result<Self, String> {
+    async fn fetch(request: &HttpRequest) -> Result<Self, NoAnswer> {
         held::http(request, HeldBody::new(), None)
             .await
-            .map_err(|error| format!("AnimeTosho request failed: {error}"))
+            .map_err(|error| NoAnswer::Classified(not_held(error)))
     }
 
     fn status(&self) -> u16 {
@@ -743,7 +785,7 @@ impl Answer for HeldResponse {
     }
 }
 
-async fn http_get_follow<A: Answer>(url: &str, accept: &str) -> Result<A, String> {
+async fn http_get_follow<A: Answer>(url: &str, accept: &str) -> Result<A, NoAnswer> {
     let mut current = migrate_animetosho_url(url);
     for _ in 0..=MAX_REDIRECTS {
         let response = http_get_with_rate_limit_retry::<A>(&current, accept).await?;
@@ -756,10 +798,12 @@ async fn http_get_follow<A: Answer>(url: &str, accept: &str) -> Result<A, String
         current = migrate_animetosho_url(&resolve_location(&current, location)?);
         runtime::sleep(100).await;
     }
-    Err("AnimeTosho request exceeded redirect limit".to_string())
+    Err("AnimeTosho request exceeded redirect limit"
+        .to_string()
+        .into())
 }
 
-async fn http_get_with_rate_limit_retry<A: Answer>(url: &str, accept: &str) -> Result<A, String> {
+async fn http_get_with_rate_limit_retry<A: Answer>(url: &str, accept: &str) -> Result<A, NoAnswer> {
     let mut next_delay = 0_u64;
     let fallback_delay = RATE_LIMIT_BACKOFF_SECONDS.last().copied().unwrap_or(1);
     for (attempt, default_delay) in RATE_LIMIT_BACKOFF_SECONDS
@@ -793,7 +837,7 @@ async fn http_get_with_rate_limit_retry<A: Answer>(url: &str, accept: &str) -> R
         };
     }
 
-    Err("AnimeTosho request exhausted retries".to_string())
+    Err("AnimeTosho request exhausted retries".to_string().into())
 }
 
 fn http_error(provider: &str, response: &HttpResponse) -> String {
@@ -1094,6 +1138,28 @@ fn url_encode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).code, code, "{cause:?}");
+        }
+    }
 
     fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
         AnswerSummary::new(status, Some("text/html"), body.len())

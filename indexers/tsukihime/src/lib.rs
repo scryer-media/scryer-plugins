@@ -823,7 +823,7 @@ async fn grab_nzb(url: &str) -> Result<HeldGrabReply, TsukihimeError> {
             | HeldHttpError::Payload(HeldError::TooLarge(max_bytes)) => {
                 NzbBodyError::TooLarge { max_bytes }.into()
             }
-            error => unreachable_service(&error),
+            error => not_fetched(error),
         })?;
     match response.status {
         200..=299 => {}
@@ -1138,6 +1138,21 @@ fn unreachable_service(error: &impl fmt::Debug) -> TsukihimeError {
         PluginErrorCode::UpstreamUnavailable,
         "Tsukihime could not be reached",
         format!("Tsukihime request failed: {error:?}"),
+    )
+}
+
+/// An NZB the host did not hand over, by the host's own cause.
+fn not_fetched(error: HeldHttpError) -> TsukihimeError {
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error.into()).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "Tsukihime could not be reached"
+    } else {
+        "the NZB could not be fetched from Tsukihime"
+    };
+    TsukihimeError::failed(
+        code,
+        public,
+        format!("Tsukihime NZB download failed: {error}"),
     )
 }
 
@@ -1561,6 +1576,29 @@ scryer_indexer_v1_2_component_main!(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_nzb_that_was_not_fetched_keeps_the_host_s_cause() {
+        for (cause, expected) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            let TsukihimeError::Failed { code, .. } = not_fetched(cause) else {
+                panic!("{cause:?} is not a classified failure");
+            };
+            assert_eq!(code, expected, "{cause:?}");
+        }
+    }
 
     #[test]
     fn descriptor_exposes_kind_api_limits_and_anime_ids() {

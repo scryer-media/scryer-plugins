@@ -1235,6 +1235,20 @@ async fn download_subtitle_impl(
     download_subtitle_file(config, file_id).await
 }
 
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> PluginError {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "OpenSubtitles could not be reached."
+    } else {
+        "The OpenSubtitles file could not be fetched."
+    };
+    plugin_error(code, public)
+        .debug(format!("OpenSubtitles download failed: {error}"))
+        .build()
+}
+
 async fn download_subtitle_file(
     config: &OpenSubtitlesConfig,
     file_id: i64,
@@ -1263,11 +1277,9 @@ async fn download_subtitle_file(
         .map_err(|error| classify_error(format!("OpenSubtitles download parse error: {error}")))?;
 
     let content_request = HttpRequest::new(&download.link).with_method("GET");
-    let failed =
-        |error: String| classify_error(format!("OpenSubtitles subtitle fetch failed: {error}"));
     let response = held::http(&content_request, HeldBody::new(), None)
         .await
-        .map_err(|error| failed(error.to_string()))?;
+        .map_err(not_held)?;
     let length = usize::try_from(response.body.len()).unwrap_or(usize::MAX);
     if response.status >= 400 {
         let api_key_named = response.status == 401
@@ -1285,15 +1297,10 @@ async fn download_subtitle_file(
         ));
     }
 
-    let body = response
-        .body
-        .read_all(length)
-        .map_err(|error| failed(error.to_string()))?;
+    let body = response.body.read_all(length).map_err(not_held)?;
     let content = match normalize_line_endings(&body) {
         Cow::Borrowed(_) => response.body,
-        Cow::Owned(text) => {
-            HeldPayload::from_bytes(text.as_bytes()).map_err(|error| failed(error.to_string()))?
-        }
+        Cow::Owned(text) => HeldPayload::from_bytes(text.as_bytes()).map_err(not_held)?,
     };
     Ok(SubtitlePluginDownloadResponse {
         content_base64: String::new(),
@@ -2152,7 +2159,7 @@ mod tests {
         encode_query, from_opensubtitles_language, is_real_forced, names_api_key,
         to_opensubtitles_language, validate_username,
     };
-    use super::{classify_error, describe_http_failure, download_http_failure};
+    use super::{classify_error, describe_http_failure, download_http_failure, not_held};
     use scryer_plugin_pdk::codes;
     use scryer_plugin_sdk::{
         ConfigFieldValueSource, PluginHostBindingId, ProviderDescriptor, SubtitleMatchHintKind,
@@ -2164,6 +2171,29 @@ mod tests {
 
     fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
         AnswerSummary::new(status, Some("text/html"), body.len())
+    }
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+        use scryer_plugin_sdk::PluginErrorCode;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).code, code, "{cause:?}");
+        }
     }
 
     #[test]

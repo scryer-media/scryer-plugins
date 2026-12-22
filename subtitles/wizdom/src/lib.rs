@@ -16,7 +16,7 @@ use std::borrow::Cow;
 use std::time::Duration;
 
 use scryer_plugin_pdk::held::{
-    self, ExtractError, ExtractOptions, HeldBody, HeldError, HeldPayload, HeldResponse,
+    self, ExtractError, ExtractOptions, HeldBody, HeldPayload, HeldResponse,
 };
 use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
@@ -743,11 +743,16 @@ fn with_line_feeds(content: Vec<u8>) -> Vec<u8> {
     lines
 }
 
-fn not_held(error: HeldError) -> Failure {
-    Failure::new(
-        FailureKind::Unreachable,
-        format!("Wizdom download request failed: {error}"),
-    )
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> Failure {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let kind = if code == PluginErrorCode::UpstreamUnavailable {
+        FailureKind::Unreachable
+    } else {
+        FailureKind::Unsupported
+    };
+    Failure::new(kind, format!("Wizdom download request failed: {error}")).with_code(code)
 }
 
 fn valid_subtitle(text: &str, format: &str) -> bool {
@@ -841,8 +846,16 @@ fn get_request(url: &str, accept: &str) -> HttpRequest {
         .with_header("User-Agent", USER_AGENT)
 }
 
-/// Fetch a file and leave it on the host, with the same transport retries as
-/// [`http_get`].
+/// Whether the same request can succeed a moment later.
+fn may_pass(failure: &Failure) -> bool {
+    matches!(
+        failure.code,
+        Some(PluginErrorCode::UpstreamUnavailable | PluginErrorCode::Temporary)
+    )
+}
+
+/// Fetch a file and leave it on the host. A failure that can pass is retried
+/// as often as [`http_get`] retries.
 async fn fetch_file(url: &str, referer: Option<&str>) -> Result<HeldResponse, Failure> {
     let mut request = get_request(url, "*/*");
     if let Some(referer) = referer {
@@ -850,19 +863,15 @@ async fn fetch_file(url: &str, referer: Option<&str>) -> Result<HeldResponse, Fa
     }
     let mut attempt = 1;
     loop {
-        match held::http(&request, HeldBody::new(), None).await {
+        let failure = match held::http(&request, HeldBody::new(), None).await {
             Ok(response) => return Ok(response),
-            Err(_) if attempt < RETRY_AMOUNT => {
-                attempt += 1;
-                runtime::sleep(RETRY_TIMEOUT_SECS * 1_000).await;
-            }
-            Err(error) => {
-                return Err(Failure::new(
-                    FailureKind::Unreachable,
-                    format!("Wizdom download request failed: {error}"),
-                ));
-            }
+            Err(error) => not_held(error),
+        };
+        if attempt >= RETRY_AMOUNT || !may_pass(&failure) {
+            return Err(failure);
         }
+        attempt += 1;
+        runtime::sleep(RETRY_TIMEOUT_SECS * 1_000).await;
     }
 }
 
@@ -1103,6 +1112,38 @@ fn url_encode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).into_plugin_error().code, code, "{cause:?}");
+        }
+    }
+
+    #[test]
+    fn a_request_the_host_refuses_is_not_sent_again() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        assert!(may_pass(&not_held(HeldHttpError::Transport)));
+        assert!(may_pass(&not_held(HeldHttpError::RedirectFailed)));
+        assert!(!may_pass(&not_held(HeldHttpError::InvalidRequest)));
+        assert!(!may_pass(&not_held(HeldHttpError::QuotaRefused)));
+    }
 
     fn config() -> WizdomConfig {
         WizdomConfig {

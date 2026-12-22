@@ -1143,7 +1143,7 @@ async fn subtitle_download_impl(
         None,
     )
     .await
-    .map_err(|error| transport_error(&error.into()))?;
+    .map_err(not_fetched)?;
     let answer = StorageAnswer {
         status: compressed.status,
         headers: compressed.headers.iter().cloned().collect(),
@@ -1400,6 +1400,22 @@ fn http_get(url: &str, accept: &str) -> Result<TsukihimeHttpResponse, TsukihimeE
 
 /// A request that never got an answer. The host's own detail goes to the
 /// debug text; TLS failures keep their own code.
+/// A file the host did not hand over, by the host's own cause.
+fn not_fetched(error: impl Into<Error>) -> TsukihimeError {
+    let error = error.into();
+    let code = plugin_error_from(&error).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "Tsukihime could not be reached."
+    } else {
+        "The Tsukihime subtitle file could not be fetched."
+    };
+    TsukihimeError::Plugin(
+        plugin_error(code, public)
+            .debug(format!("Tsukihime download failed: {error}"))
+            .build(),
+    )
+}
+
 fn transport_error(error: &scryer_plugin_pdk::Error) -> TsukihimeError {
     let classified = scryer_plugin_pdk::error::plugin_error_from(error);
     let (code, public_message) = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
@@ -1913,6 +1929,31 @@ fn url_encode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            let TsukihimeError::Plugin(error) = not_fetched(cause) else {
+                panic!("{cause:?} is not a classified failure");
+            };
+            assert_eq!(error.code, code, "{cause:?}");
+        }
+    }
 
     #[test]
     fn xz_stream_filename_restores_the_extension_the_extractor_requires() {

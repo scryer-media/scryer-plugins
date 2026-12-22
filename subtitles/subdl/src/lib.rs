@@ -883,7 +883,7 @@ async fn fetch_file(url: &str) -> Result<HeldResponse, Failure> {
         .with_header("User-Agent", USER_AGENT);
     let response = held::http(&request, HeldBody::new(), None)
         .await
-        .map_err(|error| transport_failure("Subdl download request failed", &error.into()))?;
+        .map_err(not_held)?;
 
     if response.status != 200 {
         let body = response
@@ -925,6 +925,20 @@ fn download_status_failure(
         .with_code(codes::ITEM_NOT_FOUND));
     }
     map_http_status_details("Subdl download", answer, retry_after_seconds)
+}
+
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> Failure {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    // Only a failure that can pass is worth another address or attempt.
+    let kind = match code {
+        PluginErrorCode::UpstreamUnavailable | PluginErrorCode::Temporary => {
+            FailureKind::Unreachable
+        }
+        _ => FailureKind::Unsupported,
+    };
+    Failure::new(kind, format!("Subdl download request failed: {error}")).with_code(code)
 }
 
 fn transport_failure(label: &str, error: &scryer_plugin_pdk::Error) -> Failure {
@@ -1644,6 +1658,29 @@ fn url_encode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).into_plugin_error().code, code, "{cause:?}");
+        }
+    }
+
     use std::collections::BTreeMap;
 
     fn movie_request() -> SubtitlePluginSearchRequest {

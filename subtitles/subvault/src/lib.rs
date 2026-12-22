@@ -181,6 +181,12 @@ fn descriptor() -> PluginDescriptor {
 enum Failure {
     /// The host could not complete the request.
     Transport { tls: bool, detail: String },
+    /// The host did not hand the file over, for a reason other than an
+    /// unreachable service.
+    NotFetched {
+        code: PluginErrorCode,
+        detail: String,
+    },
     /// `429`, or the plugin's own pacing could not start a request before the
     /// operation's deadline.
     RateLimited { retry_after_seconds: Option<i64> },
@@ -214,6 +220,11 @@ impl Failure {
             )
             .debug(detail)
             .build(),
+            Self::NotFetched { code, detail } => {
+                plugin_error(code, "The Subvault file could not be fetched.")
+                    .debug(detail)
+                    .build()
+            }
             Self::RateLimited {
                 retry_after_seconds,
             } => {
@@ -267,7 +278,7 @@ impl Failure {
 
     fn validation_status(&self) -> SubtitleValidateConfigStatus {
         match self {
-            Self::Transport { .. } | Self::Upstream { .. } => {
+            Self::Transport { .. } | Self::NotFetched { .. } | Self::Upstream { .. } => {
                 SubtitleValidateConfigStatus::Unreachable
             }
             Self::RateLimited { .. } => SubtitleValidateConfigStatus::RateLimited,
@@ -852,10 +863,12 @@ async fn fetch_file(url: &str) -> Result<HeldResponse, Failure> {
     Ok(response)
 }
 
-fn not_held(error: impl std::fmt::Display) -> Failure {
-    Failure::Transport {
-        tls: false,
-        detail: error.to_string(),
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> Failure {
+    let error = error.into();
+    let detail = error.to_string();
+    match scryer_plugin_pdk::error::plugin_error_from(&error).code {
+        PluginErrorCode::UpstreamUnavailable => Failure::Transport { tls: false, detail },
+        code => Failure::NotFetched { code, detail },
     }
 }
 
@@ -1133,6 +1146,28 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).into_plugin_error().code, code, "{cause:?}");
+        }
+    }
 
     fn episode_request() -> SubtitlePluginSearchRequest {
         SubtitlePluginSearchRequest {

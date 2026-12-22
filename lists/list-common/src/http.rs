@@ -16,9 +16,9 @@ use scryer_plugin_pdk::HttpRequest;
 use scryer_plugin_pdk::held::{self, HeldBody, HeldError, HeldHttpError, HeldPayload};
 use scryer_plugin_pdk::json::Limits;
 use scryer_plugin_pdk::runtime::{self, HostError};
-use scryer_plugin_sdk::PluginError;
 use scryer_plugin_sdk::command::PluginListCommand;
 use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
+use scryer_plugin_sdk::{PluginError, PluginErrorCode};
 
 use crate::error::{
     invalid_config, invalid_response, permanent, plugin_error, quota_exceeded, unavailable,
@@ -210,11 +210,13 @@ fn held_transport_error(error: HeldHttpError, host: &str) -> PluginError {
         HeldHttpError::QuotaRefused => {
             quota_exceeded("the request limit for this provider is reached", None)
         }
-        HeldHttpError::RouteUnavailable
-        | HeldHttpError::RedirectFailed
-        | HeldHttpError::Timeout
-        | HeldHttpError::Capacity
-        | HeldHttpError::Transport => unavailable(format!("could not reach {host}")),
+        HeldHttpError::RouteUnavailable | HeldHttpError::RedirectFailed => plugin_error(
+            PluginErrorCode::Temporary,
+            format!("the request to {host} could not be completed"),
+        ),
+        HeldHttpError::Timeout | HeldHttpError::Capacity | HeldHttpError::Transport => {
+            unavailable(format!("could not reach {host}"))
+        }
     };
     with_debug(mapped, format_args!("{host}: {error}"))
 }
@@ -355,8 +357,6 @@ mod tests {
 
     #[test]
     fn a_held_answer_fails_with_the_codes_of_a_whole_one() {
-        use scryer_plugin_sdk::PluginErrorCode;
-
         for (held, whole) in [
             (HeldHttpError::ForbiddenOrigin, HostError::ForbiddenOrigin),
             (HeldHttpError::InvalidRequest, HostError::InvalidRequest),
@@ -378,6 +378,15 @@ mod tests {
             held_transport_error(HeldHttpError::QuotaRefused, "x").code,
             PluginErrorCode::from(scryer_plugin_pdk::error::codes::QUOTA_EXCEEDED)
         );
+        for cause in [
+            HeldHttpError::RouteUnavailable,
+            HeldHttpError::RedirectFailed,
+        ] {
+            assert_eq!(
+                held_transport_error(cause, "x").code,
+                PluginErrorCode::Temporary
+            );
+        }
         let too_large = held_transport_error(HeldError::TooLarge(9).into(), "x");
         assert_eq!(too_large.public_message, TOO_LARGE);
         assert_eq!(

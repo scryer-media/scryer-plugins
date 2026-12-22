@@ -190,16 +190,41 @@ fn descriptor() -> PluginDescriptor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Failure {
     MissingCredentials,
-    Transport { tls: bool, detail: String },
+    Transport {
+        tls: bool,
+        detail: String,
+    },
+    /// The host did not hand the file over, for a reason other than an
+    /// unreachable service.
+    NotFetched {
+        code: PluginErrorCode,
+        detail: String,
+    },
     AuthFailed,
-    RateLimited { retry_after_seconds: i64 },
-    DownloadLimit { retry_after_seconds: i64 },
-    NotFound { detail: String },
-    Upstream { status: u16, detail: String },
-    UnexpectedStatus { status: u16, detail: String },
-    InvalidResponse { detail: String },
+    RateLimited {
+        retry_after_seconds: i64,
+    },
+    DownloadLimit {
+        retry_after_seconds: i64,
+    },
+    NotFound {
+        detail: String,
+    },
+    Upstream {
+        status: u16,
+        detail: String,
+    },
+    UnexpectedStatus {
+        status: u16,
+        detail: String,
+    },
+    InvalidResponse {
+        detail: String,
+    },
     InvalidReference,
-    Unencodable { detail: String },
+    Unencodable {
+        detail: String,
+    },
 }
 
 impl Failure {
@@ -222,6 +247,11 @@ impl Failure {
             )
             .debug(detail)
             .build(),
+            Self::NotFetched { code, detail } => {
+                plugin_error(code, "The Legendas.net file could not be fetched.")
+                    .debug(detail)
+                    .build()
+            }
             Self::AuthFailed => plugin_error(
                 PluginErrorCode::AuthFailed,
                 "Legendas.net refused the email and password.",
@@ -288,7 +318,7 @@ impl Failure {
             Self::RateLimited { .. } | Self::DownloadLimit { .. } => {
                 SubtitleValidateConfigStatus::RateLimited
             }
-            Self::Transport { .. } | Self::Upstream { .. } => {
+            Self::Transport { .. } | Self::NotFetched { .. } | Self::Upstream { .. } => {
                 SubtitleValidateConfigStatus::Unreachable
             }
             Self::NotFound { .. }
@@ -813,10 +843,12 @@ async fn fetch_file(url: &str, token: &str) -> Result<HeldResponse, Failure> {
     Ok(response)
 }
 
-fn not_held(error: impl std::fmt::Display) -> Failure {
-    Failure::Transport {
-        tls: false,
-        detail: error.to_string(),
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> Failure {
+    let error = error.into();
+    let detail = error.to_string();
+    match scryer_plugin_pdk::error::plugin_error_from(&error).code {
+        PluginErrorCode::UpstreamUnavailable => Failure::Transport { tls: false, detail },
+        code => Failure::NotFetched { code, detail },
     }
 }
 
@@ -964,6 +996,28 @@ fn wants_portuguese(request: &SubtitlePluginSearchRequest) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).into_plugin_error().code, code, "{cause:?}");
+        }
+    }
 
     fn request(media_kind: SubtitleQueryMediaKind) -> SubtitlePluginSearchRequest {
         SubtitlePluginSearchRequest {
