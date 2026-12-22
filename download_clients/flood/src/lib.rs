@@ -15,6 +15,7 @@
 //!
 //! Read at Flood `master`, release line 4.16.x (v4.16.1, 2026-08-05).
 
+use scryer_plugin_json::Answer;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -340,13 +341,13 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
         ));
     };
 
-    let hash = reported_add_hash(&response).or(derived).ok_or_else(|| {
+    let hash = reported_add_hash(&response.text).or(derived).ok_or_else(|| {
         detailed_error(
             PluginErrorCode::Permanent,
             "Flood accepted the release but neither the release nor Flood reported an info hash, \
              so Scryer cannot track it. Remove it in Flood and re-grab from an indexer that \
              publishes a magnet link or a torrent file.",
-            format!("add response: {}", truncate(&response)),
+            response.describe(),
         )
     })?;
 
@@ -666,7 +667,7 @@ pub fn scryer_download_status(_input: String) -> FnResult<String> {
 fn status() -> Result<PluginDownloadClientStatus, PluginError> {
     let config = FloodConfig::from_host();
     let settings: FloodClientSettings =
-        scryer_plugin_json::from_str(&api_call(&config, "GET", "/client/settings", None)?)
+        scryer_plugin_json::from_str(&api_call(&config, "GET", "/client/settings", None)?.text)
             .map_err(|error| {
                 detailed_error(
                     PluginErrorCode::InvalidConfig,
@@ -892,8 +893,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // ---------------------------------------------------------------------------
 
 struct FloodResponse {
-    status: u16,
-    body: String,
+    answer: Answer,
     headers: Vec<(String, String)>,
 }
 
@@ -910,7 +910,7 @@ fn api_call(
     method: &str,
     path: &str,
     body: Option<serde_json::Value>,
-) -> Result<String, PluginError> {
+) -> Result<Answer, PluginError> {
     let encoded = body
         .as_ref()
         .map(serde_json::to_vec)
@@ -930,7 +930,7 @@ fn api_call(
         Some(&authenticate(config, false)?),
         encoded.as_deref(),
     )?;
-    if matches!(response.status, 401 | 403) && !is_path_access_denied(&response) {
+    if matches!(response.answer.status, 401 | 403) && !is_path_access_denied(&response) {
         let _ = var::remove(COOKIE_VAR_KEY);
         response = send(
             config,
@@ -948,7 +948,7 @@ fn api_call(
         }
         // Fastify's schema rejection on an add route is Flood refusing the item.
         if error.code == PluginErrorCode::Permanent
-            && matches!(response.status, 400 | 422)
+            && matches!(response.answer.status, 400 | 422)
             && path.starts_with("/torrents/add-")
         {
             error.code = codes::DOWNLOAD_REJECTED.into();
@@ -956,7 +956,7 @@ fn api_call(
         }
         return Err(error);
     }
-    Ok(response.body)
+    Ok(response.answer)
 }
 
 /// `POST /api/auth/authenticate` (`server/routes/api/auth.ts:70-118`): a JSON
@@ -992,7 +992,7 @@ fn authenticate(config: &FloodConfig, force: bool) -> Result<String, PluginError
             PluginErrorCode::InvalidConfig,
             "Flood accepted the login but returned no session cookie; check that the URL base \
              points at Flood and not at a proxy that strips cookies.",
-            truncate(&response.body),
+            response.answer.describe(),
         )
     })?;
     var::set(COOKIE_VAR_KEY, cookie.clone()).map_err(|error| {
@@ -1026,8 +1026,7 @@ fn send(
     let response = http::request::<Vec<u8>>(&request, body.map(<[u8]>::to_vec))
         .map_err(|error| classify_transport_error(&error))?;
     Ok(FloodResponse {
-        status: response.status_code(),
-        body: String::from_utf8_lossy(&response.body()).to_string(),
+        answer: Answer::new(response.status_code(), response.headers(), &response.body()),
         headers: response
             .headers()
             .iter()
@@ -1043,7 +1042,7 @@ fn send(
 /// authentication failure (`FloodProxy.cs:70-75`); the current API says
 /// otherwise, and a re-login cannot fix a denied path.
 fn is_path_access_denied(response: &FloodResponse) -> bool {
-    response.status == 403 && response.body.contains("EACCES")
+    response.answer.status == 403 && response.answer.text.contains("EACCES")
 }
 
 fn classify_response(response: &FloodResponse) -> Option<PluginError> {
@@ -1052,25 +1051,24 @@ fn classify_response(response: &FloodResponse) -> Option<PluginError> {
             codes::PATH_NOT_WRITABLE,
             "Flood refused the download destination: the path is outside the directories Flood is \
              allowed to write to. Fix Destination, or add the path to Flood's allowedPaths.",
-            truncate(&response.body),
+            response.answer.describe(),
         ));
     }
     classify_http_status(
-        response.status,
         header_value(response, "location").as_deref(),
         header_value(response, "retry-after")
             .and_then(|value| value.trim().parse::<i64>().ok())
             .filter(|seconds| *seconds >= 0),
-        &response.body,
+        &response.answer,
     )
 }
 
 fn classify_http_status(
-    status: u16,
     location: Option<&str>,
     retry_after: Option<i64>,
-    body: &str,
+    answer: &Answer,
 ) -> Option<PluginError> {
+    let status = answer.status;
     match status {
         200..=299 => None,
         // The host runs plugin HTTP with `redirect::Policy::none()`, so a login
@@ -1087,24 +1085,24 @@ fn classify_http_status(
         401 => Some(detailed_error(
             codes::INVALID_USERNAME_PASSWORD,
             "Failed to authenticate with Flood. Check the username and password.",
-            truncate(body),
+            answer.describe(),
         )),
         // `AdminRequiredError` — `FLOOD_ADMIN_REQUIRED` (`server/errors.ts:4`).
         403 => Some(detailed_error(
             PluginErrorCode::AuthFailed,
             "Flood refused the request for this user. Check the account's permissions in Flood.",
-            truncate(body),
+            answer.describe(),
         )),
         404 => Some(detailed_error(
             codes::ENDPOINT_NOT_FOUND,
             "Flood's API was not found at the configured address; check the URL base.",
-            truncate(body),
+            answer.describe(),
         )),
         // Fastify rejects a body that fails the route's zod schema.
         400 | 422 => Some(detailed_error(
             PluginErrorCode::Permanent,
             "Flood rejected the request as malformed.",
-            truncate(body),
+            answer.describe(),
         )),
         // `/api/auth/*` is rate limited to 200 requests per 5 minutes
         // (`server/routes/api/auth.ts:63-66`).
@@ -1113,19 +1111,19 @@ fn classify_http_status(
                 PluginErrorCode::RateLimited,
                 "Flood is rate limiting Scryer.",
             )
-            .debug(truncate(body))
+            .debug(answer.describe())
             .retry_after_seconds(retry_after.unwrap_or(60))
             .build(),
         ),
         500..=599 => Some(detailed_error(
             PluginErrorCode::UpstreamUnavailable,
             format!("Flood returned HTTP {status}."),
-            truncate(body),
+            answer.describe(),
         )),
         _ => Some(detailed_error(
             PluginErrorCode::Permanent,
             format!("Flood returned HTTP {status}."),
-            truncate(body),
+            answer.describe(),
         )),
     }
 }
@@ -1152,15 +1150,6 @@ fn header_value(response: &FloodResponse, name: &str) -> Option<String> {
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.clone())
-}
-
-fn truncate(value: &str) -> String {
-    const LIMIT: usize = 512;
-    let trimmed = value.trim();
-    if trimmed.chars().count() <= LIMIT {
-        return trimmed.to_string();
-    }
-    trimmed.chars().take(LIMIT).collect::<String>() + "…"
 }
 
 fn api_url(config: &FloodConfig, path: &str) -> String {
@@ -1200,19 +1189,20 @@ fn extract_cookie(response: &FloodResponse) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 fn list_torrents(config: &FloodConfig) -> Result<HashMap<String, FloodTorrent>, PluginError> {
-    let body = api_call(config, "GET", "/torrents", None)?;
-    let summary: TorrentListSummary = scryer_plugin_json::from_str(&body).map_err(|error| {
-        detailed_error(
-            if body.trim_start().starts_with('<') {
-                codes::ENDPOINT_NOT_FOUND
-            } else {
-                codes::INVALID_RESPONSE
-            },
-            "The configured URL did not answer with a Flood torrent list; check host, port and \
+    let answer = api_call(config, "GET", "/torrents", None)?;
+    let summary: TorrentListSummary =
+        scryer_plugin_json::from_str(&answer.text).map_err(|error| {
+            detailed_error(
+                if answer.text.trim_start().starts_with('<') {
+                    codes::ENDPOINT_NOT_FOUND
+                } else {
+                    codes::INVALID_RESPONSE
+                },
+                "The configured URL did not answer with a Flood torrent list; check host, port and \
              URL base.",
-            format!("{error}: {}", truncate(&body)),
-        )
-    })?;
+                answer.unreadable(&error),
+            )
+        })?;
     Ok(summary.torrents)
 }
 
@@ -1236,19 +1226,20 @@ fn resolve_client_hash(config: &FloodConfig, hash: &str) -> Result<Option<String
 }
 
 fn get_contents(config: &FloodConfig, client_hash: &str) -> Result<Vec<String>, PluginError> {
-    let body = api_call(
+    let answer = api_call(
         config,
         "GET",
         &format!("/torrents/{client_hash}/contents"),
         None,
     )?;
-    let contents: Vec<TorrentContent> = scryer_plugin_json::from_str(&body).map_err(|error| {
-        detailed_error(
-            codes::INVALID_RESPONSE,
-            "Flood returned an unreadable torrent content list.",
-            format!("{error}: {}", truncate(&body)),
-        )
-    })?;
+    let contents: Vec<TorrentContent> =
+        scryer_plugin_json::from_str(&answer.text).map_err(|error| {
+            detailed_error(
+                codes::INVALID_RESPONSE,
+                "Flood returned an unreadable torrent content list.",
+                answer.unreadable(&error),
+            )
+        })?;
     Ok(contents
         .into_iter()
         .map(|content| content.path)
@@ -2123,6 +2114,11 @@ fn connection_field(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+    }
 
     #[test]
     fn flood_answers_read_as_before() {
@@ -2886,16 +2882,18 @@ mod tests {
             (418, PluginErrorCode::Permanent),
         ];
         for (status, expected) in cases {
-            let error = classify_http_status(status, None, None, "{}").expect("{status} must fail");
+            let error = classify_http_status(None, None, &answer(status, "{}"))
+                .expect("{status} must fail");
             assert_eq!(error.code, expected, "status {status}");
         }
-        assert!(classify_http_status(200, None, None, "{}").is_none());
-        assert!(classify_http_status(202, None, None, "[]").is_none());
-        assert!(classify_http_status(207, None, None, "[]").is_none());
-        let limited = classify_http_status(429, None, Some(7), "{}").expect("429");
+        assert!(classify_http_status(None, None, &answer(200, "{}")).is_none());
+        assert!(classify_http_status(None, None, &answer(202, "[]")).is_none());
+        assert!(classify_http_status(None, None, &answer(207, "[]")).is_none());
+        let limited = classify_http_status(None, Some(7), &answer(429, "{}")).expect("429");
         assert_eq!(limited.retry_after_seconds, Some(7));
         let redirect =
-            classify_http_status(302, Some("https://login.test.invalid/"), None, "").expect("302");
+            classify_http_status(Some("https://login.test.invalid/"), None, &answer(302, ""))
+                .expect("302");
         assert!(!redirect.public_message.contains("login.test.invalid"));
     }
 
@@ -2904,8 +2902,7 @@ mod tests {
     #[test]
     fn a_failed_login_names_the_username_and_password() {
         let refused = FloodResponse {
-            status: 401,
-            body: r#"{"message":"Failed login."}"#.to_string(),
+            answer: answer(401, r#"{"message":"Failed login."}"#),
             headers: Vec::new(),
         };
         let error = classify_response(&refused).expect("a 401 is an error");
@@ -2914,6 +2911,10 @@ mod tests {
             PluginErrorCode::from(codes::INVALID_USERNAME_PASSWORD)
         );
         assert!(!error.public_message.contains("Failed login"));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HTTP 401, no content type, 27 bytes")
+        );
     }
 
     #[test]
@@ -2923,8 +2924,7 @@ mod tests {
         // every 403 to "Failed to authenticate with Flood"
         // (`FloodProxy.cs:70-75`); a re-login cannot fix a denied path.
         let denied = FloodResponse {
-            status: 403,
-            body: r#"{"code":"EACCES","message":"Permission denied"}"#.to_string(),
+            answer: answer(403, r#"{"code":"EACCES","message":"Permission denied"}"#),
             headers: Vec::new(),
         };
         assert!(is_path_access_denied(&denied));
@@ -2934,8 +2934,7 @@ mod tests {
         );
 
         let forbidden = FloodResponse {
-            status: 403,
-            body: r#"{"message":"User is not admin."}"#.to_string(),
+            answer: answer(403, r#"{"message":"User is not admin."}"#),
             headers: Vec::new(),
         };
         assert!(!is_path_access_denied(&forbidden));
@@ -2973,8 +2972,7 @@ mod tests {
     #[test]
     fn the_jwt_cookie_is_picked_by_name() {
         let response = FloodResponse {
-            status: 200,
-            body: String::new(),
+            answer: answer(200, ""),
             headers: vec![(
                 "set-cookie".to_string(),
                 "proxy_session=abc; Path=/\njwt=token-value; Path=/; HttpOnly".to_string(),

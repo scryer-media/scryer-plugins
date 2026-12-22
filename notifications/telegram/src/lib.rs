@@ -48,6 +48,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     current_sdk_constraint,
@@ -1304,6 +1305,11 @@ struct TelegramBody {
     retry_after: Option<i64>,
     migrate_to_chat_id: Option<i64>,
     message_id: Option<i64>,
+    /// The opening of a body that is not JSON, read by `describes` alone. No
+    /// message repeats it.
+    opening_text: Option<String>,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl TelegramBody {
@@ -1313,23 +1319,26 @@ impl TelegramBody {
                 Some(code) if code as u16 != status => format!("{description} (error {code})"),
                 _ => description.to_string(),
             },
-            _ => format!("HTTP {status}"),
+            _ => self.described.clone(),
         }
     }
 
     fn describes(&self, needle: &str) -> bool {
         self.description
             .as_deref()
+            .or(self.opening_text.as_deref())
             .map(|description| description.to_ascii_lowercase().contains(needle))
             .unwrap_or(false)
     }
 }
 
-fn parse_telegram_body(body: &[u8]) -> TelegramBody {
+fn parse_telegram_body(headers: &BTreeMap<String, String>, body: &[u8]) -> TelegramBody {
+    let described = describe_body(content_type(headers), body.len());
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return TelegramBody {
-            description: non_empty(Some(String::from_utf8_lossy(body).to_string()))
+            opening_text: non_empty(Some(String::from_utf8_lossy(body).to_string()))
                 .map(|text| ellipsize(&text, 500)),
+            described,
             ..TelegramBody::default()
         };
     };
@@ -1351,6 +1360,8 @@ fn parse_telegram_body(body: &[u8]) -> TelegramBody {
             .get("result")
             .and_then(|result| result.get("message_id"))
             .and_then(Value::as_i64),
+        opening_text: None,
+        described,
     }
 }
 
@@ -1364,7 +1375,7 @@ fn classify_response(
     body: &[u8],
     warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_telegram_body(body);
+    let answer = parse_telegram_body(headers, body);
     let detail = answer.detail(status);
 
     // A 2xx that does not explicitly say `ok: false` is a delivery. A missing
@@ -2471,12 +2482,9 @@ mod tests {
         let error = expect_error(classify(502, "upstream exploded"));
         assert_eq!(error.code, PluginErrorCode::UpstreamUnavailable);
         assert!(!error.public_message.contains("upstream exploded"));
-        assert!(
-            error
-                .debug_message
-                .as_deref()
-                .is_some_and(|debug| debug.contains("upstream exploded")),
-            "{error:?}"
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HTTP 502: no content type, 17 bytes")
         );
     }
 

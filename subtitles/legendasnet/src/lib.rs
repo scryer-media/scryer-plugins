@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
     HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var,
@@ -67,7 +68,6 @@ const DOWNLOAD_LIMIT_SECONDS: i64 = 3_600;
 const MAX_RATE_LIMIT_SECONDS: i64 = 86_400;
 const RESULTS_PER_PAGE: u32 = 25;
 const MAX_PATH_CHARS: usize = 300;
-const MAX_DEBUG_BODY_CHARS: usize = 240;
 
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
     match command {
@@ -347,7 +347,11 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
         let _ = var::remove(TOKEN_STATE_KEY);
         return Err(Failure::AuthFailed);
     }
-    if let Some(failure) = http_failure(response.status_code(), &response_body) {
+    if let Some(failure) = http_failure(
+        response.status_code(),
+        content_type(response.headers()),
+        &response_body,
+    ) {
         return Err(failure);
     }
     let token = parse_login(&response_body)?;
@@ -488,7 +492,11 @@ async fn search(
     if response.status_code() == 404 {
         return Ok(Vec::new());
     }
-    if let Some(failure) = http_failure(response.status_code(), &body) {
+    if let Some(failure) = http_failure(
+        response.status_code(),
+        content_type(response.headers()),
+        &body,
+    ) {
         return Err(failure);
     }
     let dto: SearchDto =
@@ -673,7 +681,11 @@ async fn download(
     )
     .await?;
     let body = response.body();
-    if let Some(failure) = http_failure(response.status_code(), &body) {
+    if let Some(failure) = http_failure(
+        response.status_code(),
+        content_type(response.headers()),
+        &body,
+    ) {
         return Err(failure);
     }
     if body.is_empty() {
@@ -825,8 +837,8 @@ async fn pace() -> Result<(), Failure> {
         .map_err(deferred)
 }
 
-fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
-    let detail = || debug_text(body);
+fn http_failure(status: u16, media_type: Option<&str>, body: &[u8]) -> Option<Failure> {
+    let detail = || describe_body(media_type, body.len());
     match status {
         200..=299 => None,
         401 | 403 => Some(Failure::AuthFailed),
@@ -843,14 +855,6 @@ fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
             detail: detail(),
         }),
     }
-}
-
-fn debug_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body)
-        .trim()
-        .chars()
-        .take(MAX_DEBUG_BODY_CHARS)
-        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1092,5 +1096,16 @@ mod tests {
         assert_eq!(file_format(b"PK\x03\x04", Some("x.srt")), "zip");
         assert_eq!(file_format(b"1\n00:00", Some("x.ass")), "ass");
         assert_eq!(file_format(b"1\n00:00", None), "srt");
+    }
+
+    #[test]
+    fn a_refused_answer_is_described_and_not_quoted() {
+        assert_eq!(
+            http_failure(502, Some("text/html"), b"<html>synthetic page</html>"),
+            Some(Failure::Upstream {
+                status: 502,
+                detail: "content type text/html, 27 bytes".to_string()
+            })
+        );
     }
 }

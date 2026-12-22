@@ -390,6 +390,28 @@ fn torrent_file_url(request: &PluginDownloadClientAddRequest) -> Option<String> 
         .filter(|value| !value.trim_start().starts_with("magnet:"))
 }
 
+/// The media type a `Content-Type` header names, or that it names none: the
+/// header is the server's text, so nothing else of it is repeated.
+fn described_content_type(header: Option<&str>) -> String {
+    let Some(header) = header else {
+        return "no content type".to_string();
+    };
+    let media_type = header.split(';').next().unwrap_or_default().trim();
+    let readable = media_type.len() <= 64
+        && media_type.split('/').count() == 2
+        && media_type.split('/').all(|part| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "!#$&-^_.+".contains(c))
+        });
+    if readable {
+        format!("content type {media_type}")
+    } else {
+        "unreadable content type".to_string()
+    }
+}
+
 fn get_external_bytes(url: &str) -> Result<Vec<u8>, Error> {
     let request = HttpRequest::new(url)
         .with_method("GET")
@@ -398,15 +420,18 @@ fn get_external_bytes(url: &str) -> Result<Vec<u8>, Error> {
         .map_err(|error| error.context("torrent URL request failed"))?;
     let status = response.status_code();
     let body = response.body();
-    let retry_after = response
-        .headers()
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case("retry-after"))
-        .map(|(_, value)| value.clone());
-    check_http_status(status, retry_after.as_deref()).map_err(|error| {
+    let header = |name: &str| {
+        response
+            .headers()
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    };
+    check_http_status(status, header("retry-after")).map_err(|error| {
         error.context(format!(
-            "torrent URL returned HTTP {status}: {}",
-            String::from_utf8_lossy(&body)
+            "torrent URL returned HTTP {status} ({}, {} bytes)",
+            described_content_type(header("content-type")),
+            body.len()
         ))
     })?;
     if body.is_empty() {
@@ -829,6 +854,22 @@ mod tests {
         WatchFolderEntry {
             path: PathBuf::from("/blackhole/done/Movie"),
             remaining_grace_seconds,
+        }
+    }
+
+    #[test]
+    fn a_content_type_is_named_only_when_it_reads_as_one() {
+        for (header, expected) in [
+            (None, "no content type"),
+            (Some("text/html; charset=utf-8"), "content type text/html"),
+            (Some("synthetic-secret"), "unreadable content type"),
+            (Some("text/<b>"), "unreadable content type"),
+        ] {
+            assert_eq!(
+                crate::described_content_type(header),
+                expected,
+                "{header:?}"
+            );
         }
     }
 

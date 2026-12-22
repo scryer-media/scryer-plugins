@@ -33,12 +33,13 @@ pub(crate) fn answer(torrents: usize) -> String {
 fn measure_deluge() {
     for rows in [100, 5_000] {
         let body = answer(rows);
+        let wire = tests::answer(200, &body);
         let (read, peak, time) = measure(5, || {
             decode_answer(
                 &tests::test_config(),
                 "web.update_ui",
                 serde_json::json!([]),
-                &body,
+                &wire,
                 read_update_ui,
             )
             .expect("answer reads")

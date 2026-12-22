@@ -26,6 +26,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -86,7 +87,6 @@ const MAX_REFERENCE_CHARS: usize = 128;
 /// Scryer sends the series and the episode TVDB id at most.
 const MAX_TVDB_IDS: usize = 2;
 const UNCATALOGED_PACK_MARKER: &str = "_ep_";
-const MAX_DEBUG_BODY_CHARS: usize = 240;
 
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
     match command {
@@ -912,9 +912,7 @@ fn parse_retry_after(value: &str) -> Option<i64> {
 }
 
 fn debug_body(response: &HttpResponse) -> String {
-    let body = response.body();
-    let text = String::from_utf8_lossy(&body);
-    text.trim().chars().take(MAX_DEBUG_BODY_CHARS).collect()
+    describe_body(content_type(response.headers()), response.body().len())
 }
 
 // ---------------------------------------------------------------------------

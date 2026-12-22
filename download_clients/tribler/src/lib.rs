@@ -14,6 +14,7 @@
 //! honestly (tri-state `can_remove`, richer `DownloadItemState`s, `completed_at`,
 //! rates, content paths) and to execute what the core routes to it.
 
+use scryer_plugin_json::Answer;
 use scryer_plugin_json::loose::Loose;
 use scryer_plugin_json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
@@ -439,18 +440,6 @@ fn parse_request<T: DeserializeOwned>(input: &str) -> Result<T, PluginError> {
     })
 }
 
-fn truncate(value: &str) -> String {
-    const LIMIT: usize = 512;
-    if value.len() <= LIMIT {
-        return value.to_string();
-    }
-    let mut end = LIMIT;
-    while end > 0 && !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}…", &value[..end])
-}
-
 /// Every Tribler REST failure carries the same envelope,
 /// `{"error": {"handled": bool, "message": str}}`
 /// (`rest_manager.py::error_middleware`, `ApiKeyMiddleware`), so the message is
@@ -477,8 +466,12 @@ fn tribler_error_message(body: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn error_detail(body: &str) -> String {
-    tribler_error_message(body).unwrap_or_else(|| truncate(body))
+/// The answer described, with Tribler's own message when it sent one.
+fn error_detail(answer: &Answer) -> String {
+    match tribler_error_message(&answer.text) {
+        Some(message) => format!("{}: {message}", answer.describe()),
+        None => answer.describe(),
+    }
 }
 
 /// The typed equivalents of Sonarr's two Tribler exception paths
@@ -494,8 +487,8 @@ fn error_detail(body: &str) -> String {
 /// rather than that Tribler is down. Both are configuration faults, not
 /// transient ones.
 fn classify_http_status(response: &TriblerHttpResponse) -> Option<PluginError> {
-    let status = response.status;
-    let body = response.body.as_str();
+    let answer = &response.answer;
+    let status = answer.status;
     match status {
         200..=299 => None,
         300..=399 => Some(detailed_error(
@@ -503,32 +496,32 @@ fn classify_http_status(response: &TriblerHttpResponse) -> Option<PluginError> {
             "Tribler's REST API redirected the request; check host, port and URL base.",
             match response.location.as_deref().map(str::trim) {
                 Some(location) if !location.is_empty() => {
-                    format!("redirected to {location}: {}", error_detail(body))
+                    format!("redirected to {location}: {}", error_detail(answer))
                 }
-                _ => error_detail(body),
+                _ => error_detail(answer),
             },
         )),
         401 | 403 => Some(detailed_error(
             codes::INVALID_API_KEY,
             "Tribler rejected the API key.",
-            error_detail(body),
+            error_detail(answer),
         )),
         404 => Some(detailed_error(
             codes::ENDPOINT_NOT_FOUND,
             "No Tribler REST API was found at this address; check host, port and URL base.",
-            error_detail(body),
+            error_detail(answer),
         )),
         400 => Some(detailed_error(
             PluginErrorCode::Permanent,
             "Tribler rejected the request as invalid.",
-            error_detail(body),
+            error_detail(answer),
         )),
         429 => {
             let mut error = plugin_error(
                 PluginErrorCode::RateLimited,
                 "Tribler is rate limiting requests.",
             )
-            .debug(error_detail(body));
+            .debug(error_detail(answer));
             if let Some(seconds) = response
                 .retry_after
                 .as_deref()
@@ -541,23 +534,23 @@ fn classify_http_status(response: &TriblerHttpResponse) -> Option<PluginError> {
         500..=599 => Some(detailed_error(
             PluginErrorCode::UpstreamUnavailable,
             format!("Tribler returned HTTP {status}."),
-            error_detail(body),
+            error_detail(answer),
         )),
         _ => Some(detailed_error(
             PluginErrorCode::Permanent,
             format!("Tribler returned HTTP {status}."),
-            error_detail(body),
+            error_detail(answer),
         )),
     }
 }
 
 /// An add Tribler refused: its 400 here is a torrent or URI it would not take.
 fn classify_add_status(response: &TriblerHttpResponse) -> Option<PluginError> {
-    if response.status == 400 {
+    if response.answer.status == 400 {
         return Some(detailed_error(
             codes::DOWNLOAD_REJECTED,
             "Tribler refused to add the torrent.",
-            error_detail(&response.body),
+            error_detail(&response.answer),
         ));
     }
     classify_http_status(response)
@@ -818,7 +811,10 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
         return Err(detailed_error(
             PluginErrorCode::Temporary,
             "Tribler accepted the download but did not report an info hash.",
-            truncate(&response.infohash),
+            format!(
+                "{} characters without a hash",
+                response.infohash.chars().count()
+            ),
         ));
     }
     Ok(PluginDownloadClientAddResponse {
@@ -854,7 +850,7 @@ fn add_uri(
     if let Some(error) = classify_add_status(&response) {
         return Err(error);
     }
-    parse_json(&response.body)
+    parse_json(&response.answer)
 }
 
 /// `PUT /downloads` with the raw torrent as the body.
@@ -890,7 +886,7 @@ fn add_torrent_bytes(
     if let Some(error) = classify_add_status(&response) {
         return Err(error);
     }
-    parse_json(&response.body)
+    parse_json(&response.answer)
 }
 
 pub fn scryer_download_list_queue(_input: String) -> FnResult<String> {
@@ -1409,8 +1405,7 @@ fn is_data_complete(download: &TriblerDownload) -> bool {
 // ---------------------------------------------------------------------------
 
 struct TriblerHttpResponse {
-    status: u16,
-    body: String,
+    answer: Answer,
     location: Option<String>,
     retry_after: Option<String>,
 }
@@ -1443,8 +1438,7 @@ fn send(
     let response = http::request::<Vec<u8>>(&request, body)
         .map_err(|error| classify_transport_error(&error))?;
     Ok(TriblerHttpResponse {
-        status: response.status_code(),
-        body: String::from_utf8_lossy(&response.body()).to_string(),
+        answer: Answer::new(response.status_code(), response.headers(), &response.body()),
         location: response.header("Location").map(str::to_string),
         retry_after: response.header("Retry-After").map(str::to_string),
     })
@@ -1464,7 +1458,7 @@ fn request_json<T: DeserializeOwned>(
     if let Some(error) = classify_http_status(&response) {
         return Err(error);
     }
-    parse_json(&response.body)
+    parse_json(&response.answer)
 }
 
 /// A control call against a download Tribler no longer has.
@@ -1486,7 +1480,7 @@ fn request_ignoring_missing(
         .transpose()
         .map_err(encoding_error)?;
     let response = send(config, method, path, payload, "application/json")?;
-    if response.status == 404 {
+    if response.answer.status == 404 {
         warn_log!(
             "Tribler no longer knows about this download; treating {method} {path} as already done."
         );
@@ -1498,11 +1492,11 @@ fn request_ignoring_missing(
     Ok(())
 }
 
-fn parse_json<T: DeserializeOwned>(body: &str) -> Result<T, PluginError> {
-    scryer_plugin_json::from_str(body).map_err(|error| {
+fn parse_json<T: DeserializeOwned>(answer: &Answer) -> Result<T, PluginError> {
+    scryer_plugin_json::from_str(&answer.text).map_err(|error| {
         // An HTML page where the REST API should answer is a proxy or web UI
         // at this address, not Tribler's API.
-        let code = if body.trim_start().starts_with('<') {
+        let code = if answer.text.trim_start().starts_with('<') {
             codes::ENDPOINT_NOT_FOUND
         } else {
             codes::INVALID_RESPONSE
@@ -1510,7 +1504,7 @@ fn parse_json<T: DeserializeOwned>(body: &str) -> Result<T, PluginError> {
         detailed_error(
             code,
             "Tribler returned a response Scryer could not read.",
-            format!("{error}: {}", truncate(body)),
+            answer.unreadable(&error),
         )
     })
 }
@@ -1780,6 +1774,11 @@ fn is_localhost_url(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+    }
 
     #[test]
     fn tribler_error_messages_read_as_before() {
@@ -1812,7 +1811,11 @@ mod tests {
             "",
         ] {
             assert_eq!(tribler_error_message(body), None, "{body}");
-            assert_eq!(error_detail(body), truncate(body), "{body}");
+            assert_eq!(
+                error_detail(&answer(502, body)),
+                format!("HTTP 502, no content type, {} bytes", body.len()),
+                "{body}"
+            );
         }
     }
 
@@ -2431,8 +2434,7 @@ mod tests {
 
     fn response(status: u16, body: &str) -> TriblerHttpResponse {
         TriblerHttpResponse {
-            status,
-            body: body.to_string(),
+            answer: answer(status, body),
             location: None,
             retry_after: None,
         }
@@ -2456,7 +2458,7 @@ mod tests {
         );
         assert_eq!(
             unauthorized.debug_message.as_deref(),
-            Some("Unauthorized access")
+            Some("HTTP 401, no content type, 59 bytes: Unauthorized access")
         );
 
         assert_eq!(
@@ -2478,8 +2480,7 @@ mod tests {
         );
 
         let redirected = TriblerHttpResponse {
-            status: 302,
-            body: String::new(),
+            answer: answer(302, ""),
             location: Some("/login".to_string()),
             retry_after: None,
         };
@@ -2489,8 +2490,7 @@ mod tests {
         assert!(error.debug_message.as_deref().unwrap().contains("/login"));
 
         let limited = classify_http_status(&TriblerHttpResponse {
-            status: 429,
-            body: String::new(),
+            answer: answer(429, ""),
             location: None,
             retry_after: Some("45".to_string()),
         })
@@ -2512,13 +2512,13 @@ mod tests {
     #[test]
     fn unreadable_bodies_are_invalid_responses_and_html_is_the_wrong_endpoint() {
         assert_eq!(
-            parse_json::<serde_json::Value>("{not json")
+            parse_json::<serde_json::Value>(&answer(200, "{not json"))
                 .unwrap_err()
                 .code,
             PluginErrorCode::from(codes::INVALID_RESPONSE)
         );
         assert_eq!(
-            parse_json::<serde_json::Value>("<!doctype html><html></html>")
+            parse_json::<serde_json::Value>(&answer(200, "<!doctype html><html></html>"))
                 .unwrap_err()
                 .code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
@@ -2551,11 +2551,17 @@ mod tests {
     }
 
     #[test]
-    fn a_body_without_triblers_error_envelope_is_kept_verbatim() {
-        assert_eq!(error_detail("<html>nginx</html>"), "<html>nginx</html>");
+    fn only_triblers_own_message_is_repeated_from_a_body() {
         assert_eq!(
-            error_detail(r#"{"error":{"handled":false,"message":"boom"}}"#),
-            "boom"
+            error_detail(&answer(502, "<html>nginx</html>")),
+            "HTTP 502, no content type, 18 bytes"
+        );
+        assert_eq!(
+            error_detail(&answer(
+                500,
+                r#"{"error":{"handled":false,"message":"boom"}}"#
+            )),
+            "HTTP 500, no content type, 44 bytes: boom"
         );
     }
 

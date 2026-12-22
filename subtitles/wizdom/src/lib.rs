@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_json::Answer;
 use scryer_plugin_pdk::host::{HostCallError, archive_extract};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
@@ -60,7 +61,6 @@ const PROVIDER_LANGUAGE: &str = "heb";
 const RETRY_AMOUNT: usize = 3;
 const RETRY_TIMEOUT_SECS: u64 = 5;
 const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
-const ERROR_BODY_PREVIEW_LIMIT: usize = 240;
 const VALIDATION_PROBE_IMDB_ID: &str = "tt1375666";
 
 #[derive(Clone, Debug)]
@@ -828,8 +828,8 @@ fn http_get(
 }
 
 fn map_http_status(label: &str, response: &HttpResponse) -> Result<(), Failure> {
-    map_response_status(response, |status, body_text, retry_after_seconds| {
-        map_http_status_details(label, status, body_text, retry_after_seconds)
+    map_response_status(response, |answer, retry_after_seconds| {
+        map_http_status_details(label, answer, retry_after_seconds)
     })
 }
 
@@ -844,27 +844,26 @@ fn map_download_status(response: &HttpResponse) -> Result<(), Failure> {
 /// it. Every other status, 410 included, maps exactly as any other Wizdom
 /// request does; search keeps its own 404 handling.
 fn map_download_status_details(
-    status: u16,
-    body_text: &str,
+    answer: &Answer,
     retry_after_seconds: Option<i64>,
 ) -> Result<(), Failure> {
-    if status == 404 {
+    if answer.status == 404 {
         return Err(Failure::new(
             FailureKind::Unsupported,
-            format!("Wizdom download returned HTTP {status}: {body_text}"),
+            format!("Wizdom download returned {}", answer.describe()),
         )
         .with_code(codes::ITEM_NOT_FOUND));
     }
-    map_http_status_details("Wizdom download", status, body_text, retry_after_seconds)
+    map_http_status_details("Wizdom download", answer, retry_after_seconds)
 }
 
 fn map_response_status(
     response: &HttpResponse,
-    map: impl FnOnce(u16, &str, Option<i64>) -> Result<(), Failure>,
+    map: impl FnOnce(&Answer, Option<i64>) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
     let status = response.status_code();
-    // Only decode a body preview on the error paths; a successful download body
-    // is a zip that would otherwise be read twice.
+    // Only read the body on the error paths; a successful download body is a
+    // zip that would otherwise be read twice.
     if (200..=299).contains(&status) {
         return Ok(());
     }
@@ -872,19 +871,17 @@ fn map_response_status(
         .and_then(|value| value.parse::<i64>().ok())
         .filter(|seconds| *seconds >= 0);
     map(
-        status,
-        &response_body_preview(response),
+        &Answer::new(status, response.headers(), &response.body()),
         retry_after_seconds,
     )
 }
 
 fn map_http_status_details(
     label: &str,
-    status: u16,
-    body_text: &str,
+    answer: &Answer,
     retry_after_seconds: Option<i64>,
 ) -> Result<(), Failure> {
-    match status {
+    match answer.status {
         200..=299 => Ok(()),
         401 | 403 => Err(Failure::new(
             FailureKind::AuthFailed,
@@ -907,7 +904,7 @@ fn map_http_status_details(
             } else {
                 FailureKind::Unsupported
             },
-            format!("{label} returned HTTP {status}: {body_text}"),
+            format!("{label} returned {}", answer.describe()),
         )),
     }
 }
@@ -1007,12 +1004,6 @@ fn content_disposition_filename(value: &str) -> Option<String> {
         .and_then(|raw| normalize_non_empty(raw.trim().trim_matches('"')))
 }
 
-fn response_body_preview(response: &HttpResponse) -> String {
-    let body = response.body();
-    let text = String::from_utf8_lossy(&body);
-    text.trim().chars().take(ERROR_BODY_PREVIEW_LIMIT).collect()
-}
-
 fn encode_query(params: &[(&str, String)]) -> String {
     params
         .iter()
@@ -1051,6 +1042,14 @@ mod tests {
 
     fn search_request(value: Value) -> SubtitlePluginSearchRequest {
         serde_json::from_value(value).expect("search request fixture")
+    }
+
+    fn answer(status: u16, body: &str) -> Answer {
+        let headers = std::collections::BTreeMap::from([(
+            "Content-Type".to_string(),
+            "text/html".to_string(),
+        )]);
+        Answer::new(status, &headers, body.as_bytes())
     }
 
     #[test]
@@ -1240,23 +1239,23 @@ mod tests {
 
     #[test]
     fn failures_carry_their_codes_without_upstream_text() {
-        let refused = map_http_status_details("probe", 403, "fixture upstream text", None)
+        let refused = map_http_status_details("probe", &answer(403, "fixture upstream text"), None)
             .unwrap_err()
             .into_plugin_error();
         assert_eq!(refused.code, PluginErrorCode::AuthFailed);
-        let server = map_http_status_details("probe", 502, "fixture upstream text", None)
+        let server = map_http_status_details("probe", &answer(502, "fixture upstream text"), None)
             .unwrap_err()
             .into_plugin_error();
         assert_eq!(server.code, PluginErrorCode::UpstreamUnavailable);
         assert!(!server.public_message.contains("fixture upstream text"));
         assert!(
-            server
+            !server
                 .debug_message
                 .as_deref()
                 .unwrap()
                 .contains("fixture upstream text")
         );
-        let limited = map_http_status_details("probe", 429, "", Some(9))
+        let limited = map_http_status_details("probe", &answer(429, ""), Some(9))
             .unwrap_err()
             .into_plugin_error();
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
@@ -1272,18 +1271,18 @@ mod tests {
 
     #[test]
     fn http_status_mapping_matches_provider_semantics() {
-        assert!(map_http_status_details("probe", 200, "", None).is_ok());
+        assert!(map_http_status_details("probe", &answer(200, ""), None).is_ok());
         assert_eq!(
-            map_http_status_details("probe", 403, "", None)
+            map_http_status_details("probe", &answer(403, ""), None)
                 .unwrap_err()
                 .kind,
             FailureKind::AuthFailed
         );
-        let rate_limited = map_http_status_details("probe", 429, "", Some(5)).unwrap_err();
+        let rate_limited = map_http_status_details("probe", &answer(429, ""), Some(5)).unwrap_err();
         assert_eq!(rate_limited.kind, FailureKind::RateLimited);
         assert_eq!(rate_limited.retry_after_seconds, Some(5));
         assert_eq!(
-            map_http_status_details("probe", 404, "missing", None)
+            map_http_status_details("probe", &answer(404, "missing"), None)
                 .unwrap_err()
                 .kind,
             FailureKind::Unsupported
@@ -1293,17 +1292,17 @@ mod tests {
     #[test]
     fn a_download_wizdom_no_longer_has_is_item_not_found() {
         let status = 404;
-        let error = map_download_status_details(status, "fixture upstream text", None)
+        let error = map_download_status_details(&answer(status, "fixture upstream text"), None)
             .unwrap_err()
             .into_plugin_error();
         assert_eq!(error.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
         assert!(!error.public_message.contains("fixture upstream text"));
         let debug = error.debug_message.as_deref().unwrap();
         assert!(debug.contains(&format!("HTTP {status}")));
-        assert!(debug.contains("fixture upstream text"));
+        assert!(!debug.contains("fixture upstream text"), "{debug}");
         // Search keeps its own 404 handling.
         assert_ne!(
-            map_http_status_details("Wizdom releases", 404, "missing", None)
+            map_http_status_details("Wizdom releases", &answer(404, "missing"), None)
                 .unwrap_err()
                 .into_plugin_error()
                 .code,
@@ -1533,7 +1532,7 @@ mod tests {
 
     #[test]
     fn long_rate_limit_hints_are_preserved() {
-        let failure = map_http_status_details("probe", 429, "", Some(3600)).unwrap_err();
+        let failure = map_http_status_details("probe", &answer(429, ""), Some(3600)).unwrap_err();
         assert_eq!(failure.retry_after_seconds, Some(3600));
         let PluginResult::<()>::Err(error) = to_plugin_result(Err(failure)) else {
             panic!("expected failure")

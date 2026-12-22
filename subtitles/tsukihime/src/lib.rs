@@ -41,6 +41,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_json::{content_type, describe_answer};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
     HttpRequest, PluginArchiveExtractRequest, codes, config,
@@ -1156,13 +1157,21 @@ fn check_download_status(response: &TsukihimeHttpResponse) -> Result<(), Tsukihi
         404 => Err(item_not_found(
             "The Tsukihime subtitle file no longer exists.",
             format!(
-                "Tsukihime subtitle storage returned HTTP 404: {}",
-                compact_error_body(&response.body)
+                "Tsukihime subtitle storage returned {}",
+                describe_answer(
+                    response.status,
+                    content_type(&response.headers),
+                    response.body.len()
+                )
             ),
         )),
         status => Err(TsukihimeError::Message(format!(
-            "Tsukihime subtitle storage returned HTTP {status}: {}",
-            compact_error_body(&response.body)
+            "Tsukihime subtitle storage returned {}",
+            describe_answer(
+                response.status,
+                content_type(&response.headers),
+                response.body.len()
+            )
         ))),
     }
 }
@@ -1180,26 +1189,23 @@ fn check_xz_body(response: &TsukihimeHttpResponse) -> Result<(), TsukihimeError>
     if response.body.starts_with(XZ_MAGIC) {
         return Ok(());
     }
-    let header = |name| header_value(&response.headers, name).unwrap_or("none");
-    let head = &response.body[..response.body.len().min(16)];
-    let hex = head
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .join(" ");
     Err(TsukihimeError::Plugin(
         plugin_error(
             codes::INVALID_RESPONSE,
             "Tsukihime subtitle storage returned a file that is not an XZ archive.",
         )
         .debug(format!(
-            "Tsukihime subtitle storage answered HTTP {} with {} bytes that are not XZ; \
-             Content-Type: {}; Content-Encoding: {}; first bytes: {hex}; body: {}",
-            response.status,
-            response.body.len(),
-            header("Content-Type"),
-            header("Content-Encoding"),
-            compact_error_body(&response.body),
+            "Tsukihime subtitle storage answer is not XZ ({}); {}",
+            describe_answer(
+                response.status,
+                content_type(&response.headers),
+                response.body.len()
+            ),
+            if header_value(&response.headers, "Content-Encoding").is_some() {
+                "a content encoding is named"
+            } else {
+                "no content encoding is named"
+            },
         ))
         .build(),
     ))
@@ -1331,14 +1337,22 @@ fn get_body(config: &TsukihimeConfig, path: &str) -> Result<Vec<u8>, TsukihimeEr
                 "Tsukihime answered with a server error.",
             )
             .debug(format!(
-                "Tsukihime API returned HTTP {status}: {}",
-                compact_error_body(&response.body)
+                "Tsukihime API returned {}",
+                describe_answer(
+                    response.status,
+                    content_type(&response.headers),
+                    response.body.len()
+                )
             ))
             .build(),
         )),
         status => Err(TsukihimeError::Message(format!(
-            "Tsukihime API returned HTTP {status}: {}",
-            compact_error_body(&response.body)
+            "Tsukihime API returned {}",
+            describe_answer(
+                response.status,
+                content_type(&response.headers),
+                response.body.len()
+            )
         ))),
     }
 }
@@ -1582,23 +1596,6 @@ fn current_epoch_seconds() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or(Duration::ZERO)
         .as_secs()
-}
-
-fn compact_error_body(body: &[u8]) -> String {
-    let body = String::from_utf8_lossy(body);
-    let trimmed = body.trim();
-    const MAX_ERROR_BODY_CHARS: usize = 240;
-    if trimmed.chars().count() > MAX_ERROR_BODY_CHARS {
-        format!(
-            "{}...",
-            trimmed
-                .chars()
-                .take(MAX_ERROR_BODY_CHARS)
-                .collect::<String>()
-        )
-    } else {
-        trimmed.to_string()
-    }
 }
 
 #[derive(Debug)]
@@ -1959,7 +1956,7 @@ mod tests {
         assert!(!error.public_message.contains("fixture upstream text"));
         let debug = error.debug_message.as_deref().unwrap();
         assert!(debug.contains(&format!("HTTP {status}")));
-        assert!(debug.contains("fixture upstream text"));
+        assert!(!debug.contains("fixture upstream text"), "{debug}");
     }
 
     #[test]
@@ -1994,9 +1991,8 @@ mod tests {
         assert!(!error.public_message.contains("fixture block page"));
         let debug = error.debug_message.as_deref().unwrap();
         assert!(debug.contains("HTTP 200"));
-        assert!(debug.contains("Content-Type: text/html"));
-        assert!(debug.contains("first bytes: 3c 68 74 6d 6c"));
-        assert!(debug.contains("fixture block page"));
+        assert!(debug.contains("content type text/html, "), "{debug}");
+        assert!(!debug.contains("fixture block page"), "{debug}");
 
         let mut xz = storage_response(200, "");
         xz.body = [XZ_MAGIC, &[0x00, 0x0A]].concat();
@@ -2206,15 +2202,6 @@ mod tests {
         assert!(requested_language_matches(&["zho".to_string()], "zh-Hans"));
         assert!(requested_language_matches(&["spa".to_string()], "es-419"));
         assert!(!requested_language_matches(&["jpn".to_string()], "en"));
-    }
-
-    #[test]
-    fn compact_error_body_truncates_on_utf8_boundary() {
-        let body = "界".repeat(241);
-        let compact = compact_error_body(body.as_bytes());
-
-        assert_eq!(compact.chars().count(), 243);
-        assert!(compact.ends_with("..."));
     }
 
     #[test]

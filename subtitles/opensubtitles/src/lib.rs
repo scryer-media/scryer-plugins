@@ -52,6 +52,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_json::Answer;
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -1589,11 +1590,9 @@ fn download_http_error(
     action: &str,
     response: &HttpResponse,
 ) -> PluginError {
-    let body = String::from_utf8_lossy(&response.body()).trim().to_string();
     download_http_failure(
         action,
-        response.status_code(),
-        &body,
+        &Answer::new(response.status_code(), response.headers(), &response.body()),
         retry_after_seconds(response),
         current_token(config).is_some(),
         &current_api_host(),
@@ -1609,27 +1608,25 @@ fn download_http_error(
 /// classification it always had.
 fn download_http_failure(
     action: &str,
-    status: u16,
-    body: &str,
+    answer: &Answer,
     retry_after: Option<u64>,
     bearer_present: bool,
     api_host: &str,
 ) -> PluginError {
-    if status == 404 {
+    if answer.status == 404 {
         return plugin_error(
             codes::ITEM_NOT_FOUND,
             "The OpenSubtitles subtitle file no longer exists.",
         )
         .debug(format_args!(
-            "OpenSubtitles {action} returned HTTP {status}: {}",
-            compact_error_body(body)
+            "OpenSubtitles {action} returned {}",
+            answer.describe()
         ))
         .build();
     }
     classify_error(describe_http_failure(
         action,
-        status,
-        body,
+        answer,
         retry_after,
         bearer_present,
         api_host,
@@ -1637,11 +1634,9 @@ fn download_http_failure(
 }
 
 fn http_error(config: &OpenSubtitlesConfig, action: &str, response: &HttpResponse) -> String {
-    let body = String::from_utf8_lossy(&response.body()).trim().to_string();
     describe_http_failure(
         action,
-        response.status_code(),
-        &body,
+        &Answer::new(response.status_code(), response.headers(), &response.body()),
         retry_after_seconds(response),
         current_token(config).is_some(),
         &current_api_host(),
@@ -1656,13 +1651,13 @@ fn http_error(config: &OpenSubtitlesConfig, action: &str, response: &HttpRespons
 /// bearer token it no longer accepts after the one re-login retry.
 fn describe_http_failure(
     action: &str,
-    status: u16,
-    body: &str,
+    answer: &Answer,
     retry_after: Option<u64>,
     bearer_present: bool,
     api_host: &str,
 ) -> String {
-    let lowered = body.to_ascii_lowercase();
+    let status = answer.status;
+    let lowered = answer.text.to_ascii_lowercase();
     let names_api_key = lowered.contains("api key")
         || lowered.contains("apikey")
         || lowered.contains("api-key")
@@ -1670,20 +1665,20 @@ fn describe_http_failure(
     match status {
         401 | 403 if names_api_key || status == 403 => format!(
             "OpenSubtitles {action} authentication failed: {API_KEY_REJECTED} on {api_host}: {}",
-            compact_error_body(body)
+            answer.describe()
         ),
         401 if action == "login" => format!(
             "OpenSubtitles {action} authentication failed: {CREDENTIALS_REJECTED} on {api_host}: {}",
-            compact_error_body(body)
+            answer.describe()
         ),
         401 => format!(
             "OpenSubtitles {action} authentication failed on {api_host} (bearer={}): {}",
             if bearer_present { "present" } else { "missing" },
-            compact_error_body(body)
+            answer.describe()
         ),
         406 => format!(
             "OpenSubtitles {QUOTA_REACHED} during {action}: {}",
-            compact_error_body(body)
+            answer.describe()
         ),
         410 => format!("OpenSubtitles {action} link expired"),
         429 => {
@@ -1691,13 +1686,10 @@ fn describe_http_failure(
             format!("OpenSubtitles rate limited — retry after {retry_after}s")
         }
         500..=599 => format!(
-            "OpenSubtitles {action} failed with HTTP {status} ({SERVER_ERROR}): {}",
-            compact_error_body(body)
+            "OpenSubtitles {action} failed ({SERVER_ERROR}): {}",
+            answer.describe()
         ),
-        _ => format!(
-            "OpenSubtitles {action} returned HTTP {status}: {}",
-            compact_error_body(body)
-        ),
+        _ => format!("OpenSubtitles {action} returned {}", answer.describe()),
     }
 }
 
@@ -2043,25 +2035,6 @@ fn normalize_line_endings(body: Vec<u8>) -> Vec<u8> {
     text.into_bytes()
 }
 
-const ERROR_BODY_PREVIEW_LIMIT: usize = 240;
-
-fn compact_error_body(body: &str) -> String {
-    let trimmed = body.trim();
-    if trimmed.is_empty() {
-        "empty response".to_string()
-    } else if trimmed.len() > ERROR_BODY_PREVIEW_LIMIT {
-        let preview_end = trimmed
-            .char_indices()
-            .map(|(index, _)| index)
-            .take_while(|index| *index <= ERROR_BODY_PREVIEW_LIMIT)
-            .last()
-            .unwrap_or(0);
-        format!("{}...", &trimmed[..preview_end])
-    } else {
-        trimmed.to_string()
-    }
-}
-
 fn config_required_string(key: &str) -> Result<String, String> {
     let value = config::get(key)
         .map_err(|error| format!("failed to read config field '{key}': {error}"))?
@@ -2100,11 +2073,10 @@ fn config_bool(key: &str, default: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        ERROR_BODY_PREVIEW_LIMIT, FeatureDetails, FeatureLookupResponse, FeatureLookupResult,
-        MAX_SEARCH_REQUESTS, OpenSubtitlesConfig, SearchAttributes, SearchResult, SearchTransport,
-        SubtitleSearch, append_translation_filter_params, compact_error_body,
-        config_auth_fingerprint, descriptor, encode_query, from_opensubtitles_language,
-        is_real_forced, to_opensubtitles_language, validate_username,
+        Answer, FeatureDetails, FeatureLookupResponse, FeatureLookupResult, MAX_SEARCH_REQUESTS,
+        OpenSubtitlesConfig, SearchAttributes, SearchResult, SearchTransport, SubtitleSearch,
+        append_translation_filter_params, config_auth_fingerprint, descriptor, encode_query,
+        from_opensubtitles_language, is_real_forced, to_opensubtitles_language, validate_username,
     };
     use super::{classify_error, describe_http_failure, download_http_failure};
     use scryer_plugin_pdk::codes;
@@ -2116,31 +2088,12 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    #[test]
-    fn compact_error_body_truncates_ascii_body() {
-        let body = format!("{}tail", "a".repeat(ERROR_BODY_PREVIEW_LIMIT));
-
-        assert_eq!(
-            compact_error_body(&body),
-            format!("{}...", "a".repeat(ERROR_BODY_PREVIEW_LIMIT))
-        );
-    }
-
-    #[test]
-    fn compact_error_body_truncates_utf8_body_on_char_boundary() {
-        let body = format!("{}\u{00e9}x", "a".repeat(239));
-
-        assert_eq!(compact_error_body(&body), format!("{}...", "a".repeat(239)));
-    }
-
-    #[test]
-    fn compact_error_body_reports_empty_body() {
-        assert_eq!(compact_error_body(" \n\t "), "empty response");
-    }
-
-    #[test]
-    fn compact_error_body_preserves_short_utf8_body() {
-        assert_eq!(compact_error_body("  café  "), "café");
+    fn answer(status: u16, body: &str) -> Answer {
+        let headers = std::collections::BTreeMap::from([(
+            "Content-Type".to_string(),
+            "text/html".to_string(),
+        )]);
+        Answer::new(status, &headers, body.as_bytes())
     }
 
     #[test]
@@ -2234,8 +2187,7 @@ mod tests {
     fn verdict(action: &str, status: u16, body: &str) -> PluginError {
         classify_error(describe_http_failure(
             action,
-            status,
-            body,
+            &answer(status, body),
             Some(120),
             true,
             "api.fixture.invalid",
@@ -2260,7 +2212,7 @@ mod tests {
                 .contains("invalid username/password")
         );
         assert!(
-            password
+            !password
                 .debug_message
                 .as_deref()
                 .unwrap()
@@ -2281,7 +2233,13 @@ mod tests {
     }
 
     fn download_verdict(action: &str, status: u16, body: &str) -> PluginError {
-        download_http_failure(action, status, body, Some(120), true, "api.fixture.invalid")
+        download_http_failure(
+            action,
+            &answer(status, body),
+            Some(120),
+            true,
+            "api.fixture.invalid",
+        )
     }
 
     #[test]
@@ -2292,7 +2250,7 @@ mod tests {
             assert!(!error.public_message.contains("fixture upstream text"));
             let debug = error.debug_message.as_deref().unwrap();
             assert!(debug.contains("HTTP 404"));
-            assert!(debug.contains("fixture upstream text"));
+            assert!(!debug.contains("fixture upstream text"), "{debug}");
         }
     }
 

@@ -28,6 +28,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use scryer_plugin_json::JsonError;
 use scryer_plugin_json::loose::Loose;
 use scryer_plugin_json::shape::ObjectOr;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -83,7 +84,6 @@ const PAGE_SIZE: u32 = 100;
 /// decides; only a broken or hostile answer reaches this.
 const MAX_PAGES: u32 = 50;
 const MAX_REFERENCE_CHARS: usize = 20;
-const MAX_DEBUG_BODY_CHARS: usize = 240;
 
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
     match command {
@@ -1067,7 +1067,7 @@ fn parse_verdict(body: &[u8]) -> Result<(), Failure> {
 
 fn unsuccessful(body: &[u8]) -> Failure {
     Failure::Unsuccessful {
-        detail: debug_text(body),
+        detail: format!("{} bytes", body.len()),
     }
 }
 
@@ -1206,15 +1206,7 @@ fn header(response: &HttpResponse, name: &str) -> Option<String> {
 }
 
 fn debug_body(response: &HttpResponse) -> String {
-    debug_text(&response.body())
-}
-
-fn debug_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body)
-        .trim()
-        .chars()
-        .take(MAX_DEBUG_BODY_CHARS)
-        .collect()
+    describe_body(content_type(response.headers()), response.body().len())
 }
 
 // ---------------------------------------------------------------------------

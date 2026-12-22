@@ -1,4 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use scryer_plugin_json::{Answer, JsonError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -1470,15 +1471,19 @@ fn request_disk_json<T: DeserializeOwned>(
         .with_header("User-Agent", user_agent());
     let response =
         http::request::<Vec<u8>>(&request, body).map_err(|error| transport_error(&error))?;
-    let status = response.status_code();
-    let text = String::from_utf8_lossy(&response.body()).to_string();
-    if status >= 300 {
-        return Err(http_status_error(status, retry_after(&response), &text));
+    let answer = read_answer(&response);
+    if answer.status >= 300 {
+        return Err(http_status_error(retry_after(&response), &answer));
     }
-    parse_disk_response(api, &text)
+    parse_disk_response(api, &answer)
 }
 
-fn parse_disk_response<T: DeserializeOwned>(api: DsApi, text: &str) -> Result<T, DsError> {
+fn read_answer(response: &HttpResponse) -> Answer {
+    Answer::new(response.status_code(), response.headers(), &response.body())
+}
+
+fn parse_disk_response<T: DeserializeOwned>(api: DsApi, answer: &Answer) -> Result<T, DsError> {
+    let text = answer.text.as_str();
     /// A successful answer with its `data` read straight into `T`.
     #[derive(Deserialize)]
     struct TypedDiskResponse<T> {
@@ -1506,13 +1511,13 @@ fn parse_disk_response<T: DeserializeOwned>(api: DsApi, text: &str) -> Result<T,
                 codes::ENDPOINT_NOT_FOUND,
                 "This host answered with a web page instead of the DiskStation API; check the address, port and SSL setting",
             )
-            .with_debug(format!("{error}: {}", truncate(text, 300)))
+            .with_debug(answer.unreadable(&JsonError::from(error)))
         } else {
             DsError::new(
                 codes::INVALID_RESPONSE,
                 "Download Station returned a response Scryer could not parse",
             )
-            .with_debug(format!("{error}: {}", truncate(text, 300)))
+            .with_debug(answer.unreadable(&JsonError::from(error)))
         }
     })?;
     if parsed.success {
@@ -1521,7 +1526,7 @@ fn parse_disk_response<T: DeserializeOwned>(api: DsApi, text: &str) -> Result<T,
                 codes::INVALID_RESPONSE,
                 "Download Station returned a response Scryer could not parse",
             )
-            .with_debug(format!("{error}: {}", truncate(text, 300)))
+            .with_debug(answer.unreadable(&JsonError::from(error)))
         });
     }
     let code = parsed.error.map(|error| error.code).unwrap_or_default();
@@ -1532,7 +1537,8 @@ fn parse_disk_response<T: DeserializeOwned>(api: DsApi, text: &str) -> Result<T,
     Err(error)
 }
 
-fn http_status_error(status: u16, retry_after: Option<i64>, body: &str) -> DsError {
+fn http_status_error(retry_after: Option<i64>, answer: &Answer) -> DsError {
+    let status = answer.status;
     let (code, message): (PluginErrorCode, String) = match status {
         401 | 403 => (
             codes::INVALID_USERNAME_PASSWORD.into(),
@@ -1555,8 +1561,7 @@ fn http_status_error(status: u16, retry_after: Option<i64>, body: &str) -> DsErr
             format!("Download Station returned HTTP {status}"),
         ),
     };
-    let mut error =
-        DsError::new(code, message).with_debug(format!("HTTP {status}: {}", truncate(body, 300)));
+    let mut error = DsError::new(code, message).with_debug(answer.describe());
     if status == 429 {
         error.retry_after_seconds = retry_after;
     }
@@ -1584,13 +1589,6 @@ fn transport_error(error: &Error) -> DsError {
         "Diskstation did not answer in time"
     };
     DsError::new(classified.code, message).with_debug(format!("{error:#}"))
-}
-
-fn truncate(value: &str, limit: usize) -> String {
-    if value.chars().count() <= limit {
-        return value.to_string();
-    }
-    value.chars().take(limit).collect::<String>() + "…"
 }
 
 fn user_agent() -> String {
@@ -1771,12 +1769,11 @@ fn api_multipart(
             .with_header("User-Agent", user_agent());
         let response = http::request::<Vec<u8>>(&request, Some(body))
             .map_err(|error| transport_error(&error))?;
-        let status = response.status_code();
-        let text = String::from_utf8_lossy(&response.body()).to_string();
-        if status >= 300 {
-            return Err(http_status_error(status, retry_after(&response), &text));
+        let answer = read_answer(&response);
+        if answer.status >= 300 {
+            return Err(http_status_error(retry_after(&response), &answer));
         }
-        match parse_disk_response::<serde_json::Value>(upload.api, &text) {
+        match parse_disk_response::<serde_json::Value>(upload.api, &answer) {
             Err(error) if error.is_session_error() && !force_login => {
                 let _ = var::remove(SID_VAR_KEY);
                 force_login = true;
@@ -2738,6 +2735,11 @@ fn field(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+    }
 
     fn task(status: DsStatus, downloaded: i64) -> DsTask {
         typed_task("bt", status, downloaded)
@@ -3613,7 +3615,7 @@ mod tests {
     fn a_rejected_login_names_the_username_and_password() {
         let error = parse_disk_response::<serde_json::Value>(
             DsApi::Auth,
-            r#"{"success": false, "error": {"code": 400}}"#,
+            &answer(200, r#"{"success": false, "error": {"code": 400}}"#),
         )
         .expect_err("a refused login is an error");
         assert_eq!(
@@ -3632,7 +3634,8 @@ mod tests {
     #[test]
     fn task_list_answers_read_as_before() {
         let read = |text: &str| -> Result<Vec<(String, i64, DsStatus, String)>, DsError> {
-            let list: TaskListV1 = parse_disk_response(DsApi::DownloadStationTask, text)?;
+            let list: TaskListV1 =
+                parse_disk_response(DsApi::DownloadStationTask, &answer(200, text))?;
             Ok(list
                 .tasks
                 .into_iter()
@@ -3663,8 +3666,18 @@ mod tests {
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
         assert_eq!(
             error.debug_message.as_deref(),
-            Some(r#"invalid type: null, expected struct TaskListV1: {"success":true}"#)
+            Some(
+                "JSON does not match the expected shape: invalid type: null, expected struct \
+                 TaskListV1 (HTTP 200, no content type, 16 bytes)"
+            )
         );
+        for body in [
+            r#"{"success":true,"data":"synthetic-secret"}"#,
+            r#"{"success":"synthetic-secret"}"#,
+        ] {
+            let debug = read(body).unwrap_err().debug_message.expect("debug text");
+            assert!(!debug.contains("synthetic-secret"), "{debug}");
+        }
         let error = read(r#"{"success":true,"error":"x","data":{"tasks":[]}}"#).unwrap_err();
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
         let error =
@@ -3684,7 +3697,7 @@ mod tests {
     fn an_html_answer_is_a_configuration_problem_not_a_transient_one() {
         let error = parse_disk_response::<serde_json::Value>(
             DsApi::Info,
-            "<html><body>Sign in</body></html>",
+            &answer(200, "<html><body>Sign in</body></html>"),
         )
         .expect_err("not json");
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
@@ -3693,18 +3706,18 @@ mod tests {
     #[test]
     fn http_statuses_map_to_distinct_codes() {
         assert_eq!(
-            http_status_error(401, None, "").code,
+            http_status_error(None, &answer(401, "")).code,
             PluginErrorCode::from(codes::INVALID_USERNAME_PASSWORD)
         );
         assert_eq!(
-            http_status_error(302, None, "").code,
+            http_status_error(None, &answer(302, "")).code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
         assert_eq!(
-            http_status_error(503, None, "").code,
+            http_status_error(None, &answer(503, "")).code,
             PluginErrorCode::UpstreamUnavailable
         );
-        let limited = http_status_error(429, Some(20), "");
+        let limited = http_status_error(Some(20), &answer(429, ""));
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
         assert_eq!(limited.into_plugin_error().retry_after_seconds, Some(20));
     }

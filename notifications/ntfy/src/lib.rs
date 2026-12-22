@@ -100,6 +100,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationTargetResult, current_sdk_constraint,
@@ -2058,11 +2059,12 @@ struct NtfyBody {
     /// answered — an authenticating reverse proxy, a captive portal, or an
     /// unrelated service on that origin.
     is_json: bool,
-    raw: String,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl NtfyBody {
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         if let Some(text) = self
             .error
             .as_deref()
@@ -2078,18 +2080,15 @@ impl NtfyBody {
                 _ => text,
             };
         }
-        match self.raw.trim() {
-            "" => format!("HTTP {status}"),
-            raw => ellipsize(raw, MAX_QUOTED_ERROR),
-        }
+        self.described.clone()
     }
 }
 
-fn parse_ntfy_body(body: &[u8]) -> NtfyBody {
-    let raw = String::from_utf8_lossy(body).to_string();
+fn parse_ntfy_body(headers: &BTreeMap<String, String>, body: &[u8]) -> NtfyBody {
+    let described = describe_body(content_type(headers), body.len());
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return NtfyBody {
-            raw,
+            described,
             ..NtfyBody::default()
         };
     };
@@ -2099,7 +2098,7 @@ fn parse_ntfy_body(body: &[u8]) -> NtfyBody {
         link: map.get("link").and_then(Value::as_str).map(str::to_string),
         message_id: map.get("id").and_then(Value::as_str).map(str::to_string),
         is_json: true,
-        raw,
+        described,
     }
 }
 
@@ -2123,8 +2122,8 @@ fn classify_response(
     body: &[u8],
     auth: &Auth,
 ) -> Outcome {
-    let answer = parse_ntfy_body(body);
-    let detail = answer.detail(status);
+    let answer = parse_ntfy_body(headers, body);
+    let detail = answer.detail();
     let debug = format!("HTTP {status}: {detail}");
     let retry_after = header(headers, "retry-after")
         .and_then(|value| value.parse::<i64>().ok())
@@ -3407,7 +3406,10 @@ mod tests {
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
         assert!(error.public_message.contains("server_url"));
         assert!(!error.public_message.contains("Sign in"));
-        assert!(error.debug_message.unwrap().contains("Sign in"));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HTTP 401: no content type, 20 bytes")
+        );
     }
 
     #[test]
@@ -3532,6 +3534,6 @@ mod tests {
         let Outcome::Rejected { detail, .. } = outcome else {
             panic!("a 503 is a delivery failure");
         };
-        assert_eq!(detail, "HTTP 503");
+        assert_eq!(detail, "no content type, 0 bytes");
     }
 }

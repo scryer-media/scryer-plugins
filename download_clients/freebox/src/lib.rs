@@ -1421,9 +1421,8 @@ fn is_session_expired(error: &ApiError) -> bool {
 }
 
 struct RawResponse {
-    status: u16,
     location: Option<String>,
-    body: String,
+    answer: Answer,
 }
 
 fn send(
@@ -1487,9 +1486,8 @@ fn send(
     let response = http::request::<Vec<u8>>(&request, payload)
         .map_err(|error| ApiError::new(classify_transport_error(&error)))?;
     Ok(RawResponse {
-        status: response.status_code(),
         location: header_value(&response, "Location"),
-        body: String::from_utf8_lossy(&response.body()).to_string(),
+        answer: Answer::new(response.status_code(), response.headers(), &response.body()),
     })
 }
 
@@ -1509,12 +1507,12 @@ fn interpret_as<R: DeserializeOwned>(response: &RawResponse) -> Result<Option<R>
         #[serde(default = "Option::default")]
         result: Option<R>,
     }
-    if (200..=299).contains(&response.status)
+    if (200..=299).contains(&response.answer.status)
         && let Ok(TypedResponse {
             success: true,
             result,
             ..
-        }) = scryer_plugin_json::from_str::<TypedResponse<R>>(&response.body)
+        }) = scryer_plugin_json::from_str::<TypedResponse<R>>(&response.answer.text)
     {
         return Ok(result);
     }
@@ -1524,7 +1522,7 @@ fn interpret_as<R: DeserializeOwned>(response: &RawResponse) -> Result<Option<R>
                 ApiError::new(detailed_error(
                     codes::INVALID_RESPONSE,
                     "The Freebox API answered with a result this plugin could not read.",
-                    error.to_string(),
+                    JsonError::from(error).to_string(),
                 ))
             })
         })
@@ -1533,19 +1531,19 @@ fn interpret_as<R: DeserializeOwned>(response: &RawResponse) -> Result<Option<R>
 
 /// `ProcessRequest` (`FreeboxDownloadProxy.cs:222-275`), with typed codes.
 fn interpret(response: &RawResponse) -> Result<Option<serde_json::Value>, ApiError> {
-    let envelope: Option<FreeboxResponse> = serde_json::from_str(&response.body).ok();
+    let envelope: Option<FreeboxResponse> = serde_json::from_str(&response.answer.text).ok();
 
-    match response.status {
+    match response.answer.status {
         200..=299 => {
             let Some(envelope) = envelope else {
                 return Err(ApiError::new(detailed_error(
-                    if response.body.trim_start().starts_with('<') {
+                    if response.answer.text.trim_start().starts_with('<') {
                         codes::ENDPOINT_NOT_FOUND
                     } else {
                         codes::INVALID_RESPONSE
                     },
                     "The configured URL did not answer with a Freebox API response; verify 'API URL'.",
-                    truncate(&response.body),
+                    response.answer.describe(),
                 )));
             };
             if envelope.success {
@@ -1562,7 +1560,7 @@ fn interpret(response: &RawResponse) -> Result<Option<serde_json::Value>, ApiErr
             "The Freebox API redirected the request; verify 'Host', 'Port' and 'API URL'.",
             format!(
                 "HTTP {} redirect to {}",
-                response.status,
+                response.answer.status,
                 response.location.as_deref().unwrap_or_default()
             ),
         ))),
@@ -1589,14 +1587,14 @@ fn interpret(response: &RawResponse) -> Result<Option<serde_json::Value>, ApiErr
         ))),
         500..=599 => Err(ApiError::new(detailed_error(
             PluginErrorCode::UpstreamUnavailable,
-            format!("The Freebox API returned HTTP {}.", response.status),
-            truncate(&response.body),
+            format!("The Freebox API returned HTTP {}.", response.answer.status),
+            response.answer.describe(),
         ))),
         status => Err(envelope.as_ref().map(api_failure).unwrap_or_else(|| {
             ApiError::new(detailed_error(
                 PluginErrorCode::Permanent,
                 format!("The Freebox API returned HTTP {status}."),
-                truncate(&response.body),
+                response.answer.describe(),
             ))
         })),
     }
@@ -1812,26 +1810,26 @@ fn api_version(config: &FreeboxConfig) -> Result<FreeboxApiVersion, PluginError>
         .with_header("Accept", "application/json");
     let response = http::request::<Vec<u8>>(&request, None)
         .map_err(|error| classify_transport_error(&error))?;
-    let body = String::from_utf8_lossy(&response.body()).to_string();
-    if response.status_code() >= 400 {
+    let answer = Answer::new(response.status_code(), response.headers(), &response.body());
+    if answer.status >= 400 {
         return Err(detailed_error(
-            if response.status_code() == 404 {
+            if answer.status == 404 {
                 PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
             } else {
                 PluginErrorCode::UpstreamUnavailable
             },
             format!(
                 "The Freebox returned HTTP {} for /api_version.",
-                response.status_code()
+                answer.status
             ),
-            truncate(&body),
+            answer.describe(),
         ));
     }
-    serde_json::from_str(&body).map_err(|error| {
+    serde_json::from_str(&answer.text).map_err(|error| {
         detailed_error(
             codes::ENDPOINT_NOT_FOUND,
             "The configured host did not answer /api_version like a Freebox.",
-            format!("{error}: {}", truncate(&body)),
+            answer.unreadable(&JsonError::from(error)),
         )
     })
 }
@@ -1990,14 +1988,6 @@ fn clean_file_name(value: &str) -> String {
         .to_string()
 }
 
-fn truncate(value: &str) -> String {
-    const LIMIT: usize = 512;
-    match value.char_indices().nth(LIMIT) {
-        Some((index, _)) => format!("{}…", &value[..index]),
-        None => value.to_string(),
-    }
-}
-
 fn forget_var(key: &str) {
     let _ = var::remove(key);
 }
@@ -2102,6 +2092,11 @@ fn is_localhost_host(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+    }
 
     /// One listed task as its id, name and size.
     type TaskRow = (String, String, i64);
@@ -2110,9 +2105,8 @@ mod tests {
     fn download_listings_read_as_before() {
         let read = |status: u16, body: &str| -> Result<Option<Vec<TaskRow>>, ApiError> {
             let tasks = interpret_as::<Vec<FreeboxDownloadTask>>(&RawResponse {
-                status,
                 location: None,
-                body: body.to_string(),
+                answer: answer(status, body),
             })?;
             Ok(tasks.map(|tasks| {
                 tasks
@@ -2764,9 +2758,8 @@ mod tests {
 
     fn failure(status: u16, body: &str) -> ApiError {
         interpret(&RawResponse {
-            status,
             location: None,
-            body: body.to_string(),
+            answer: answer(status, body),
         })
         .expect_err("an error")
     }
@@ -2850,9 +2843,8 @@ mod tests {
     #[test]
     fn a_redirect_is_a_configuration_problem() {
         let error = interpret(&RawResponse {
-            status: 302,
             location: Some("https://mafreebox.freebox.fr/login.php".to_string()),
-            body: String::new(),
+            answer: answer(302, ""),
         })
         .expect_err("an error");
         assert_eq!(
@@ -2926,9 +2918,8 @@ mod tests {
     fn a_successful_delete_needs_no_result() {
         // `DELETE /downloads/{id}` answers `{"success": true}`.
         let result = interpret(&RawResponse {
-            status: 200,
             location: None,
-            body: r#"{"success":true}"#.to_string(),
+            answer: answer(200, r#"{"success":true}"#),
         })
         .expect("success");
         assert!(result.is_none());

@@ -9,6 +9,7 @@
 //! the core routes to it.
 
 use scryer_plugin_json::shape::ObjectOr;
+use scryer_plugin_json::{Answer, JsonError};
 use std::fmt;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -1088,17 +1089,16 @@ fn rpc(
     method: &str,
     arguments: Option<serde_json::Value>,
 ) -> Result<RpcResponse, PluginError> {
-    let body_text = rpc_text(config, method, arguments)?;
-    parse_rpc(method, &body_text)
+    parse_rpc(method, &rpc_answer(config, method, arguments)?)
 }
 
-/// Sends one RPC call and returns the answer's text once its HTTP status is
+/// Sends one RPC call and returns the answer once its HTTP status is
 /// acceptable.
-fn rpc_text(
+fn rpc_answer(
     config: &TransmissionConfig,
     method: &str,
     arguments: Option<serde_json::Value>,
-) -> Result<String, PluginError> {
+) -> Result<Answer, PluginError> {
     let body = match arguments {
         Some(arguments) => serde_json::json!({ "method": method, "arguments": arguments }),
         None => serde_json::json!({ "method": method }),
@@ -1117,24 +1117,22 @@ fn rpc_text(
         response = rpc_once(config, &encoded, Some(session_id))?;
     }
 
-    let status = response.status_code();
-    let body_text = String::from_utf8_lossy(&response.body()).to_string();
+    let answer = Answer::new(response.status_code(), response.headers(), &response.body());
     if let Some(error) = classify_http_status(
-        status,
         header_value(&response, "location").as_deref(),
         header_value(&response, "retry-after").as_deref(),
-        &body_text,
+        &answer,
     ) {
         return Err(error);
     }
-    Ok(body_text)
+    Ok(answer)
 }
 
-fn parse_rpc(method: &str, body_text: &str) -> Result<RpcResponse, PluginError> {
-    let parsed: RpcResponse = serde_json::from_str(body_text).map_err(|error| {
+fn parse_rpc(method: &str, answer: &Answer) -> Result<RpcResponse, PluginError> {
+    let parsed: RpcResponse = serde_json::from_str(&answer.text).map_err(|error| {
         // A web page where the RPC endpoint should be is the wrong URL base;
         // anything else is Transmission answering with something unreadable.
-        let code = if looks_like_html(body_text) {
+        let code = if looks_like_html(&answer.text) {
             codes::ENDPOINT_NOT_FOUND
         } else {
             codes::INVALID_RESPONSE
@@ -1142,23 +1140,20 @@ fn parse_rpc(method: &str, body_text: &str) -> Result<RpcResponse, PluginError> 
         detailed_error(
             code,
             "The configured URL did not answer with a Transmission RPC response; check host, port and URL base.",
-            format!("{error}: {}", truncate(body_text)),
+            answer.unreadable(&JsonError::from(error)),
         )
     })?;
     if parsed.result != "success" {
-        return Err(rpc_result_error(method, &parsed.result, body_text));
+        return Err(rpc_result_error(method, &parsed.result));
     }
     Ok(parsed)
 }
 
 /// Transmission's `result` string is free text; it names the few refusals an
 /// operator can act on.
-fn rpc_result_error(method: &str, result: &str, body: &str) -> PluginError {
+fn rpc_result_error(method: &str, result: &str) -> PluginError {
     let lowered = result.to_ascii_lowercase();
-    let debug = format!(
-        "Transmission rejected {method}: {result}: {}",
-        truncate(body)
-    );
+    let debug = format!("Transmission rejected {method}: {result}");
     if lowered.contains("permission denied") || lowered.contains("read-only") {
         detailed_error(
             codes::PATH_NOT_WRITABLE,
@@ -1192,11 +1187,11 @@ fn looks_like_html(body: &str) -> bool {
 /// Sonarr's `AllowAutoRedirect = false` (`TransmissionProxy.cs:258`): a login
 /// page behind a redirect arrives here as a 3xx, not as a JSON parse failure.
 fn classify_http_status(
-    status: u16,
     location: Option<&str>,
     retry_after: Option<&str>,
-    body: &str,
+    answer: &Answer,
 ) -> Option<PluginError> {
+    let status = answer.status;
     match status {
         200..=299 => None,
         // The location can carry credentials or internal hosts, so it is
@@ -1241,12 +1236,12 @@ fn classify_http_status(
         500..=599 => Some(detailed_error(
             PluginErrorCode::UpstreamUnavailable,
             format!("Transmission returned HTTP {status}."),
-            truncate(body),
+            answer.describe(),
         )),
         _ => Some(detailed_error(
             PluginErrorCode::Permanent,
             format!("Transmission returned HTTP {status}."),
-            truncate(body),
+            answer.describe(),
         )),
     }
 }
@@ -1307,14 +1302,6 @@ fn encode_error(error: serde_json::Error) -> PluginError {
     )
 }
 
-fn truncate(value: &str) -> String {
-    const LIMIT: usize = 512;
-    match value.char_indices().nth(LIMIT) {
-        Some((index, _)) => format!("{}…", &value[..index]),
-        None => value.to_string(),
-    }
-}
-
 fn header_value(response: &HttpResponse, name: &str) -> Option<String> {
     response
         .headers()
@@ -1352,7 +1339,7 @@ fn session_get(config: &TransmissionConfig) -> Result<SessionConfig, PluginError
         detailed_error(
             codes::INVALID_RESPONSE,
             "Transmission returned a session payload this plugin could not read.",
-            error.to_string(),
+            JsonError::from(error).to_string(),
         )
     })?;
     remember_var(
@@ -1415,12 +1402,12 @@ fn list_torrents(config: &TransmissionConfig) -> Result<Vec<TransmissionTorrent>
         "file-count",
         "labels",
     ];
-    let body_text = rpc_text(
+    let answer = rpc_answer(
         config,
         "torrent-get",
         Some(serde_json::json!({ "fields": fields })),
     )?;
-    read_torrents(&body_text)
+    read_torrents(&answer)
 }
 
 #[derive(Deserialize)]
@@ -1439,17 +1426,17 @@ scryer_plugin_json::loose_object! {
 /// Reads a `torrent-get` answer in one pass. An answer that pass refuses, or
 /// that does not report success, is read the general way, which reports it
 /// exactly as before.
-fn read_torrents(body_text: &str) -> Result<Vec<TransmissionTorrent>, PluginError> {
-    if let Ok(answer) = scryer_plugin_json::from_str::<TorrentGetAnswer>(body_text)
-        && answer.result == "success"
+fn read_torrents(answer: &Answer) -> Result<Vec<TransmissionTorrent>, PluginError> {
+    if let Ok(typed) = scryer_plugin_json::from_str::<TorrentGetAnswer>(&answer.text)
+        && typed.result == "success"
     {
-        return Ok(answer
+        return Ok(typed
             .arguments
             .and_then(ObjectOr::into_object)
             .and_then(|arguments| arguments.torrents)
             .unwrap_or_default());
     }
-    let response = parse_rpc("torrent-get", body_text)?;
+    let response = parse_rpc("torrent-get", answer)?;
     parse_torrents(&response)
 }
 
@@ -1465,7 +1452,7 @@ fn parse_torrents(response: &RpcResponse) -> Result<Vec<TransmissionTorrent>, Pl
         detailed_error(
             codes::INVALID_RESPONSE,
             "Transmission returned a torrent listing this plugin could not read.",
-            error.to_string(),
+            JsonError::from(error).to_string(),
         )
     })
 }
@@ -1476,7 +1463,7 @@ fn torrent_labels(
     config: &TransmissionConfig,
     hash: &str,
 ) -> Result<Option<Vec<String>>, PluginError> {
-    let body_text = rpc_text(
+    let answer = rpc_answer(
         config,
         "torrent-get",
         Some(serde_json::json!({
@@ -1484,7 +1471,7 @@ fn torrent_labels(
             "ids": [hash],
         })),
     )?;
-    Ok(read_torrents(&body_text)?
+    Ok(read_torrents(&answer)?
         .into_iter()
         .next()
         .map(|torrent| torrent.labels))
@@ -2175,11 +2162,16 @@ mod measure_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    pub(super) fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+    }
 
     #[test]
     fn torrent_get_answers_read_as_before() {
         let names = |body: &str| -> Vec<(Option<i64>, String, i64, Vec<String>)> {
-            read_torrents(body)
+            read_torrents(&answer(200, body))
                 .expect("answer reads")
                 .into_iter()
                 .map(|torrent| (torrent.id, torrent.name, torrent.total_size, torrent.labels))
@@ -2218,38 +2210,48 @@ mod tests {
             assert!(names(body).is_empty(), "{body}");
         }
 
-        let error =
-            read_torrents(r#"{"result":"success","arguments":{"torrents":null}}"#).unwrap_err();
+        let error = read_torrents(&answer(
+            200,
+            r#"{"result":"success","arguments":{"torrents":null}}"#,
+        ))
+        .unwrap_err();
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
         assert_eq!(
             error.public_message,
             "Transmission returned a torrent listing this plugin could not read."
         );
-        let error = read_torrents(r#"{"result":"success","arguments":{"torrents":[{"id":"7"}]}}"#)
-            .unwrap_err();
+        let error = read_torrents(&answer(
+            200,
+            r#"{"result":"success","arguments":{"torrents":[{"id":"7"}]}}"#,
+        ))
+        .unwrap_err();
         assert_eq!(
             error.public_message,
             "Transmission returned a torrent listing this plugin could not read."
         );
         assert_eq!(
             error.debug_message.as_deref(),
-            Some("invalid type: string \"7\", expected i64")
+            Some("JSON does not match the expected shape: invalid type: string, expected i64")
         );
-        let error = read_torrents(r#"{"result":"no such method","arguments":{"torrents":[7]}}"#)
-            .unwrap_err();
+        let error = read_torrents(&answer(
+            200,
+            r#"{"result":"no such method","arguments":{"torrents":[7]}}"#,
+        ))
+        .unwrap_err();
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("Transmission rejected torrent-get: no such method")
+        );
+        let error = read_torrents(&answer(200, "<html><body>login</body></html>")).unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
+        let error = read_torrents(&answer(200, r#"{"arguments":{}}"#)).unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
         assert_eq!(
             error.debug_message.as_deref(),
             Some(
-                r#"Transmission rejected torrent-get: no such method: {"result":"no such method","arguments":{"torrents":[7]}}"#
+                "JSON does not match the expected shape at line 1 column 16: missing field \
+                 `result` (HTTP 200, no content type, 16 bytes)"
             )
-        );
-        let error = read_torrents("<html><body>login</body></html>").unwrap_err();
-        assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
-        let error = read_torrents(r#"{"arguments":{}}"#).unwrap_err();
-        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
-        assert_eq!(
-            error.debug_message.as_deref(),
-            Some(r#"missing field `result` at line 1 column 16: {"arguments":{}}"#)
         );
     }
 
@@ -3140,7 +3142,7 @@ mod tests {
 
     #[test]
     fn http_statuses_carry_sonarrs_distinctions_as_typed_codes() {
-        let classify = |status| classify_http_status(status, None, None, "");
+        let classify = |status| classify_http_status(None, None, &answer(status, ""));
         for (status, code) in [
             (
                 401_u16,
@@ -3162,13 +3164,13 @@ mod tests {
 
         assert_eq!(classify(429).unwrap().retry_after_seconds, Some(60));
         assert_eq!(
-            classify_http_status(429, None, Some("15"), "")
+            classify_http_status(None, Some("15"), &answer(429, ""))
                 .unwrap()
                 .retry_after_seconds,
             Some(15)
         );
         assert_eq!(
-            classify_http_status(429, None, Some("-1"), "")
+            classify_http_status(None, Some("-1"), &answer(429, ""))
                 .unwrap()
                 .retry_after_seconds,
             Some(60),
@@ -3187,14 +3189,14 @@ mod tests {
     #[test]
     fn rpc_refusals_name_what_transmission_refused() {
         assert_eq!(
-            rpc_result_error("torrent-add", "invalid or corrupt torrent file", "{}").code,
+            rpc_result_error("torrent-add", "invalid or corrupt torrent file").code,
             PluginErrorCode::from(codes::DOWNLOAD_REJECTED)
         );
         assert_eq!(
-            rpc_result_error("torrent-add", "Permission denied", "{}").code,
+            rpc_result_error("torrent-add", "Permission denied").code,
             PluginErrorCode::from(codes::PATH_NOT_WRITABLE)
         );
-        let other = rpc_result_error("torrent-set", "no such torrent", "{}");
+        let other = rpc_result_error("torrent-set", "no such torrent");
         assert_eq!(other.code, PluginErrorCode::Permanent);
         assert!(!other.public_message.contains("no such torrent"));
         assert!(looks_like_html("<!DOCTYPE html><html>"));
@@ -3208,8 +3210,12 @@ mod tests {
     fn a_redirect_reports_where_it_went_instead_of_a_parse_failure() {
         // The host never follows redirects for plugin HTTP, so a login page
         // arrives as a 3xx and must not be mistaken for a broken RPC response.
-        let redirected =
-            classify_http_status(301, Some("http://downloader.example/login"), None, "").unwrap();
+        let redirected = classify_http_status(
+            Some("http://downloader.example/login"),
+            None,
+            &answer(301, ""),
+        )
+        .unwrap();
         assert_eq!(
             redirected.code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
@@ -3223,7 +3229,9 @@ mod tests {
                 .contains("http://downloader.example/login")
         );
         assert_eq!(
-            classify_http_status(302, None, None, "").unwrap().code,
+            classify_http_status(None, None, &answer(302, ""))
+                .unwrap()
+                .code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
     }

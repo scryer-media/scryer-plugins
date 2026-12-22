@@ -80,6 +80,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -1432,11 +1433,12 @@ struct MailgunBody {
     id: Option<String>,
     message: Option<String>,
     is_json: bool,
-    raw: Option<String>,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl MailgunBody {
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         if let Some(message) = self
             .message
             .as_deref()
@@ -1445,10 +1447,7 @@ impl MailgunBody {
         {
             return ellipsize(message, 300);
         }
-        match self.raw.as_deref().map(str::trim) {
-            Some(raw) if !raw.is_empty() => ellipsize(raw, 300),
-            _ => format!("HTTP {status}"),
-        }
+        self.described.clone()
     }
 
     fn mentions(&self, needles: &[&str]) -> bool {
@@ -1460,11 +1459,11 @@ impl MailgunBody {
     }
 }
 
-fn parse_mailgun_body(body: &[u8]) -> MailgunBody {
-    let text = String::from_utf8_lossy(body).to_string();
+fn parse_mailgun_body(headers: &BTreeMap<String, String>, body: &[u8]) -> MailgunBody {
+    let described = describe_body(content_type(headers), body.len());
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return MailgunBody {
-            raw: Some(text),
+            described,
             ..MailgunBody::default()
         };
     };
@@ -1481,7 +1480,7 @@ fn parse_mailgun_body(body: &[u8]) -> MailgunBody {
             .and_then(Value::as_str)
             .map(str::to_string),
         is_json: true,
-        raw: Some(text),
+        described,
     }
 }
 
@@ -1498,8 +1497,8 @@ fn classify_response(
     settings: &Settings,
     mut warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_mailgun_body(body);
-    let detail = answer.detail(status);
+    let answer = parse_mailgun_body(headers, body);
+    let detail = answer.detail();
     let debug = format!("HTTP {status}: {detail}");
 
     if (200..300).contains(&status) {

@@ -15,6 +15,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use scryer_plugin_json::loose::Loose;
 use scryer_plugin_json::shape::ObjectOr;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -57,7 +58,6 @@ const REQUEST_INTERVAL_MS: u64 = 1_000;
 const RATE_LIMIT_SECONDS: i64 = 3_600;
 const MAX_RATE_LIMIT_SECONDS: i64 = 86_400;
 const MAX_REFERENCE_DIGITS: usize = 12;
-const MAX_DEBUG_BODY_CHARS: usize = 240;
 
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
     match command {
@@ -644,7 +644,11 @@ async fn download(
     let key = api_key()?;
     let response = send(&key, &format!("{API_BASE}/subtitle/{reference}/download")).await?;
     let body = response.body();
-    if let Some(failure) = http_failure(response.status_code(), &body) {
+    if let Some(failure) = http_failure(
+        response.status_code(),
+        content_type(response.headers()),
+        &body,
+    ) {
         return Err(failure);
     }
     if body.is_empty() {
@@ -766,11 +770,19 @@ async fn pace() -> Result<(), Failure> {
 
 async fn get_json<T: StatusAnswer>(key: &str, url: &str) -> Result<T, Failure> {
     let response = send(key, url).await?;
-    parse_json(response.status_code(), &response.body())
+    parse_json(
+        response.status_code(),
+        content_type(response.headers()),
+        &response.body(),
+    )
 }
 
-fn parse_json<T: StatusAnswer>(status: u16, body: &[u8]) -> Result<T, Failure> {
-    if let Some(failure) = http_failure(status, body) {
+fn parse_json<T: StatusAnswer>(
+    status: u16,
+    media_type: Option<&str>,
+    body: &[u8],
+) -> Result<T, Failure> {
+    if let Some(failure) = http_failure(status, media_type, body) {
         return Err(failure);
     }
     let answer = scryer_plugin_json::from_slice_last_wins::<T>(body).map_err(|error| {
@@ -778,7 +790,7 @@ fn parse_json<T: StatusAnswer>(status: u16, body: &[u8]) -> Result<T, Failure> {
         // still says what went wrong.
         match scryer_plugin_json::from_slice_last_wins::<ObjectOr<StatusOnly>>(body) {
             Ok(answer) => (answer.body_status(), error.to_string()),
-            Err(_) => (None, debug_text(body)),
+            Err(_) => (None, error.to_string()),
         }
     });
     // The body repeats the HTTP status; a 200 that says otherwise is read by
@@ -787,14 +799,14 @@ fn parse_json<T: StatusAnswer>(status: u16, body: &[u8]) -> Result<T, Failure> {
         Ok(answer) => answer.body_status(),
         Err((status, _)) => *status,
     };
-    if let Some(failure) = inner.and_then(|inner| http_failure(inner, body)) {
+    if let Some(failure) = inner.and_then(|inner| http_failure(inner, media_type, body)) {
         return Err(failure);
     }
     answer.map_err(|(_, detail)| Failure::InvalidResponse { detail })
 }
 
-fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
-    let detail = || debug_text(body);
+fn http_failure(status: u16, media_type: Option<&str>, body: &[u8]) -> Option<Failure> {
+    let detail = || describe_body(media_type, body.len());
     match status {
         200..=299 => None,
         401 | 403 => Some(Failure::InvalidKey),
@@ -812,14 +824,6 @@ fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
             detail: detail(),
         }),
     }
-}
-
-fn debug_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body)
-        .trim()
-        .chars()
-        .take(MAX_DEBUG_BODY_CHARS)
-        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -973,7 +977,7 @@ mod tests {
 
     #[test]
     fn episode_results_keep_the_season_and_episode() {
-        let dto: SearchDto = parse_json(200, SEARCH_FIXTURE.as_bytes()).expect("parses");
+        let dto: SearchDto = parse_json(200, None, SEARCH_FIXTURE.as_bytes()).expect("parses");
         let series = identity_hint(
             &Lookup::Imdb("7000002".to_string()),
             SubtitleQueryMediaKind::Episode,
@@ -1065,14 +1069,14 @@ mod tests {
     #[test]
     fn a_repeated_member_keeps_its_last_value() {
         let found = parse_json::<SearchDto>(
-            200,
+            200, None,
             br#"{"status":401,"items":[{"id":1,"title":"Old","title":"Synthetic Harbor"}],"status":200}"#,
         )
         .expect("parses");
         assert_eq!(found.items.len(), 1);
         assert_eq!(found.items[0].title.as_deref(), Some("Synthetic Harbor"));
         assert!(matches!(
-            parse_json::<SearchDto>(200, br#"{"status":200,"items":"none","status":401}"#),
+            parse_json::<SearchDto>(200, None, br#"{"status":200,"items":"none","status":401}"#),
             Err(Failure::InvalidKey)
         ));
     }
@@ -1082,42 +1086,46 @@ mod tests {
         assert_eq!(
             parse_json::<ObjectOr<StatusOnly>>(
                 401,
+                None,
                 br#"{"message":"Missing API key","status":401}"#
             ),
             Err(Failure::InvalidKey)
         );
         assert_eq!(
-            parse_json::<ObjectOr<StatusOnly>>(200, br#"{"message":"x","status":429}"#),
+            parse_json::<ObjectOr<StatusOnly>>(200, None, br#"{"message":"x","status":429}"#),
             Err(Failure::RateLimited {
                 retry_after_seconds: RATE_LIMIT_SECONDS
             })
         );
         assert!(matches!(
-            parse_json::<ObjectOr<StatusOnly>>(400, br#"{"status":400}"#),
+            parse_json::<ObjectOr<StatusOnly>>(400, None, br#"{"status":400}"#),
             Err(Failure::BadRequest { .. })
         ));
+        assert_eq!(
+            parse_json::<ObjectOr<StatusOnly>>(502, Some("text/html"), b"<html></html>"),
+            Err(Failure::Upstream {
+                status: 502,
+                detail: "content type text/html, 13 bytes".to_string()
+            })
+        );
         assert!(matches!(
-            parse_json::<ObjectOr<StatusOnly>>(502, b"<html></html>"),
-            Err(Failure::Upstream { status: 502, .. })
-        ));
-        assert!(matches!(
-            parse_json::<ObjectOr<StatusOnly>>(200, b"nope"),
+            parse_json::<ObjectOr<StatusOnly>>(200, None, b"nope"),
             Err(Failure::InvalidResponse { .. })
         ));
         assert!(matches!(
-            parse_json::<SearchDto>(200, br#"{"items":"none","status":429}"#),
+            parse_json::<SearchDto>(200, None, br#"{"items":"none","status":429}"#),
             Err(Failure::RateLimited { .. })
         ));
         assert!(matches!(
-            parse_json::<SearchDto>(200, br#"{"items":[],"status":401}"#),
+            parse_json::<SearchDto>(200, None, br#"{"items":[],"status":401}"#),
             Err(Failure::InvalidKey)
         ));
         assert!(matches!(
-            parse_json::<SearchDto>(200, br#"{"items":"none","status":200}"#),
+            parse_json::<SearchDto>(200, None, br#"{"items":"none","status":200}"#),
             Err(Failure::InvalidResponse { .. })
         ));
         assert!(
-            parse_json::<SearchDto>(200, br#"{"items":[],"status":"ok"}"#)
+            parse_json::<SearchDto>(200, None, br#"{"items":[],"status":"ok"}"#)
                 .expect("parses")
                 .items
                 .is_empty()

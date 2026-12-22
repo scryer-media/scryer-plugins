@@ -104,6 +104,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationTargetResult, current_sdk_constraint,
@@ -1334,12 +1335,13 @@ struct AppriseBody {
     /// application/json` the API answers JSON on every documented status, so
     /// anything else means something that is not the Apprise API answered.
     is_json: bool,
-    raw: String,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl AppriseBody {
-    /// The one line of upstream text quoted back to the operator, bounded.
-    fn detail(&self, status: u16) -> String {
+    /// The API's own error text, bounded, or what kind of body came instead.
+    fn detail(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         if let Some(error) = self
             .error
@@ -1353,20 +1355,17 @@ impl AppriseBody {
             parts.push(self.problems.join("; "));
         }
         if parts.is_empty() {
-            return match self.raw.trim() {
-                "" => format!("HTTP {status}"),
-                raw => ellipsize(raw, MAX_QUOTED_ERROR),
-            };
+            return self.described.clone();
         }
         ellipsize(&parts.join(" — "), MAX_QUOTED_ERROR)
     }
 }
 
-fn parse_apprise_body(body: &[u8]) -> AppriseBody {
-    let raw = String::from_utf8_lossy(body).to_string();
+fn parse_apprise_body(headers: &BTreeMap<String, String>, body: &[u8]) -> AppriseBody {
+    let described = describe_body(content_type(headers), body.len());
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return AppriseBody {
-            raw,
+            described,
             ..AppriseBody::default()
         };
     };
@@ -1379,7 +1378,7 @@ fn parse_apprise_body(body: &[u8]) -> AppriseBody {
             .map(str::to_string),
         problems: parse_details(map.get("details")),
         is_json: true,
-        raw,
+        described,
     }
 }
 
@@ -1434,8 +1433,8 @@ fn classify_response(
     route: &Route,
     mut warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_apprise_body(body);
-    let detail = answer.detail(status);
+    let answer = parse_apprise_body(headers, body);
+    let detail = answer.detail();
     let debug = format!("HTTP {status}: {detail}");
 
     // `204 No Content` is a 2xx that notified nobody: either `/notify/{key}`
