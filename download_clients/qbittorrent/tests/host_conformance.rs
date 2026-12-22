@@ -21,12 +21,13 @@
 use std::collections::BTreeMap;
 
 use scryer_plugin_conformance::download_client::{
-    Check, DownloadClientConformance, call_download_client, instantiate,
+    AddMeasurement, AddPayload, Check, DownloadClientConformance, call_download_client, instantiate,
 };
 use scryer_plugin_conformance::{
     ConfigSource, HttpReply, HttpRoute, HttpScript, Script, StateSource,
 };
 use scryer_plugin_sdk::command::{PluginDownloadClientCommand, PluginDownloadClientCommandResult};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
     DownloadControlAction, PluginDownloadClientControlRequest, PluginErrorCode, PluginResult,
 };
@@ -661,15 +662,8 @@ fn authenticated_script() -> Script {
     }
 }
 
-/// Reports the memory one add takes; it checks only that the add succeeds.
-#[test]
-#[ignore = "reports a measurement"]
-fn measure_add_memory() {
-    use scryer_plugin_conformance::HttpReply;
-    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
-    use scryer_plugin_sdk::host::PluginHttpRequest;
-
-    let measurement = AddMeasurement::new(
+fn add_measurement() -> AddMeasurement {
+    AddMeasurement::new(
         AddPayload::Torrent,
         &[
             ("host", "qbittorrent.test.invalid"),
@@ -677,17 +671,32 @@ fn measure_add_memory() {
             ("username", "user"),
             ("password", "synthetic-password"),
         ],
-    );
+    )
+}
+
+fn add_answers() -> impl FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static {
+    |request: &PluginHttpRequest| {
+        HttpReply::ok(if request.url.contains("/torrents/info") {
+            "[]"
+        } else {
+            "Ok."
+        })
+        .with_header("Set-Cookie", "SID=synthetic; Path=/")
+    }
+}
+
+#[test]
+fn an_add_leaves_the_file_on_the_host() {
     DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "qbittorrent")
         .wasm("qbittorrent_download_client.wasm")
-        .measure_add(&measurement, || {
-            |request: &PluginHttpRequest| {
-                HttpReply::ok(if request.url.contains("/torrents/info") {
-                    "[]"
-                } else {
-                    "Ok."
-                })
-                .with_header("Set-Cookie", "SID=synthetic; Path=/")
-            }
-        });
+        .assert_an_add_leaves_the_file_on_the_host(&add_measurement(), add_answers());
+}
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "qbittorrent")
+        .wasm("qbittorrent_download_client.wasm")
+        .measure_add(&add_measurement(), add_answers);
 }

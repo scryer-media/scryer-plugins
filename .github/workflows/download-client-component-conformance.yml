@@ -1,4 +1,4 @@
-# Host conformance for `scryer:download-client/download-client@1.0.0` components.
+# Host conformance for `scryer:download-client/download-client@1.1.0` components.
 #
 # The sibling of subtitle-component-conformance.yml. This world has the largest
 # implementation count in the fleet — every first-party download client — so the
@@ -8,11 +8,13 @@
 # real world and driven through `describe`/`process`.
 #
 # What each row proves that `plugin-ci.yml` cannot: the artifact is a component
-# and not a core module, its import set is `scryer:host/services@1.0.0` plus
-# WASI Preview 2 and nothing else (a stray `scryer:indexer/host` compiles fine
+# and not a core module, its import set is `scryer:host/services@1.0.0`, the
+# family-neutral runtime, the held payload of an add and WASI Preview 2 and
+# nothing else (a stray `scryer:indexer/host` compiles fine
 # and then fails to instantiate), `describe` touches no host services, `process`
 # actually reaches the shared import, and a host that refuses a service is
-# answered in-band rather than with a world-level `invocation-error`.
+# answered in-band rather than with a world-level `invocation-error`, and the
+# file of an add stays on the host.
 #
 # qbittorrent's row carries more than the shared suite: it also pins the
 # qBittorrent 5.2 session contract — a 204-bodied login, the SID cookie written
@@ -27,6 +29,8 @@ on:
     paths:
       - download_clients/aria2/**
       - download_clients/deluge/**
+      # The crate every client links.
+      - download_clients/download-client-common/**
       - download_clients/downloadstation/**
       - download_clients/flood/**
       - download_clients/freebox/**

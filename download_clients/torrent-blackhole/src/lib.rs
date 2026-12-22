@@ -1,4 +1,5 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use download_client_common::{CopyError, copy_payload};
+use scryer_plugin_pdk::payload::{Payload, PayloadError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -122,6 +123,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // `mark_imported_non_destructive: None`, so the bridge has nothing to
                 // route a non-destructive handoff to.
                 mark_imported_non_destructive: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -141,14 +143,9 @@ fn add(
             .or(request.source.source_title.as_deref())
             .unwrap_or("download"),
     );
-    let path = if let Some(torrent_base64) = request.source.torrent_bytes_base64.take() {
-        let decoded = STANDARD.decode(&torrent_base64).or_plugin_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent torrent bytes that could not be decoded.",
-        )?;
-        drop(torrent_base64);
+    let path = if let Some(torrent) = Payload::take(&mut request).map_err(unusable_torrent)? {
         let path = Path::new(&config.torrent_folder).join(format!("{title}.torrent"));
-        write_file(&path, &decoded)?;
+        write_payload(&path, &torrent)?;
         path
     } else if let Some(url) = torrent_file_url(&request) {
         let decoded = get_external_bytes(&url)?;
@@ -352,6 +349,24 @@ fn write_file(path: &Path, content: &[u8]) -> Result<(), Error> {
         .map_err(|error| unwritable(&error, "Scryer cannot write to the Torrent Folder."))?;
     file.write_all(content)
         .map_err(|error| unwritable(&error, "Scryer cannot write to the Torrent Folder."))
+}
+
+fn write_payload(path: &Path, torrent: &Payload) -> Result<(), Error> {
+    let mut file = fs::File::create(path)
+        .map_err(|error| unwritable(&error, "Scryer cannot write to the Torrent Folder."))?;
+    copy_payload(torrent, &mut file).map_err(|error| match error {
+        CopyError::Payload(error) => unusable_torrent(error),
+        CopyError::Write(error) => unwritable(&error, "Scryer cannot write to the Torrent Folder."),
+    })
+}
+
+fn unusable_torrent(error: PayloadError) -> Error {
+    plugin_error(
+        PluginErrorCode::Permanent,
+        "Scryer sent torrent bytes that could not be decoded.",
+    )
+    .debug(error)
+    .into_error()
 }
 
 fn torrent_file_url(request: &PluginDownloadClientAddRequest) -> Option<String> {
@@ -1333,7 +1348,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -1348,15 +1363,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -1381,7 +1401,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

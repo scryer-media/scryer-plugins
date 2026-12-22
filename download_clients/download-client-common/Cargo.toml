@@ -1,0 +1,12 @@
+[package]
+name = "download-client-common"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.1"
+license = "GPL-3.0-only"
+description = "What the download client plugins share about sending a torrent or an NZB"
+
+[dependencies]
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
+scryer-plugin-sdk = "3.24.0"
+sha1 = "0.11"
