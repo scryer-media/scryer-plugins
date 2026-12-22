@@ -135,6 +135,7 @@ fn build_descriptor() -> PluginDescriptor {
                     raw_provider_metadata: true,
                     ..IndexerResponseFeatures::default()
                 }),
+                ..Capabilities::default()
             },
             scoring_policies: vec![],
             config_fields: config_fields(),
@@ -199,7 +200,10 @@ fn empty_hit_budget_response(config: &NewznabConfig) -> Result<SearchResponse, E
     })
 }
 
-scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+    descriptor = build_descriptor,
+    search = search,
+);
 
 #[cfg(test)]
 fn empty_hit_budget_response(config: &NewznabConfig) -> Result<SearchResponse, Error> {
