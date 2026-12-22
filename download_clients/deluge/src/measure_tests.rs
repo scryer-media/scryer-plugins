@@ -35,14 +35,14 @@ fn measure_deluge() {
         let body = answer(rows);
         let wire = tests::answer(200, &body);
         let (read, peak, time) = measure(5, || {
-            decode_answer(
+            finish_call::<UpdateUiResult>(
                 &tests::test_config(),
                 "web.update_ui",
                 serde_json::json!([]),
                 &wire,
-                read_update_ui,
             )
             .expect("answer reads")
+            .expect("listing reads")
             .torrents
             .len()
         });

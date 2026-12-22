@@ -1,5 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_json::{Answer, AnswerSummary, JsonError, content_type};
+use scryer_plugin_json::loose::{Loose, LooseOwned};
+use scryer_plugin_json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -11,7 +12,7 @@ use scryer_plugin_sdk::{
     PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginError,
     PluginErrorCode, PluginResult, PluginTorrentItem, ProviderDescriptor, SDK_VERSION,
 };
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use std::collections::{HashMap, HashSet};
@@ -403,13 +404,13 @@ struct CachedApis {
 /// DSM omits `data` from a failed call (`{"success": false, "error": {..}}`),
 /// so it is read only once `success` says there is one.
 #[derive(Deserialize)]
-struct DiskResponse {
+struct DiskResponse<T> {
     #[serde(default)]
     success: bool,
     #[serde(default)]
     error: Option<DiskError>,
-    #[serde(default)]
-    data: serde_json::Value,
+    #[serde(default = "Option::default")]
+    data: Option<T>,
 }
 
 #[derive(Default, Deserialize)]
@@ -471,7 +472,7 @@ struct DsTask {
     #[serde(default, deserialize_with = "lenient_status")]
     status: DsStatus,
     #[serde(default, rename = "status_extra")]
-    status_extra: HashMap<String, serde_json::Value>,
+    status_extra: HashMap<String, LooseOwned>,
     #[serde(default)]
     additional: DsAdditional,
 }
@@ -486,9 +487,9 @@ struct DsTask {
 #[derive(Default, Deserialize, Clone)]
 struct DsAdditional {
     #[serde(default)]
-    detail: HashMap<String, serde_json::Value>,
+    detail: HashMap<String, LooseOwned>,
     #[serde(default)]
-    transfer: HashMap<String, serde_json::Value>,
+    transfer: HashMap<String, LooseOwned>,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq, Debug)]
@@ -571,14 +572,13 @@ fn lenient_status<'de, D>(deserializer: D) -> Result<DsStatus, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
-    let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(match &value {
-        serde_json::Value::String(text) => status_from_name(text),
-        serde_json::Value::Number(number) => number
+    Ok(match Loose::deserialize(deserializer)? {
+        Loose::Str(text) => status_from_name(&text),
+        Loose::Number(number) => number
             .as_i64()
             .map(status_from_int)
             .unwrap_or(DsStatus::Unknown),
-        _ => DsStatus::Unknown,
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => DsStatus::Unknown,
     })
 }
 
@@ -586,44 +586,54 @@ fn lenient_i64<'de, D>(deserializer: D) -> Result<i64, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
-    let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(value_to_i64(&value).unwrap_or_default())
+    Ok(value_to_i64(&Loose::deserialize(deserializer)?).unwrap_or_default())
 }
 
-fn value_to_string(value: &serde_json::Value) -> Option<String> {
+fn value_to_string(value: &Loose<'_>) -> Option<String> {
     match value {
-        serde_json::Value::String(text) => Some(text.clone()),
-        serde_json::Value::Number(number) => Some(number.to_string()),
-        serde_json::Value::Bool(flag) => Some(flag.to_string()),
-        _ => None,
+        Loose::Str(text) => Some(text.to_string()),
+        Loose::Number(number) => Some(number.to_string()),
+        Loose::Bool(flag) => Some(flag.to_string()),
+        Loose::Null | Loose::Array { .. } | Loose::Object => None,
     }
 }
 
-fn value_to_i64(value: &serde_json::Value) -> Option<i64> {
+fn value_to_i64(value: &Loose<'_>) -> Option<i64> {
     match value {
-        serde_json::Value::Number(number) => number
+        Loose::Number(number) => number
             .as_i64()
             .or_else(|| number.as_f64().map(|value| value as i64)),
-        serde_json::Value::String(text) => text.trim().parse::<i64>().ok(),
-        _ => None,
+        Loose::Str(text) => text.trim().parse::<i64>().ok(),
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => None,
     }
 }
 
 impl DsTask {
     fn detail_string(&self, key: &str) -> Option<String> {
-        self.additional.detail.get(key).and_then(value_to_string)
+        self.additional
+            .detail
+            .get(key)
+            .and_then(|value| value_to_string(value))
     }
 
     fn detail_i64(&self, key: &str) -> Option<i64> {
-        self.additional.detail.get(key).and_then(value_to_i64)
+        self.additional
+            .detail
+            .get(key)
+            .and_then(|value| value_to_i64(value))
     }
 
     fn transfer_i64(&self, key: &str) -> Option<i64> {
-        self.additional.transfer.get(key).and_then(value_to_i64)
+        self.additional
+            .transfer
+            .get(key)
+            .and_then(|value| value_to_i64(value))
     }
 
     fn status_extra_string(&self, key: &str) -> Option<String> {
-        self.status_extra.get(key).and_then(value_to_string)
+        self.status_extra
+            .get(key)
+            .and_then(|value| value_to_string(value))
     }
 
     /// Download Station reports the destination without a leading slash
@@ -1129,7 +1139,7 @@ fn control(input: &str) -> Result<(), DsError> {
             let config = DsConfig::load();
             let apis = select_apis(&config)?;
             let id = parse_download_id(&request.client_item_id);
-            let _: serde_json::Value = api_call(
+            let _: IgnoredAny = api_call(
                 &config,
                 &apis,
                 ApiCall {
@@ -1489,59 +1499,67 @@ fn accepted_answer(response: &HttpResponse) -> Result<Answer, DsError> {
     Ok(Answer::new(summary.status, response.headers(), body))
 }
 
+/// The `data` of a successful answer. A failure counts whatever `data` looks
+/// like.
 fn parse_disk_response<T: DeserializeOwned>(api: DsApi, answer: &Answer) -> Result<T, DsError> {
     let text = answer.text.as_str();
-    /// A successful answer with its `data` read straight into `T`.
-    #[derive(Deserialize)]
-    struct TypedDiskResponse<T> {
-        #[serde(default)]
-        success: bool,
-        #[serde(default)]
-        #[allow(dead_code)]
-        error: Option<DiskError>,
-        #[serde(default = "Option::default")]
-        data: Option<T>,
-    }
-    // One typed pass for the common answer; any other answer is read the
-    // general way below, which reports it exactly as before.
-    if let Ok(TypedDiskResponse {
-        success: true,
-        data: Some(data),
-        ..
-    }) = scryer_plugin_json::from_str::<TypedDiskResponse<T>>(text)
-    {
-        return Ok(data);
-    }
-    let parsed: DiskResponse = serde_json::from_str(text).map_err(|error| {
-        if text.trim_start().starts_with('<') {
-            DsError::new(
-                codes::ENDPOINT_NOT_FOUND,
-                "This host answered with a web page instead of the DiskStation API; check the address, port and SSL setting",
-            )
-            .with_debug(answer.unreadable(&JsonError::from(error)))
-        } else {
-            DsError::new(
-                codes::INVALID_RESPONSE,
-                "Download Station returned a response Scryer could not parse",
-            )
-            .with_debug(answer.unreadable(&JsonError::from(error)))
+    let error = match scryer_plugin_json::from_slice_last_wins::<DiskResponse<T>>(text.as_bytes()) {
+        Ok(DiskResponse {
+            success: true,
+            data: Some(data),
+            ..
+        }) => return Ok(data),
+        // Absent data is `null` data.
+        Ok(DiskResponse {
+            success: true,
+            data: None,
+            ..
+        }) => {
+            return scryer_plugin_json::from_str("null")
+                .map_err(|error| unreadable_answer(answer, &error));
         }
-    })?;
-    if parsed.success {
-        return serde_json::from_value(parsed.data).map_err(|error| {
-            DsError::new(
-                codes::INVALID_RESPONSE,
-                "Download Station returned a response Scryer could not parse",
-            )
-            .with_debug(answer.unreadable(&JsonError::from(error)))
-        });
+        Ok(DiskResponse {
+            success: false,
+            error,
+            ..
+        }) => return Err(refused_answer(api, error)),
+        Err(error) => error,
+    };
+    // Only the data may be at fault; the rest is then still an answer.
+    if error.kind() == JsonErrorKind::Data
+        && let Ok(DiskResponse {
+            success: false,
+            error,
+            ..
+        }) = scryer_plugin_json::from_str::<DiskResponse<IgnoredAny>>(text)
+    {
+        return Err(refused_answer(api, error));
     }
-    let code = parsed.error.map(|error| error.code).unwrap_or_default();
+    if text.trim_start().starts_with('<') {
+        return Err(DsError::new(
+            codes::ENDPOINT_NOT_FOUND,
+            "This host answered with a web page instead of the DiskStation API; check the address, port and SSL setting",
+        )
+        .with_debug(answer.unreadable(&error)));
+    }
+    Err(unreadable_answer(answer, &error))
+}
+
+fn unreadable_answer(answer: &Answer, error: &JsonError) -> DsError {
+    DsError::new(
+        codes::INVALID_RESPONSE,
+        "Download Station returned a response Scryer could not parse",
+    )
+    .with_debug(answer.unreadable(error))
+}
+
+fn refused_answer(api: DsApi, error: Option<DiskError>) -> DsError {
+    let code = error.map(|error| error.code).unwrap_or_default();
     let error = disk_station_error(api, code);
     if error.is_session_error() {
         let _ = var::remove(SID_VAR_KEY);
     }
-    Err(error)
+    error
 }
 
 fn http_status_error(retry_after: Option<i64>, answer: AnswerSummary<'_>) -> DsError {
@@ -1628,7 +1646,7 @@ fn add_url(
     if let Some(destination) = destination.filter(|value| !value.is_empty()) {
         params.push(("destination".to_string(), destination.to_string()));
     }
-    let _: serde_json::Value = api_call(
+    let _: IgnoredAny = api_call(
         config,
         apis,
         ApiCall {
@@ -1728,7 +1746,7 @@ fn api_multipart(
     config: &DsConfig,
     apis: &ApiSelection,
     upload: MultipartUpload<'_>,
-) -> Result<serde_json::Value, DsError> {
+) -> Result<IgnoredAny, DsError> {
     let boundary = "scryer-downloadstation-boundary";
     let mut force_login = false;
     loop {
@@ -1777,7 +1795,7 @@ fn api_multipart(
         let response = http::request::<Vec<u8>>(&request, Some(body))
             .map_err(|error| transport_error(&error))?;
         let answer = accepted_answer(&response)?;
-        match parse_disk_response::<serde_json::Value>(upload.api, &answer) {
+        match parse_disk_response(upload.api, &answer) {
             Err(error) if error.is_session_error() && !force_login => {
                 let _ = var::remove(SID_VAR_KEY);
                 force_login = true;
@@ -1886,7 +1904,7 @@ fn download_directory(config: &DsConfig, apis: &ApiSelection) -> Result<Option<S
     let Some(info) = apis.info.as_ref() else {
         return Ok(None);
     };
-    let data: HashMap<String, serde_json::Value> = api_call(
+    let data: HashMap<String, LooseOwned> = api_call(
         config,
         apis,
         ApiCall {
@@ -1955,7 +1973,7 @@ fn dsm_info(config: &DsConfig, apis: &ApiSelection) -> Result<DsmInfo, DsError> 
             "This DiskStation does not expose SYNO.DSM.Info, so Scryer cannot derive a stable download id",
         ));
     };
-    let data: HashMap<String, serde_json::Value> = api_call(
+    let data: HashMap<String, LooseOwned> = api_call(
         config,
         apis,
         ApiCall {
@@ -2085,7 +2103,7 @@ struct FileStationFileInfo {
     #[serde(default, rename = "isdir")]
     is_dir: bool,
     #[serde(default)]
-    additional: Option<HashMap<String, serde_json::Value>>,
+    additional: Option<HashMap<String, LooseOwned>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -2166,7 +2184,7 @@ fn remap_to_full_path(
                 .additional
                 .as_ref()
                 .and_then(|additional| additional.get("real_path"))
-                .and_then(value_to_string)
+                .and_then(|value| value_to_string(value))
                 .filter(|value| !value.is_empty())
                 .ok_or_else(|| {
                     DsError::new(
@@ -2739,6 +2757,13 @@ fn field(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    macro_rules! loose {
+        ($value:expr) => {
+            scryer_plugin_json::from_str::<LooseOwned>(&serde_json::json!($value).to_string())
+                .expect("a scalar")
+        };
+    }
     use std::collections::BTreeMap;
 
     fn answer(status: u16, body: &str) -> Answer {
@@ -2753,17 +2778,14 @@ mod tests {
         let mut transfer = HashMap::new();
         transfer.insert(
             "size_downloaded".to_string(),
-            serde_json::json!(downloaded.to_string()),
+            loose!(downloaded.to_string()),
         );
-        transfer.insert("size_uploaded".to_string(), serde_json::json!("1500"));
-        transfer.insert("speed_download".to_string(), serde_json::json!("0"));
-        transfer.insert("speed_upload".to_string(), serde_json::json!("0"));
+        transfer.insert("size_uploaded".to_string(), loose!("1500"));
+        transfer.insert("speed_download".to_string(), loose!("0"));
+        transfer.insert("speed_upload".to_string(), loose!("0"));
         let mut detail = HashMap::new();
-        detail.insert(
-            "destination".to_string(),
-            serde_json::json!("shared/folder"),
-        );
-        detail.insert("seedelapsed".to_string(), serde_json::json!(7200));
+        detail.insert("destination".to_string(), loose!("shared/folder"));
+        detail.insert("seedelapsed".to_string(), loose!(7200));
         DsTask {
             id: "dbid_1".to_string(),
             title: "Movie".to_string(),
@@ -2938,17 +2960,15 @@ mod tests {
     fn extracting_reports_sonarrs_progress_message() {
         let mut task = task(DsStatus::Extracting, 500);
         task.status_extra
-            .insert("unzip_progress".to_string(), serde_json::json!(42));
+            .insert("unzip_progress".to_string(), loose!(42));
         assert_eq!(message(&task).as_deref(), Some("Extracting: 42%"));
     }
 
     #[test]
     fn an_error_task_reports_its_error_detail() {
         let mut task = task(DsStatus::Error, 10);
-        task.status_extra.insert(
-            "error_detail".to_string(),
-            serde_json::json!("destination_denied"),
-        );
+        task.status_extra
+            .insert("error_detail".to_string(), loose!("destination_denied"));
         assert_eq!(message(&task).as_deref(), Some("destination_denied"));
     }
 
@@ -3066,10 +3086,9 @@ mod tests {
             ..test_config()
         };
         let mut task = task(DsStatus::Finished, 1_000);
-        task.additional.detail.insert(
-            "destination".to_string(),
-            serde_json::json!("volume1/Sonarr"),
-        );
+        task.additional
+            .detail
+            .insert("destination".to_string(), loose!("volume1/Sonarr"));
         assert!(matches_scope(&config, &task));
         assert_eq!(reported_category(&config, &task).as_deref(), Some("Sonarr"));
     }
@@ -3189,7 +3208,7 @@ mod tests {
         torrent
             .additional
             .transfer
-            .insert("speed_download".to_string(), serde_json::json!(50));
+            .insert("speed_download".to_string(), loose!(50));
         let mapped = items(&test_config(), vec![torrent]);
         assert_eq!(mapped[0].eta_seconds, Some(18));
     }
@@ -3202,7 +3221,7 @@ mod tests {
         first
             .additional
             .transfer
-            .insert("speed_download".to_string(), serde_json::json!(50));
+            .insert("speed_download".to_string(), loose!(50));
         let mut second = typed_task("nzb", DsStatus::Waiting, 0);
         second.id = "dbid_2".to_string();
         let mapped = items(&test_config(), vec![first, second]);
@@ -3216,7 +3235,7 @@ mod tests {
         downloading
             .additional
             .transfer
-            .insert("speed_download".to_string(), serde_json::json!(50));
+            .insert("speed_download".to_string(), loose!(50));
         let mut paused = typed_task("nzb", DsStatus::Paused, 0);
         paused.id = "dbid_2".to_string();
         let mut trailing = typed_task("nzb", DsStatus::Waiting, 0);
@@ -3253,10 +3272,9 @@ mod tests {
     #[test]
     fn a_completed_download_reports_the_clients_completion_time() {
         let mut task = task(DsStatus::Finished, 1_000);
-        task.additional.detail.insert(
-            "completed_time".to_string(),
-            serde_json::json!(1_700_000_000),
-        );
+        task.additional
+            .detail
+            .insert("completed_time".to_string(), loose!(1_700_000_000));
         let mut resolve = given_shared_folder();
         let completed =
             build_completed(&test_config(), "SERIAL", vec![task], &mut resolve).expect("completed");
@@ -3387,7 +3405,7 @@ mod tests {
         task.id = id.to_string();
         task.additional
             .detail
-            .insert("uri".to_string(), serde_json::json!(uri));
+            .insert("uri".to_string(), loose!(uri));
         task
     }
 
@@ -3617,7 +3635,7 @@ mod tests {
     /// `{"success": false, "error": {"code": 400}}` from `SYNO.API.Auth`.
     #[test]
     fn a_rejected_login_names_the_username_and_password() {
-        let error = parse_disk_response::<serde_json::Value>(
+        let error = parse_disk_response::<IgnoredAny>(
             DsApi::Auth,
             &answer(200, r#"{"success": false, "error": {"code": 400}}"#),
         )
@@ -3648,8 +3666,9 @@ mod tests {
                         .additional
                         .transfer
                         .get("size_downloaded")
-                        .map(ToString::to_string)
-                        .unwrap_or_default();
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default()
+                        .to_string();
                     (task.title, task.size, task.status, downloaded)
                 })
                 .collect())
@@ -3657,7 +3676,7 @@ mod tests {
         assert_eq!(
             read(r#"{"data":{"offset":0,"tasks":[{"id":"dbid_1","title":"Synthetic.A","size":"12","status":"downloading","additional":{"transfer":{"size_downloaded":"5"},"detail":{"uri":null}}}],"total":1},"success":true}"#)
                 .unwrap(),
-            [("Synthetic.A".to_string(), 12, DsStatus::Downloading, "\"5\"".to_string())]
+            [("Synthetic.A".to_string(), 12, DsStatus::Downloading, "5".to_string())]
         );
         // A member repeated inside a task keeps its last value.
         assert_eq!(
@@ -3671,7 +3690,7 @@ mod tests {
         assert_eq!(
             error.debug_message.as_deref(),
             Some(
-                "JSON does not match the expected shape: invalid type: null, expected struct \
+                "JSON does not match the expected shape at line 1 column 4: invalid type: null, expected struct \
                  TaskListV1 (HTTP 200, no content type, 16 bytes)"
             )
         );
@@ -3699,7 +3718,7 @@ mod tests {
 
     #[test]
     fn an_html_answer_is_a_configuration_problem_not_a_transient_one() {
-        let error = parse_disk_response::<serde_json::Value>(
+        let error = parse_disk_response::<IgnoredAny>(
             DsApi::Info,
             &answer(200, "<html><body>Sign in</body></html>"),
         )

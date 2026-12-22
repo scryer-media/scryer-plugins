@@ -1,6 +1,6 @@
 [package]
 name = "qbittorrent-download-client"
-version = "4.0.3"
+version = "4.0.4"
 edition = "2024"
 rust-version = "1.99.1"
 license = "GPL-3.0-only"
@@ -28,6 +28,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 base64 = "0.23"
+scryer-plugin-json = { path = "../../pdk/scryer-plugin-json" }
 scryer-plugin-sdk = "3.18.0"
 scryer-plugin-pdk = "0.8.0"
 serde = { version = "1", features = ["derive"] }

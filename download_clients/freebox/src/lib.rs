@@ -8,7 +8,8 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hmac::{Hmac, KeyInit, Mac};
-use scryer_plugin_json::{Answer, AnswerSummary, JsonError, content_type};
+use scryer_plugin_json::loose::LooseOwned;
+use scryer_plugin_json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -22,8 +23,9 @@ use scryer_plugin_sdk::{
     PluginTorrentQueuePlacement, ProviderDescriptor, SDK_VERSION,
 };
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use sha1::Sha1;
+use std::collections::HashMap;
 
 const SESSION_VAR_KEY: &str = "freebox.session_token";
 
@@ -130,16 +132,16 @@ fn parse_request<T: DeserializeOwned>(input: &str) -> Result<T, PluginError> {
 // ---------------------------------------------------------------------------
 
 /// `APIResponse` (dev.freebox.fr/sdk/os/, *API conventions*).
-#[derive(Default, Deserialize)]
-struct FreeboxResponse {
+#[derive(Deserialize)]
+struct FreeboxResponse<R> {
     #[serde(default)]
     success: bool,
     #[serde(default)]
     msg: Option<String>,
     #[serde(default)]
     error_code: Option<String>,
-    #[serde(default)]
-    result: Option<serde_json::Value>,
+    #[serde(default = "Option::default")]
+    result: Option<R>,
 }
 
 /// `FreeboxLogin` plus the `permissions` object the session response carries
@@ -151,7 +153,7 @@ struct FreeboxLogin {
     #[serde(default)]
     session_token: String,
     #[serde(default)]
-    permissions: Option<serde_json::Map<String, serde_json::Value>>,
+    permissions: Option<HashMap<String, LooseOwned>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -1375,7 +1377,7 @@ fn api_unit(
 ) -> Result<(), ApiError> {
     // `DELETE /downloads/{id}` answers `{"success": true}` with no `result` at
     // all, which the port treated as a failure.
-    api_envelope::<serde::de::IgnoredAny>(config, method, path, body, auth).map(|_| ())
+    api_envelope::<IgnoredAny>(config, method, path, body, auth).map(|_| ())
 }
 
 /// One request, with a single re-authentication when the box says the session
@@ -1400,7 +1402,7 @@ fn api_envelope<R: DeserializeOwned>(
             None
         };
         let response = send(config, method, path, &body, token.as_deref())?;
-        match interpret_as::<R>(&response) {
+        match interpret::<R>(&response) {
             Ok(result) => return Ok(result),
             Err(error) => {
                 if auth && is_auth_rejection(&error.error.code) {
@@ -1492,47 +1494,41 @@ fn send(
     })
 }
 
-/// [`interpret`] with the result read as `R`: a successful answer decodes in
-/// one typed pass; any other answer is interpreted the general way, which
-/// reports it exactly as before.
-fn interpret_as<R: DeserializeOwned>(response: &RawResponse) -> Result<Option<R>, ApiError> {
-    #[derive(Deserialize)]
-    #[allow(dead_code)]
-    struct TypedResponse<R> {
-        #[serde(default)]
-        success: bool,
-        #[serde(default)]
-        msg: Option<String>,
-        #[serde(default)]
-        error_code: Option<String>,
-        #[serde(default = "Option::default")]
-        result: Option<R>,
-    }
-    if (200..=299).contains(&response.answer.status)
-        && let Ok(TypedResponse {
-            success: true,
-            result,
-            ..
-        }) = scryer_plugin_json::from_str::<TypedResponse<R>>(&response.answer.text)
-    {
-        return Ok(result);
-    }
-    interpret(response)?
-        .map(|value| {
-            serde_json::from_value(value).map_err(|error| {
-                ApiError::new(detailed_error(
-                    codes::INVALID_RESPONSE,
-                    "The Freebox API answered with a result this plugin could not read.",
-                    JsonError::from(error).to_string(),
-                ))
+/// A [`FreeboxResponse`] whose result may not be an `R`.
+struct Envelope<R> {
+    success: bool,
+    msg: Option<String>,
+    error_code: Option<String>,
+    result: Result<Option<R>, JsonError>,
+}
+
+/// The envelope of an answer, or nothing when it has none.
+fn envelope<R: DeserializeOwned>(answer: &Answer) -> Option<Envelope<R>> {
+    match scryer_plugin_json::from_slice_last_wins::<FreeboxResponse<R>>(answer.text.as_bytes()) {
+        Ok(response) => Some(Envelope {
+            success: response.success,
+            msg: response.msg,
+            error_code: response.error_code,
+            result: Ok(response.result),
+        }),
+        // Only the result may be at fault; the rest is then still an answer.
+        Err(error) if error.kind() == JsonErrorKind::Data => {
+            let response: FreeboxResponse<IgnoredAny> =
+                scryer_plugin_json::from_str(&answer.text).ok()?;
+            Some(Envelope {
+                success: response.success,
+                msg: response.msg,
+                error_code: response.error_code,
+                result: Err(error),
             })
-        })
-        .transpose()
+        }
+        Err(_) => None,
+    }
 }
 
 /// `ProcessRequest` (`FreeboxDownloadProxy.cs:222-275`), with typed codes.
-fn interpret(response: &RawResponse) -> Result<Option<serde_json::Value>, ApiError> {
-    let envelope: Option<FreeboxResponse> = serde_json::from_str(&response.answer.text).ok();
+fn interpret<R: DeserializeOwned>(response: &RawResponse) -> Result<Option<R>, ApiError> {
+    let envelope = envelope::<R>(&response.answer);
 
     match response.answer.status {
         200..=299 => {
@@ -1548,7 +1544,13 @@ fn interpret(response: &RawResponse) -> Result<Option<serde_json::Value>, ApiErr
                 )));
             };
             if envelope.success {
-                Ok(envelope.result)
+                envelope.result.map_err(|error| {
+                    ApiError::new(detailed_error(
+                        codes::INVALID_RESPONSE,
+                        "The Freebox API answered with a result this plugin could not read.",
+                        error.to_string(),
+                    ))
+                })
             } else {
                 Err(api_failure(&envelope))
             }
@@ -1601,7 +1603,7 @@ fn interpret(response: &RawResponse) -> Result<Option<serde_json::Value>, ApiErr
     }
 }
 
-fn api_failure(envelope: &FreeboxResponse) -> ApiError {
+fn api_failure<R>(envelope: &Envelope<R>) -> ApiError {
     let code = envelope.error_code.as_deref().unwrap_or_default();
     let description = api_error_description(code);
     // The box's own `msg` is upstream text (often French) and stays in the
@@ -1780,13 +1782,11 @@ fn authenticate(config: &FreeboxConfig) -> Result<String, PluginError> {
     Ok(session.session_token)
 }
 
-fn permission_problem(
-    permissions: Option<&serde_json::Map<String, serde_json::Value>>,
-) -> Option<String> {
+fn permission_problem(permissions: Option<&HashMap<String, LooseOwned>>) -> Option<String> {
     let permissions = permissions?;
     if permissions
         .get("downloader")
-        .and_then(serde_json::Value::as_bool)
+        .and_then(|allowed| allowed.as_bool())
         .unwrap_or(false)
     {
         return None;
@@ -1832,11 +1832,11 @@ fn api_version(config: &FreeboxConfig) -> Result<FreeboxApiVersion, PluginError>
         ));
     }
     let answer = Answer::new(summary.status, response.headers(), body);
-    serde_json::from_str(&answer.text).map_err(|error| {
+    scryer_plugin_json::from_str(&answer.text).map_err(|error| {
         detailed_error(
             codes::ENDPOINT_NOT_FOUND,
             "The configured host did not answer /api_version like a Freebox.",
-            answer.unreadable(&JsonError::from(error)),
+            answer.unreadable(&error),
         )
     })
 }
@@ -2111,7 +2111,7 @@ mod tests {
     #[test]
     fn download_listings_read_as_before() {
         let read = |status: u16, body: &str| -> Result<Option<Vec<TaskRow>>, ApiError> {
-            let tasks = interpret_as::<Vec<FreeboxDownloadTask>>(&RawResponse {
+            let tasks = interpret::<Vec<FreeboxDownloadTask>>(&RawResponse {
                 location: None,
                 answer: answer(status, body),
             })?;
@@ -2155,7 +2155,10 @@ mod tests {
         );
         assert_eq!(
             error.error.debug_message.as_deref(),
-            Some("JSON does not match the expected shape: invalid type: map, expected a sequence")
+            Some(
+                "JSON does not match the expected shape at line 1 column 33: \
+                 invalid type: map, expected a sequence"
+            )
         );
         let error = read(200, r#"{"success":true,"msg":5,"result":[]}"#).unwrap_err();
         assert_eq!(
@@ -2337,10 +2340,12 @@ mod tests {
 
     #[test]
     fn an_add_response_decodes_to_the_new_task_id() {
-        let envelope: FreeboxResponse =
-            serde_json::from_str(r#"{"result":{"id":23},"success":true}"#).expect("envelope");
-        let task: FreeboxDownloadTask =
-            serde_json::from_value(envelope.result.expect("a result")).expect("task");
+        let task: FreeboxDownloadTask = interpret(&RawResponse {
+            location: None,
+            answer: answer(200, r#"{"result":{"id":23},"success":true}"#),
+        })
+        .expect("an answer")
+        .expect("a result");
         assert_eq!(added_task_id(task).expect("an id"), "23");
     }
 
@@ -2764,7 +2769,7 @@ mod tests {
     // -----------------------------------------------------------------------
 
     fn failure(status: u16, body: &str) -> ApiError {
-        interpret(&RawResponse {
+        interpret::<IgnoredAny>(&RawResponse {
             location: None,
             answer: answer(status, body),
         })
@@ -2849,7 +2854,7 @@ mod tests {
 
     #[test]
     fn a_redirect_is_a_configuration_problem() {
-        let error = interpret(&RawResponse {
+        let error = interpret::<IgnoredAny>(&RawResponse {
             location: Some("https://mafreebox.freebox.fr/login.php".to_string()),
             answer: answer(302, ""),
         })
@@ -2924,7 +2929,7 @@ mod tests {
     #[test]
     fn a_successful_delete_needs_no_result() {
         // `DELETE /downloads/{id}` answers `{"success": true}`.
-        let result = interpret(&RawResponse {
+        let result = interpret::<IgnoredAny>(&RawResponse {
             location: None,
             answer: answer(200, r#"{"success":true}"#),
         })
@@ -2938,12 +2943,13 @@ mod tests {
 
     #[test]
     fn a_session_without_the_downloader_permission_is_refused() {
-        let granted: serde_json::Map<String, serde_json::Value> =
-            serde_json::from_str(r#"{"downloader":true,"settings":true}"#).expect("permissions");
+        let granted: HashMap<String, LooseOwned> =
+            scryer_plugin_json::from_str(r#"{"downloader":true,"settings":true}"#)
+                .expect("permissions");
         assert_eq!(permission_problem(Some(&granted)), None);
 
-        let denied: serde_json::Map<String, serde_json::Value> =
-            serde_json::from_str(r#"{"settings":true}"#).expect("permissions");
+        let denied: HashMap<String, LooseOwned> =
+            scryer_plugin_json::from_str(r#"{"settings":true}"#).expect("permissions");
         assert!(permission_problem(Some(&denied)).is_some());
 
         // Firmware that does not report permissions at all is not refused.
