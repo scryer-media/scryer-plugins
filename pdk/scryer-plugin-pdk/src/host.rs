@@ -312,6 +312,34 @@ pub fn http_with_body(
     http_response(call_encoded(host_call, encode_http(request, body)?)?)
 }
 
+/// [`http`] with a body of `length` bytes that `write` appends to the encoded
+/// request, so that a body built from parts exists only there. `request.body`
+/// is ignored.
+#[cfg(feature = "payload")]
+pub(crate) fn http_with_written_body(
+    request: PluginHttpRequest,
+    length: usize,
+    write: impl FnOnce(&mut Vec<u8>) -> Result<(), crate::Error>,
+) -> Result<PluginHttpResponse, crate::Error> {
+    let malformed = || HostCallError::Encode(postcard::Error::SerdeSerCustom);
+    let host_call = installed_host_call().ok_or(HostCallError::Unavailable)?;
+    // Ends in the zero length of the empty body, which the real one replaces.
+    let mut encoded = encode_http(request, &[])?;
+    if encoded.pop() != Some(0) {
+        return Err(malformed().into());
+    }
+    // Ten bytes hold any length.
+    encoded.reserve_exact(length.saturating_add(10));
+    let mut encoded =
+        postcard::to_extend(&(length as u64), encoded).map_err(HostCallError::Encode)?;
+    let start = encoded.len();
+    write(&mut encoded)?;
+    if encoded.len() - start != length {
+        return Err(malformed().into());
+    }
+    Ok(http_response(call_encoded(host_call, encoded)?)?)
+}
+
 fn http_response(response: PluginHostResponse) -> Result<PluginHttpResponse, HostCallError> {
     match response {
         PluginHostResponse::Http(result) => result_value(result),
@@ -394,7 +422,7 @@ fn result_value<T>(result: PluginResult<T>) -> Result<T, HostCallError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use scryer_plugin_sdk::PluginErrorCode;
     use scryer_plugin_sdk::host::PluginConfigGetResponse;
@@ -405,7 +433,7 @@ mod tests {
     /// instance runs exactly one invocation and is then dropped.
     static REGISTRY: Mutex<()> = Mutex::new(());
 
-    fn lock_registry() -> MutexGuard<'static, ()> {
+    pub(crate) fn lock_registry() -> MutexGuard<'static, ()> {
         REGISTRY.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
