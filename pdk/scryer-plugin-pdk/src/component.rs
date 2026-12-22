@@ -25,6 +25,8 @@ wit_bindgen::generate!({
 use self::scryer::indexer::host as component_host;
 pub use self::scryer::indexer::host::LogLevel;
 
+pub use crate::action_reply::{ActionReply, GrabFile, GrabReply};
+
 /// Re-export the minimal future utilities indexer plugins need to bound and
 /// collect their own upstream fanout.
 pub use futures_util::stream::{self, StreamExt};
@@ -358,24 +360,34 @@ where
     })
 }
 
-pub async fn dispatch_action<H, F>(encoded: Vec<u8>, handler: H) -> Result<Vec<u8>, InvocationError>
+/// Run one named action. The handler answers with a [`PluginActionResponse`],
+/// a [`GrabReply`], or an [`ActionReply`] when it may answer with either.
+pub async fn dispatch_action<H, F, R>(
+    encoded: Vec<u8>,
+    handler: H,
+) -> Result<Vec<u8>, InvocationError>
 where
     H: FnOnce(PluginActionRequest) -> F,
-    F: Future<Output = Result<PluginActionResponse, crate::Error>>,
+    F: Future<Output = Result<R, crate::Error>>,
+    R: Into<ActionReply>,
 {
     let request = crate::wire::decode::<PluginActionRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    crate::wire::encode(&to_plugin_result(handler(request).await))
+    match handler(request).await {
+        Ok(reply) => reply.into().encode(),
+        Err(error) => encode_action_error(crate::error::plugin_error_from(&error)),
+    }
+}
+
+fn encode_action_error(error: PluginError) -> Result<Vec<u8>, InvocationError> {
+    crate::wire::encode(&PluginResult::<PluginActionResponse>::Err(error))
         .map_err(|_| InvocationError::Failed)
 }
 
 pub fn unsupported_action_response(encoded: Vec<u8>) -> Result<Vec<u8>, InvocationError> {
     let request = crate::wire::decode::<PluginActionRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    crate::wire::encode(&PluginResult::<PluginActionResponse>::Err(
-        action_unsupported(&request.action),
-    ))
-    .map_err(|_| InvocationError::Failed)
+    encode_action_error(action_unsupported(&request.action))
 }
 
 #[cfg(test)]
@@ -524,6 +536,50 @@ mod tests {
             String::from_utf8(response).unwrap(),
             format!(r#"{{"ok":{{"payload":{payload}}}}}"#)
         );
+    }
+
+    #[test]
+    fn a_failed_action_keeps_its_wire_bytes() {
+        async fn grab(_: PluginActionRequest) -> crate::FnResult<GrabReply> {
+            Err(crate::plugin_error(PluginErrorCode::AuthFailed, "sign in again").into_error())
+        }
+        let response = block_on(dispatch_action(br#"{"action":"grab"}"#.to_vec(), grab)).unwrap();
+        assert_eq!(
+            String::from_utf8(response).unwrap(),
+            r#"{"err":{"code":"auth_failed","public_message":"sign in again","debug_message":null,"retry_after_seconds":null,"details":null}}"#
+        );
+    }
+
+    /// One handler that answers with either kind.
+    #[test]
+    fn a_handler_may_answer_with_a_value_or_a_file() {
+        async fn action(request: PluginActionRequest) -> crate::FnResult<ActionReply> {
+            if request.action == "grab" {
+                return Ok(GrabReply {
+                    url: "https://indexer.example/1".into(),
+                    body: vec![60, 110],
+                    ..GrabReply::default()
+                }
+                .into());
+            }
+            Ok(PluginActionResponse {
+                payload: request.payload,
+            }
+            .into())
+        }
+        for (request, response) in [
+            (
+                r#"{"action":"grab"}"#,
+                r#"{"ok":{"payload":{"url":"https://indexer.example/1","body":[60,110]}}}"#,
+            ),
+            (
+                r#"{"action":"echo","payload":[1]}"#,
+                r#"{"ok":{"payload":[1]}}"#,
+            ),
+        ] {
+            let encoded = block_on(dispatch_action(request.into(), action)).unwrap();
+            assert_eq!(String::from_utf8(encoded).unwrap(), response);
+        }
     }
 
     #[test]
