@@ -1761,6 +1761,23 @@ mod tests {
     }
 
     #[test]
+    fn a_repeated_member_counts_by_its_last_value_alone() {
+        let body = r#"[{"id":{},"id":41,"name":"Show.S01E01"}]"#;
+        let results = parse_torrents(&test_config(), body).expect("the last id is a number");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].title, "Show.S01E01");
+        assert!(
+            results[0]
+                .info_url
+                .as_deref()
+                .is_some_and(|url| url.ends_with("id=41"))
+        );
+
+        let refused = r#"[{"id":41,"id":{},"name":"Show.S01E01"}]"#;
+        assert!(parse_torrents(&test_config(), refused).is_err());
+    }
+
+    #[test]
     fn internal_is_reported_as_a_flag_and_a_tag() {
         let body = r#"[{"id":1,"name":"A","internal":1}]"#;
         let results = parse_torrents(&test_config(), body).expect("payload should parse");

@@ -12,6 +12,7 @@
 
 use std::borrow::Cow;
 use std::fmt;
+use std::marker::PhantomData;
 
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
@@ -175,6 +176,82 @@ impl<'de> Deserialize<'de> for Key<'de> {
     }
 }
 
+/// Marks a decode as that of a loose object's member, for the crate's own
+/// deserializer; any other deserializer passes it through.
+pub(crate) const MEMBER: &str = "$scryer_plugin_json::loose::Member";
+
+/// One value of a loose object's member.
+#[doc(hidden)]
+pub enum Member<T> {
+    /// The value fits the member.
+    Read(T),
+    /// The value does not fit. The decode fails unless a later value of the
+    /// member replaces it.
+    Unreadable,
+}
+
+struct MemberVisitor<T>(PhantomData<T>);
+
+impl<'de, T: Deserialize<'de>> Visitor<'de> for MemberVisitor<T> {
+    type Value = Member<T>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a member value")
+    }
+
+    /// The parser is at the value and cannot go on from inside it, so one that
+    /// does not fit fails the decode.
+    fn visit_newtype_struct<D: Deserializer<'de>>(
+        self,
+        deserializer: D,
+    ) -> Result<Self::Value, D::Error> {
+        T::deserialize(deserializer).map(Member::Read)
+    }
+
+    /// The value was delimited, so the decode goes on whether or not it fits.
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        Ok(T::deserialize(deserializer).map_or(Member::Unreadable, Member::Read))
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Member<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_newtype_struct(MEMBER, MemberVisitor(PhantomData))
+    }
+}
+
+/// The members whose last value so far does not fit; at most one entry per
+/// field, and none unless a value was refused.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct UnreadableMembers(Vec<&'static str>);
+
+impl UnreadableMembers {
+    /// Takes the newest value of `key`, which replaces any before it.
+    pub fn settle<T>(&mut self, key: &'static str, value: Member<T>) -> Option<T> {
+        if !self.0.is_empty() {
+            self.0.retain(|unreadable| *unreadable != key);
+        }
+        match value {
+            Member::Read(value) => Some(value),
+            Member::Unreadable => {
+                self.0.push(key);
+                None
+            }
+        }
+    }
+
+    /// Fails when a member's last value did not fit.
+    pub fn finish<E: de::Error>(self) -> Result<(), E> {
+        match self.0.first() {
+            Some(key) => Err(E::custom(format_args!(
+                "the last value of member `{key}` does not fit its type"
+            ))),
+            None => Ok(()),
+        }
+    }
+}
+
 /// Declares a struct read from a JSON object member by member.
 ///
 /// Each field names the member it holds and is an `Option`: `None` when the
@@ -183,6 +260,11 @@ impl<'de> Deserialize<'de> for Key<'de> {
 /// `| null`, which stores `None` for it as a derived `Option` field does.
 /// A repeated member keeps its last value, as a `serde_json` object did;
 /// members not named are skipped.
+///
+/// Only the last value has to fit the field's type. A value that does not fit
+/// ends the pass, because the parser cannot go on from inside it; the answer
+/// is then read once more, looking for a later value that replaces it. An
+/// answer whose values all fit is read once.
 ///
 /// An array is read by position, as a derived struct reads one: the elements
 /// fill the fields in the order they are declared, and fields past the end
@@ -250,18 +332,20 @@ macro_rules! loose_object {
                         A: $crate::loose::__serde::de::MapAccess<'__de>,
                     {
                         let mut object = $name::default();
+                        let mut unreadable = $crate::loose::UnreadableMembers::default();
                         while let ::core::option::Option::Some(key) =
                             map.next_key::<$crate::loose::Key<'__de>>()?
                         {
                             $(
                                 if key.as_str() == $key {
                                     object.$field =
-                                        $crate::__loose_member!(map, $ty $(, $null)?);
+                                        $crate::__loose_member!(map, unreadable, $key, $ty $(, $null)?);
                                     continue;
                                 }
                             )*
                             map.next_value::<$crate::loose::__serde::de::IgnoredAny>()?;
                         }
+                        unreadable.finish()?;
                         ::core::result::Result::Ok(object)
                     }
 
@@ -307,11 +391,16 @@ macro_rules! loose_object {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __loose_member {
-    ($map:ident, $ty:ty) => {
-        ::core::option::Option::Some($map.next_value::<$ty>()?)
+    ($map:ident, $unreadable:ident, $key:literal, $ty:ty) => {
+        $unreadable.settle($key, $map.next_value::<$crate::loose::Member<$ty>>()?)
     };
-    ($map:ident, $ty:ty, null) => {
-        $map.next_value::<::core::option::Option<$ty>>()?
+    ($map:ident, $unreadable:ident, $key:literal, $ty:ty, null) => {
+        $unreadable
+            .settle(
+                $key,
+                $map.next_value::<$crate::loose::Member<::core::option::Option<$ty>>>()?,
+            )
+            .flatten()
     };
 }
 
