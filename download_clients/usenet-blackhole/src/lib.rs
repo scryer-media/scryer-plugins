@@ -808,7 +808,9 @@ mod tests {
     }
 
     /// Hosts on an SDK older than the one that opens folders are not offered
-    /// this build: it would load there but reach neither folder.
+    /// this build: it would load there but reach neither folder. Scryer 0.24.0
+    /// has that SDK version without opening folders; `min_scryer_version`
+    /// keeps the build from it.
     #[test]
     fn the_descriptor_requires_the_sdk_that_opens_folders() {
         let descriptor = build_descriptor();
