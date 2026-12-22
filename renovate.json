@@ -2,22 +2,29 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    "helpers:pinGitHubActionDigests"
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
   ],
   "dependencyDashboard": true,
-  "schedule": ["before 5am on monday"],
+  "dependencyDashboardApproval": true,
+  "timezone": "America/Denver",
+  "schedule": ["* * * * 6"],
   "updateNotScheduled": false,
-  "rebaseWhen": "conflicted",
-  "prConcurrentLimit": 2,
-  "prHourlyLimit": 2,
+  "prConcurrentLimit": 1,
+  "prHourlyLimit": 1,
   "packageRules": [
     {
       "matchManagers": ["cargo"],
       "groupName": "Rust dependencies"
     },
     {
+      "matchManagers": ["npm"],
+      "groupName": "npm dependencies"
+    },
+    {
       "matchManagers": ["github-actions"],
-      "groupName": "GitHub Actions"
+      "groupName": "GitHub Actions",
+      "separateMajorMinor": true
     },
     {
       "matchManagers": ["github-actions"],
@@ -25,9 +32,5 @@
       "enabled": false,
       "description": "Keep the full release tag required by slsa-verifier; update after explicit compatibility review."
     }
-  ],
-  "lockFileMaintenance": {
-    "enabled": true,
-    "schedule": ["before 5am on monday"]
-  }
+  ]
 }

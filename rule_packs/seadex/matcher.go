@@ -47,6 +47,9 @@ type Tables struct {
 	StrictCollisions   map[string]bool `json:"strict_collisions"`
 	Tolerant           map[string]int  `json:"tolerant"`
 	TolerantCollisions map[string]bool `json:"tolerant_collisions"`
+	InfoHash           map[string]int  `json:"info_hash"`
+	InfoHashCollisions map[string]bool `json:"info_hash_collisions"`
+	Batch              map[string]int  `json:"batch"`
 }
 
 type MatchProvenance struct {
@@ -89,6 +92,8 @@ type MatchReport struct {
 }
 
 type MatchTotals struct {
+	BatchKeys    int `json:"batch_keys"`
+	InfoHashKeys int `json:"info_hash_keys"`
 	StrictKeys   int `json:"strict_keys"`
 	TolerantKeys int `json:"tolerant_keys"`
 }
@@ -255,6 +260,8 @@ func isVideoExtension(extension string) bool {
 func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchReport, error) {
 	strictBuckets := map[string][]sourceCandidate{}
 	tolerantBuckets := map[string][]sourceCandidate{}
+	infoHashBuckets := map[string][]sourceCandidate{}
+	batchSources := []batchSource{}
 	skipped := []SkippedMatch{}
 	seenReleaseIDs := map[string]bool{}
 
@@ -274,6 +281,10 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 			if release.Best {
 				score = 400
 			}
+			batch := batchSource{entry: entry, release: release, score: score}
+			if release.InfoHash != "" {
+				infoHashBuckets[release.InfoHash] = append(infoHashBuckets[release.InfoHash], batch.candidate())
+			}
 			candidates := make([]struct {
 				name        string
 				source      string
@@ -285,6 +296,7 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 					appendSkip(entry.ID, release.ID, "non_release_file", file.Name)
 					continue
 				}
+				batch.files = append(batch.files, file)
 				candidates = append(candidates, struct {
 					name        string
 					source      string
@@ -292,6 +304,7 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 					hasFileSize bool
 				}{file.Name, "file", file.Size, true})
 			}
+			batchSources = append(batchSources, batch)
 			for _, alias := range override.Aliases {
 				if strings.TrimSpace(alias) == "" {
 					appendSkip(entry.ID, release.ID, "malformed_alias", "")
@@ -341,14 +354,22 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 
 	strict, strictCollisions, strictAmbiguous := collapseStrict(strictBuckets)
 	tolerant, tolerantCollisions, tolerantAmbiguous := collapseTolerant(tolerantBuckets)
-	tables := Tables{Strict: strict, StrictCollisions: strictCollisions, Tolerant: tolerant, TolerantCollisions: tolerantCollisions}
-	ambiguous := make([]AmbiguousMatch, 0, len(strictAmbiguous)+len(tolerantAmbiguous))
+	infoHash, infoHashCollisions, infoHashAmbiguous := collapseInfoHashes(infoHashBuckets)
+	batch, batchAmbiguous, batchSkipped := compileBatches(batchSources, strictBuckets)
+	skipped = append(skipped, batchSkipped...)
+	tables := Tables{
+		Strict: strict, StrictCollisions: strictCollisions, Tolerant: tolerant, TolerantCollisions: tolerantCollisions,
+		InfoHash: infoHash, InfoHashCollisions: infoHashCollisions, Batch: batch,
+	}
+	ambiguous := make([]AmbiguousMatch, 0, len(strictAmbiguous)+len(tolerantAmbiguous)+len(infoHashAmbiguous)+len(batchAmbiguous))
 	ambiguous = append(ambiguous, strictAmbiguous...)
 	ambiguous = append(ambiguous, tolerantAmbiguous...)
+	ambiguous = append(ambiguous, infoHashAmbiguous...)
+	ambiguous = append(ambiguous, batchAmbiguous...)
 	report := MatchReport{
 		Ambiguous:      ambiguous,
 		Included:       includedReleases(strict, tolerant, strictBuckets, tolerantBuckets),
-		Provenance:     MatchTotals{StrictKeys: len(strict), TolerantKeys: len(tolerant)},
+		Provenance:     MatchTotals{BatchKeys: len(batch), InfoHashKeys: len(infoHash), StrictKeys: len(strict), TolerantKeys: len(tolerant)},
 		Skipped:        skipped,
 		StaleOverrides: []string{},
 	}
