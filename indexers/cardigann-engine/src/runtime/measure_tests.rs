@@ -13,7 +13,8 @@ use scryer_plugin_sdk::{PluginSearchRequest, PluginSearchResult};
 use scryer_plugin_sdk::host::PluginHttpRequest;
 
 use super::{
-    Definition, EngineError, EngineHost, PluginHttpResponse, parse_definition, search_with_host,
+    Definition, EngineAction, EngineError, EngineHost, PluginHttpResponse, action_with_host,
+    parse_definition, search_with_host,
 };
 
 /// A host that answers each request with the next prepared response.
@@ -888,6 +889,52 @@ fn measure_html_node_kinds() {
         eprintln!(
             "measure tree {label}: body={} B tree={held} B without_whitespace_text={no_whitespace} B without_comments={no_comments} B without_both={neither} B {counted:?}",
             page.len()
+        );
+    }
+}
+
+#[test]
+#[ignore = "measurement; run explicitly in release"]
+fn measure_grab() {
+    let definition = parse_definition(
+        "id: fixture\nname: Fixture\ntype: public\nlinks: [https://tracker.example/]\ncaps: {}\nsearch:\n  paths: [{ path: search }]\n",
+    )
+    .expect("fixture parses");
+    for size in [15_000_000, super::MAX_TORRENT_BYTES] {
+        let body: Vec<u8> = std::iter::once(b'd')
+            .chain((1..size).map(|index| (index * 167) as u8))
+            .collect();
+        let mut host = FixedHost {
+            responses: [PluginHttpResponse {
+                status: 200,
+                headers: BTreeMap::new(),
+                set_cookie_headers: Vec::new(),
+                body,
+            }]
+            .into(),
+            requests: Vec::new(),
+        };
+        let definition = definition.clone();
+        let (reply, peak, time) = measure_once(|| {
+            block_on(scryer_plugin_pdk::component::dispatch_action(
+                br#"{"action":"grab"}"#.to_vec(),
+                |_| async {
+                    Ok(action_with_host(
+                        &mut host,
+                        definition,
+                        EngineAction::Grab("https://tracker.example/download/1".to_string()),
+                        BTreeMap::new(),
+                    )
+                    .await
+                    .expect("the grab succeeds"))
+                },
+            ))
+            .expect("the reply encodes")
+        });
+        eprintln!(
+            "measure cardigann grab torrent={size} B reply={} B peak_heap_beyond_torrent={peak} B time={:.2} ms",
+            reply.len(),
+            time.as_secs_f64() * 1000.0
         );
     }
 }

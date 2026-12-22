@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
-use scryer_plugin_pdk::component;
+use scryer_plugin_pdk::component::{self, GrabFile, GrabReply};
 use scryer_plugin_pdk::*;
-use scryer_plugin_sdk::command::{PluginActionRequest, PluginActionResponse};
+use scryer_plugin_sdk::command::PluginActionRequest;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource, IndexerCapabilities,
@@ -34,9 +34,13 @@ const SEARCH_COOLDOWN_STATE_KEY: &str = "tsukihime-indexer-search-cooldown-v2";
 const REQUEST_START_STATE_KEY: &str = "tsukihime-indexer-request-start-v2";
 const NZB_STORAGE_HOST: &str = "storage.tsukihime.org";
 const NZB_STORAGE_URL_PREFIX: &str = "https://storage.tsukihime.org/nzbs/";
-/// Upper bound on a decompressed NZB. Large season packs stay well below it; a
-/// payload that inflates past it is refused rather than buffered.
-const MAX_NZB_BYTES: usize = 64 * 1024 * 1024;
+/// The largest decompressed NZB a grab returns; one that inflates past it is
+/// refused rather than buffered.
+///
+/// The reply carries each byte as a number of up to three digits and a comma,
+/// so an NZB takes up to five times its size while the reply is written.
+/// Scryer gives an indexer 128 MiB of memory; this leaves 8 MiB for the rest.
+const MAX_NZB_BYTES: usize = 24 * 1024 * 1024;
 
 async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
     let response = match search_impl(&request).await {
@@ -769,7 +773,7 @@ fn nzb_download_url(torrent: &Torrent) -> String {
 /// `Content-Encoding`), so the plugin inflates the body and hands the host
 /// the NZB XML. Torrent and magnet links are reported as unsupported so the
 /// host keeps fetching them itself.
-async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> {
+async fn action(request: PluginActionRequest) -> FnResult<GrabReply> {
     if request.action != "grab" {
         return Err(component::structured_plugin_error(
             component::action_unsupported(&request.action),
@@ -786,10 +790,9 @@ async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> 
         )
         .err();
     }
-    let payload = grab_nzb(&url)
+    grab_nzb(&url)
         .await
-        .map_err(TsukihimeError::into_plugin_error)?;
-    Ok(PluginActionResponse { payload })
+        .map_err(TsukihimeError::into_plugin_error)
 }
 
 fn grab_url(payload: &Value) -> Result<String, String> {
@@ -809,7 +812,7 @@ fn is_nzb_storage_url(url: &str) -> bool {
         .is_some_and(|rest| !rest.is_empty())
 }
 
-async fn grab_nzb(url: &str) -> Result<Value, TsukihimeError> {
+async fn grab_nzb(url: &str) -> Result<GrabReply, TsukihimeError> {
     let response = http_get_accepting(
         url,
         "application/gzip, application/x-gzip, application/x-nzb, */*",
@@ -839,46 +842,71 @@ async fn grab_nzb(url: &str) -> Result<Value, TsukihimeError> {
             ));
         }
     }
-    let nzb = decode_nzb_body(&response.body, MAX_NZB_BYTES).map_err(|detail| {
-        TsukihimeError::failed(
+    let nzb = decode_nzb_body(response.body, MAX_NZB_BYTES).map_err(|error| match error {
+        NzbBodyError::TooLarge { max_bytes } => TsukihimeError::failed(
+            PluginErrorCode::Permanent,
+            "The NZB is larger than the 24 MiB the plugin accepts",
+            format!("Tsukihime NZB download exceeds {max_bytes} bytes"),
+        ),
+        NzbBodyError::Unreadable(detail) => TsukihimeError::failed(
             PluginErrorCode::from(codes::INVALID_RESPONSE),
             "Tsukihime returned an NZB that could not be read",
             detail,
-        )
+        ),
     })?;
-    Ok(serde_json::json!({
-        "url": url,
-        "body": nzb,
-        "file_name": nzb_file_name(url),
-        "content_type": "application/x-nzb",
-    }))
+    Ok(GrabReply {
+        url: url.to_string(),
+        body: nzb,
+        file: Some(GrabFile {
+            file_name: Some(nzb_file_name(url)),
+            content_type: "application/x-nzb".to_string(),
+        }),
+        ..GrabReply::default()
+    })
+}
+
+/// Why a downloaded body is not an NZB this plugin can return.
+#[derive(Debug, PartialEq, Eq)]
+enum NzbBodyError {
+    TooLarge { max_bytes: usize },
+    Unreadable(String),
 }
 
 /// Inflate a gzip-compressed NZB, or pass through one that is already XML.
 ///
 /// Anything else, and any NZB larger than `max_bytes` once inflated, is
 /// refused with a message the operator can act on.
-fn decode_nzb_body(body: &[u8], max_bytes: usize) -> Result<Vec<u8>, String> {
+fn decode_nzb_body(body: Vec<u8>, max_bytes: usize) -> Result<Vec<u8>, NzbBodyError> {
     use std::io::Read;
 
     let decoded = if body.starts_with(&[0x1f, 0x8b]) {
-        let mut decoded = Vec::new();
-        flate2::read::MultiGzDecoder::new(body)
+        // The last four bytes give the inflated size. It is only a hint, so it
+        // is held to the limit; a right one spares the copies of a growing
+        // buffer.
+        let hint = body
+            .last_chunk::<4>()
+            .map_or(0, |size| u32::from_le_bytes(*size));
+        let mut decoded =
+            Vec::with_capacity(usize::try_from(hint).map_or(max_bytes, |hint| hint.min(max_bytes)));
+        flate2::read::MultiGzDecoder::new(body.as_slice())
             .take(max_bytes as u64 + 1)
             .read_to_end(&mut decoded)
-            .map_err(|error| format!("Tsukihime NZB download is not valid gzip: {error}"))?;
+            .map_err(|error| {
+                NzbBodyError::Unreadable(format!(
+                    "Tsukihime NZB download is not valid gzip: {error}"
+                ))
+            })?;
         decoded
     } else {
-        body.to_vec()
+        body
     };
     if decoded.len() > max_bytes {
-        return Err(format!(
-            "Tsukihime NZB download exceeds the {} MiB limit",
-            max_bytes / (1024 * 1024)
-        ));
+        return Err(NzbBodyError::TooLarge { max_bytes });
     }
     if !starts_like_xml(&decoded) {
-        return Err("Tsukihime NZB download was neither gzip-compressed nor NZB XML".to_string());
+        return Err(NzbBodyError::Unreadable(
+            "Tsukihime NZB download was neither gzip-compressed nor NZB XML".to_string(),
+        ));
     }
     Ok(decoded)
 }
@@ -1513,18 +1541,18 @@ mod tests {
 
     #[test]
     fn decode_nzb_body_inflates_gzip() {
-        let decoded = decode_nzb_body(&gzip(SYNTHETIC_NZB), MAX_NZB_BYTES).unwrap();
+        let decoded = decode_nzb_body(gzip(SYNTHETIC_NZB), MAX_NZB_BYTES).unwrap();
         assert_eq!(decoded, SYNTHETIC_NZB);
     }
 
     #[test]
     fn decode_nzb_body_passes_plain_xml_through() {
-        let decoded = decode_nzb_body(SYNTHETIC_NZB, MAX_NZB_BYTES).unwrap();
+        let decoded = decode_nzb_body(SYNTHETIC_NZB.to_vec(), MAX_NZB_BYTES).unwrap();
         assert_eq!(decoded, SYNTHETIC_NZB);
 
         let with_bom_and_space = [b"\xEF\xBB\xBF \n".as_slice(), SYNTHETIC_NZB].concat();
         assert_eq!(
-            decode_nzb_body(&with_bom_and_space, MAX_NZB_BYTES).unwrap(),
+            decode_nzb_body(with_bom_and_space.clone(), MAX_NZB_BYTES).unwrap(),
             with_bom_and_space
         );
     }
@@ -1532,25 +1560,30 @@ mod tests {
     #[test]
     fn decode_nzb_body_refuses_payloads_over_the_limit() {
         let limit = SYNTHETIC_NZB.len() - 1;
-        let compressed = decode_nzb_body(&gzip(SYNTHETIC_NZB), limit).unwrap_err();
-        assert!(compressed.contains("exceeds"), "{compressed}");
-        let plain = decode_nzb_body(SYNTHETIC_NZB, limit).unwrap_err();
-        assert!(plain.contains("exceeds"), "{plain}");
-        assert!(decode_nzb_body(&gzip(SYNTHETIC_NZB), SYNTHETIC_NZB.len()).is_ok());
+        let compressed = decode_nzb_body(gzip(SYNTHETIC_NZB), limit).unwrap_err();
+        assert_eq!(compressed, NzbBodyError::TooLarge { max_bytes: limit });
+        let plain = decode_nzb_body(SYNTHETIC_NZB.to_vec(), limit).unwrap_err();
+        assert_eq!(plain, NzbBodyError::TooLarge { max_bytes: limit });
+        assert!(decode_nzb_body(gzip(SYNTHETIC_NZB), SYNTHETIC_NZB.len()).is_ok());
     }
 
     #[test]
     fn decode_nzb_body_rejects_corrupt_gzip_and_non_xml() {
+        let detail = |error| match error {
+            NzbBodyError::Unreadable(detail) => detail,
+            NzbBodyError::TooLarge { .. } => panic!("the body is within the limit"),
+        };
         let mut truncated = gzip(SYNTHETIC_NZB);
         truncated.truncate(truncated.len() / 2);
-        let error = decode_nzb_body(&truncated, MAX_NZB_BYTES).unwrap_err();
+        let error = detail(decode_nzb_body(truncated, MAX_NZB_BYTES).unwrap_err());
         assert!(error.contains("not valid gzip"), "{error}");
 
-        let error = decode_nzb_body(b"{\"error\":\"nope\"}", MAX_NZB_BYTES).unwrap_err();
+        let error =
+            detail(decode_nzb_body(b"{\"error\":\"nope\"}".to_vec(), MAX_NZB_BYTES).unwrap_err());
         assert!(error.contains("neither"), "{error}");
-        let error = decode_nzb_body(&gzip(b"PK\x03\x04binary"), MAX_NZB_BYTES).unwrap_err();
+        let error = detail(decode_nzb_body(gzip(b"PK\x03\x04binary"), MAX_NZB_BYTES).unwrap_err());
         assert!(error.contains("neither"), "{error}");
-        assert!(decode_nzb_body(b"", MAX_NZB_BYTES).is_err());
+        assert!(decode_nzb_body(Vec::new(), MAX_NZB_BYTES).is_err());
     }
 
     #[test]
@@ -2184,6 +2217,55 @@ mod tests {
         };
         let error = canned_host::run(action(request)).expect_err("the grab fails");
         scryer_plugin_pdk::error::plugin_error_from(&error)
+    }
+
+    /// The bytes released Scryer versions read.
+    #[test]
+    fn a_grab_keeps_its_wire_bytes() {
+        canned_host::answer(&[], 200, "<nzb>\u{e9}</nzb>");
+        let encoded = canned_host::run(component::dispatch_action(
+            br#"{"action":"grab","payload":{"url":"https://storage.tsukihime.org/nzbs/Synthetic.Title.S01E01.nzb.gz"}}"#.to_vec(),
+            action,
+        ))
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(encoded).unwrap(),
+            r#"{"ok":{"payload":{"url":"https://storage.tsukihime.org/nzbs/Synthetic.Title.S01E01.nzb.gz","body":[60,110,122,98,62,195,169,60,47,110,122,98,62],"file_name":"Synthetic.Title.S01E01.nzb","content_type":"application/x-nzb"}}}"#
+        );
+    }
+
+    #[test]
+    #[ignore = "measurement; run explicitly in release"]
+    fn measure_tsukihime_grab() {
+        let mut nzb = String::from("<nzb>");
+        while nzb.len() < 15_000_000 {
+            nzb.push_str("<segment bytes=\"768000\" number=\"1\">Synthetic@news.invalid</segment>");
+        }
+        canned_host::answer(&[], 200, &nzb);
+        let (reply, peak, time) = scryer_plugin_measure::measure_once(|| {
+            canned_host::run(component::dispatch_action(
+                br#"{"action":"grab","payload":{"url":"https://storage.tsukihime.org/nzbs/a.nzb"}}"#.to_vec(),
+                action,
+            ))
+            .unwrap()
+        });
+        eprintln!(
+            "measure tsukihime grab nzb={} B reply={} B peak_heap={peak} B time={:.2} ms",
+            nzb.len(),
+            reply.len(),
+            time.as_secs_f64() * 1000.0
+        );
+    }
+
+    #[test]
+    fn an_oversized_nzb_is_refused_with_the_limit() {
+        canned_host::answer(&[], 200, &format!("<nzb>{}", " ".repeat(MAX_NZB_BYTES)));
+        let error = grab("https://storage.tsukihime.org/nzbs/Synthetic.Title.S01E01.nzb.gz");
+        assert_eq!(error.code, PluginErrorCode::Permanent);
+        assert_eq!(
+            error.public_message,
+            "The NZB is larger than the 24 MiB the plugin accepts"
+        );
     }
 
     #[test]

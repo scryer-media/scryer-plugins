@@ -10,11 +10,13 @@ use chrono::{DateTime, Datelike, Utc};
 use html5ever::{LocalName, QualName, ns};
 use roxmltree::{Document as XmlDocument, Node as XmlNode};
 use scraper::{ElementRef, Html, Node, Selector, StrTendril};
+use scryer_plugin_pdk::component::{ActionReply, GrabReply};
 use scryer_plugin_pdk::{codes, component, plugin_error};
+use scryer_plugin_sdk::command::PluginActionResponse;
 use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
-    ConfigFieldDef, ConfigFieldType, ConfigFieldValueSource, IndexerProtocol, IndexerSourceKind,
-    PluginError, PluginErrorCode, PluginSearchRequest, PluginSearchResponse, PluginSearchResult,
+    IndexerProtocol, IndexerSourceKind, PluginError, PluginErrorCode, PluginSearchRequest,
+    PluginSearchResponse, PluginSearchResult,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -117,20 +119,22 @@ pub enum ResumeInput {
     ManualInteraction(BTreeMap<String, String>),
 }
 
-#[derive(Debug, Serialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
+#[derive(Debug)]
 pub enum Step {
     NeedHttp {
         request: PluginHttpRequest,
         continuation: Suspended,
     },
+    /// The tracker shows a CAPTCHA only the operator can read.
     NeedManualInteraction {
-        prompt: String,
-        fields: Vec<ConfigFieldDef>,
         continuation: Suspended,
     },
     Complete {
         output: Value,
+    },
+    /// A grab finished with this torrent or magnet link.
+    Grabbed {
+        reply: GrabReply,
     },
     /// A search finished with these releases.
     SearchComplete {
@@ -326,6 +330,9 @@ pub async fn search_with_host<H: EngineHost>(
         Completion::Output(output) => serde_json::from_value(output).map_err(|error| {
             EngineError::Message(format!("search produced an invalid response: {error}"))
         }),
+        Completion::Grab(_) => Err(EngineError::Message(
+            "search finished with a download".to_string(),
+        )),
     }
 }
 
@@ -334,23 +341,27 @@ pub async fn action_with_host<H: EngineHost>(
     definition: Definition,
     action: EngineAction,
     config: BTreeMap<String, String>,
-) -> Result<Value, EngineError> {
+) -> Result<ActionReply, EngineError> {
     let wants_captcha = matches!(action, EngineAction::CheckCaptcha);
     let operation = match action {
         EngineAction::CheckCaptcha => Operation::TestConnection,
         EngineAction::Grab(url) => Operation::Grab(url),
     };
     match drive_operation(host, definition, operation, config, wants_captcha).await? {
-        Completion::Output(output) => Ok(output),
-        Completion::Search(response) => serde_json::to_value(response).map_err(|error| {
-            EngineError::Message(format!("could not encode search response: {error}"))
-        }),
+        Completion::Grab(reply) => Ok(reply.into()),
+        Completion::Output(payload) => Ok(PluginActionResponse { payload }.into()),
+        Completion::Search(response) => serde_json::to_value(response)
+            .map(|payload| PluginActionResponse { payload }.into())
+            .map_err(|error| {
+                EngineError::Message(format!("could not encode search response: {error}"))
+            }),
     }
 }
 
 /// What a driven operation finished with.
 enum Completion {
     Search(PluginSearchResponse),
+    Grab(GrabReply),
     Output(Value),
 }
 
@@ -367,7 +378,7 @@ pub async fn action(
     definition: Definition,
     action: EngineAction,
     config: BTreeMap<String, String>,
-) -> Result<Value, EngineError> {
+) -> Result<ActionReply, EngineError> {
     let mut host = ComponentEngineHost;
     action_with_host(&mut host, definition, action, config).await
 }
@@ -597,7 +608,7 @@ async fn drive_operation<H: EngineHost>(
                     }
                 })));
             }
-            Step::NeedManualInteraction { continuation, .. } => {
+            Step::NeedManualInteraction { continuation } => {
                 let answer = config
                     .get("CAPTCHA")
                     .filter(|value| !value.trim().is_empty())
@@ -629,6 +640,12 @@ async fn drive_operation<H: EngineHost>(
                     .await
                     .map_err(session_save_error)?;
                 return Ok(Completion::Output(output));
+            }
+            Step::Grabbed { reply } => {
+                persist_session(host, &state_key, &session)
+                    .await
+                    .map_err(session_save_error)?;
+                return Ok(Completion::Grab(reply));
             }
             Step::SearchComplete { response } => {
                 persist_session(host, &state_key, &session)
@@ -779,24 +796,7 @@ fn resume_step(continuation: Continuation, input: ResumeInput) -> Result<Step, E
             ) {
                 return Ok(step);
             }
-            need_manual(
-                "The tracker CAPTCHA image was fetched. Enter the value shown in the challenge."
-                    .to_string(),
-                vec![ConfigFieldDef {
-                    key: "CAPTCHA".to_string(),
-                    label: "Captcha".to_string(),
-                    field_type: ConfigFieldType::String,
-                    required: true,
-                    default_value: None,
-                    value_source: ConfigFieldValueSource::User,
-                    role: None,
-                    host_binding: None,
-                    options: Vec::new(),
-                    help_text: None,
-                    ..Default::default()
-                }],
-                Continuation::ManualCaptcha(context),
-            )
+            need_manual(Continuation::ManualCaptcha(context))
         }
         (Continuation::ManualCaptcha(mut context), ResumeInput::ManualInteraction(values)) => {
             let value = values
@@ -1189,23 +1189,7 @@ fn submit_form_login(
                 ));
             }
         }
-        return need_manual(
-            "The tracker requires a captcha. Enter the value shown on its login page.".to_string(),
-            vec![ConfigFieldDef {
-                key: "CAPTCHA".to_string(),
-                label: "Captcha".to_string(),
-                field_type: ConfigFieldType::String,
-                required: true,
-                default_value: None,
-                value_source: ConfigFieldValueSource::User,
-                role: None,
-                host_binding: None,
-                options: Vec::new(),
-                help_text: None,
-                ..Default::default()
-            }],
-            Continuation::ManualCaptcha(context),
-        );
+        return need_manual(Continuation::ManualCaptcha(context));
     }
 
     let form_selector_text = login.form.as_deref().unwrap_or("form");
@@ -1702,13 +1686,14 @@ fn complete_grab(
     let definition = context.definition.clone();
     let method = render(method, &context.variables)?.to_ascii_uppercase();
     if url.starts_with("magnet:") {
-        return Ok(Step::Complete {
-            output: serde_json::json!({
-                "url": url,
-                "method": method,
-                "headers": download_headers_for_url(&definition, context, url)?,
-                "body": body,
-            }),
+        return Ok(Step::Grabbed {
+            reply: GrabReply {
+                url: url.to_string(),
+                method: Some(method),
+                headers: Some(download_headers_for_url(&definition, context, url)?),
+                body,
+                file: None,
+            },
         });
     }
     let unusable_link = |debug: String| {
@@ -1741,18 +1726,30 @@ fn complete_grab(
     need_http(request, Continuation::GrabDownload(context.clone()))
 }
 
+/// The largest torrent a grab returns.
+///
+/// The reply carries each byte as a number of up to three digits and a comma,
+/// so a torrent takes up to five times its size while the reply is written.
+/// Scryer gives an indexer 128 MiB of memory; this leaves 8 MiB for the rest.
+const MAX_TORRENT_BYTES: usize = 24 * 1024 * 1024;
+
 fn complete_grab_response(
     context: &Context,
     response: PluginHttpResponse,
 ) -> Result<Step, EngineError> {
-    // A multi-file torrent's piece table alone can run past a megabyte, so the
-    // old 2 MiB ceiling rejected legitimate season packs.
-    const MAX_TORRENT_BYTES: usize = 64 * 1024 * 1024;
     if response.body.len() > MAX_TORRENT_BYTES {
+        const MIB: usize = 1024 * 1024;
         return Ok(rejected(
             PluginErrorCode::Permanent,
-            "The tracker's torrent is larger than the plugin accepts.".to_string(),
-            format!("torrent response exceeded the {MAX_TORRENT_BYTES}-byte runtime limit"),
+            format!(
+                "The tracker's torrent is {} MiB. The plugin accepts at most {} MiB.",
+                response.body.len().div_ceil(MIB),
+                MAX_TORRENT_BYTES / MIB
+            ),
+            format!(
+                "torrent response of {} bytes exceeded the {MAX_TORRENT_BYTES}-byte runtime limit",
+                response.body.len()
+            ),
         ));
     }
     // An HTML-typed download is rejected outright: it is a login wall, a
@@ -1776,13 +1773,14 @@ fn complete_grab_response(
         .current_request
         .as_ref()
         .ok_or_else(|| "download continuation lost its request state".to_string())?;
-    Ok(Step::Complete {
-        output: serde_json::json!({
-            "url": request.url,
-            "method": request.method,
-            "headers": request.headers,
-            "body": response.body,
-        }),
+    Ok(Step::Grabbed {
+        reply: GrabReply {
+            url: request.url.clone(),
+            method: Some(request.method.clone()),
+            headers: Some(request.headers.clone()),
+            body: response.body,
+            file: None,
+        },
     })
 }
 
@@ -2799,14 +2797,8 @@ fn need_redirect(
     })
 }
 
-fn need_manual(
-    prompt: String,
-    fields: Vec<ConfigFieldDef>,
-    continuation: Continuation,
-) -> Result<Step, EngineError> {
+fn need_manual(continuation: Continuation) -> Result<Step, EngineError> {
     Ok(Step::NeedManualInteraction {
-        prompt,
-        fields,
         continuation: Suspended(Box::new(continuation)),
     })
 }
@@ -6719,9 +6711,63 @@ search:
             BTreeMap::new(),
         ))
         .unwrap();
+        assert_eq!(grabbed(grab).body, b"torrent");
+    }
+
+    fn grabbed(reply: ActionReply) -> GrabReply {
+        match reply {
+            ActionReply::Grab(reply) => reply,
+            ActionReply::Value(response) => panic!("a file expected, not {response:?}"),
+        }
+    }
+
+    fn answered(reply: ActionReply) -> Value {
+        match reply {
+            ActionReply::Value(response) => response.payload,
+            ActionReply::Grab(_) => panic!("a value expected, not a file"),
+        }
+    }
+
+    /// The bytes released Scryer versions read.
+    #[test]
+    fn a_grab_keeps_its_wire_bytes() {
+        let wire = |url: &str, responses: Vec<PluginHttpResponse>| {
+            let mut host = MockEngineHost {
+                responses,
+                ..Default::default()
+            };
+            let reply = block_on(action_with_host(
+                &mut host,
+                parse_definition(PUBLIC_DEFINITION).unwrap(),
+                EngineAction::Grab(url.to_string()),
+                BTreeMap::new(),
+            ))
+            .unwrap();
+            let encoded = block_on(component::dispatch_action(
+                br#"{"action":"grab"}"#.to_vec(),
+                |_| async { Ok(reply) },
+            ))
+            .unwrap();
+            String::from_utf8(encoded).unwrap()
+        };
         assert_eq!(
-            grab["body"],
-            serde_json::json!([116, 111, 114, 114, 101, 110, 116])
+            wire(
+                "https://tracker.example/download/1",
+                vec![PluginHttpResponse {
+                    status: 200,
+                    headers: BTreeMap::new(),
+                    set_cookie_headers: Vec::new(),
+                    body: b"d4:\x00\xff".to_vec(),
+                }]
+            ),
+            r#"{"ok":{"payload":{"url":"https://tracker.example/download/1","method":"GET","headers":{"accept":"text/html,application/json,application/xml;q=0.9,*/*;q=0.8"},"body":[100,52,58,0,255]}}}"#
+        );
+        assert_eq!(
+            wire(
+                "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+                Vec::new()
+            ),
+            r#"{"ok":{"payload":{"url":"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567","method":"GET","headers":{"accept":"application/x-bittorrent,application/octet-stream,*/*;q=0.8"},"body":[]}}}"#
         );
     }
 
@@ -6738,7 +6784,7 @@ search:
             BTreeMap::new(),
         ))
         .unwrap();
-        assert_eq!(payload, serde_json::json!({}));
+        assert_eq!(answered(payload), serde_json::json!({}));
         assert!(host.requests.is_empty());
     }
 
@@ -6776,6 +6822,7 @@ search:
             BTreeMap::new(),
         ))
         .unwrap();
+        let payload = answered(payload);
         assert_eq!(payload["captchaRequest"]["type"], "image");
         assert_eq!(payload["captchaRequest"]["contentType"], "image/png");
         assert_eq!(payload["captchaRequest"]["imageData"], "AQID");
@@ -6906,7 +6953,7 @@ search:
         .unwrap() else {
             panic!("details request expected")
         };
-        let Step::Complete { output } = resume(
+        let Step::Grabbed { reply } = resume(
             continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
@@ -6918,7 +6965,7 @@ search:
         .unwrap() else {
             panic!("an infohash grab must complete")
         };
-        let magnet = output["url"].as_str().expect("a magnet URL").to_string();
+        let magnet = reply.url;
         assert!(magnet.starts_with("magnet:?xt=urn:btih:"), "{magnet}");
         expect_trackers(&magnet);
     }
@@ -8280,7 +8327,7 @@ search:
         assert_eq!(request.url, "https://tracker.example/download/1");
         assert_eq!(request.method.as_deref(), Some("POST"));
         assert_eq!(request.headers["x-token"], "abc");
-        let Step::Complete { output } = resume(
+        let Step::Grabbed { reply } = resume(
             continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
@@ -8292,16 +8339,10 @@ search:
         .unwrap() else {
             panic!("download response must complete")
         };
-        assert_eq!(output["url"], "https://tracker.example/download/1");
-        assert_eq!(output["method"], "POST");
-        assert_eq!(output["headers"]["x-token"], "abc");
-        assert_eq!(
-            output["body"],
-            serde_json::json!([
-                100, 52, 58, 105, 110, 102, 111, 116, 111, 114, 114, 101, 110, 116, 45, 98, 121,
-                116, 101, 115
-            ])
-        );
+        assert_eq!(reply.url, "https://tracker.example/download/1");
+        assert_eq!(reply.method.as_deref(), Some("POST"));
+        assert_eq!(reply.headers.unwrap()["x-token"], "abc");
+        assert_eq!(reply.body, b"d4:infotorrent-bytes");
     }
 
     #[test]
@@ -8352,7 +8393,7 @@ search:
             panic!("second selector request expected")
         };
         assert_eq!(request.url, "https://tracker.example/good.torrent");
-        let Step::Complete { output } = resume(
+        let Step::Grabbed { reply } = resume(
             continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
@@ -8364,7 +8405,7 @@ search:
         .unwrap() else {
             panic!("valid torrent must complete")
         };
-        assert_eq!(output["url"], "https://tracker.example/good.torrent");
+        assert_eq!(reply.url, "https://tracker.example/good.torrent");
     }
 
     #[test]
@@ -8393,7 +8434,7 @@ search:
         .unwrap() else {
             panic!("selector request expected")
         };
-        let Step::Complete { output } = resume(
+        let Step::Grabbed { reply } = resume(
             continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
@@ -8405,10 +8446,7 @@ search:
         .unwrap() else {
             panic!("disabled validation must complete")
         };
-        assert_eq!(
-            output["body"],
-            serde_json::json!(b"<html>download portal</html>")
-        );
+        assert_eq!(reply.body, b"<html>download portal</html>");
     }
 
     #[test]
@@ -8426,7 +8464,7 @@ search:
             panic!("direct download must yield HTTP")
         };
         assert_eq!(request.url, "https://tracker.example/download/1");
-        let Step::Complete { output } = resume(
+        let Step::Grabbed { reply } = resume(
             continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
@@ -8438,10 +8476,7 @@ search:
         .unwrap() else {
             panic!("direct download response must complete")
         };
-        assert_eq!(
-            output["body"],
-            serde_json::json!([116, 111, 114, 114, 101, 110, 116])
-        );
+        assert_eq!(reply.body, b"torrent");
     }
 
     /// An HTML-typed download is a login wall, not a torrent, and a large
@@ -8492,7 +8527,7 @@ search:
         // A tracker mislabelling a real bencoded body is still believed.
         assert!(matches!(
             grab(Some("text/html"), b"d4:infoe".to_vec()).unwrap(),
-            Step::Complete { .. }
+            Step::Grabbed { .. }
         ));
 
         // Three megabytes of torrent is an ordinary season pack.
@@ -8501,21 +8536,26 @@ search:
             .collect::<Vec<_>>();
         assert!(matches!(
             grab(Some("application/x-bittorrent"), large).unwrap(),
-            Step::Complete { .. }
+            Step::Grabbed { .. }
         ));
 
-        // Past the ceiling it is still refused.
-        let oversized = vec![b'd'; 64 * 1024 * 1024 + 1];
+        // The ceiling itself is accepted; past it the refusal names the size.
+        assert!(matches!(
+            grab(None, vec![b'd'; 24 * 1024 * 1024]).unwrap(),
+            Step::Grabbed { .. }
+        ));
+        let oversized = vec![b'd'; 24 * 1024 * 1024 + 1];
         let Step::Rejected { error } = grab(None, oversized).unwrap() else {
             panic!("an oversized torrent must be rejected")
         };
         assert_eq!(error.code, PluginErrorCode::Permanent);
-        assert!(
-            error
-                .debug_message
-                .as_deref()
-                .is_some_and(|debug| debug.contains("runtime limit")),
-            "{error:?}"
+        assert_eq!(
+            error.public_message,
+            "The tracker's torrent is 25 MiB. The plugin accepts at most 24 MiB."
+        );
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("torrent response of 25165825 bytes exceeded the 25165824-byte runtime limit")
         );
     }
 
