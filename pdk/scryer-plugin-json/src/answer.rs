@@ -8,7 +8,32 @@ use crate::JsonError;
 /// The longest media type named; registered ones are far shorter.
 const MAX_MEDIA_TYPE_CHARS: usize = 64;
 
-/// One HTTP answer kept as text, with what an error may say about it.
+/// What an error may say about one HTTP answer. It takes the body's length and
+/// not the body, so describing an answer costs the same whatever its size.
+#[derive(Clone, Copy)]
+pub struct AnswerSummary<'a> {
+    pub status: u16,
+    content_type: Option<&'a str>,
+    bytes: usize,
+}
+
+impl<'a> AnswerSummary<'a> {
+    pub fn new(status: u16, content_type: Option<&'a str>, bytes: usize) -> Self {
+        Self {
+            status,
+            content_type,
+            bytes,
+        }
+    }
+
+    /// See [`describe_answer`].
+    pub fn describe(&self) -> String {
+        describe_answer(self.status, self.content_type, self.bytes)
+    }
+}
+
+/// One HTTP answer kept as text, for a caller that goes on to read the text.
+/// To report an answer without reading it, use [`AnswerSummary`].
 #[derive(Clone)]
 pub struct Answer {
     pub status: u16,
@@ -20,19 +45,27 @@ pub struct Answer {
 }
 
 impl Answer {
-    /// Bytes of `body` that are not UTF-8 are replaced.
-    pub fn new(status: u16, headers: &BTreeMap<String, String>, body: &[u8]) -> Self {
+    /// Takes `body` over without copying it when it is UTF-8. Otherwise the
+    /// bytes that are not are replaced.
+    pub fn new(status: u16, headers: &BTreeMap<String, String>, body: Vec<u8>) -> Self {
+        let bytes = body.len();
         Self {
             status,
-            text: String::from_utf8_lossy(body).into_owned(),
+            text: String::from_utf8(body)
+                .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned()),
             content_type: content_type(headers).map(str::to_owned),
-            bytes: body.len(),
+            bytes,
         }
+    }
+
+    /// What an error may say about this answer.
+    pub fn summary(&self) -> AnswerSummary<'_> {
+        AnswerSummary::new(self.status, self.content_type.as_deref(), self.bytes)
     }
 
     /// See [`describe_answer`].
     pub fn describe(&self) -> String {
-        describe_answer(self.status, self.content_type.as_deref(), self.bytes)
+        self.summary().describe()
     }
 
     /// The answer described, with why it could not be decoded.
@@ -137,10 +170,23 @@ mod tests {
     }
 
     #[test]
+    fn a_text_answer_takes_the_body_over() {
+        let body = b"{\"id\":1}".to_vec();
+        let buffer = body.as_ptr();
+        let answer = Answer::new(200, &BTreeMap::new(), body);
+        assert_eq!(answer.text, "{\"id\":1}");
+        assert_eq!(answer.text.as_ptr(), buffer);
+        assert_eq!(
+            answer.summary().describe(),
+            "HTTP 200, no content type, 8 bytes"
+        );
+    }
+
+    #[test]
     fn an_unreadable_answer_names_the_cause_and_not_the_content() {
         let headers =
             BTreeMap::from([("Content-Type".to_string(), "application/json".to_string())]);
-        let answer = Answer::new(200, &headers, b"{\"id\":\"synthetic-secret\"}\xff");
+        let answer = Answer::new(200, &headers, b"{\"id\":\"synthetic-secret\"}\xff".to_vec());
         assert_eq!(answer.text, "{\"id\":\"synthetic-secret\"}\u{fffd}");
         let error =
             crate::from_str::<BTreeMap<String, u32>>("{\"id\":\"synthetic-secret\"}").unwrap_err();

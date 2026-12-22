@@ -45,7 +45,7 @@ pub mod shape;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-pub use answer::{Answer, content_type, describe_answer, describe_body};
+pub use answer::{Answer, AnswerSummary, content_type, describe_answer, describe_body};
 pub use error::{JsonError, JsonErrorKind};
 
 use depth::{Depth, Guarded};
