@@ -470,6 +470,11 @@ fn test_request() -> PluginNotificationRequest {
             original_language: None,
             original_country: None,
             external_ids: PluginNotificationExternalIds::default(),
+            release_date: None,
+            runtime_minutes: None,
+            studio: None,
+            network: None,
+            content_status: None,
         }),
         episode: None,
         episodes: Vec::new(),
@@ -483,5 +488,6 @@ fn test_request() -> PluginNotificationRequest {
         manual_interaction: None,
         media_request: None,
         title_move: None,
+        quality_profile_name: None,
     }
 }
