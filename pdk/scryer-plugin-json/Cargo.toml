@@ -9,6 +9,8 @@ repository = "https://github.com/scryer-media/scryer-plugins"
 keywords = ["scryer", "plugin", "json", "wasm"]
 categories = ["encoding", "wasm"]
 include = ["/src", "/LICENSE"]
+# Ships inside the PDK; never published on its own.
+publish = false
 
 [dependencies]
 serde = "1"
