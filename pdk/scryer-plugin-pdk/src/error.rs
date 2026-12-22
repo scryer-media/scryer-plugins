@@ -348,7 +348,9 @@ const UNCLASSIFIED: &str = "the plugin could not complete the request";
 /// | [`HostCallError::Service`], `Temporary`, host detail names a timeout | `Temporary` | timed out |
 /// | [`HostCallError::Service`], `Temporary`, host detail names DNS / connecting | `UpstreamUnavailable` | could not be reached |
 /// | [`HostCallError::Service`] with any other code | the host's error, unchanged | the host's |
-/// | any other [`HostCallError`], [`HostTransportError`] | `Temporary` | request failed |
+/// | [`HostTransportError::InvalidRequest`], alone or in [`HostCallError::Transport`] | `Permanent` | request failed |
+/// | [`HostCallError::Encode`] | `Permanent` | request failed |
+/// | any other [`HostCallError`], [`HostTransportError::Failed`] | `Temporary` | request failed |
 /// | anything else | `Temporary` | could not complete the request |
 ///
 /// The whole error, chain included, goes to `debug_message` and nowhere else,
@@ -372,15 +374,26 @@ pub fn plugin_error_from(error: &crate::Error) -> PluginError {
         if let Some(host) = cause.downcast_ref::<HostCallError>() {
             return match host {
                 HostCallError::Service(service) => from_host_service(service, debug),
-                _ => plugin_error(PluginErrorCode::Temporary, REQUEST_FAILED)
-                    .debug(debug)
-                    .build(),
+                HostCallError::Transport(transport) => {
+                    from_host_transport(*transport).debug(debug).build()
+                }
+                HostCallError::Encode(_) => {
+                    plugin_error(PluginErrorCode::Permanent, REQUEST_FAILED)
+                        .debug(debug)
+                        .build()
+                }
+                HostCallError::Unavailable
+                | HostCallError::Decode(_)
+                | HostCallError::ResponseTooLarge(_)
+                | HostCallError::UnexpectedResponse(_) => {
+                    plugin_error(PluginErrorCode::Temporary, REQUEST_FAILED)
+                        .debug(debug)
+                        .build()
+                }
             };
         }
-        if cause.downcast_ref::<HostTransportError>().is_some() {
-            return plugin_error(PluginErrorCode::Temporary, REQUEST_FAILED)
-                .debug(debug)
-                .build();
+        if let Some(transport) = cause.downcast_ref::<HostTransportError>() {
+            return from_host_transport(*transport).debug(debug).build();
         }
     }
     plugin_error(PluginErrorCode::Temporary, UNCLASSIFIED)
@@ -427,6 +440,20 @@ fn from_payload_error(error: crate::payload::PayloadError) -> PluginErrorBuilder
     }
 }
 
+/// The host refuses an encoded request only for its size or its encoding, so
+/// the same request is refused every time.
+fn from_host_transport(error: HostTransportError) -> PluginErrorBuilder {
+    match error {
+        HostTransportError::InvalidRequest => {
+            plugin_error(PluginErrorCode::Permanent, REQUEST_FAILED)
+        }
+        HostTransportError::Failed => plugin_error(PluginErrorCode::Temporary, REQUEST_FAILED),
+    }
+}
+
+/// `InvalidRequest` stays temporary here: the host also reports it for a
+/// disabled proxy and for a redirect the service answered with, which can both
+/// be different on the next attempt.
 fn from_host_error(error: HostError) -> PluginErrorBuilder {
     match error {
         HostError::Transport => plugin_error(PluginErrorCode::UpstreamUnavailable, UNREACHABLE),
@@ -928,19 +955,60 @@ mod tests {
     }
 
     #[test]
-    fn other_host_call_failures_are_temporary() {
-        for host in [
-            HostCallError::Unavailable,
-            HostCallError::Transport(HostTransportError::Failed),
-            HostCallError::ResponseTooLarge(1),
-            HostCallError::UnexpectedResponse("http"),
-        ] {
-            let error = classify(crate::Error::new(host));
-            assert_eq!(error.code, PluginErrorCode::Temporary);
-            assert_eq!(error.public_message, REQUEST_FAILED);
+    fn host_call_failures_map_by_kind() {
+        let bad_encoding = || postcard::Error::SerdeSerCustom;
+        let cases = [
+            (
+                HostCallError::Transport(HostTransportError::InvalidRequest),
+                PluginErrorCode::Permanent,
+            ),
+            (
+                HostCallError::Encode(bad_encoding()),
+                PluginErrorCode::Permanent,
+            ),
+            (
+                HostCallError::Transport(HostTransportError::Failed),
+                PluginErrorCode::Temporary,
+            ),
+            (HostCallError::Unavailable, PluginErrorCode::Temporary),
+            (
+                HostCallError::Decode(bad_encoding()),
+                PluginErrorCode::Temporary,
+            ),
+            (
+                HostCallError::ResponseTooLarge(1),
+                PluginErrorCode::Temporary,
+            ),
+            (
+                HostCallError::UnexpectedResponse("http"),
+                PluginErrorCode::Temporary,
+            ),
+        ];
+        for (host, code) in cases {
+            let text = host.to_string();
+            let error = classify(crate::Error::new(host).context("adding"));
+            assert_eq!(error.code, code, "{text}");
+            assert_eq!(
+                error.public_message, "the request to the service failed",
+                "{text}"
+            );
+            assert_eq!(error.debug_message, Some(format!("adding: {text}")));
         }
-        let error = classify(crate::Error::new(HostTransportError::InvalidRequest));
-        assert_eq!(error.public_message, REQUEST_FAILED);
+    }
+
+    #[test]
+    fn a_bare_transport_failure_maps_like_one_inside_a_host_call() {
+        for (transport, code) in [
+            (
+                HostTransportError::InvalidRequest,
+                PluginErrorCode::Permanent,
+            ),
+            (HostTransportError::Failed, PluginErrorCode::Temporary),
+        ] {
+            let error = classify(crate::Error::new(transport));
+            assert_eq!(error.code, code, "{transport:?}");
+            assert_eq!(error.public_message, "the request to the service failed");
+        }
     }
 
     #[test]
