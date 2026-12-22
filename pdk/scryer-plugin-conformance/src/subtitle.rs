@@ -35,6 +35,7 @@ use wasmtime::component::{Component, HasSelf, Linker};
 use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::WasiCtx;
 
+use crate::held;
 use crate::{
     ConfigSource, Ctx, DefaultResponder, DescriptorExpectation, HostErrorKind, HostResponder,
     HttpReply, HttpRoute, HttpScript, Script, StateSource, assert_describe_was_pure,
@@ -236,7 +237,7 @@ pub fn clock_origin() -> Instant {
     *ORIGIN.get_or_init(Instant::now)
 }
 
-/// WASI Preview 2 plus both of the world's Scryer imports.
+/// WASI Preview 2 plus every Scryer import of the world.
 ///
 /// Registering the typed runtime is not optional even for a provider that never
 /// calls it: the linker has to be able to satisfy the whole world, and a
@@ -247,6 +248,8 @@ pub fn linker<R: HostResponder>(engine: &Engine) -> Linker<Ctx<R>> {
     wasmtime_wasi::p2::add_to_linker_async(&mut linker).expect("register WASI Preview 2");
     SubtitleProvider::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(&mut linker, |ctx| ctx)
         .expect("register the shared host services and the typed runtime");
+    // Contract 1.2 is 1.1 with the payload interfaces.
+    held::add_to_linker(&mut linker);
     linker
 }
 
@@ -987,5 +990,41 @@ impl SubtitleConformance {
             outcome.is_err(),
             "a download-client command must not produce a subtitle response"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_component_that_imports_held_payloads_is_driven() {
+        let wasm = held::tests::held_world("subtitle_v1_2");
+        let engine = engine();
+        let component = Component::from_file(&engine, &wasm).expect("compile the component");
+        let imported: Vec<_> = component
+            .component_type()
+            .imports(&engine)
+            .map(|(name, _)| name.to_string())
+            .collect();
+        for interface in [held::HELD, "scryer:payload/archive@1.0.0"] {
+            assert!(
+                imported.iter().any(|name| name == interface),
+                "{imported:?}"
+            );
+        }
+
+        let (mut store, plugin) = instantiate(&wasm, Script::default());
+        let descriptor = descriptor_from(&describe(&mut store, &plugin).unwrap());
+        assert_eq!(descriptor["id"], "held-subtitle");
+        let result = call_subtitle(
+            &mut store,
+            &plugin,
+            PluginSubtitleCommand::Generate(generate_request()),
+        );
+        let PluginSubtitleCommandResult::Generate(PluginResult::Err(error)) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(error.code, PluginErrorCode::Unsupported);
     }
 }
