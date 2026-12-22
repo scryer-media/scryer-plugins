@@ -43,9 +43,14 @@ unsafe impl GlobalAlloc for CountingAllocator {
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        let address = pointer.addr();
         // SAFETY: forwarded unchanged.
         let moved = unsafe { System.realloc(pointer, layout, new_size) };
         if !moved.is_null() {
+            // A block that moves lives twice until its content is copied.
+            if moved.addr() != address {
+                PEAK.fetch_max(LIVE.load(Ordering::Relaxed) + new_size, Ordering::Relaxed);
+            }
             if new_size >= layout.size() {
                 let grown = new_size - layout.size();
                 let live = LIVE.fetch_add(grown, Ordering::Relaxed) + grown;
@@ -547,6 +552,59 @@ fn measure_xml_search() {
     let measured = run(XML_DEFINITION, page);
     report("xml", bytes, &measured);
     assert_xml_results(&measured.results, MEASURED_ROWS);
+}
+
+/// Answers whose every row is matched and then skipped for want of a title.
+fn skipped_rows_pages(rows: usize) -> [(&'static str, String, String); 3] {
+    [
+        (
+            "html",
+            HTML_DEFINITION.replace("table#torrents > tbody > tr:has(a.title)", "li"),
+            format!("<html><body><ul>{}</ul></body></html>", "<li>".repeat(rows)),
+        ),
+        (
+            "json",
+            JSON_DEFINITION
+                .replace(
+                    "title: { selector: name }",
+                    "title: { selector: name, optional: true }",
+                )
+                .replace(
+                    "{ selector: category }",
+                    "{ selector: category, optional: true }",
+                )
+                .replace("{ selector: info }", "{ selector: info, optional: true }")
+                .replace("{ selector: link }", "{ selector: link, optional: true }")
+                .replace("{ selector: hash }", "{ selector: hash, optional: true }")
+                .replace("{ selector: size }", "{ selector: size, optional: true }")
+                .replace(
+                    "{ selector: seeders }",
+                    "{ selector: seeders, optional: true }",
+                )
+                .replace(
+                    "{ selector: leechers }",
+                    "{ selector: leechers, optional: true }",
+                )
+                .replace("{ selector: added }", "{ selector: added, optional: true }"),
+            format!("{{\"data\":[{}{{}}]}}", "{},".repeat(rows - 1)),
+        ),
+        (
+            "xml",
+            XML_DEFINITION.to_string(),
+            format!("<rss><channel>{}</channel></rss>", "<item/>".repeat(rows)),
+        ),
+    ]
+}
+
+#[test]
+#[ignore = "measurement; run explicitly in release"]
+fn measure_skipped_rows() {
+    for (label, definition, page) in skipped_rows_pages(MEASURED_ROWS) {
+        let bytes = page.len();
+        let measured = run(&definition, page);
+        report(&format!("{label} skipped"), bytes, &measured);
+        assert_eq!(measured.results.len(), 0);
+    }
 }
 
 /// What loading the configured definition costs per call: the bundled-body
