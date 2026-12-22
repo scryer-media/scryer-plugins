@@ -2,7 +2,7 @@
 //!
 //! Titlovi serves its Kodi add-on from `https://kodi.titlovi.com/api/subtitles`,
 //! with a Titlovi account. The plugin implements
-//! `scryer:subtitle/subtitle-provider@1.1.0` with:
+//! `scryer:subtitle/subtitle-provider@1.2.0` with:
 //!
 //! * `POST /gettoken` with the account's username and password, which returns
 //!   a token, the user id and the token's expiry; the token is kept in plugin
@@ -17,8 +17,7 @@
 
 use std::collections::BTreeSet;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
 use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
@@ -36,16 +35,17 @@ use scryer_plugin_sdk::{
 use serde::{Deserialize, Serialize};
 
 wit_bindgen::generate!({
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     path: [
         "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
         "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
-        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
     ],
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -57,6 +57,8 @@ const API_BASE: &str = "https://kodi.titlovi.com/api/subtitles";
 const DOWNLOAD_BASE: &str = "https://titlovi.com/download/";
 const USERNAME_FIELD: &str = "username";
 const PASSWORD_FIELD: &str = "password";
+/// Enough of a file for [`file_format`] to recognise an archive.
+const SIGNATURE_BYTES: usize = 8;
 const USER_AGENT: &str = concat!("Scryer-Titlovi/", env!("CARGO_PKG_VERSION"));
 
 const TOKEN_STATE_KEY: &str = "titlovi.token";
@@ -109,6 +111,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "Titlovi cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -173,7 +185,7 @@ fn descriptor() -> PluginDescriptor {
                     .iter()
                     .map(|(scryer, _)| (*scryer).to_string())
                     .collect(),
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -364,7 +376,9 @@ async fn session(credentials: &Credentials, renew: bool) -> Result<Session, Fail
             return Err(Failure::AuthFailed);
         }
         status => {
-            if let Some(failure) = http_failure(status, content_type(response.headers()), body) {
+            if let Some(failure) =
+                http_failure(status, content_type(response.headers()), body.len())
+            {
                 return Err(failure);
             }
         }
@@ -584,7 +598,7 @@ async fn search(
         if let Some(failure) = http_failure(
             response.status_code(),
             content_type(response.headers()),
-            body,
+            body.len(),
         ) {
             return Err(failure);
         }
@@ -806,23 +820,18 @@ async fn download(
     let Some((kind, media)) = parse_reference(reference) else {
         return Err(Failure::InvalidReference);
     };
-    let response = send(
-        &format!("{DOWNLOAD_BASE}?type={kind}&mediaid={media}"),
-        "GET",
-    )
-    .await?;
-    let body = response.body_bytes();
-    if matches!(response.status_code(), 401 | 403) {
+    let response = fetch_file(&format!("{DOWNLOAD_BASE}?type={kind}&mediaid={media}")).await?;
+    if matches!(response.status, 401 | 403) {
         return Err(Failure::AuthFailed);
     }
     if let Some(failure) = http_failure(
-        response.status_code(),
-        content_type(response.headers()),
-        body,
+        response.status,
+        response.header("content-type"),
+        usize::try_from(response.body.len()).unwrap_or(usize::MAX),
     ) {
         return Err(failure);
     }
-    if body.is_empty() {
+    if response.body.is_empty() {
         return Err(Failure::NotFound {
             detail: "empty file".to_string(),
         });
@@ -841,10 +850,12 @@ async fn download(
     let filename = response
         .header("content-disposition")
         .and_then(content_disposition_filename);
-    let format = file_format(body, filename.as_deref());
+    let start = response.body.read(0, SIGNATURE_BYTES).map_err(not_held)?;
+    let format = file_format(&start, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("titlovi-{media}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(body),
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -889,12 +900,35 @@ fn file_format(body: &[u8], filename: Option<&str>) -> &'static str {
 // HTTP and pacing
 // ---------------------------------------------------------------------------
 
-async fn send(url: &str, method: &str) -> Result<HttpResponse, Failure> {
-    pace().await?;
-    let mut request = HttpRequest::new(url)
+fn new_request(url: &str, method: &str) -> HttpRequest {
+    HttpRequest::new(url)
         .with_method(method)
         .with_header("Accept", "application/json, */*")
-        .with_header("User-Agent", USER_AGENT);
+        .with_header("User-Agent", USER_AGENT)
+}
+
+/// Fetch a file and leave it on the host.
+async fn fetch_file(url: &str) -> Result<HeldResponse, Failure> {
+    pace().await?;
+    let response = held::http(&new_request(url, "GET"), HeldBody::new(), None)
+        .await
+        .map_err(not_held)?;
+    if response.status == 429 {
+        return Err(rate_limited(response.header("retry-after")));
+    }
+    Ok(response)
+}
+
+fn not_held(error: impl std::fmt::Display) -> Failure {
+    Failure::Transport {
+        tls: false,
+        detail: error.to_string(),
+    }
+}
+
+async fn send(url: &str, method: &str) -> Result<HttpResponse, Failure> {
+    pace().await?;
+    let mut request = new_request(url, method);
     let body = if method == "POST" {
         request = request.with_header("Content-Length", "0");
         Some(Vec::new())
@@ -910,19 +944,23 @@ async fn send(url: &str, method: &str) -> Result<HttpResponse, Failure> {
         }
     })?;
     if response.status_code() == 429 {
-        let seconds = response
-            .header("retry-after")
-            .and_then(|value| value.trim().parse::<i64>().ok())
-            .filter(|seconds| *seconds > 0)
-            .unwrap_or(RATE_LIMIT_SECONDS)
-            .min(MAX_RATE_LIMIT_SECONDS);
-        runtime::CooldownGate::new(COOLDOWN_KEY)
-            .defer_for(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000));
-        return Err(Failure::RateLimited {
-            retry_after_seconds: seconds,
-        });
+        return Err(rate_limited(response.header("retry-after")));
     }
     Ok(response)
+}
+
+/// Starts the cooldown the server asked for.
+fn rate_limited(retry_after: Option<&str>) -> Failure {
+    let seconds = retry_after
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(RATE_LIMIT_SECONDS)
+        .min(MAX_RATE_LIMIT_SECONDS);
+    runtime::CooldownGate::new(COOLDOWN_KEY)
+        .defer_for(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000));
+    Failure::RateLimited {
+        retry_after_seconds: seconds,
+    }
 }
 
 async fn pace() -> Result<(), Failure> {
@@ -941,8 +979,8 @@ async fn pace() -> Result<(), Failure> {
         .map_err(deferred)
 }
 
-fn http_failure(status: u16, media_type: Option<&str>, body: &[u8]) -> Option<Failure> {
-    let detail = || describe_body(media_type, body.len());
+fn http_failure(status: u16, media_type: Option<&str>, length: usize) -> Option<Failure> {
+    let detail = || describe_body(media_type, length);
     match status {
         200..=299 => None,
         401 | 403 => Some(Failure::AuthFailed),
@@ -1278,7 +1316,7 @@ mod tests {
     #[test]
     fn a_refused_answer_is_described_and_not_quoted() {
         assert_eq!(
-            http_failure(502, Some("text/html"), b"<html>synthetic page</html>"),
+            http_failure(502, Some("text/html"), b"<html>synthetic page</html>".len()),
             Some(Failure::Upstream {
                 status: 502,
                 detail: "content type text/html, 27 bytes".to_string()

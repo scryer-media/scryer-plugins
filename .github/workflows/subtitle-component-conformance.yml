@@ -1,4 +1,5 @@
-# Host conformance for `scryer:subtitle/subtitle-provider@1.1.0` components.
+# Host conformance for `scryer:subtitle/subtitle-provider` components: the
+# providers that download on world 1.2.0, the sync and OCR plugins on 1.1.0.
 #
 # The sibling of archive-extraction-conformance.yml, one level up: that world
 # has a single implementation, this one will have several, so the plugin is a
@@ -56,7 +57,7 @@ jobs:
           # ameNZB is the only provider here whose search comes from a
           # shared crate: the async `indexers/newznab-common` engine that the
           # five newznab-family indexers also link. It can be shared because
-          # `scryer:subtitle@1.1.0` lifts `process` as an `async func` and
+          # `scryer:subtitle` lifts `process` as an `async func` and
           # the engine reaches HTTP, clocks, state and config only through
           # `scryer_plugin_pdk::runtime`, which dispatches to whichever
           # capability world the running guest installed — the family-neutral

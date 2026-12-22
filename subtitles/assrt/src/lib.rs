@@ -2,7 +2,7 @@
 //!
 //! Assrt's API (<https://assrt.net/api/doc>) takes a token from an Assrt
 //! account, sent here as `Authorization: Bearer`. The plugin implements
-//! `scryer:subtitle/subtitle-provider@1.1.0` with:
+//! `scryer:subtitle/subtitle-provider@1.2.0` with:
 //!
 //! * `GET https://api.assrt.net/v1/sub/search` with `q` and `is_file=1`,
 //!   which lists subtitles for a title plus `SxxEyy` or year;
@@ -18,8 +18,7 @@
 
 use std::collections::BTreeSet;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::json::{content_type, describe_body};
@@ -37,16 +36,17 @@ use scryer_plugin_sdk::{
 use serde::Deserialize;
 
 wit_bindgen::generate!({
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     path: [
         "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
         "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
-        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
     ],
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -58,6 +58,8 @@ const FILE_HOSTS: &str = "*.assrt.net";
 const API_BASE: &str = "https://api.assrt.net/v1";
 const TOKEN_FIELD: &str = "api_token";
 const RATE_FIELD: &str = "requests_per_minute";
+/// Enough of a file for [`file_format`] to recognise an archive.
+const SIGNATURE_BYTES: usize = 8;
 const USER_AGENT: &str = concat!("Scryer-Assrt/", env!("CARGO_PKG_VERSION"));
 
 /// Assrt's default quota per token and address.
@@ -117,6 +119,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
                 .debug("SubtitleCapabilities::sync is None for this provider")
                 .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "Assrt cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -186,7 +198,7 @@ fn descriptor() -> PluginDescriptor {
                     .iter()
                     .map(|(scryer, _)| (*scryer).to_string())
                     .collect(),
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -844,19 +856,22 @@ async fn download(
     };
 
     // The link is unique and short-lived, and needs no token.
-    let response = send(url, None).await?;
-    let body = response.body_bytes();
-    if let Some(failure) = http_failure(response.status_code(), || {
-        describe_body(content_type(response.headers()), body.len())
+    let response = fetch_file(url).await?;
+    if let Some(failure) = http_failure(response.status, || {
+        describe_body(
+            response.header("content-type"),
+            usize::try_from(response.body.len()).unwrap_or(usize::MAX),
+        )
     }) {
         return Err(failure);
     }
-    if body.is_empty() {
+    if response.body.is_empty() {
         return Err(Failure::NotFound {
             detail: "empty file".to_string(),
         });
     }
-    let content_type = header(&response, "content-type")
+    let content_type = response
+        .header("content-type")
         .map(|value| {
             value
                 .split(';')
@@ -882,10 +897,12 @@ async fn download(
             detail: "an image subtitle, which is not text".to_string(),
         });
     }
-    let format = file_format(body, filename.as_deref());
+    let start = response.body.read(0, SIGNATURE_BYTES).map_err(not_held)?;
+    let format = file_format(&start, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("assrt-{reference}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(body),
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -946,15 +963,31 @@ fn file_format(body: &[u8], filename: Option<&str>) -> &'static str {
 // HTTP and pacing
 // ---------------------------------------------------------------------------
 
-async fn send(url: &str, token: Option<&str>) -> Result<HttpResponse, Failure> {
-    pace().await?;
-    let mut request = HttpRequest::new(url)
+fn get_request(url: &str) -> HttpRequest {
+    HttpRequest::new(url)
         .with_method("GET")
         .with_header("Accept", "application/json, */*")
-        .with_header("User-Agent", USER_AGENT);
-    if let Some(token) = token {
-        request = request.with_header("Authorization", format!("Bearer {token}"));
+        .with_header("User-Agent", USER_AGENT)
+}
+
+/// Fetch a file and leave it on the host.
+async fn fetch_file(url: &str) -> Result<HeldResponse, Failure> {
+    pace().await?;
+    held::http(&get_request(url), HeldBody::new(), None)
+        .await
+        .map_err(not_held)
+}
+
+fn not_held(error: impl std::fmt::Display) -> Failure {
+    Failure::Transport {
+        tls: false,
+        detail: error.to_string(),
     }
+}
+
+async fn send(url: &str, token: &str) -> Result<HttpResponse, Failure> {
+    pace().await?;
+    let request = get_request(url).with_header("Authorization", format!("Bearer {token}"));
     http::request::<Vec<u8>>(&request, None).map_err(|error| {
         let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
             == PluginErrorCode::from(codes::TLS_ERROR);
@@ -992,7 +1025,7 @@ fn start_interval_ms(per_minute: u64) -> u64 {
 
 /// One API call: HTTP status first, then Assrt's own `status`.
 async fn get_api<T: ApiAnswer>(token: &str, url: &str) -> Result<T, Failure> {
-    let response = send(url, Some(token)).await?;
+    let response = send(url, token).await?;
     let outcome = parse_api(
         response.status_code(),
         content_type(response.headers()),
@@ -1071,14 +1104,6 @@ fn http_failure(status: u16, detail: impl FnOnce() -> String) -> Option<Failure>
             detail: detail(),
         }),
     }
-}
-
-fn header(response: &HttpResponse, name: &str) -> Option<String> {
-    response
-        .headers()
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.trim().to_string())
 }
 
 // ---------------------------------------------------------------------------

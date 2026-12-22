@@ -1,7 +1,7 @@
 //! SubSource subtitles, as a WASI Preview 2 component.
 //!
 //! SubSource's API needs a personal API key, sent in the `X-API-Key` header.
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0` and uses
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0` and uses
 //! three endpoints under `https://api.subsource.net/api/v1/`:
 //!
 //! * `GET movies/search` finds SubSource's id for a movie, or for one season
@@ -21,14 +21,14 @@
 //! Every failure reaches Scryer as a typed [`PluginError`], decided from HTTP
 //! status codes and parsed fields, never from response text.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
 use scryer_plugin_pdk::json::JsonError;
+use scryer_plugin_pdk::json::describe_body;
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
-use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -43,16 +43,17 @@ use scryer_plugin_sdk::{
 use serde::Deserialize;
 
 wit_bindgen::generate!({
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     path: [
         "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
         "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
-        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
     ],
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -61,6 +62,10 @@ const PROVIDER_TYPE: &str = "subsource";
 const API_HOST: &str = "api.subsource.net";
 const API_BASE: &str = "https://api.subsource.net/api/v1";
 const API_KEY_FIELD: &str = "api_key";
+/// Enough of a file for [`archive_format`] to recognise an archive.
+const SIGNATURE_BYTES: usize = 8;
+/// The most of a refusal that is read for its retry delay.
+const MAX_REFUSAL_BYTES: usize = 64 * 1024;
 const USER_AGENT: &str = concat!("Scryer-SubSource/", env!("CARGO_PKG_VERSION"));
 
 /// The title the validation probe searches for.
@@ -120,6 +125,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "SubSource cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -163,7 +178,7 @@ fn descriptor() -> PluginDescriptor {
                 supports_ai_translated: false,
                 supports_machine_translated: false,
                 supported_languages: supported_languages(),
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -844,19 +859,17 @@ async fn download(
     }
     let key = api_key()?;
     let url = format!("{API_BASE}/subtitles/{reference}/download");
-    let response = get(&key, &url, "*/*").await?;
-    if matches!(response.status_code(), 404 | 410) {
-        return Err(Failure::NotFound {
-            detail: debug_body(&response),
-        });
-    }
+    let response: HeldResponse = get(&key, &url, "*/*").await?;
     classify_status(&response)?;
-    Ok(download_response(reference, &response))
+    download_response(reference, response)
 }
 
-fn download_response(reference: &str, response: &HttpResponse) -> SubtitlePluginDownloadResponse {
-    let body = response.body_bytes();
-    let content_type = header(response, "content-type")
+fn download_response(
+    reference: &str,
+    response: HeldResponse,
+) -> Result<SubtitlePluginDownloadResponse, Failure> {
+    let content_type = response
+        .header("content-type")
         .map(|value| {
             value
                 .split(';')
@@ -866,16 +879,19 @@ fn download_response(reference: &str, response: &HttpResponse) -> SubtitlePlugin
                 .to_ascii_lowercase()
         })
         .filter(|value| !value.is_empty());
-    let filename = header(response, "content-disposition")
-        .and_then(|value| content_disposition_filename(&value));
-    let format = archive_format(body, filename.as_deref());
+    let filename = response
+        .header("content-disposition")
+        .and_then(content_disposition_filename);
+    let start = response.body.read(0, SIGNATURE_BYTES).map_err(not_held)?;
+    let format = archive_format(&start, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("subsource-{reference}.{format}"));
-    SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(body),
+    Ok(SubtitlePluginDownloadResponse {
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
-    }
+    })
 }
 
 /// SubSource serves zip and rar archives; the bytes decide which.
@@ -953,7 +969,77 @@ fn percent_decode(input: &str) -> Option<String> {
 
 /// One paced GET. A refusal that resets within a minute is waited out and
 /// the request sent once more; a longer one is returned.
-async fn get(key: &str, url: &str, accept: &str) -> Result<HttpResponse, Failure> {
+/// A response in the plugin's memory, or with its body left on the host.
+trait Answer: Sized {
+    async fn fetch(request: &HttpRequest) -> Result<Self, Failure>;
+    fn status(&self) -> u16;
+    fn field(&self, name: &str) -> Option<&str>;
+    fn length(&self) -> usize;
+    /// The body of a refusal, which is short.
+    fn refusal(&self) -> Option<Cow<'_, [u8]>>;
+}
+
+impl Answer for HttpResponse {
+    async fn fetch(request: &HttpRequest) -> Result<Self, Failure> {
+        http::request::<Vec<u8>>(request, None).map_err(|error| {
+            let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
+                == PluginErrorCode::from(codes::TLS_ERROR);
+            Failure::Transport {
+                tls,
+                detail: error.to_string(),
+            }
+        })
+    }
+
+    fn status(&self) -> u16 {
+        self.status_code()
+    }
+
+    fn field(&self, name: &str) -> Option<&str> {
+        self.header(name)
+    }
+
+    fn length(&self) -> usize {
+        self.body_len()
+    }
+
+    fn refusal(&self) -> Option<Cow<'_, [u8]>> {
+        Some(Cow::Borrowed(self.body_bytes()))
+    }
+}
+
+impl Answer for HeldResponse {
+    async fn fetch(request: &HttpRequest) -> Result<Self, Failure> {
+        held::http(request, HeldBody::new(), None)
+            .await
+            .map_err(not_held)
+    }
+
+    fn status(&self) -> u16 {
+        self.status
+    }
+
+    fn field(&self, name: &str) -> Option<&str> {
+        self.header(name)
+    }
+
+    fn length(&self) -> usize {
+        usize::try_from(self.body.len()).unwrap_or(usize::MAX)
+    }
+
+    fn refusal(&self) -> Option<Cow<'_, [u8]>> {
+        self.body.read_all(MAX_REFUSAL_BYTES).ok().map(Cow::Owned)
+    }
+}
+
+fn not_held(error: impl std::fmt::Display) -> Failure {
+    Failure::Transport {
+        tls: false,
+        detail: error.to_string(),
+    }
+}
+
+async fn get<A: Answer>(key: &str, url: &str, accept: &str) -> Result<A, Failure> {
     let mut retried = false;
     loop {
         pace().await?;
@@ -962,17 +1048,10 @@ async fn get(key: &str, url: &str, accept: &str) -> Result<HttpResponse, Failure
             .with_header("Accept", accept)
             .with_header("User-Agent", USER_AGENT)
             .with_header("X-API-Key", key);
-        let response = http::request::<Vec<u8>>(&request, None).map_err(|error| {
-            let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
-                == PluginErrorCode::from(codes::TLS_ERROR);
-            Failure::Transport {
-                tls,
-                detail: error.to_string(),
-            }
-        })?;
+        let response = A::fetch(&request).await?;
         let now_ms = runtime::wall_now_ms();
         let window = RateWindow::from_response(&response, now_ms);
-        if response.status_code() != 429 {
+        if response.status() != 429 {
             // A window spent by this request blocks the next one until it
             // resets.
             if let Some(RateWindow {
@@ -1030,14 +1109,14 @@ async fn get_json<T: serde::de::DeserializeOwned>(
     key: &str,
     url: &str,
 ) -> Result<Envelope<T>, Failure> {
-    let response = get(key, url, "application/json").await?;
+    let response: HttpResponse = get(key, url, "application/json").await?;
     classify_status(&response)?;
     parse_payload(response.body_bytes())
 }
 
 /// One call whose answer only has to be a success.
 async fn check_answer(key: &str, url: &str) -> Result<(), Failure> {
-    let response = get(key, url, "application/json").await?;
+    let response: HttpResponse = get(key, url, "application/json").await?;
     classify_status(&response)?;
     parse_verdict(response.body_bytes())
 }
@@ -1077,8 +1156,8 @@ fn unreadable(error: &JsonError) -> Failure {
     }
 }
 
-fn classify_status(response: &HttpResponse) -> Result<(), Failure> {
-    status_failure(response.status_code(), || debug_body(response)).map_or(Ok(()), Err)
+fn classify_status(response: &impl Answer) -> Result<(), Failure> {
+    status_failure(response.status(), || debug_body(response)).map_or(Ok(()), Err)
 }
 
 fn status_failure(status: u16, detail: impl FnOnce() -> String) -> Option<Failure> {
@@ -1109,10 +1188,10 @@ struct RateWindow {
 }
 
 impl RateWindow {
-    fn from_response(response: &HttpResponse, now_ms: u64) -> Option<Self> {
+    fn from_response(response: &impl Answer, now_ms: u64) -> Option<Self> {
         Self::from_headers(
-            header(response, "x-ratelimit-remaining").as_deref(),
-            header(response, "x-ratelimit-reset").as_deref(),
+            response.field("x-ratelimit-remaining"),
+            response.field("x-ratelimit-reset"),
             now_ms,
         )
     }
@@ -1132,9 +1211,9 @@ impl RateWindow {
 }
 
 /// The `retryAfter` seconds a `429` body carries.
-fn body_retry_after(response: &HttpResponse) -> Option<i64> {
+fn body_retry_after(response: &impl Answer) -> Option<i64> {
     let value: serde_json::Value =
-        scryer_plugin_pdk::json::from_slice(response.body_bytes()).ok()?;
+        scryer_plugin_pdk::json::from_slice(&response.refusal()?).ok()?;
     let seconds = value.get("retryAfter")?.as_f64()?;
     (seconds.is_finite() && seconds > 0.0).then(|| seconds.ceil() as i64)
 }
@@ -1198,16 +1277,8 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + day_of_era - 719_468
 }
 
-fn header(response: &HttpResponse, name: &str) -> Option<String> {
-    response
-        .headers()
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.trim().to_string())
-}
-
-fn debug_body(response: &HttpResponse) -> String {
-    describe_body(content_type(response.headers()), response.body_len())
+fn debug_body(response: &impl Answer) -> String {
+    describe_body(response.field("content-type"), response.length())
 }
 
 // ---------------------------------------------------------------------------

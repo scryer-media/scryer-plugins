@@ -1,6 +1,6 @@
 //! Tsukihime subtitles, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0`: two
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0`: two
 //! exports carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`,
 //! `process` exchanges a `PluginCommandRequest` for a
 //! `PluginCommandResponse`, and `process` is an `async func` on this world
@@ -29,7 +29,7 @@
 //!
 //! Tsukihime serves its subtitle attachments XZ-compressed. This plugin used
 //! to carry its own `lzma-rs` decoder; it now asks the host to open the
-//! container through [`scryer_plugin_pdk::host::archive_extract`], which
+//! container through [`scryer_plugin_pdk::held::extract`], which
 //! delegates to the installed archive extractor. That removes a second
 //! decompressor from the fleet, and it means a Scryer with no archive
 //! extractor installed answers in-band (`Unsupported`) rather than this plugin
@@ -39,19 +39,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::error::plugin_error_from;
+use scryer_plugin_pdk::held::{self, ExtractOptions, HeldBody, HeldPayload};
 use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
-use scryer_plugin_pdk::{
-    HttpRequest, PluginArchiveExtractRequest, codes, config,
-    host::{HostCallError, archive_extract},
-    http, plugin_error, var,
-};
+use scryer_plugin_pdk::{Error, HttpRequest, codes, config, http, plugin_error, var};
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
-    ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource, PluginDescriptor,
-    PluginError, PluginErrorCode, PluginResult, ProviderDescriptor, SDK_VERSION,
+    ArchivePluginFormat, ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource,
+    PluginDescriptor, PluginError, PluginErrorCode, PluginResult, ProviderDescriptor, SDK_VERSION,
     SubtitleCapabilities, SubtitleCommunityEntry, SubtitleDescriptor, SubtitleMatchHint,
     SubtitleMatchHintKind, SubtitlePluginCandidate, SubtitlePluginDownloadRequest,
     SubtitlePluginDownloadResponse, SubtitlePluginSearchRequest, SubtitlePluginSearchResponse,
@@ -64,12 +60,17 @@ use serde_json::Value;
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     // Three packages, three paths, matching the host's own bindgen: the shared
     // `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it. One canonical
     // copy of each, no `deps/` duplicates and no symlinks to keep in sync.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
     // The shared host package lives in its own WIT package, so wit-bindgen
     // asks explicitly whether to generate for it. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
@@ -77,7 +78,7 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = build_descriptor,
     handler = handle_subtitle_command,
 );
@@ -111,7 +112,7 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             PluginSubtitleCommandResult::Search(search(&request))
         }
         PluginSubtitleCommand::Download(request) => {
-            PluginSubtitleCommandResult::Download(download(&request))
+            PluginSubtitleCommandResult::Download(download(&request).await)
         }
         // Tsukihime is a catalog provider: it serves subtitles that already
         // exist upstream and has no generator. The host reads
@@ -140,6 +141,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "Tsukihime is a catalog subtitle provider and cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -174,7 +185,7 @@ fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginS
     }
 }
 
-fn download(
+async fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
     let reference: TsukihimeDownloadRef =
@@ -186,7 +197,7 @@ fn download(
                 ))));
             }
         };
-    match subtitle_download_impl(&reference) {
+    match subtitle_download_impl(&reference).await {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(to_plugin_error(error)),
     }
@@ -1123,25 +1134,54 @@ fn bare_episode_number(name: &[u8]) -> Option<Option<ParsedEpisode>> {
     None
 }
 
-fn subtitle_download_impl(
+async fn subtitle_download_impl(
     reference: &TsukihimeDownloadRef,
 ) -> Result<SubtitlePluginDownloadResponse, TsukihimeError> {
-    let response = http_get(&reference.url, "application/x-xz")?;
-    check_download_status(&response)?;
-    check_xz_body(&response)?;
-    if response.body.len() > MAX_COMPRESSED_SUBTITLE_BYTES {
+    let compressed = held::http(
+        &get_request(&reference.url, "application/x-xz"),
+        HeldBody::new(),
+        None,
+    )
+    .await
+    .map_err(|error| transport_error(&error.into()))?;
+    let answer = StorageAnswer {
+        status: compressed.status,
+        headers: compressed.headers.iter().cloned().collect(),
+        length: usize::try_from(compressed.body.len()).unwrap_or(usize::MAX),
+        start: compressed
+            .body
+            .read(0, XZ_MAGIC.len())
+            .map_err(typed_error)?,
+    };
+    check_download_status(&answer)?;
+    check_xz_body(&answer)?;
+    if answer.length > MAX_COMPRESSED_SUBTITLE_BYTES {
         return Err(TsukihimeError::Message(format!(
             "Tsukihime subtitle is too large: {} compressed bytes",
-            response.body.len()
+            answer.length
         )));
     }
-    let content = extract_xz_subtitle(reference, response.body)?;
+    let content = extract_xz_subtitle(reference, &compressed.body).await?;
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(content),
+        content_base64: String::new(),
+        held_content: Some(content.into_reply()),
         format: reference.format.clone(),
         filename: Some(reference.filename.clone()),
         content_type: subtitle_content_type(&reference.format).map(str::to_string),
     })
+}
+
+/// What the subtitle storage answered, without the file itself.
+struct StorageAnswer {
+    status: u16,
+    headers: BTreeMap<String, String>,
+    length: usize,
+    /// The file's first bytes.
+    start: Vec<u8>,
+}
+
+fn typed_error(error: impl Into<Error>) -> TsukihimeError {
+    TsukihimeError::Plugin(plugin_error_from(&error.into()))
 }
 
 /// The subtitle storage's answer status, as the download's failure.
@@ -1149,30 +1189,22 @@ fn subtitle_download_impl(
 /// A 404 means the attachment the search offered is gone from storage, so it
 /// is `item_not_found` and the host stops asking for it. Every other error
 /// status, 410 included, keeps the classification it always had.
-fn check_download_status(response: &TsukihimeHttpResponse) -> Result<(), TsukihimeError> {
-    match response.status {
+fn check_download_status(answer: &StorageAnswer) -> Result<(), TsukihimeError> {
+    match answer.status {
         200..=299 => Ok(()),
         429 => Err(TsukihimeError::RateLimited(retry_after_seconds(
-            &response.headers,
+            &answer.headers,
         ))),
         404 => Err(item_not_found(
             "The Tsukihime subtitle file no longer exists.",
             format!(
                 "Tsukihime subtitle storage returned {}",
-                describe_answer(
-                    response.status,
-                    content_type(&response.headers),
-                    response.body.len()
-                )
+                describe_answer(answer.status, content_type(&answer.headers), answer.length)
             ),
         )),
         _ => Err(TsukihimeError::Message(format!(
             "Tsukihime subtitle storage returned {}",
-            describe_answer(
-                response.status,
-                content_type(&response.headers),
-                response.body.len()
-            )
+            describe_answer(answer.status, content_type(&answer.headers), answer.length)
         ))),
     }
 }
@@ -1186,8 +1218,8 @@ const XZ_MAGIC: &[u8] = &[0xFD, b'7', b'z', b'X', b'Z', 0x00];
 /// filtering proxy, an undecoded compressed body) can answer 200 with other
 /// bytes. Naming that here, with what the body looked like, says where the
 /// bytes went wrong instead of leaving a decoder error to point at the file.
-fn check_xz_body(response: &TsukihimeHttpResponse) -> Result<(), TsukihimeError> {
-    if response.body.starts_with(XZ_MAGIC) {
+fn check_xz_body(answer: &StorageAnswer) -> Result<(), TsukihimeError> {
+    if answer.start.starts_with(XZ_MAGIC) {
         return Ok(());
     }
     Err(TsukihimeError::Plugin(
@@ -1197,12 +1229,8 @@ fn check_xz_body(response: &TsukihimeHttpResponse) -> Result<(), TsukihimeError>
         )
         .debug(format!(
             "Tsukihime subtitle storage answer is not XZ ({}); {}",
-            describe_answer(
-                response.status,
-                content_type(&response.headers),
-                response.body.len()
-            ),
-            if header_value(&response.headers, "Content-Encoding").is_some() {
+            describe_answer(answer.status, content_type(&answer.headers), answer.length),
+            if header_value(&answer.headers, "Content-Encoding").is_some() {
                 "a content encoding is named"
             } else {
                 "no content encoding is named"
@@ -1219,22 +1247,17 @@ fn check_xz_body(response: &TsukihimeHttpResponse) -> Result<(), TsukihimeError>
 /// and is reported rather than guessed at. The extractor's own expansion
 /// limits and path safety apply, which is the point of routing this through
 /// the host instead of decompressing here.
-fn extract_xz_subtitle(
+async fn extract_xz_subtitle(
     reference: &TsukihimeDownloadRef,
-    compressed: Vec<u8>,
-) -> Result<Vec<u8>, TsukihimeError> {
-    let extracted = archive_extract(PluginArchiveExtractRequest {
-        content: compressed,
-        format: "xz".to_string(),
-        filename: Some(xz_stream_filename(&reference.filename)),
-        password: None,
-    })
-    .map_err(|error| match error {
-        HostCallError::Service(error) => TsukihimeError::Plugin(error),
-        error => TsukihimeError::Message(format!("Scryer host archive extraction failed: {error}")),
-    })?;
-
-    let mut files = extracted.files.into_iter();
+    compressed: &HeldPayload,
+) -> Result<HeldPayload, TsukihimeError> {
+    let filename = xz_stream_filename(&reference.filename);
+    let mut options = ExtractOptions::new(ArchivePluginFormat::Xz);
+    options.filename = Some(&filename);
+    let mut files = held::extract(compressed, options)
+        .await
+        .map_err(typed_error)?
+        .into_iter();
     let Some(file) = files.next() else {
         return Err(TsukihimeError::Message(
             "Tsukihime subtitle archive contained no files".to_string(),
@@ -1358,13 +1381,16 @@ fn get_body(config: &TsukihimeConfig, path: &str) -> Result<Vec<u8>, TsukihimeEr
     }
 }
 
-fn http_get(url: &str, accept: &str) -> Result<TsukihimeHttpResponse, TsukihimeError> {
-    let request = HttpRequest::new(url)
+fn get_request(url: &str, accept: &str) -> HttpRequest {
+    HttpRequest::new(url)
         .with_method("GET")
         .with_header("Accept", accept)
-        .with_header("User-Agent", DEFAULT_USER_AGENT);
-    let response =
-        http::request::<Vec<u8>>(&request, None).map_err(|error| transport_error(&error))?;
+        .with_header("User-Agent", DEFAULT_USER_AGENT)
+}
+
+fn http_get(url: &str, accept: &str) -> Result<TsukihimeHttpResponse, TsukihimeError> {
+    let response = http::request::<Vec<u8>>(&get_request(url, accept), None)
+        .map_err(|error| transport_error(&error))?;
     Ok(TsukihimeHttpResponse {
         status: response.status_code(),
         headers: response.headers().clone(),
@@ -1939,11 +1965,12 @@ mod tests {
         assert_eq!(validation.retry_after_seconds, Some(20));
     }
 
-    fn storage_response(status: u16, body: &str) -> TsukihimeHttpResponse {
-        TsukihimeHttpResponse {
+    fn storage_response(status: u16, body: &str) -> StorageAnswer {
+        StorageAnswer {
             status,
             headers: BTreeMap::new(),
-            body: body.as_bytes().to_vec(),
+            length: body.len(),
+            start: body.bytes().take(XZ_MAGIC.len()).collect(),
         }
     }
 
@@ -1996,7 +2023,7 @@ mod tests {
         assert!(!debug.contains("fixture block page"), "{debug}");
 
         let mut xz = storage_response(200, "");
-        xz.body = [XZ_MAGIC, &[0x00, 0x0A]].concat();
+        xz.start = XZ_MAGIC.to_vec();
         assert!(check_xz_body(&xz).is_ok());
     }
 

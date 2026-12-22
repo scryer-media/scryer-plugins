@@ -1,6 +1,6 @@
 //! Subdl subtitles, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0`: two
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0`: two
 //! exports carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`,
 //! `process` exchanges a `PluginCommandRequest` for a
 //! `PluginCommandResponse`, and `process` is an `async func` on this world
@@ -37,18 +37,15 @@
 //!
 //! Subdl serves zipped subtitles, and this provider has never opened one: it
 //! forwards the container and lets Scryer's own extraction step deal with it.
-//! There is therefore nothing to route through
-//! [`scryer_plugin_pdk::host::archive_extract`], and the plugin does not enable
-//! the PDK's `archive-extract` feature.
+//! There is therefore nothing to extract, and the file never leaves the host.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
 use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
-use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
+use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldType, ConfigFieldValueSource, PluginDescriptor, PluginError,
@@ -64,11 +61,16 @@ use serde::{Deserialize, Serialize};
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     // Three packages, three paths, matching the host's own bindgen: the shared
     // `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
     // The shared host package lives in its own WIT package, so wit-bindgen
     // asks explicitly whether to generate for it. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
@@ -76,7 +78,7 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -85,6 +87,8 @@ const API_BASE: &str = "https://api.subdl.com/api/v1";
 const DOWNLOAD_BASE: &str = "https://dl.subdl.com";
 const PAGE_BASE: &str = "https://subdl.com";
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), " v", env!("CARGO_PKG_VERSION"));
+/// The most of a refusal that is read for the daily limit.
+const MAX_REFUSAL_BYTES: usize = 64 * 1024;
 const RETRY_AMOUNT: usize = 3;
 const RETRY_TIMEOUT_SECS: u64 = 5;
 const MAX_RATE_LIMIT_WAIT_SECONDS: i64 = 10;
@@ -212,9 +216,9 @@ struct SubdlUnpackFile {
     url: String,
 }
 
+/// What the answer said about the file.
 #[derive(Debug)]
 struct DownloadArtifact {
-    bytes: Vec<u8>,
     content_type: Option<String>,
     filename: Option<String>,
 }
@@ -233,7 +237,7 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             PluginSubtitleCommandResult::Search(search(&request))
         }
         PluginSubtitleCommand::Download(request) => {
-            PluginSubtitleCommandResult::Download(download(&request))
+            PluginSubtitleCommandResult::Download(download(&request).await)
         }
         // Subdl is a catalog provider: it serves subtitles that already exist
         // upstream and has no generator. The host reads
@@ -259,6 +263,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
                 .debug("SubtitleCapabilities::sync is None for this provider")
                 .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "Subdl cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -289,7 +303,7 @@ fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginS
     }
 }
 
-fn download(
+async fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
     let config = match SubdlConfig::from_host() {
@@ -309,7 +323,7 @@ fn download(
                 );
             }
         };
-    match download_subtitle_impl(&config, &reference) {
+    match download_subtitle_impl(&config, &reference).await {
         Ok(response) => PluginResult::Ok(response),
         Err(failure) => PluginResult::Err(failure.into_plugin_error()),
     }
@@ -450,7 +464,7 @@ fn descriptor() -> PluginDescriptor {
                 supports_ai_translated: false,
                 supports_machine_translated: false,
                 supported_languages: supported_languages(),
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -770,16 +784,32 @@ fn unpack_file_to_candidate(
     })
 }
 
-fn download_subtitle_impl(
+async fn download_subtitle_impl(
     _config: &SubdlConfig,
     reference: &SubdlDownloadRef,
 ) -> Result<SubtitlePluginDownloadResponse, Failure> {
-    let artifact = retry_request(
-        || http_get_download(reference.download_url.as_str()),
-        RETRY_AMOUNT,
-        RETRY_TIMEOUT_SECS,
-    )?;
-    Ok(download_response_from_artifact(reference, artifact))
+    let mut attempt = 1;
+    let response = loop {
+        match fetch_file(reference.download_url.as_str()).await {
+            Err(failure) if attempt < RETRY_AMOUNT && failure.is_retryable() => {
+                attempt += 1;
+                runtime::sleep(RETRY_TIMEOUT_SECS * 1_000).await;
+            }
+            result => break result?,
+        }
+    };
+    let artifact = DownloadArtifact {
+        content_type: response
+            .header("content-type")
+            .and_then(normalize_non_empty),
+        filename: response
+            .header("content-disposition")
+            .and_then(content_disposition_filename),
+    };
+    Ok(SubtitlePluginDownloadResponse {
+        held_content: Some(response.body.into_reply()),
+        ..download_response_from_artifact(reference, artifact)
+    })
 }
 
 fn download_response_from_artifact(
@@ -802,7 +832,8 @@ fn download_response_from_artifact(
         .or_else(|| infer_content_type_from_filename(filename.as_str()));
 
     SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(artifact.bytes),
+        content_base64: String::new(),
+        held_content: None,
         format,
         filename: Some(filename),
         content_type,
@@ -844,35 +875,32 @@ fn http_get_json(url: &str) -> Result<SubdlSearchResponse, Failure> {
     Ok(parsed)
 }
 
-fn http_get_download(url: &str) -> Result<DownloadArtifact, Failure> {
+/// Fetch a file and leave it on the host.
+async fn fetch_file(url: &str) -> Result<HeldResponse, Failure> {
     let request = HttpRequest::new(url)
         .with_method("GET")
         .with_header("Accept", "*/*")
         .with_header("User-Agent", USER_AGENT);
-    let response = http::request::<Vec<u8>>(&request, None)
-        .map_err(|error| transport_failure("Subdl download request failed", &error))?;
+    let response = held::http(&request, HeldBody::new(), None)
+        .await
+        .map_err(|error| transport_failure("Subdl download request failed", &error.into()))?;
 
-    if response.status_code() != 200 {
-        let body = response.body_bytes();
+    if response.status != 200 {
+        let body = response
+            .body
+            .read_all(MAX_REFUSAL_BYTES)
+            .unwrap_or_default();
         download_status_failure(
             AnswerSummary::new(
-                response.status_code(),
-                content_type(response.headers()),
-                body.len(),
+                response.status,
+                response.header("content-type"),
+                usize::try_from(response.body.len()).unwrap_or(usize::MAX),
             ),
-            body,
-            retry_after_seconds(&response),
+            &body,
+            parse_retry_after(|name| response.header(name)),
         )?;
     }
-    let content_type = response_header(&response, "content-type")
-        .and_then(|value| normalize_non_empty(value.as_str()));
-    let filename = response_header(&response, "content-disposition")
-        .and_then(|value| content_disposition_filename(value.as_str()));
-    Ok(DownloadArtifact {
-        bytes: response.into_body(),
-        content_type,
-        filename,
-    })
+    Ok(response)
 }
 
 /// The subtitle download's answer status, as the download's failure.
@@ -960,6 +988,15 @@ fn map_http_status_details(
     }
 }
 
+impl Failure {
+    fn is_retryable(&self) -> bool {
+        matches!(
+            self.kind,
+            FailureKind::RateLimited | FailureKind::Unreachable
+        )
+    }
+}
+
 fn retry_request<T, F>(mut f: F, amount: usize, retry_timeout_secs: u64) -> Result<T, Failure>
 where
     F: FnMut() -> Result<T, Failure>,
@@ -969,11 +1006,7 @@ where
         match f() {
             Ok(value) => return Ok(value),
             Err(error) => {
-                let retryable = matches!(
-                    error.kind,
-                    FailureKind::RateLimited | FailureKind::Unreachable
-                );
-                if !retryable || attempt + 1 >= amount {
+                if !error.is_retryable() || attempt + 1 >= amount {
                     return Err(error);
                 }
                 last_error = Some(error);
@@ -1028,10 +1061,12 @@ fn config_required_string(key: &str) -> Result<String, Failure> {
 }
 
 fn retry_after_seconds(response: &HttpResponse) -> Option<i64> {
-    response
-        .headers()
-        .get("retry-after")
-        .or_else(|| response.headers().get("x-ratelimit-reset"))
+    parse_retry_after(|name| response.headers().get(name).map(String::as_str))
+}
+
+fn parse_retry_after<'a>(header: impl Fn(&str) -> Option<&'a str>) -> Option<i64> {
+    header("retry-after")
+        .or_else(|| header("x-ratelimit-reset"))
         .and_then(|value| value.parse::<i64>().ok())
         .filter(|seconds| *seconds > 0 && *seconds <= MAX_RATE_LIMIT_WAIT_SECONDS)
 }
@@ -1216,15 +1251,6 @@ fn ensure_filename_extension(filename: String, format: Option<&str>) -> String {
     } else {
         format!("{filename}.{format}")
     }
-}
-
-fn response_header(response: &HttpResponse, name: &str) -> Option<String> {
-    response
-        .headers()
-        .get(name)
-        .or_else(|| response.headers().get(name.to_ascii_lowercase().as_str()))
-        .or_else(|| response.headers().get(name.to_ascii_uppercase().as_str()))
-        .cloned()
 }
 
 fn content_disposition_filename(value: &str) -> Option<String> {
@@ -2068,7 +2094,6 @@ mod tests {
         let response = download_response_from_artifact(
             &reference,
             DownloadArtifact {
-                bytes: b"PK\x03\x04test".to_vec(),
                 content_type: None,
                 filename: None,
             },
@@ -2090,7 +2115,6 @@ mod tests {
         let response = download_response_from_artifact(
             &reference,
             DownloadArtifact {
-                bytes: b"1\n00:00:00,000 --> 00:00:01,000\nHello\n".to_vec(),
                 content_type: None,
                 filename: None,
             },
