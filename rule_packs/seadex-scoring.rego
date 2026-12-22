@@ -45766,10 +45766,1321 @@ tolerant_template_routes := {
 "2","43","01","","1080","2","0"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\tchihiro|keiken zumi na kimi to keiken zero na ore ga otsukiai suru hanashi § blu ray §p hevc flac":[["","1080"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]],"L\theadpatter|magia record puella magi madoka magica side story s§e§ §p bluray dual audio opus§ § x§":[["","","1080","2","0","265"],["\n02,01\n02,02\n02,03\n02,04\n02,05\n02,06\n02,07\n02,08\n03,01\n03,02\n03,03\n03,04\n"]],"L\tyurasuka|konosuba an explosion on this wonderful world s§e§ §p bluray § bit dual audio flac§ § x§":
 [["01","","1080","10","2","0","265"],["\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12\n"]]}`,
 }
+# Framed records share one newline between neighbours.
+info_hash_buckets := {}
+batch_buckets := {
+  "100": `
+Bheadpatter|imanobleonthebrinkofruinsoimightaswelltrymasteringmagic|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|ivebeenkillingslimesfor300yearsandmaxedoutmylevel|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|cautiousherotheheroisoverpoweredbutoverlycautious|s1|0 1080p audio bluray dual opus2 x265
+`,
+  "102": `
+Byurasuka|asareincarnatedaristocratillusemyappraisalskilltoriseintheworld|s1|0 1080p 2 bluray opus x265
+`,
+  "104": `
+Lheadpatter|thereincarnationofthestrongestexorcistinanotherworld|s1|0 1080p 2 audio bluray dual opus x265
+`,
+  "105": `
+Bcrucible|problemchildrenarecomingfromanotherworldarentthey|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bheadpatter|behenekotheelfgirlscatissecretlyansrankedmonster|s1|0 1080p 2 audio avc bluray dual flac remux
+Bpoopoo|theossannewbieadventurertrainedtodeathbythemostpowerfulpartybecameinvincible|s1|1080p bd hevc opus
+`,
+  "106": `
+Bheadpatter|supposeakidfromthelastdungeonbooniesmovedtoastartertown|s1|0 1080p audio bluray dual opus2 x265
+Bnekotan|igotacheatskillinanotherworldandbecameunrivaledintherealworldtoo|s1|1080p 8 bd bit flac remux x264
+Lemphatic|evengiventheworthlessappraiserclassimactuallythestrongest|s1|0 1080p audio bluray dual opus2 x265
+`,
+  "107": `
+Byurasuka|vtuberlegendhowiwentviralafterforgettingtoturnoffmystream|s1|0 1080p 2 audio bluray dual opus x265
+Lheadpatter|okitsurafellinlovewithanokinawangirlbutijustwishiknowwhatshessaying|s1|0 1080p bluray opus2 x264
+Lyurasuka|the100girlfriendswhoreallyreallyreallyreallyreallyloveyou|s2|0 1080p 2 audio bluray dual opus x265
+`,
+  "109": `
+Bheadpatter|apocalypsebringermynoghraworldconqueststartswiththecivilizationofruin|s1|0 1080p bluray opus2 x265
+Lemphatic|ileftmyarankpartytohelpmyformerstudentsreachthedungeondepths|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|imgivingthedisgracednobleladyirescuedacrashcourseinnaughtiness|s1|0 1080p bluray opus2 repack x265
+`,
+  "110": `
+Byurasuka|the100girlfriendswhoreallyreallyreallyreallyreallyloveyou|s1|0 1080p 2 audio bluray dual opus v2 x265
+`,
+  "112": `
+Bcrucible|cautiousherotheheroisoverpoweredbutoverlycautious|s1|0 1080p 264 audio bluray dual flac2 h remux repack
+Bwr3ck|iwasreincarnatedasthe7thprincesoicantakemytimeperfectingmymagicalability|s2|0 1080p avc bluray flac2 remux
+Lsylvar|igotacheatskillinanotherworldandbecameunrivaledintherealworldtoo|s1|0 1080p 2 audio bluray dual hevc opus
+`,
+  "116": `
+Bcrucible|ileftmyarankpartytohelpmyformerstudentsreachthedungeondepths|s1|0 1080p 264 audio bluray dual flac2 h remux
+`,
+  "117": `
+Bstafer|thearistocratsotherworldlyadventureservinggodswhogotoofar|s1|0 1080p 2 audio avc bluray dual flac remux repack
+`,
+  "118": `
+Bzerobuild|theworldsfinestassassingetsreincarnatedinanotherworldasanaristocrat|s1|0 1080p 2 audio bluray dual opus x265
+`,
+  "119": `
+Lheadpatter|lifewithanordinaryguywhoreincarnatedintoatotalfantasyknockout|s1|0 1080p audio bluray dual opus2 repack x265
+`,
+  "120": `
+Bcrucible|evengiventheworthlessappraiserclassimactuallythestrongest|s1|0 1080p 264 audio bluray dual flac2 h remux repack
+Bheadpatter|imaybeaguildreceptionistbutillsoloanybosstoclockoutontime|s1|0 1080p audio avc bluray dual flac2 remux repack
+`,
+  "121": `
+Lyurasuka|banishedfromtheherospartyidecidedtoliveaquietlifeinthecountryside|s1|1 10 1080p audio bit bluray dual flac5 x265
+`,
+  "122": `
+Bheadpatter|shimonetaaboringworldwheretheconceptofdirtyjokesdoesntexist|s1|0 1080p audio avc bluray dual flac2 remux repack
+`,
+  "123": `
+Lheadpatter|iwasreincarnatedasthe7thprincesoicantakemytimeperfectingmymagicalability|s2|0 1080p audio bluray dual opus2 x265
+`,
+  "127": `
+Lheadpatter|theossannewbieadventurertrainedtodeathbythemostpowerfulpartybecameinvincible|s1|0 1080p audio bluray dual opus2 x264
+`,
+  "130": `
+Lheadpatter|iwasreincarnatedasthe7thprincesoicantakemytimeperfectingmymagicalability|s1|0 1080p audio bluray dual opus2 proper x265
+`,
+  "137": `
+Banozu|bogusskillfruitmasteraboutthattimeibecameabletoeatunlimitednumbersofskillfruitsthatkillyou2025|s1|0 1080p 264 cr ddp2 dl dual h web
+`,
+  "22": `
+Lvaryg|battery|s1|1080p
+`,
+  "25": `
+Lsdm|servamp|s1|1080p flac
+`,
+  "26": `
+Bl33t|eiken|s1|576p ac3 dvd
+`,
+  "27": `
+Bdrag|takunomi|1-12|1080p bd
+Lcdl|hinomarusumo|1-24|1080p
+Lsubsplus|helck|s1|1080p web
+`,
+  "28": `
+Bvodes|towerofgod|s1|1080p bd
+Lcdl|holmesofkyoto|1-12|1080p
+`,
+  "29": `
+Lshitanime|chaosdragon|1-12|bd
+`,
+  "30": `
+Bdrag|ryuunohaisha|1-2|1080p bd
+Bokaysubs|gunbuster|s2|1080p bd
+Bowo|zipang|1-26|10bit dvd x264
+Lbbtrmx|slamdunk|1-101|1080p bd
+Luwu|gekidol|1-12|1080p bd flac
+`,
+  "31": `
+Bokaysubs|dandadan|1-12|1080p bd
+Lmtbb|mobpsycho100|1-12|1080p bd
+`,
+  "32": `
+Bmtbb|kokoroconnect|1-13|1080p bd
+Bsam|chobits|1-24|576p dvd vorbis
+Lsubsplease|yurucamps3|1-12|1080p
+`,
+  "33": `
+Bcaitsidhe|lasdan|s1|1080p bd hevc
+Bmtbb|kokoroconnect|14-17|1080p bd
+Bmtbb|madeinabyss|1-13|1080p bd v2
+Ldavinci|idolish7vibrato|1-8|1080p
+Lfoxtrot|newgame|1-6|1080p bd flac
+Lham|sorairoutility|1-12|1080p web
+Lhorriblesubs|babysteps|1-25|1080p
+Lhorriblesubs|sketdance|1-77|1080p
+Llce|hentatsu2020|1-12|900p aac bd
+Lpinkbunny|cinderellanine|s1|1080p
+Lsam|tigerbunny|1-25|1080p bd flac
+Lsubsplease|byebyeearth|1-10|1080p
+Lsubsplease|srankmusume|1-13|1080p
+`,
+  "34": `
+Basc|bleach|1-20|576p dvd flac hi10
+Bmoxie|ozuma|s1|1080p bd flac remux
+Bokaysubs|chainsawman|1-12|1080p bd
+Bpocky|thecockpit|1-3|1080p bd flac
+Bsubsplease|koroshiai|1-12|1080p v2
+Lhorriblesubs|babysteps2|1-25|1080p
+Lscy|bloodc|1-12|1080p bd flac hi10
+Lsubsplease|kingdoms4|1-26|1080p v2
+`,
+  "35": `
+Basc|bleach|1-167|576p dvd flac hi10
+Basc|bleach|21-41|576p dvd flac hi10
+Basc|bleach|42-63|576p dvd flac hi10
+Basc|bleach|64-91|576p dvd flac hi10
+Bc137|crossgame|s1|720p ac3 hevc web
+Lcdl|magickyunrenaissance|1-13|1080p
+Lfoxtrot|megalobox|1-13|720p bd flac
+Lhorriblesubs|ahirunosora|1-50|1080p
+Lmirai|dive|s1|1080p bdrip flac hi10
+`,
+  "36": `
+Basc|bleach|92-109|576p dvd flac hi10
+Bokaysubs|naginoasukara|1-26|1080p bd
+Bpog42|twocar|1-12|1080p bd flac x265
+Bsam|onepunchmanova|1-6|1080p bd flac
+Bsam|towardtheterra|1-24|480p ac3 dvd
+Buwu|angeldensetsu|1-2|10bit dvd x264
+Bvodes|jujutsukaisen|s2|1080p bd hevc
+Lpizza|kimagureorangeroadtv|1-48|720p
+Lsubsplease|platinumend|1-24|1080p v2
+Lsubsplease|worldtriggers3|1-14|1080p
+`,
+  "37": `
+Basc|bleach|110-131|576p dvd flac hi10
+Basc|bleach|132-151|576p dvd flac hi10
+Basc|bleach|152-167|576p dvd flac hi10
+Bokaysubs|callofthenight|1-13|1080p bd
+Bokaysubs|majonotabitabi|1-12|1080p bd
+Buba|blends|s1|1080p avc bd flac remux
+Budf|eurekaseven|s1|0 2 720p opus x265
+Bwor|gleipnir|s1|1080p bd flac hevc v2
+Lcdl|7o3xfastestfingerfirst|1-12|1080p
+Lseicher|inuyashiki|1-11|1080p bd flac
+Lsubsplease|sabikuibisco|1-12|1080p v2
+`,
+  "38": `
+Bcappybara|hamefura|s1|1080p bd hevc v4
+Bmtbb|bokudakegainaimachi|1-12|1080p bd
+Bokaysubs|welcometothenhk|1-24|480p dvd
+Bpoopoo|kaiba|s1|0 1080p 2 bd hevc opus
+Bsam|imasokoniiruboku|1-13|576p ac3 dvd
+Lkametsu|zetman|1-13|720p aacx2 bd hi10
+Lpog42|beatless|1-24|1080p bd flac x265
+Lpog42|higehiro|1-13|1080p bd flac hevc
+Lvivid|uchoutenkazoku|1-13|1080p aac bd
+`,
+  "39": `
+Bcappybara|akibamaidwar|s1|1080p bd hevc
+Bmoxie|areyoulost|s1|1080p bd flac remux
+Bokaysubs|bangdreamitsmygo|1-13|1080p bd
+Bokaysubs|citytheanimation|1-13|1080p bd
+Bsam|ballroomeyoukoso|1-24|1080p bd flac
+Bscy|psychopass2|1-11|1080p bd flac hi10
+Bsubsmix|grandblue|s2|1080p bd hevc opus
+Lhorriblesubs|namiyokiitekure|1-12|1080p
+Lmk|orange|1-13|1080p audio bd dual hi10
+Lmtbb|theapothecarydiaries|1-24|1080p bd
+Lpod|policeinapod|1-13|1080p avc bd flac
+Lpog42|slowstart|1-12|1080p bd flac x265
+Lscy|deathparade|1-12|1080p bd flac hi10
+Lscy|guiltycrown|1-22|1080p bd flac hi10
+`,
+  "40": `
+Bmtbb|marchcomesinlikealion|1-22|1080p bd
+Bntw|liarliar|1-12|1080p aac bd flac hevc
+Bp9|kyousougiga2013|s1|1080p bd hevc opus
+Bpizza|doityourself|s1|1080p bd hevc opus
+Bpmr|datealive|s2|1080p avc bd flac remux
+Brmx|puipuimolcar|1-12|1080p bd flac x264
+Bshimatta|kiminitodoke|1-25|1080p bd flac
+Bvodes|shangrilafrontier|s1|1080p bd hevc
+Lbeats|haruchika|1-12|1080p bd flac hi10p
+Lgg|corpsepartytorturedsouls|1-4|1080p bd
+Lnh|bofuri|1-12|10 1080p bd bit flac x265
+Lntw|bofuris2|1-12|1080p aac bd flac hevc
+Lorchid|aimfortheace|s1|1080p avc bd flac
+Lpog42|nogunslife|1-12|1080p bd opus x265
+Lsubsplease|deadmountdeathplay|1-12|1080p
+Ludf|rageofbahamut|s2|1 1080p 5 opus x264
+`,
+  "41": `
+Bkametsu|btooom|1-12|1080p bd flac hi10 v2
+Bmoxie|kancolle|s2|0 1080p 2 bd flac remux
+Bmtbb|marchcomesinlikealion|23-44|1080p bd
+Brmx|hoshiainosora|1-12|1080p bd flac x264
+Bsam|haikyuulandvsair|1-2|1080p bd flac v3
+Bsam|runwaydewaratte|1-12|1080p bd flac v2
+Bsolce|pinguinthecity|1-26|1080p ac3 e web
+Btharja|kanon2006|s1|1080p bdrip hevc opus
+Lac|freezing|1-12|1080p audio bd dual flac
+Lbbtrmx|soranootoshimono|1-13|720p bd flac
+Leldon|girlslasttour|s1|1080p bd opus x265
+Lerairaws|shy|1-12|1080p multiple subtitle
+Lhorriblerips|otonanobouguyasan|1-12|1080p
+Lkametsu|akb0048|1-13|1080p bd flacx2 hi10
+Lnekoraws|uchoutenkazoku2|1-12|720p aac bd
+Lpog42|nogunslife|13-24|1080p bd opus x265
+Lsubsplease|deadmountdeathplay|13-24|1080p
+Lxdtk|divinegate|1-12|720p audio dual hdtv
+`,
+  "42": `
+Bmegamtbb|sorayorimotooibasho|1-13|1080p bd
+Byuki|chihayafurus1|1-25|1080p bd flac hi10
+Lhorriblesubs|hataagekemonomichi|1-12|1080p
+Lhorriblesubs|infinitedendrogram|1-13|1080p
+Lpog42|mushibugyou|1-26|1080p bd flac hi10p
+Lradiate|coppelion|1-13|1080p bd flac hi10p
+Lsam|uminekononakukoroni|1-26|1080p bd flac
+Lshimatta|happysugarlife|1-12|1080p bd flac
+`,
+  "43": `
+Bchika|exarm|s1|0 1080p 2 avc cr dl opus web
+Bhalfbaked|penguindrum|s1|1080p bd hevc opus
+Bkametsu|akamegakill|1-24|1080p bd flac hi10
+Bokaysubs|birdythemightydecode|1-13|480p dvd
+Bpizza|servantxservice|s1|1080p bd hevc opus
+Bsam|yojouhanshinwataikei|1-11|1080p bd flac
+Bsolce|pinguinthecitys2|1-26|1080p ac3 e web
+Lhorriblesubs|bokunoheroacademia|64-88|1080p
+Lhorriblesubs|murenasesetongakuen|1-12|1080p
+Lminivodes|shangrilafrontier|s1|1080p av1 bd
+Lpog42|girlyairforce|1-12|1080p bd opus x265
+Lrudy|kingdom|s5|0 1080p cr ddp2 dl h264 web
+`,
+  "44": `
+Bcaitsidhe|showbyrock|1-12|1080p bd flac x264
+Begaad|alullinthesea|s1|1080p bdrip hevc opus
+Bik|highschooldxd|1-12|1920x1080 bd flac hi10
+Bkawatare|gamers|s1|0 1080p bluray flac2 x265
+Bmtbb|sonobisquedollwakoiwosuru|1-12|1080p bd
+Bnh|beastars|s1|10 1080p aac bd bit flac x264
+Bokaysubs|birdythemightydecode|14-25|480p dvd
+Bokaysubs|insomniacsafterschool|1-13|1080p bd
+Bokaysubs|littlewitchacademias1|1-25|1080p bd
+Bokaysubs|toomanylosingheroines|1-12|1080p bd
+Bscy|hellsingultimate|1-10|1080p bd flac hi10
+Lcorvus|koukyuunokarasu|s1|1080p aac web x264
+Leldon|nanbaka|s1|0 1080p aac2 cr dl web x264
+Leldon|nanbaka|s2|0 1080p aac2 cr dl web x264
+Lfinal8|henzemitv|1-13|1920x1080 bd flac x264
+Lheadpatter|days|s1|0 1080p bluray opus2 x264
+Lhorriblesubs|mairimashitairumakun|1-23|1080p
+Lkametsu|terraformars|1-13|1080p bd flac hi10
+Lpog42|gyakutensaiban|1-24|1080p bd opus x265
+Lsallysubs|schwarzesmarken|1-12|1080p bd flac
+Lsam|mahoutsukainoyomes2|1-12|1080p 3 eac web
+Lsubsplease|jashinchandropkickx|1-12|1080p v2
+`,
+  "45": `
+Bchika|mysteriousjoker|s1|1080p aac avc dl web
+Bhchcsen|rahxephon|s1|10 720p bd bit opus x265
+Blem|theorbitalchildren|1-6|1080p bd flac x265
+Blg|byebyeearth|s1|1080p bd flac h264 remux v2
+Blys1th3a|hyouka|s1|0 1080p 265 bluray h opus2
+Bnekokbaraka|overlordspecial|1-8|1080p bd flac
+Bokaysubs|higurashinonakukoronis2|1-24|576p bd
+Bokaysubs|umamusumeprettyderbys3|1-13|1080p bd
+Bpoopoo|mashironooto|s1|0 1080p 2 bd hevc opus
+Budf|planetes|1-26|1080p audio bdrip dual x264
+Lasc|garovanishingline|1-24|1080p bd flac hi10
+Lcappybara|marriagetoxin|s1|1080p aac hevc web
+Ldrag|akunohana|1-13|10 1080p bd bit flac x265
+Lhorriblerips|otonanobouguyasanrimen|1-3|1080p
+Lkawaii|shokugekinosouma|s5|1080p bd flac hevc
+Lnh|choyoyu|1-12|10 1080p aac bd bit flac x264
+Lntw|souseinoonmyouji|1-50|1080p avc bd truehd
+`,
+  "46": `
+Babdex|spyxfamily|s1|0 1080p 265 bluray h opus2
+Bbohemia|kiznaiver|s1|0 1080p bluray opus2 x265
+Bmoxie|moyashimon|s1|0 1080p 2 bd flac remux v2
+Bntrm|fullmetalalchemist|1-51|720p bd flac ma10
+Bokaysubs|higurashinonakukoroni|1-26|576p bd v2
+Bokaysubs|umamusumeprettyderby|1-13|1080p bd v2
+Bsam|kuroshitsujibookofmurder|1-2|1080p bd flac
+Buba|inspectre|s1|1080p audio bd dual hevc opus
+Budf|plasticmemories|1-13|1080p bdrip flac x264
+Lasteroid|cometlucifer|1-12|1080p bd flac hi10p
+Lcbt|gintama|s3|10bit 1920x1080 bdrip flac x264
+Lcyan|seijonomaryokuwabannoudesu|1-12|1080p aac
+Ldavinci|saikikusuonopsinan2|1-24|1080p bd qaac
+Ldrag|hanayamata|1-12|10 1080p bd bit flac x264
+Lerairaws|bluelock|1-24|1080p multiple subtitle
+Lerairaws|noblesse|1-13|1080p multiple subtitle
+Lerairaws|number24|1-12|1080p multiple subtitle
+Lerairaws|revenger|1-12|1080p multiple subtitle
+Lghost|1080pcityhunters2|1-63|10bit ac3 bd hevc
+Lhchcsen|decadence|s1|1080p 2xflac bd dual x264
+Lkametsu|seraphoftheend|1-12|1080p bd flac hi10
+Llostyears|talentlessnana|s1|1080p aac hi10 web
+Lnekotan|bravebangbravern|s1|1080p bd opus x265
+Lpog42|ryuuounooshigoto|1-12|1080p bd opus x265
+Lsubsplease|jitsuwaoresaikyoudeshita|1-12|1080p
+Lsubsplease|kaiitootometokamikakushi|1-12|1080p
+Ludf|shinsekaiyori|s1|0 1080p bluray opus2 x264
+Lxonline|comicgirls|1-12|1920x1080 bd flac hevc
+`,
+  "47": `
+Beldon|conception|s1|0 1080p aac2 cr dl web x264
+Bflugel|chainsawman|s1|0 1080p bluray opus2 x265
+Bkoala|norin|s1|0 1080p 2 avc blu flac ray remux
+Bmehul|amanchu|s1|0 1080p avc bluray flac2 remux
+Bmoxie|uchoutenkazoku|s2|0 1080p 2 bd flac remux
+Bmugi|bakuon|s1|0 1080p 2 avc blu flac ray remux
+Bokaysubs|leportraitdepetitcossette|1-3|480p dvd
+Bozr|dororo2019|s1|1080p audio bd dual flac hevc
+Bsaberlion|bishounentanteidan|s1|flac jpbd remux
+Bsam|kuroshitsujibookofcircus|1-10|1080p bd flac
+Bspirale|spiceandwolf|1-13|1080p bdrip flac x264
+Buba|3dkanojorealgirl|s1|1080p avc bd flac remux
+Bvyral|marchcomesinlikealion|s1|1080p bd opus v2
+Byuki|angolmoisgenkoukassenki|1-12|1080p bd flac
+Ldrag|mahousensou|1-12|10 1080p bd bit flac x264
+Lerairaws|gingaeiyuudensetsugekitotsu|1-12|1080p
+Lerairaws|plunderer|1-24|1080p multiple subtitle
+Lkametsu|seraphoftheend|13-24|1080p bd flac hi10
+Lo7|ebitenspecials|1-5|10 1080p bd bit flac x264
+`,
+  "48": `
+Bcappybara|kowloongenericromance|s1|1080p bd hevc
+Bchika|mysteriousjoker|s2|1080p aac avc cr dl web
+Bheadpatter|kodomonojikan|s1|0 720p ac32 dvd x265
+Bhose|meikyuublackcompany|1-12|1080p bd flac x265
+Bnekotan|kobato|s1|1080p 8 bd bit flac remux x264
+Bnh|zombielandsaga|1-12|10 1080p bd bit flac x264
+Bokaysubs|umamusumeprettyderbys2|1-13|1080p bd v2
+Bsam|drstonesciencefuture|1-12|1080p 3 eac v2 web
+Bwap|uruseiyatsura2022|s1|1080p avc bd flac remux
+Byurasuka|rurirocks|s1|0 1080p 2 bluray opus x265
+Ldeanzel|noir|1-26|1080p audio bd dual flac hi10p
+Ldrag|kiniromosaic|1-12|10 1080p bd bit flac x264
+Ldrag|sasamekikoto|1-13|10 1080p bd bit flac x264
+Lheadpatter|bigorder|s1|0 1080p bluray opus2 x265
+Lheadpatter|highcard|s1|0 1080p bluray opus2 x264
+Lheadpatter|kabukibu|s1|0 1080p bluray opus2 x264
+Lheadpatter|kissxsis|s1|0 1080p bluray opus2 x265
+Lik|highschooldxdborn|1-12|1920x1080 bd flac hi10
+Lkametsu|akb0048nextstage|1-13|1080p bd flac hi10
+Llgh|yowamushipedal|s3|0 1080p 2 bluray opus x264
+Lnekotan|turnagundam|s1|10 1080p bd bit opus x264
+Lnh|laidbackcamp|s1|10 1080p aac bd bit flac x264
+Lnh|laidbackcamp|s2|10 1080p aac bd bit flac x264
+Lscy|thepromisedneverland|1-12|1080p bd flac hi10
+Lstarlight|bluelock|s2|0 1080p 2 bluray flac x265
+Lstarlight|clevatess|s1|0 1080p bluray flac2 x265
+Lsubsplease|16bitsensationanotherlayer|1-13|1080p
+`,
+  "49": `
+Bchika|mayonakapunch2024|s1|1080p avc bdremux flac
+Bdrag|framearmsgirl|1-12|10 1080p bd bit flac x264
+Bheadpatter|punchline|s1|0 1080p bluray opus2 x265
+Bheadpatter|tonagura|s1|0 1080p 2 bluray opus x265
+Bik|highschooldxd|13-14|1920x1080 bd flac hi10 ova
+Bkawatare|guiltycrown|s1|0 1080p bluray flac2 x265
+Bkawatare|whitealbum2|s1|0 1080p bluray flac2 x265
+Blys1th3a|erased2016|s1|0 1080p 265 bluray h opus2
+Bmetal|paradisekiss|1-12|1280x720 dl flac hevc web
+Bmugi|planetwith|s1|0 1080p avc bluray flac2 remux
+Bsalchow|medalist|s1|1080p audio bd dual opus x265
+Bsam|drstonesciencefuture|13-24|1080p 3 eac v2 web
+Bsam|drstonesciencefuture|25-37|1080p 3 eac v2 web
+Bsneedentric|slowloop|s1|1080p cr dl opus web x264
+Bsylvar|gintama|s7|0 1080p 2 avc bluray flac remux
+Bsylvar|gintama|s8|0 1080p 2 avc bluray flac remux
+Bsylvar|kingdom|s5|0 1080p 2 avc bluray flac remux
+Byuri|mitsuboshicolors|s1|1080p 10bit bd flac x264
+Lcaitsidhe|uchinomusume|1-12|1080p bd flac v2 x265
+Ldragsterps|kenganashura|s1|1080p audio multi subs
+Ldragsterps|kenganashura|s2|1080p audio multi subs
+Ldrag|owaranaiseraph|1-9|10 1080p bd bit flac x264
+Lerairaws|ahirunosora|1-50|1080p multiple subtitle
+Lexception|nullpeta|1-12|10 1080p bd bit flac x265
+Lnh|rifleisbeautiful|1-12|10 1080p aac bd bit x265
+Lplacebo|fairytail|1-175|1920x1080 avc bd flac pgs
+Lsubsplease|benriyasaitousanisekainiiku|1-12|1080p
+Lyumeko|kakegurui|s2|1080p audio bd dual flac hevc
+`,
+  "50": `
+Bheadpatter|aiura|s1|0 1080p avc bluray flac2 remux
+Bignore|otonariniginga|s1|0 1080p bluray opus2 x265
+Bmehul|amanchu|s2|0 1080p 2 blu hi10p opus ray x264
+Bnan0|dearbrother|s1|0 1080p avc bluray flac2 remux
+Bokaysubs|jellyfishcantswiminthenight|1-12|1080p bd
+Bpmr|arpeggioofbluesteel|s1|1080p avc bd flac remux
+Bpmr|iparryeverything|s1|1080p avc bd flac remux v2
+Bsubsmix|bocchitherock|s1|0 1080p 2 bd hevc opus v4
+Bsylvar|gintama|s11|0 1080p 2 avc bluray flac remux
+Lac|fateapocrypha|1-25|1080p bd dualaudio flac hi10
+Lac|kamisamakiss|1-13|1080p audio bd dual flac hi10
+Laether|loghorizon|s1|1080p audio bd dual hi10 opus
+Laether|loghorizon|s2|1080p audio bd dual hi10 opus
+Lav1ary|shiroisunanoaquatope|1-24|1080p aac av1 web
+Lchsck|mekakucityactors|1-12|1080p aac bd flac hevc
+Lerairaws|kenganashura|1-12|1080p multiple subtitle
+Llostyears|onepunchman|s2|10 1080p aac bit web x264
+Lpog42|kakushigoto|s1|1080p audio bd dual hevc opus
+Lsubsplease|isekaiwasmartphonetotomonis2|1-12|1080p
+Lsubsplease|shikkakumonnosaikyoukenja|1-12|1080p v2
+`,
+  "51": `
+Barmx|gochuumonwausagidesuka|1-12|1080p bd flac x264
+Bcbt|akisorayumenonaka|0-2|1920x1080 bdrip flac x264
+Bcrucible|seiren|s1|0 1080p 264 bluray flac2 h remux
+Bdrag|kumamikospecials|1-2|10 1080p bd bit flac x264
+Bgetittwisted|ganbaredoukichan|s1|1080p bd hevc opus
+Bhchcsen|activeraid|s1|1080p 8 avc bd bit flac remux
+Bhchcsen|activeraid|s2|1080p 8 avc bd bit flac remux
+Bheadpatter|ebiten|s1|0 1080p avc bluray flac2 remux
+Bkawatare|taktopdestiny|s1|0 1080p bluray flac2 x265
+Blys1th3a|tamakomarket|s1|0 1080p 265 bluray h opus2
+Bmoxie|jashinchandropkick|s3|0 1080p 2 bd flac remux
+Bsekkon|shuumatsunoharem|1-11|1080p bdrip flac hi10p
+Ldrag|hisonetomasotan|1-12|10 1080p bd bit flac x265
+Ldrag|witchcraftworks|1-12|10 1080p bd bit flac x264
+Lheadpatter|dearbrother|s1|0 1080p bluray opus2 x264
+Lheadpatter|whitealbum2|s1|0 1080p bluray opus2 x265
+Lkaizoku|jujutsukaisen|48-59|1080p 3 eac hevc v2 web
+Llulu|aldnoahzero|1-12|1080p audio bd dual flac hi10
+Lo7|kamisamaninattahi|1-12|10 1080p bd bit flac x265
+Losiris|sonnyboy|s1|0 1080p aac2 bdrip ma10p v2 x265
+Lpiratess|kaizokuoujo|1-12|10 1080p bd bit flac x264
+Lscp2223|koitouso|1-12|1080p 10bit blu flac h265 ray
+Ltrollorange|hellgirl|s4|0 1080p aac2 cr dl web x264
+`,
+  "52": `
+Balien|nanbaka|s1|1 1080p 5 avc blu hd ray remux true
+Bcrucible|lovelab|s1|0 1080p 264 bluray flac2 h remux
+Bdrag|denpatekinakanojo|1-2|10 1080p bd bit flac x264
+Bgetittwisted|gamers|s1|1080p audio bd dual hevc opus
+Bhalotop|thisartclubhasaproblem|s1|1080p bd hevc opus
+Bheadpatter|uzamaid|s1|0 1080p avc bluray flac2 remux
+Bhinna|goldenkamuy|s3|1 1080p 264 5 bd h remux truehd
+Bkawatare|flowerandasura|s1|0 1080p bluray flac2 x265
+Blazymux|tsuredurechildren|1-12|1080p bd flac main10p
+Bmehul|tearmoonempire|s1|0 1080p cr dl opus2 web x264
+Bmoxie|imgladicouldkeeprunning|s1|1080p bd flac remux
+Bwashed|karakaijouzunotakagisan|s1|1080p bd hevc opus
+Bworhaz|chivalryofafailedknight|s1|1080p bd flac hevc
+Bzoombie|zom100bucketlistofthedead|1-12|1080p bd flac
+Lac|kamisamakisss2|1-12|1080p audio bd dual flac hi10
+Lerairaws|romantickiller|1-12|1080p multiple subtitle
+Lgyuunyuu|activeraids2|1-12|10 1080p bd bit flac hevc
+Lheadpatter|ebiten|s1|0 1080p 10bit bluray opus2 x264
+Lheadpatter|redoofhealer|s1|0 1080p bluray opus2 x265
+Llgh|bleach|s17|0 1080p 2 audio bluray dual opus x264
+Llulu|aldnoahzero|13-24|1080p audio bd dual flac hi10
+Lnetaro|myisekailife|s1|1080p audio bd dual hi10 opus
+Lparis|blackrockshooter|1-8|10 1080p bd bit flac x264
+Lpog42|taktopdestiny|s1|1080p audio bd dual hevc opus
+Lscp2223|clockworkplanet|1-12|1080p blu flac h264 ray
+Lt9|jiisanbaasanwakagaeru|1-11|1080p avc bdremux flac
+Ltrollorange|fairytail|s8|0 1080p aac2 cr dl web x264
+Ltsundere|hellsing|1-13|10bit 768x576 ac3 dvdrip h264
+Lyurasuka|ahogirl|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "53": `
+Bcbt|touhaidensetsuakagi|1-26|3 948x716 ac dvdrip x264
+Bhchcsen|afterwargundamx|s1|1080p avc bd flac remux v2
+Bheadpatter|highcard|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|highcard|s2|0 1080p avc bluray flac2 remux
+Bheadpatter|kissxsis|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|smartsan|s1|0 1080p avc bluray flac2 remux
+Bkawatare|apocalypsehotel|s1|0 1080p bluray flac2 x265
+Bkillua|deathparade|s1|0 1080p 2 avc bluray flac remux
+Bmehul|flowersofevil|s1|0 1080p avc bluray flac2 remux
+Bnetaro|deliciousindungeon|s1|1080p audio bd dual hevc
+Bpmr|aldnoahzero|s1|1080p audio avc bd dual flac remux
+Bsam|mahoutsukainoyomehoshimatsuhito|1-3|1080p bd flac
+Bscp2223|handshakers|1-12|1080p 10bit aac blu h264 ray
+Byurasuka|foodforthesoul|s1|0 1080p 2 bluray opus x265
+Bzerobuild|attackontitan|s2|0 1080p 2 bluray opus x265
+Ldrag|hellokiniromosaic|1-12|10 1080p bd bit flac x265
+Ldrag|moyashimonreturns|1-11|10 1080p bd bit flac x264
+Leldon|amazingstranger|s1|0 1080p 264 aac2 cr dl h web
+Lerairaws|wixossdivaalive|1-12|1080p multiple subtitle
+Lfle|sololeveling|s2|1080p 264 3 ac audio dual e h web
+Lheadpatter|toocutecrisis|s1|0 1080p bluray opus2 x265
+Llostyears|bungostraydogs|s4|1080p 3 aac ac e hi10 web
+Llostyears|othersidepicnic|s1|10 1080p aac bd bit x264
+Lnekotan|theedenofgrisaia|s1|10 1080p bd bit opus x264
+Lnekotan|tokyomagnitude80|s1|10 1080p bd bit opus x264
+Lp9yuki|kazegatsuyokufuiteiru|1-23|1080p bd flac hi10p
+Lscp2223|killmebaby|1-13|1080p 10bit blu flac h265 ray
+Lsubsplease|theidolmstercinderellagirlsu149|1-12|1080p
+Ltrollorange|starsalign|s1|0 1080p aac2 cr dl web x264
+Lyurasuka|momokuri|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "54": `
+Bchaos|haiyorenyarukosan|1-12|10 1080p bd bit flac x264
+Bejf|honeyandcloverii|1-12|576p ac3 audio dual dvd flac
+Berairaws|yakunaramugcupmo|1-12|1080p multiple subtitle
+Bflugel|burnthewitch|s1|0 1080p 2 avc bluray flac remux
+Bflugel|madeinabyss|s1|0 1080p bluray opus2 repack x265
+Bgetittwisted|fireforce|s1|1080p audio avc bd dual opus
+Bhchcsen|assassinationclassroom|s1|1080p 2xopus bd x265
+Bhchcsen|assassinationclassroom|s2|1080p 2xopus bd x265
+Bhchcsen|justbecause|s1|1080p 2xflac audio bd dual x264
+Bhchcsen|sdgundamworldheroes|s1|1080p avc bd flac remux
+Bheadpatter|beatless|s1|0 1080p bluray flac2 remux x264
+Bheadpatter|yowamushipedal|s4|0 1080p bluray opus2 x264
+Bhinna|goldenkamuy|s1|1 1080p 5 avc bluray remux truehd
+Bnekotan|kiniromosaic|s1|1080p 8 bd bit flac remux x264
+Bpog42|sunoharasounokanrininsan|1-12|1080p bd flac x265
+Byurasuka|mono|s1|0 1080p 2 audio bluray dual opus x265
+Byuri|nananasburiedtreasure|s1|1080p 10bit bd flac x264
+Lcappybara|chihayafuru|s2|1080p audio bd dual flac hi10
+Ldatte13|roboticsnotes|s1|1080p audio bd dual flac hi10
+Ldrag|ooyasanwashishunki|1-12|10 1080p bd bit flac x264
+Lgetittwisted|tachibanakantriangle|s1|1080p avc bd opus
+Lheadpatter|thewingsofrean|s1|1 1080p bluray opus5 x264
+Lkgolve|strawberrypanic|1-26|10bit 720x480 ac3 dvd x264
+Lmottoj|ballroomeyoukoso|1-24|1920x1080 bdrip flac hevc
+Lmugi|afterlost|s1|0 1080p audio bluray dual flac2 x264
+Lmugi|remonster|s1|0 1080p audio bluray dual flac2 x265
+Lnekotan|bungostraydogswan|s1|10 1080p bd bit opus x265
+Lnekotan|thefruitofgrisaia|s1|10 1080p bd bit opus x264
+Lpi13|bladesoftheguardians2023|s1|1080p av1 bluray opus
+Ltsundere|truetears|1-13|10bit 1280x720 bdrip flac h264
+Ludf|tokyoghoul|1-12|1080p audio bdrip dual flacx2 x264
+Lyurasuka|apocalypsehotel|s1|0 1080p 2 bluray opus x265
+`,
+  "55": `
+Babdex|talentlessnana|s1|0 1080p 2 avc bluray flac remux
+Bhchcsen|visionofescaflowne|s1|1080p 3xflac avc bd remux
+Bheadpatter|kemonozume|s1|0 1080p 264 amzn ddp2 dl h web
+Bkikuri|sousounofrieren2ndseason|1-10|1080p bd hevc opus
+Bkoala|girlishnumber|s1|0 1080p 2 avc blu flac ray remux
+Bkoala|revuestarlight|s1|0 1080p 2 avc bluray flac remux
+Bkoala|soundofthesky|s1|0 1080p 2 avc blu flac ray remux
+Blostyears|worldtrigger|s2|10 1080p aac bd bit flac x265
+Bmetal|kiminoirumachiova|1-2|1080p ac3 amzn avc dl e web
+Bp9|mobilepolicepatlaborearlydays|1-7|1080p bd flac hevc
+Bpmr|sentencedtobeahero|s1|1080p audio bd dual opus x265
+Byolerejiju|muromisan|s1|0 1080p 2 avc bluray flac remux
+Ldrag|sasamisanganbaranai|1-12|10 1080p bd bit flac x264
+Lerairaws|otonanobouguyasan|1-12|1080p multiple subtitle
+Lfle|witchhatatelier|s1|1080p 3 ac audio dual e hevc web
+Lheadpatter|18if|s1|0 1080p audio bluray dual opus2 x264
+Lheadpatter|afterwargundamx|s1|0 1080p bluray opus2 x264
+Lheadpatter|highspeedetoile|s1|0 1080p bluray opus2 x265
+Lmegukamux|magiarecord|s1|10 1080p bit blu opus ray x264
+Lscy|yamadakunandthesevenwitches|1-12|1080p bd flac hi10
+Ltsundere|zeronotsukaimaf|1-12|1920x1080 bdrip flac h264
+Ludf|welcometothenhk|s1|720p audio dual dvdrip opus x264
+Lvaryg|starwarsvisions|s1|1 2160p 265 ddp5 dl dsnp h web
+Lyurasuka|areyoulost|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "56": `
+Barg0|pluto|s1|1 1080p 265 audio ddp5 dl dual dv h nf web
+Bhchcsen|blueexorcist|s5|1080p 8 avc bd bit flac remux v2
+Bhchcsen|bnabrandnewanimal|s1|1080p aac avc bd flac remux
+Bhchcsen|ssssdynazenon|s1|1080p 3xflac audio bd dual x265
+Bheadpatter|cleopatradc|s1|0 1080p avc bluray flac2 remux
+Bkawatare|takopisoriginalsin|s1|0 1080p bluray flac2 x265
+Bnekokbaraka|overlordiipleplepleiades2|1-13|1080p bd flac
+Bntrx|callofthenight|s1|0 1080p 2 audio bd dual opus x265
+Bntrx|clevatess|s2|0 1080p 2 audio avc bd dual flac remux
+Bsam|mobilesuitgundamtheorigin|1-6|1 1080p 5 bd dts hd ma
+Bsekkon|arknightsreimeizensou|1-8|1920x816 bd dts hd hevc
+Bt9|rolloveranddie|s1|1080p audio avc bdremux dual hybrid
+Bwse|koikaze|1-13|10bit 478p ac3 audio dual dvd flac x264
+Leldon|cleanfreakaoyamakun|s1|0 1080p aac2 cr dl web x264
+Lerairaws|shuumatsunowalkure|1-12|1080p multiple subtitle
+Lgetittwisted|penguindrum|s1|1080p audio avc bd dual opus
+Lheadpatter|blackjack2004|s1|0 10bit 2 576p dvd flac x264
+Lheadpatter|daybreakillusion|s1|0 1080p bluray opus2 x265
+Lheadpatter|thepriceofsmiles|s1|0 1080p bluray opus2 x264
+Llostyears|therisingoftheshieldhero|s3|1080p aac web x264
+Lscy|kabanerioftheironfortress|1-12|1080p bd flac hi10 v3
+Ludf|tokyoghoulre|1-12|1080p audio bdrip dual flacx2 x264
+Lyurasuka|pseudoharem|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "57": `
+Bfbi|ergoproxy|s1|1080p 264 audio dual h jpbd remux truehd
+Bfle|kokoroconnect|s1|0 1080p audio bluray dual opus2 x265
+Bgetittwisted|penguindrum|s1|1080p audio bd dual hevc opus
+Bheadpatter|nyankodays|s1|0 1080p bluray opus2 repack x265
+Bkawatare|cyberpunkedgerunners|s1|1 1080p 5 bluray dd x265
+Bkekku|fairytail100yearquest|s1|0 1080p 2 avc remux truehd
+Bkoala|myhappymarriage|s1|0 1080p 2 avc blu flac ray remux
+Bkoala|mylittlemonster|s1|0 1080p 2 avc blu flac ray remux
+Blazyremux|recordofgrancrestwar|s1|1080p bluray h264 remux
+Blys1th3a|amagibrilliantpark|s1|0 1080p 265 bluray h opus2
+Bmoxie|corpsepartytorturedsouls|s1|0 1080p 2 bd flac remux
+Bnekotan|asthemoonsobeautiful|s1|10 1080p bd bit opus x265
+Bpmr|pleaseputthemontakaminesan|s1|1080p avc bd flac remux
+Bpoggees|mierukochan|s1|1080p audio avc bd dual flac remux
+Bstarbez|intheclearmoonlitdusk|s1|1080p aac audio dual web
+Btinyivy|monster|s1|960x720 ac3 audio dual dvdrip r2j x264
+Byolerejiju|ranma122024|s1|0 1080p 2 avc bluray flac remux
+Byolerejiju|ranma122024|s2|0 1080p 2 avc bluray flac remux
+Byurasuka|lazarus|s1|0 1080p 2 audio bluray dual opus x265
+Lac|ariathescarletammo|1-13|1080p audio bd dual flac hi10p
+Lemphatic|realgirl|s1|0 1080p audio bluray dual opus2 x264
+Lerairaws|sdgundamworldheroes|1-24|1080p multiple subtitle
+Lgetittwisted|kemonojihen|s1|1080p audio bd dual hevc opus
+Lheadpatter|peachboyriverside|s1|0 1080p bluray opus2 x265
+Lheadpatter|sengokucollection|s1|0 1080p bluray opus2 x265
+Lkametsu|tanakakunisalwayslistless|1-12|1080p bd flac hi10
+Llostyears|kumakumakumabear|1-12|10 1080p aac bit web x264
+Llostyears|magicalgirlraisingproject|1-12|720p aac bd hi10
+Llulu|freezingvibration|1-12|1080p audio bd dual flac x264
+Lmkscy|blueexorsistkyotosaga|1-12|1080p audio bd dual hi10
+Lscp2223|sanzokunomusumeronja|1-26|1080p blu flac h264 ray
+Ltrollorange|anonymousnoise|s1|0 1080p aac2 cr dl web x264
+`,
+  "58": `
+Bcaitsidhe|bokunokokoronoyabaiyatsu|1-12|1080p bd hevc opus
+Bdrag|komorisanwakotowarenai|1-12|10 1080p bd bit flac x264
+Bgetittwisted|akibamaidwar|s1|1080p audio bd dual hevc opus
+Bhchcsen|mobilesuitvictorygundam|s1|1080p avc bd flac remux
+Bhchcsen|thereflection|s1|1080p 8 ac3 avc bd bit flac remux
+Bheadpatter|aceofthediamond|s3|0 1080p 264 aac2 cr dl h web
+Bheadpatter|newsaga|s1|0 1080p audio bluray dual opus2 x265
+Bkawatare|asthemoonsobeautiful|s1|0 1080p bluray flac2 x265
+Blgh|bleach|s17|0 1080p 264 audio bluray dual flac2 h remux
+Blgh|gangsta|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bmehul|gurrenlagann|s1|0 1080p audio bluray dual opus2 x265
+Bmugi|juuoumujinnofafnir|s1|0 1080p 2 avc bluray flac remux
+Bnekotan|tokyomagnitude80|s1|1080p 8 bd bit flac remux x264
+Bnoice|masougakuenhxhspecials|1-6|10 1080p bd bit flac x264
+Bsekkon|granbluefantasytheanimation|1-12|1080p bd flac hevc
+Buba|acoupleofcuckoos|s1|1080p audio avc bd dual flac remux
+Budf|clannadafterstory2008|s2|0 1080p 2 bluray opus v2 x265
+Byurasuka|oshinoko|s3|0 1080p 2 audio bluray dual opus x265
+Lanozu|journalwithwitch2026|s1|0 1080p 264 cr ddp2 dl h web
+Lblackrose|richgirlcaretaker|s1|10 1080p 3 bit eac hevc web
+Lchihiro|undeadgirlmurderfarce|1-13|1080p blu flac hevc ray
+Ldawn|loghorizonentakuhoukai|1-12|10 1080p bd bit flac x265
+Ldrag|kyoukaisenjounohorizon|1-13|10 1080p bd bit flac x264
+Ldrag|toarumajutsunoindexiii|1-26|10 1080p bd bit flac x265
+Lerairaws|goldenkamuy4thseason|1-13|1080p multiple subtitle
+Lheadpatter|monstergirldoctor|s1|0 1080p 2 bluray flac x265
+Lnh|therisingoftheshieldhero|1-25|10 1080p bd bit flac x264
+Lstarlight|twilightoutoffocus|s1|0 1080p 2 bluray flac x265
+Lyurasuka|oshinoko|s2|0 1080p 2 audio bluray dual opus x265
+`,
+  "59": `
+Banozu|dropkickonmydevil2018|s1|0 1080p 2 aac cr dl h264 web
+Bblackrose|elfenlied|s1|0 1080p audio bluray dual opus2 x265
+Bblackrose|mobpsycho100|s2|1080p audio bluray dual opus x265
+Bcrucible|playitcoolguys|s1|0 1080p 264 bluray flac2 h remux
+Bcrucible|tokyorevengers|s3|0 1080p 264 bluray flac2 h remux
+Bcytox|hellsparadise2023|s2|0 1080p cr ddp2 dual webrip x265
+Berairaws|kanojomokanojoseason2|1-12|1080p multiple subtitle
+Bhalfbaked|androidkikaidertheanimation|s1|3 480p ac dvd hevc
+Bheadpatter|myonehitkillsister|s1|0 1080p 2 bluray opus x265
+Bheadpatter|omamorihimari|s1|0 1080p 10bit bluray opus2 x264
+Bheadpatter|strawberry100|s1|0 1080p 10bit bluray opus2 x264
+Bheadpatter|tokyomewmewnew|s1|0 1080p avc bluray flac2 remux
+Bkinomoto|cardcaptorsakura|1-70|1080p aac audio bd dual flac
+Bmehul|flipflappers|s1|0 1080p audio blu dual opus2 ray x265
+Bmugi|bladesoftheguardians|s1|0 1080p avc bluray flac2 remux
+Bnan0|catchmeattheballpark|s1|0 1080p avc bluray flac2 remux
+Bnekotan|thefruitofgrisaia|s1|1080p 8 bd bit flac remux x264
+Bpmr|yuukiyuunaisahero|s1|1080p audio avc bd dual flac remux
+Brain|theshiunjifamilychildren|s1|0 1080p 2 bluray flac x265
+Brai|saikikusuonopsinankanketsuhen|1-2|1080p 3 ac e web x264
+Bscoped|fistofthenorthstar|1-109|720x540 ac3 bd jpn sub x264
+Bscoped|fistofthenorthstar|1-152|720x540 ac3 bd jpn sub x264
+Byurasuka|datealive|s3|1 1080p 5 audio bluray dual opus x265
+Byurasuka|inspectre|s2|0 1080p 2 audio bluray dual opus x265
+Bzerobuild|demonlordretry|s1|0 1080p 2 avc bluray flac remux
+Bzerobuild|hanebado|s1|0 1080p 2 audio bluray dual opus x265
+L501st|strikewitchesroadtoberlin|s3|1080p 10bit bd flac x264
+Lac|ariathescarletammoaa|1-12|1080p audio bd dual flac hi10p
+Lbkc|hashiritsuzuketeyokattatte|1-4|1920x1080 aac bdrip x264
+Lbluraydesuyo|garovanishingline|1-12|10bit 1920x1080 bd flac
+Lbluraydesuyo|garovanishingline|1-24|10bit 1920x1080 bd flac
+Lchihiro|reborntomastertheblade|1-12|1080p blu flac hevc ray
+Ldeanzel|thefamiliarofzero|1-13|720p audio bd dual flac hevc
+Ldrag|rokudenashimajutsukoushitoakashicrecords|1-12|1080p bd
+Lerairaws|kenganashura2ndseason|1-12|1080p multiple subtitle
+Lerairaws|otonanobouguyasanrimen|1-3|1080p multiple subtitle
+Lgetittwisted|sabagebusurvivalgameclub|s1|1080p bd hevc opus
+Lheadpatter|toloveru|s2|0 1080p audio bluray dual opus2 x264
+Lheadpatter|viralhit|s1|0 1080p audio bluray dual opus2 x264
+Lheadpatter|weneverlearnbokuben|s1|0 1080p bluray opus2 x265
+Lheadpatter|weneverlearnbokuben|s2|0 1080p bluray opus2 x265
+Ludf|heavensmemopad|s1|1080p audio bdrip dual flacx2 v4 x264
+Lyuki|itsudattebokuranokoiwa10cmdatta|1-6|1080p bd flac hi10
+Lyurasuka|datealive|s5|0 1080p 2 audio bluray dual opus x265
+`,
+  "60": `
+Banozu|blacksummoner2022|s1|0 1080p 264 cr ddp2 dl dual h web
+Bblackrose|dfrag|s1|1080p 8 audio bd bit dual flac remux x264
+Bgetittwisted|tachibanakantriangle|s1|1080p avc bd flac remux
+Bheadpatter|armoredtroopervotoms|s2|0 1080p bluray opus2 x264
+Bheadpatter|highspeedetoile|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|kiznaiver|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|oneweekfriends|s1|0 1080p 2 avc bluray flac remux
+Bheadpatter|toocutecrisis|s1|0 1080p 264 bluray flac2 h remux
+Bjohntitor|dagashikashi2016|s1|0 1080p bluray hi10 opus2 x264
+Blys1th3a|beyondtheboundary2013|s1|0 1080p 265 bluray h opus2
+Bnekotan|kiminitodokefrommetoyou|s1|10 1080p bd bit opus x264
+Bnekotan|kiminitodokefrommetoyou|s2|10 1080p bd bit opus x264
+Bnekotan|waitinginthesummer|s1|1080p 8 bd bit flac remux x264
+Bnetaro|saiunkokumonogatari|s1|0 1080p 264 amzn ddp2 dl h web
+Bnetaro|saiunkokumonogatari|s2|0 1080p 264 amzn ddp2 dl h web
+Byurasuka|badgirl|s1|0 1080p 2 audio bluray dual opus v2 x265
+Byurasuka|spyxfamily|s2|1 1080p 5 audio bluray dual opus x265
+Byurasuka|spyxfamily|s3|0 1080p 2 audio bluray dual opus x265
+Byurasuka|zatsutabithatsjourney|s1|0 1080p 2 bluray opus x265
+Bzerobuild|remonster|s1|0 1080p 2 audio bluray dual opus x265
+Lanozu|shuffle2005|s1|0 264 480p aac2 cr dl dual h repack web
+Lav1ary|sengokuyoukoyonaoshikyoudaihen|1-13|1080p av1 bd opus
+Lbluraydesuyo|garovanishingline|13-24|10bit 1920x1080 bd flac
+Ldragsterps|backstreetgirlsgokudols|s1|1080p audio multi subs
+Ldrag|kyoukaisenjounohorizonii|1-13|10 1080p bd bit flac x264
+Lerairaws|bokuranoameiroprotocol|1-12|1080p multiple subtitle
+Lerairaws|bthebeginningsuccession|1-6|1080p multiple subtitle
+Lgetittwisted|mskoizumilovesramennoodles|s1|1080p avc bd opus
+Lghs|tenpuruspecials|1-2|1080p aac audio bdrip dual flac hevc
+Lheadpatter|arifureta|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|arifureta|s2|0 1080p audio bluray dual opus2 x265
+Lheadpatter|arifureta|s3|0 1080p audio bluray dual opus2 x265
+Lheadpatter|armoredtroopervotoms|s3|0 1080p bluray opus2 x264
+Lheadpatter|armoredtroopervotoms|s4|0 1080p bluray opus2 x264
+Lheadpatter|asmissbeelzebublikes|s1|0 1080p bluray opus2 x264
+Lheadpatter|boardingschooljuliet|s1|0 1080p bluray opus2 x265
+Lheadpatter|catchmeattheballpark|s1|0 1080p bluray opus2 x264
+Lheadpatter|clevatess|s2|0 1080p audio bluray dual opus2 x265
+Lheadpatter|girlishnumber|s1|0 1080p bluray opus2 repack x265
+Lheadpatter|tokyomewmewnew|s1|0 1080p 10bit bluray opus2 x264
+Lheadpatter|yourforma|s1|0 1080p audio bluray dual opus2 x265
+Lkametsu|princessprincipalpicturedrama|1-6|1080p bd flac hi10
+Ludf|girlslasttour|1-12|1080p audio bdrip dual flacx2 v5 x265
+`,
+  "61": `
+Beldon|aochancantstudy|s1|0 1080p 2 avc bluray dts hd ma remux
+Berairaws|quanzhigaoshou|1-12|1080p aac avc cr dl multisub web
+Bhchcsen|aicoincarnation|s1|1080p 8 avc bd bit eac3 flac remux
+Bhchcsen|brainpowerd|s1|1080p ac3 audio avc bd dual flac remux
+Bheadpatter|bananafish|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|daybreakillusion|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|gurazenimoneypitch|s1|0 1080p 264 aac2 cr dl h web
+Bheadpatter|gurazenimoneypitch|s2|0 1080p 264 aac2 cr dl h web
+Bheadpatter|schoollive|s1|0 1080p audio bluray dual opus2 x265
+Brain|iwakakerusportclimbinggirls|s1|0 1080p bluray flac2 x265
+Brudy|kakeguruitwin|s1|1 1080p 264 audio ddp5 dl dual h nf web
+Bshiggy|myteenromanticcomedysnafu|s3|1920x1080 bdrip flac hevc
+Bsneedolympics|littlewitchacademia|s1|1080p audio bd dual hevc
+Bsylvar|medalist|s2|0 1080p 2 audio avc bluray dual flac remux
+Byolerejiju|bubblegumcrisis|s1|0 1080p 2 avc bluray flac remux
+Lheadpatter|armorhuntermellowlink|s1|0 1080p bluray opus2 x264
+Llostyears|natsumesbookoffriends|s4|1080p aac bdrip flac hi10p
+Lmetal|gundambuildfighters|s1|1080p audio bdrip dual hevc opus
+Lyurasuka|mayonakapunch|s1|0 10 1080p bit bluray flac2 v2 x265
+`,
+  "62": `
+Bcommsei|jinruiwasuitaishimashita|1-12|1080p bd flac hi10p x264
+Bcrucible|goodbyedragonlife|s1|0 1080p 264 bluray flac2 h remux
+Bcrucible|gosick|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bflugel|kaguyasamawakokurasetai|s1|1080p audio bd hevc multi v2
+Bhchcsen|mobilesuitgundam00|s1|1080p 8 avc bd bit flac remux v2
+Bhchcsen|mobilesuitgundam00|s2|1080p 8 avc bd bit flac remux v2
+Bhchcsen|thepromisedneverland|s2|1080p 8 bd bit flac remux x264
+Bhchcsen|thewingsofrean|s1|1080p 8 avc bd bit flac remux truehd
+Bheadpatter|guiltycrown|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|kagekishojo|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|sakuraquest|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|sengokucollection|s1|0 1080p avc bluray flac2 remux
+Bmehul|linkclick|s1|0 1080p 2 audio avc blu dual flac ray remux
+Bsmol|mamahahanotsuregogamotokanodatta|s1|1080p bd hevc opus v2
+Bsylvar|callofthenight|s2|0 1080p 2 audio bluray dual opus x265
+Lc3ntric|myheroacademia|s6|0 1080p 264 cr ddp2 dl h repack2 web
+Ldrag|kouyanokotobukihikoutai|1-12|10 1080p bd bit flac v2 x264
+Lerairaws|backstreetgirlsgokudolls|1-10|1080p multiple subtitle
+Lgetittwisted|magicalsempai|s1|1080p aac audio avc bd dual opus
+Lheadpatter|braveexpressmightgaine|s1|0 1080p bluray opus2 x264
+Lheadpatter|dfrag|s1|0 1080p 10bit audio bluray dual opus2 x264
+Lheadpatter|goldenkamuy|s1|0 1080p audio bluray dual opus2 x264
+Lheadpatter|goldenkamuy|s2|0 1080p audio bluray dual opus2 x264
+Lheadpatter|lostorageincitedwixoss|s1|0 1080p bluray opus2 x264
+Lheadpatter|thebraveoflegenddagarn|s1|0 1080p bluray opus2 x264
+Lhorriblesubs|rikeigakoiniochitanodeshoumeishitemita|1-12|1080p
+Llulu|goblinslayer|1-12|1920x1080 audio bdrip dual flac hevc v2
+Ltrollorange|isekaicheatmagician|s1|0 1080p aac2 cr dl web x264
+Lyurasuka|grandbluedreaming|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "63": `
+Bcrucible|oshinoko|s2|0 1080p audio bluray dual flac2 h264 remux
+Berairaws|yakunaramugcupmonibangama|1-12|1080p multiple subtitle
+Bgetittwisted|taktopdestiny|s1|1080p aac audio bd dual hevc opus
+Bhchcsen|braveexpressmightgaine|s1|1080p 8 avc bd bit flac remux
+Bheadpatter|amagamiss|s2|0 1080p 10bits bluray opus2 repack x264
+Bzerobuild|infinitedendrogram|s1|0 1080p 2 avc bluray flac remux
+Ldragonreleases|bento|1-12|10 1080p 2011 audio bdrip bit dual hd
+Lheadpatter|akudamadrive|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|blueexorcist|s5|0 1080p audio bluray dual opus2 x264
+Lnekotan|detectivesthesedaysarecrazy|s1|1080p 8 bd bit opus x264
+Lyurasuka|hensuki|s1|1 10 1080p audio bit bluray dual flac5 x265
+Lyurasuka|mywifehasnoemotion|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "64": `
+Bbussyremux|uramichioniisan|s1|1080p audio avc bd dual flac remux
+Bcrucible|bluelock|s2|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|dandadan|s2|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|foodwars|s2|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|tokyoesp|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bfle|theapothecarydiaries|s2|1080p 264 audio bd dual flac h remux
+Bheadpatter|animedetrainingex|s1|0 1080p bluray opus2 repack x265
+Bheadpatter|copcraft|s1|0 1080p audio avc bluray dual flac2 remux
+Bhumble|baki2018|s2|0 1080p 2 264 audio bluray flac h multi remux
+Bmugi|remain|s1|0 1080p 2 audio avc bluray dual flac remux repack
+Bnan0|mazingereditionztheimpact|s1|0 1080p avc bluray flac2 remux
+Bstafer|ourdatingstory|s1|0 1080p 2 avc bluray flac remux repack3
+Bsylvar|windbreaker|s2|0 1080p 2 audio avc bluray dual flac remux
+Byurasuka|tistimefortortureprincess|s2|0 1080p 2 bluray opus x265
+Lcrappysubs|sparksoftomorrow|s1|1080p 264 aac audio dual h nf web
+Ldragonreleases|qualideacode|1-12|10 1080p 2016 bdrip bit hd hevc
+Ldrag|owaranaiseraphnagoyakessenhen|1-4|10 1080p bd bit flac x264
+Lheadpatter|dungeonpeople|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|ultramarinemagmell|s1|0 1080p 10bit bluray opus2 x264
+Lyurasuka|365daystothewedding|s1|0 10 1080p bit bluray flac2 x265
+Lyurasuka|callofthenight|s2|0 1080p 2 audio bluray dual opus x265
+Lyurasuka|overlord|s4|1 10 1080p audio bit bluray dual flac5 x265
+Lyurasuka|tistimefortortureprincess|s1|0 1080p 2 bluray opus x265
+`,
+  "65": `
+Bcrucible|idinvaded|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|unnamedmemory|s2|0 1080p 264 bluray flac2 h remux repack
+Bgetittwisted|flowerandasura|s1|1080p audio bd dual eac3 hevc opus
+Bhchcsen|gundambuilddivers|s1|1080p 2xflac audio avc bd dual remux
+Bhchcsen|harukanareceive|s1|1080p 8 avc bd bit f flac remux truehd
+Bhchcsen|sdgundamworldsangokusoketsuden|s1|1080p avc bd flac remux
+Bhchcsen|shamanking2021|s1|1080p audio avc bd dual eac3 flac remux
+Bheadpatter|asmissbeelzebublikes|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|rosariovampire|s2|0 1080p audio bluray dual opus2 x264
+Bheadpatter|secretofceruleansand|s1|0 1080p amzn dl flac2 web x264
+Bheadpatter|yourforma|s1|0 1080p audio avc bluray dual flac2 remux
+Blg|fatekaleidlinerprismaillya|s1|1080p audio bd dual flac h264 v3
+Blys1th3a|puellamagimadokamagica2011|s1|0 1080p 265 bluray h opus2
+Bmehul|hakumeiandmikochi|s1|0 1080p 2 audio blu dual opus ray x265
+Bmehul|runwiththewind|s1|0 1080p audio avc bluray dual flac2 remux
+Bnekotan|theyakuzasguidetobabysitting|s1|10 1080p bd bit opus x265
+Bpmr|superbsongofthevalkyriessymphogear|s1|1080p avc bd flac remux
+Bpmr|superbsongofthevalkyriessymphogear|s2|1080p avc bd flac remux
+Bpmr|superbsongofthevalkyriessymphogear|s3|1080p avc bd flac remux
+Bpmr|superbsongofthevalkyriessymphogear|s4|1080p avc bd flac remux
+Bpmr|superbsongofthevalkyriessymphogear|s5|1080p avc bd flac remux
+Bspartanoah|chaoshead|s1|0 1080p audio avc bluray dual flac2 remux
+Bsylvar|landofthelustrous|s1|0 1080p 2 audio bluray dual opus x265
+Ldragonreleases|seitokaiyakuindomo|1-13|10 1080p 2010 bdrip bit hd
+Lerairaws|kamonohashironnokindansuiri|1-13|1080p multiple subtitle
+Lfreehold|bythegraceofthegods|s2|1080p audio bluray dual opus x265
+Liahd|theroyaltutor|s1|10 1080p audio bit blu dual ray truehd x265
+Lsofcjutsubyou|shamanking|1-64|10bit 720p ac3 eng hevc subs webrip
+Ludf|magitheadventuresofsinbad|1-13|1080p audio bdrip dual v2 x265
+Ludf|tokyoghoulre2ndseason|1-12|1080p audio bdrip dual flacx2 x264
+Lyurasuka|loveflops|s1|0 10 1080p audio bit bluray dual flac2 x265
+Lyurasuka|pleaseputthemontakaminesan|s1|0 1080p 2 bluray opus x265
+`,
+  "66": `
+Banozu|bartenderglassofgod2024|s1|0 1080p 264 cr ddp2 dl dual h web
+Bchika|lovethroughaprism|s1|1 1080p 5 audio av1 ddp dl dual hdr web
+Bcrucible|nogunslife|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|princessconnectredive|s1|0 1080p 264 bluray flac2 h remux
+Bhchcsen|bluereflectionray|s1|1080p aac ac3 audio avc dual e v2 web
+Bhchcsen|braveofthelegenddagarn|s1|1080p 8 avc bd bit flac remux v2
+Bheadpatter|beasttamer|s1|0 1080p audio avc bluray dual flac2 remux
+Bheadpatter|cuticledetectiveinaba|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|modernmagicmadesimple|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|rosariovampire|s1|0 1080p 2 audio bluray dual opus x264
+Bheadpatter|sevenmortalsins|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|theqwaserofstigmata|s1|0 1080p bluray opus2 proper x264
+Bheadpatter|valvravetheliberator|s2|0 1080p 10bit bluray opus2 x264
+Blacroix|arakawaunderthebridge|s1|0 1080p 2 264 bluray flac h remux
+Blacroix|arakawaunderthebridge|s2|0 1080p 2 264 bluray flac h remux
+Blulu|monstermusumenoirunichijou|1-12|1080p audio bd dual flac x264
+Bmehul|bthebeginning|s1|1 1080p 5 audio avc blu dual flac ray remux
+Bmehul|bthebeginning|s2|1 1080p 5 audio avc blu dual flac ray remux
+Bmehul|cellsatworkcodeblack|s1|0 1080p audio bluray dual opus2 x265
+Bstye|citytheanimation2025|s1|0 1080p 2 audio bluray dual opus x265
+Bzerobuild|knightsandmagic|s1|0 1080p 2 audio bluray dual opus x265
+Lgskkun|aochancantstudy|1-12|10 810p audio bdrip bit dual flac x264
+Lheadpatter|kiznaiver|s1|0 1080p 10bit audio bluray dual opus2 x264
+Lheadpatter|letthisgrievingsoulretire|s1|0 1080p 2 bluray opus x265
+Lheadpatter|rwbyicequeendom|s1|0 1080p audio bluray dual opus2 x265
+Liahd|myheroacademia|s5|10 1080p audio bit blu dual ray truehd x265
+Lkotengars|kenichithemightiestdisciple|1-50|1080p bd dts hd hi10 ma
+Lsylvar|sentencedtobeahero|s1|0 1080p 2 audio bluray dual hevc opus
+Lyurasuka|heavenlydelusion|s1|0 1080p 2 audio bluray dual opus x265
+Lyurasuka|sweetnessandlightning|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "67": `
+Bbolshevik|stellajogakuinkoutoukac3bu|1-13|10 1080p bd bit flac x264
+Bcrucible|windbreaker|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bdeeveedee|birdythemightydecode|s1|480p ac3 audio dual dvd hevc opus
+Bdeeveedee|birdythemightydecode|s2|480p ac3 audio dual dvd hevc opus
+Bheadpatter|unlimitedpsychicsquad|s1|0 1080p 2 avc bluray flac remux
+Bhumble|prisonschool|s1|0 1080p 2 264 audio bluray dual flac h remux
+Blegion|mobpsycho100|s1|0 1080p 2 audio bluray dual opus repack x265
+Bntrx|shangrilafrontier|s2|0 1080p 2 audio avc bd dual flac remux v2
+Bsylvar|rockisaladysmodesty|s1|0 1080p 2 audio bluray dual opus x265
+Byurasuka|absoluteduo|s1|1 10 1080p audio bit bluray dual flac5 x265
+Byurasuka|seeyoutomorrowatthefoodcourt|s1|0 1080p 2 bluray opus x265
+Bzerobuild|thewatermagician|s1|0 1080p 2 audio bluray dual opus x265
+Lgskkun|omaidensinyoursavageseason|1-12|10 1080p bdrip bit flac x265
+Lheadpatter|iparryeverything|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|killlakill|s1|0 1080p 10bit audio bluray dual opus2 x264
+Lheadpatter|modernmagicmadesimple|s1|0 1080p 10bit bluray opus2 x264
+Lkametsu|planetarianthereverieofalittleplanet|1-5|1080p bd flac hi10
+Llostyears|acertainscientificrailgunt|1-25|10 1080p aac bit web x264
+Lmehul|bthebeginning|s1|1 1080p 5 audio blu dual hi10p opus ray x264
+Lmehul|childrenofthewhales|s1|0 1080p 2 audio blu dual opus ray x265
+Lnekotan|welcometotheoutcastsrestaurant|s1|10 1080p bd bit opus x265
+Lnoyr|gintamaspecialthesemifinal|1-2|10bit 1920x1080 bdrip flac x264
+Lsubsmix|teasingmastertakagisan|s3|1080p aac audio bd dual flac hevc
+Lsylvar|sugarapplefairytale|s1|0 1080p 2 audio bluray dual opus x264
+Lsylvar|sugarapplefairytale|s2|0 1080p 2 audio bluray dual opus x264
+Ltrollorange|danganronpa3theanimation|s2|0 1080p aac2 cr dl web x264
+Lwham|bnabrandnewanimal|s1|10 1080p aac audio bd bits dual flac x265
+Lyuki|kubikiricycleaoirosavanttozaregotozukai|1-8|1080p bd flac hi10
+Lyurasuka|invadersoftherokujouma|s1|0 10 1080p bit bluray flac2 x265
+Lyurasuka|mierukochan|s1|1 10 1080p audio bit bluray dual flac5 x265
+Lyurasuka|sayiloveyou|s1|0 10 1080p audio bit bluray dual flac2 x265
+Lyurasuka|shoshiminhowtobecomeordinary|s2|0 1080p 2 bluray opus x265
+Lyurasuka|withyouandtherain|s1|0 1080p 2 audio bluray dual opus x265
+`,
+  "68": `
+Bbluranium|grimmsnotestheanimation|s1|0 1080p 2 avc bluray flac remux
+Bcrucible|blueexorcist|s4|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|laidbackcamp|s3|0 1080p 264 audio bluray dual flac2 h remux
+Bdoc|bento2011|s1|1 1080p 5 audio avc bluray dual hybrid remux truehd
+Bflugel|combatantswillbedispatched|s1|0 1080p 2 avc bluray flac remux
+Bgetittwisted|magicalsempai|s1|1080p aac audio avc bd dual flac remux
+Bgetittwisted|takopisoriginalsin|s1|1080p aac audio bd dual hevc opus
+Bhchcsen|mobilefighterggundam|s1|1080p 2xflac audio avc bd dual remux
+Bhchcsen|mobilesuitzetagundam|s1|1080p 2xflac audio avc bd dual remux
+Bhchcsen|siriusthejaeger|s1|10 1080p audio bd bit dual eac3 opus x265
+Blacroix|myisekailife|s1|0 1080p 2 264 audio bluray dual flac h remux
+Blys1th3a|lovechunibyoandotherdelusions|s1|0 1080p 265 bluray h opus2
+Bmetal|kiminoirumachitasogarekousaten|1-2|1080p ac3 amzn avc dl e web
+Bnekotan|hajimenoippo|s1|1080p 8 audio bd bit dual flac remux v2 x264
+Bsam|mahoutsukainoyomenishinoshounentoseirannokishi|1-3|1080p bd flac
+Bstarbez|fugoukeijibalanceunlimited|s1|1080p 264 aac audio dual h web
+Lfinal8|isekainoseikishimonogatari|1-13|10 1920x1080 bd bit flac x264
+Lheadpatter|berserkofgluttony|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|cuticledetectiveinaba|s1|0 1080p bluray opus2 repack x265
+Lheadpatter|gundambuilddivers|s1|0 1080p audio bluray dual opus2 x264
+Lheadpatter|tokyoravens|s1|0 1080p 10bit audio bluray dual opus2 x264
+Lredeye|lifelessonswithuramichioniisan|s1|0 1080p aac2 cr dl web x264
+Lsubsplease|youkosojitsuryokushijoushuginokyoushitsues3|1-13|1080p v2
+Lyurasuka|devilmancrybaby|s1|0 1080p 2 audio bluray dual opus v2 x265
+`,
+  "69": `
+Bblackrose|thedangersinmyheart|s2|10 1080p audio bd bit dual hevc opus
+Bblackrose|thefuturediary|s1|1080p 8 audio bd bit dual flac remux x264
+Bcrucible|theoneswithin|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bdoc|bloodc2011|s1|1 1080p 5 audio avc bluray dual hybrid remux truehd
+Bdonotwatch|destinyoftheshrinemaiden|s1|0 2 720p dvdrip flac hi10 x264
+Bgetittwisted|cyberpunkedgerunners|s1|1080p audio bd dual hevc opus v2
+Bheadpatter|adarkrabbithassevenlives|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|chubra|s1|0 10bit 720p audio bluray dual opus2 repack x264
+Bheadpatter|efataleofmelodies|s1|0 1080p 2 audio bluray dual opus x265
+Bheadpatter|efataleofmemories|s1|0 1080p 2 audio bluray dual opus x265
+Bheadpatter|twinangeltwinkleparadise|s1|0 1080p avc bluray flac2 remux
+Bkawatare|theidolmstercinderellagirlsu149|s1|0 1080p bluray flac2 x265
+Bnekotan|detectivesthesedaysarecrazy|s1|1080p 8 bd bit flac remux x264
+Breisun|legendofthegalacticheroesgaiden|s1|0 10 2 720p avc bd bit opus
+Bzerobuild|inthelandofleadale|s1|0 1080p 2 audio bluray dual opus x265
+Lbluraydesuyo|rezerokarahajimerubreaktime|1-11|10bit 1920x1080 bd flac
+Lheadpatter|goldenkamuy|s3|0 1080p audio bluray dual opus2 repack x264
+Lheadpatter|ninathestarrybride|s1|0 1080p audio bluray dual opus2 x264
+Lheadpatter|stardrivertakutooftheradiance|s1|0 1080p bluray opus2 x264
+Lnekotan|thattimeigotreincarnatedasaslime|s3|10 1080p bd bit opus x265
+Lsubsplease|cheatkusushinoslowlifeisekainitsukuroudrugstore|1-12|1080p
+Lyurasuka|cyberpunkedgerunners|s1|1 1080p audio bluray dual opus5 x265
+Lyurasuka|kubowontletmebeinvisible|s1|0 10 1080p bit bluray flac2 x265
+Lyurasuka|mydeerfriendnokotan|s1|0 1080p 2 audio bluray dual opus x265
+Lyurasuka|whenwillayumumakehismove|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "70": `
+Bcrucible|tokyorevengers|s2|0 1080p 264 audio bluray dual flac2 h remux
+Bheadpatter|riorainbowgate|s1|0 1080p audio avc bluray dual flac2 remux
+Bmcballs|fullmetalalchemistbrotherhood|s1|1080p audio bd dual hevc opus
+Bmehul|thedreamingboyisarealist|s1|0 1080p audio bluray dual opus2 x265
+Bnetaro|jellyfishcantswiminthenight|s1|1080p audio bd dual hevc opus v2
+Bpmr|summonedtoanotherworldforasecondtime|s1|1080p avc bd flac remux v2
+Lcytox|theapothecarydiaries2023|s2|0 1080p 2 audio ddp dual webrip x265
+Lfixfontsizecolor|akanesasushoujo|1-12|10 1920x1080 aac bdrip bits x264
+Lheadpatter|burnthewitch|s1|0 1080p audio bluray dual opus2 repack x265
+Lheadpatter|twinangeltwinkleparadise|s1|0 1080p 10bit bluray opus2 x264
+Lyurasuka|aharensanwahakarenai|s2|0 1080p 2 audio bluray dual opus x265
+Lyurasuka|aninjaandanassassinunderoneroof|s1|0 1080p 2 bluray opus x265
+`,
+  "71": `
+Bblackrose|darlinginthefranxx|s1|10 1080p audio bd bit dual hevc opus v3
+Bcrucible|mysteriafriends|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|realgirl|s1|0 1080p 264 audio bluray dual flac2 h remux repack
+Bheadpatter|darkerthanblack|s1|1 10bit 720p audio bluray dual opus5 x264
+Bheadpatter|reincarnatedasasword|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|rwbyicequeendom|s1|0 1080p audio avc bluray dual flac2 remux
+Bkoala|legendofthegalacticheroes1988|s1|0 720p blu opus2 ray repack x264
+Bspartanoah|darkerthanblack|s2|0 1080p audio avc bluray dual flac2 remux
+Lcmr|yatagarasutheravendoesnotchooseitsmaster|s1|1080p aac avc cr dl web
+Lerairaws|100mannoinochinoueniorewatatteiru|1-12|1080p multiple subtitle
+Lheadpatter|mobilesuitgundamwing|s1|0 1080p audio bluray dual opus2 x264
+Lheadpatter|remakeourlife|s1|0 1080p audio bluray dual opus2 repack x265
+Lheadpatter|thefuturediary|s1|0 1080p 10bit audio bluray dual opus2 x264
+Lmald|amekumddoctordetective2025|s1|0 1080p 264 audio ddp2 dl dual h web
+Lsylvar|mayiaskforonefinalthing|s1|0 1080p 2 audio bluray dual hevc opus
+Ltopkek|kemonomichiriseuphataagekemonomichi|s1|1080p aac audio dual x264
+Lwse|omaidensinyoursavageseason|1-12|1080p 10bit audio bd dual flac x265
+Lwse|shoujokagekirevuestarlight|1-12|1080p 10bit audio bd dual flac x265
+Lyurasuka|rentagirlfriend|s2|1 10 1080p audio bit bluray dual flac5 x265
+Lyurasuka|rentagirlfriend|s3|1 10 1080p audio bit bluray dual flac5 x265
+`,
+  "72": `
+Bcrucible|clevatess|s1|0 1080p 264 audio bluray dual flac2 h remux repack
+Bheadpatter|chainedsoldier|s2|0 1080p audio bluray dual opus2 repack x265
+Bheadpatter|iparryeverything|s1|0 1080p audio avc bluray dual flac2 remux
+Bmehul|childrenofthewhales|s1|0 1080p 2 audio avc blu dual flac ray remux
+Bsylvar|highschoolofthedead|s1|0 1080p 2 audio avc bluray dual flac remux
+Bsylvar|sugarapplefairytale|s1|0 1080p 2 audio avc bluray dual flac remux
+Bsylvar|sugarapplefairytale|s2|0 1080p 2 audio avc bluray dual flac remux
+Byurasuka|iwanttoendthislovegame|s1|0 1080p 2 audio bluray dual opus x265
+Lblackrose|darlinginthefranxx|s1|10 1080p 264 audio bd bit dual h opus v2
+Lkikuri|kaguyasamawakokurasetaifirstkisswaowaranai|1-4|1080p bd hevc opus
+Llostyears|petergrillandthephilosopherstime|1-4|10 1080p aac bit web x264
+Llostyears|petergrillandthephilosopherstime|5-8|10 1080p aac bit web x264
+Lyurasuka|asignofaffection|s1|1 10 1080p audio bit bluray dual flac5 x265
+`,
+  "73": `
+Banimorphs|howheavyarethedumbbellsyoulift|s1|1080p audio bd dual opus x264
+Bcrucible|withyouandtherain|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bheadpatter|chainedsoldier|s1|0 1080p audio bluray dual opus2 repack2 x265
+Bheadpatter|mightyspaceminers|s1|0 1080p audio avc bluray dual flac2 remux
+Bstye|aplacefurtherthantheuniverse|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|rezerostartinglifeinanotherworld|s3|0 1080p 2 bluray opus x265
+Lheadpatter|seireigensoukispiritchronicles|s1|1080p audio bluray dual x265
+Llostyears|petergrillandthephilosopherstime|1-12|10 1080p aac bit web x264
+Llostyears|petergrillandthephilosopherstime|9-12|10 1080p aac bit web x264
+Llostyears|thesaintsmagicpowerisomnipotent|s1|10 1080p aac bit v2 web x264
+Lwse|shoujokagekirevuestarlightova|1-3|1080p 10bit audio bd dual flac x265
+Lyurasuka|yuunaandthehauntedhotsprings|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "74": `
+Bcrucible|fenapirateprincess|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|suicidesquadisekai|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bheadpatter|katanamaidenstojinomiko|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|mahoushoujonantemouiidesukara|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|mahoushoujonantemouiidesukara|s2|0 1080p avc bluray flac2 remux
+Bheadpatter|pleasetellmegalkochan|s1|0 1080p 10bit bluray opus2 repack x264
+Bheadpatter|senryugirl|s1|0 1080p 10bit audio bluray dual opus2 repack x264
+Bnan0|anadventurersdailygrindatage29|s1|0 1080p avc bluray dual flac2 remux
+Buba|thattimeigotreincarnatedasaslime|s3|1080p audio avc bd dual flac remux
+Byurasuka|tuneintothemidnightheart|s1|0 1080p 2 audio bluray dual opus x265
+Lheadpatter|imquittingheroing|s1|0 1080p 10bit audio bluray dual opus2 x264
+Ltrollorange|gankutsuouthecountofmontecristo|s1|0 1080p aac2 cr dl web x264
+Lyurasuka|asistersallyouneed|s1|1 10 1080p audio bit bluray dual flac5 x265
+Lyurasuka|youandiarepolaropposites|s1|0 1080p 2 audio bluray dual opus x265
+`,
+  "75": `
+Bcrucible|gushingovermagicalgirls|s1|0 1080p 264 bluray flac2 h remux repack
+Bcrucible|sankareaundyinglove|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|toiletboundhanakokun|s2|0 1080p audio bluray dual flac2 h264 remux
+Bflugel|wanderingwitchthejourneyofelaina|s1|0 1080p bluray opus2 repack x265
+Bheadpatter|hownottosummonademonlord|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|thedawnofthewitch|s1|0 1080p audio bluray dual opus2 repack x265
+Bpoopoo|headhuntedtoanotherworldfromsalarymantobigfour|s1|1080p bd hevc opus
+Bstarbez|tsukimichimoonlitfantasy|s1|1080p 10bit aac audio bd dual flac x265
+Bsubsmix|youaremsservant|s1|0 10 1080p 2 audio bd bit dual hevc opus v2 x265
+Byurasuka|donttoywithmemissnagatoro|s1|0 1080p 2 audio bluray dual opus x265
+Byurasuka|donttoywithmemissnagatoro|s2|0 1080p 2 audio bluray dual opus x265
+Byurasuka|themasterfulcatisdepressedagaintoday|s1|0 1080p 2 bluray opus x265
+Ldragonreleases|freeeternalsummer|1-13|10 1080p 2014 audio bdrip bit dual hd
+Lheadpatter|theshiunjifamilychildren|s1|0 1080p audio bluray dual opus2 x265
+Lpolarwindz|level1demonlordandoneroomhero|1-12|1080p audio bd dual hevc opus
+Lyurasuka|classroomoftheelite|s2|1 10 1080p audio bit bluray dual flac5 x265
+`,
+  "76": `
+Bcrucible|aharensanwahakarenai|s2|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|onceuponawitchsdeath|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|toiletboundhanakokun|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bheadpatter|boogiepopandothers|s1|0 1080p audio bluray dual opus2 repack x264
+Bheadpatter|castletowndandelion|s1|0 1080p 10bit audio bluray dual opus2 x264
+Bmoodisubs|lordofmysteries|s1|0 1440p 264 audio cr ddp2 dl dual h repack2 web
+Bstye|amekumddoctordetective2025|s1|0 1080p audio avc bluray dual flac2 remux
+Ldragonreleases|bokunoheroacademia|1-13|10 1080p 2016 audio bdrip bit dual hd
+Lheadpatter|afterschooldiceclub|s1|0 1080p 10bit audio bluray dual opus2 x264
+Llostyears|berserkthegoldenagearcmemorialedition|s1|10 1080p aac bit web x264
+Lyurasuka|imgettingmarriedtoagirlihateinmyclass|s1|0 1080p 2 bluray opus x265
+Lyurasuka|reincarnatedasasword|s1|0 10 1080p audio bit bluray dual flac2 x265
+`,
+  "77": `
+Banozu|qualityassuranceinanotherworld2024|s1|0 1080p 264 cr ddp2 dl dual h web
+Bcrucible|actorssongsconnection|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bcrucible|toyoureternity|s2|0 1080p 264 audio bluray dual flac2 h remux repack
+Bheadpatter|kingsgametheanimation|s1|0 1080p audio avc bluray dual flac2 remux
+Bmehul|rokkabravesofthesixflowers|s1|0 1080p audio avc bluray dual flac2 remux
+Byurasuka|bottomtiercharactertomozaki|s2|0 1080p 2 audio bluray dual opus x265
+Byurasuka|loveafterworlddomination|s1|1 1080p 5 audio bluray dual opus v2 x265
+Lhchcsen|mobilesuitgundam0080warinthepocket|s1|1080p 2xflac audio bd dual x264
+Lheadpatter|jackofalltradespartyofnone|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|magilumieremagicalgirlsinc|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|phibrainpuzzleofgod|s1|0 1080p audio bluray dual opus2 repack x265
+Lheadpatter|trappedinadatingsim|s1|0 1080p 10bit 2 audio bluray dual opus x264
+Lo7|buddycomplexkanketsuhenanosoranikaerumiraide|1-2|10 1080p bd bit flac x264
+Lyurasuka|mysteriousgirlfriendx|s1|0 10 1080p audio bit bluray dual flac2 x265
+`,
+  "78": `
+Bcrucible|teasingmastertakagisan|s2|0 1080p 264 audio bluray dual flac2 h remux
+Bhalfbaked|campfirecookinginanotherworldwithmyabsurdskill|s1|1080p bd hevc opus
+Bhchcsen|mobilesuitgundam0080warinthepocket|s1|1080p 8 avc bd bit flac remux v2
+Bheadpatter|marikaslovemetermalfunction|s1|0 1080p audio bluray dual opus2 x265
+Byurasuka|heroinesruntheshow|s1|0 10 1080p aac audio bit bluray dual flac2 x265
+Lfoundyears|thewarriorprincessandthebarbaricking|s1|1080p ac3 audio dual e hevc
+Lheadpatter|theunwantedundeadadventurer|s1|0 1080p audio bluray dual opus2 x265
+Lyurasuka|aharenisindecipherable|s1|1 10 1080p audio bit bluray dual flac5 x265
+Lyurasuka|msvampirewholivesinmyneighborhood|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "79": `
+Bfle|serialexperimentslain|s1|0 1080p 264 audio bluray dual flac2 h remux repack
+Bheadpatter|backstreetgirlsgokudols|s1|0 1080p audio avc bluray dual flac2 remux
+Bheadpatter|dropoutidolfruittart|s1|0 1080p audio bluray dual opus2 repack2 x265
+Bheadpatter|hownottosummonademonlord|s2|0 1080p 264 audio cr dl dual h opus2 web
+Bheadpatter|theresnofreakingwayillbeyourloverunless|s1|0 1080p bluray opus2 x265
+Bheadpatter|vampireprincessmiyu1988|s1|0 1080p audio avc bluray dual flac2 remux
+Bkekku|kenichithemightiestdiscipletheattackofdarkness|s1|0 1080p avc flac2 remux
+Byolerejiju|revolutionarygirlutena|s1|1 1080p 10bit audio bluray dual opus5 x264
+Byurasuka|mistresskananisdevilishlyeasy|s1|0 1080p 2 audio bluray dual opus x265
+Lemphatic|seireigensoukispiritchronicles|s2|0 1080p audio bluray dual opus2 x265
+Lheadpatter|kingsgametheanimation|s1|0 1080p audio bluray dual opus2 repack x264
+Lheadpatter|welcometodemonschoolirumakun|s3|0 1080p audio bluray dual opus2 x264
+Lyurasuka|uzakichanwantstohangout|s2|1 10 1080p audio bit bluray dual flac5 x265
+`,
+  "80": `
+Bcrucible|myheroacademiavigilantes|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bdisabled|codegeasslelouchoftherebellion|s1|1 1080p 264 bluray dual flac5 h remux
+Bmehul|theheroiclegendofarslan2015|s1|0 1080p 2 audio avc blu dual flac ray remux
+Bnan0|thewarriorprincessandthebarbaricking|s1|0 1080p avc bluray dual flac2 remux
+Bstye|secretsofthesilentwitch2025|s1|0 1080p 2 audio bluray dual opus repack x265
+Byurasuka|theangelnextdoorspoilsmerotten|s2|0 1080p 2 audio bluray dual opus x265
+Lerairaws|100mannoinochinoueniorewatatteiru2ndseason|1-12|1080p multiple subtitle
+Lheadpatter|acertainscientificaccelerator|s1|0 1080p audio bluray dual opus2 x264
+Ltsundere|dannagananiwoitteirukawakaranaiken|1-13|10bit 1920x1080 bdrip flac h264
+`,
+  "81": `
+Bgetindarobot|neongenesisevangelion|s1|1 1080p 264 audio bluray dual flac5 h remux
+Bhchcsen|mobilesuitgundamthe08thmsteam|s1|1080p 8 bd bit flac remux truehd v2 x264
+Bheadpatter|nadiathesecretofbluewater|s1|0 1080p audio avc bluray dual flac2 remux
+Bheadpatter|theangelnextdoorspoilsmerotten|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|thesummerhikarudied|s1|1 1080p 5 audio avc bluray dts dual hd ma remux
+Byurasuka|hokkaidogalsaresuperadorable|s1|0 1080p 2 audio bluray dual opus v2 x265
+Bzerobuild|inanotherworldwithmysmartphone|s1|0 1080p 2 audio bluray dual opus x265
+Lheadpatter|anadventurersdailygrindatage29|s1|0 1080p audio bluray dual opus2 x264
+Lheadpatter|studioapartmentgoodlightingangelincluded|s1|0 1080p 2 bluray opus x265
+`,
+  "82": `
+Banozu|dealingwithmikadonosistersisabreeze2025|s1|0 1080p 264 cr ddp2 dl dual h web
+Bcrucible|imgettingmarriedtoagirlihateinmyclass|s1|0 1080p 264 bluray flac2 h remux
+Bhchcsen|mobilesuitgundamironbloodedorphans|s1|1080p 2xflac audio avc bd dual remux
+Bheadpatter|jackofalltradespartyofnone|s1|0 1080p audio avc bluray dual flac2 remux
+Lerairaws|30saimadedouteidatomahoutsukaininarerurashii|1-12|1080p multiple subtitle
+Lheadpatter|lonerlifeinanotherworld|s1|0 1080p audio bluray dual opus2 repack3 x265
+`,
+  "83": `
+Bheadpatter|icantunderstandwhatmyhusbandissaying|s1|0 1080p 264 bluray flac2 h remux
+Btriton|thesacredblacksmith2009|s1|0 1080p 2 audio avc bluray dual flac hybrid remux
+Byurasuka|thefoolishangeldanceswiththedevil|s1|0 1080p 2 audio bluray dual opus x265
+`,
+  "84": `
+Bcrucible|welcometodemonschoolirumakun|s3|0 1080p 264 audio bluray dual flac2 h remux
+Bpcela|gargantiaontheverdurousplanet2013|s1|1080p bd english flac h264 japanese remux
+Byurasuka|mylovestorywithyamadakunatlv999|s1|0 1080p 2 audio bluray dual opus v2 x265
+Ltrollorange|concreterevolutiosuperhumanphantasmagoria|s1|0 1080p aac2 cr dl web x264
+Ltrollorange|concreterevolutiosuperhumanphantasmagoria|s2|0 1080p aac2 cr dl web x264
+Lyurasuka|theiceguyandhiscoolfemalecolleague|s1|1 1080p 5 audio bluray dual opus x265
+`,
+  "85": `
+Banozu|aplaythroughofacertaindudesvrmmolife2023|s1|0 1080p 264 cr ddp2 dl h repack web
+Bheadpatter|minamikamakurahighschoolgirlscyclingclub|s1|0 1080p avc bluray flac2 remux
+Byurasuka|culturalexchangewithagamecentregirl|s1|0 1080p 2 audio bluray dual opus x265
+Byurasuka|medakakuroiwaisimpervioustomycharms|s1|0 1080p 2 audio bluray dual opus x265
+Lheadpatter|mobilesuitgundamironbloodedorphans|s1|0 1080p audio bluray dual opus2 x264
+Lheadpatter|mobilesuitgundamironbloodedorphans|s2|0 1080p audio bluray dual opus2 x264
+Lheadpatter|myinstantdeathabilityisoverpowered|s1|0 1080p audio bluray dual opus2 x265
+`,
+  "86": `
+Bcrucible|seireigensoukispiritchronicles|s2|0 1080p 264 audio bluray dual flac2 h remux
+Bheadpatter|athirtyyearoldshealthandphysicaleducation|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|herowithoutaclasswhoevenneedsskills|s1|0 1080p audio bluray dual opus2 x265
+Bshitmuxer|fromoldcountrybumpkintomasterswordsman|s1|1080p audio avc bd dual flac remux
+Byurasuka|imadefriendswiththesecondprettiestgirlinmyclass|s1|0 1080p 2 bluray opus x265
+Lheadpatter|whyraelianaendedupatthedukesmansion|s1|0 1080p audio bluray dual opus2 x265
+Lshw|thestoriesofgirlswhocouldntbemagicians|s1|1080p 10bit bluray eng ger opus sub x265
+Lyurasuka|sleepyprincessinthedemoncastle|s1|1 10 1080p audio bit bluray dual flac5 x265
+`,
+  "87": `
+Bcrucible|lonerlifeinanotherworld|s1|0 1080p 264 audio bluray dual flac2 h remux repack2
+Bhchcsen|rankingofkingsthetreasurechestofcourage|s1|1080p 8 avc bd bit flac remux truehd
+Bheadpatter|thevexationsofashutinvampireprincess|s1|0 1080p audio bluray dual opus2 x265
+Bheadpatter|theworldendswithyoutheanimation|s1|0 1080p audio avc bluray dual flac2 remux
+Brain|maounooregadoreielfwoyomenishitandagadoumederebaii|s1|1080p audio dual hevc v2 web
+Lheadpatter|theicebladesorcerershallruletheworld|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|themostnotorioustalkerrunstheworldsgreatestclan|s1|0 1080p bluray opus2 x265
+Lnetaro|chillininanotherworldwithlevel2supercheatpowers|s1|1080p audio bd dual hevc opus
+Lstarbez|theredrangerbecomesanadventurerinanotherworld|s1|1080p 264 aac audio dual h web
+Ltsundere|dannagananiwoitteirukawakaranaiken2sureme|1-13|10bit 1920x1080 bdrip flac h264
+`,
+  "88": `
+Lheadpatter|athirtyyearoldshealthandphysicaleducation|s1|0 1080p bluray opus2 repack x264
+Lheadpatter|theworldendswithyoutheanimation|s1|0 1080p 10bit audio bluray dual opus2 x264
+Lyurasuka|swordartonlinealternativegungaleonline|s1|0 1080p 2 audio bluray dual opus x265
+Lyurasuka|swordartonlinealternativegungaleonline|s2|0 1080p 2 audio bluray dual opus x265
+Lyurasuka|thebrillianthealersnewlifeintheshadows|s1|0 1080p 2 audio bluray dual opus x265
+`,
+  "89": `
+Bhchcsen|mobilesuitgundamseeddestinyhdremaster|s1|1080p 2xflac ac3 audio avc bd dual remux
+Bheadpatter|icantunderstandwhatmyhusbandissaying|s2|0 1080p 2 avc bluray flac remux repack
+Blazyremux|magicalgirlraisingproject|s1|0 1080p 264 audio bluray dual flac2 h remux repack
+Lheadpatter|fromoldcountrybumpkintomasterswordsman|s1|0 1080p audio bluray dual opus2 x265
+Lheadpatter|ghostintheshellstandalonecomplex|s3|1 1080p 10bit audio bluray dual opus7 x264
+Lyurasuka|osamakeromcomwherethechildhoodfriendwontlose|s1|0 10 1080p bit bluray flac2 x265
+`,
+  "90": `
+Banozu|rebornasavendingmachineinowwanderthedungeon2023|s1|0 1080p 264 cr ddp2 dl dual h web
+Ltrollorange|danganronpa3theendofhopespeakacademysidedespair|s1|0 1080p aac2 cr dl web x264
+Lyurasuka|morethanamarriedcouplebutnotlovers|s1|1 10 1080p audio bit bluray dual flac5 x265
+`,
+  "91": `
+Bheadpatter|themaidihiredrecentlyismysterious|s1|0 1080p audio bluray dual opus2 repack x265
+Bheadpatter|whyraelianaendedupatthedukesmansion|s1|0 1080p audio avc bluray dual flac2 remux
+Bntrx|alyasometimeshidesherfeelingsinrussian|s1|0 1080p 2 264 audio cr dl dual h opus v2 web
+`,
+  "92": `
+Bcrucible|nolongerallowedinanotherworld|s1|0 1080p 264 audio bluray dual flac2 h remux repack
+Bcrucible|themostnotorioustalkerrunstheworldsgreatestclan|s1|0 1080p 264 bluray flac2 h remux
+Bheadpatter|243seiinhighschoolboysvolleyballteam|s1|0 1080p audio avc bluray dual flac2 remux
+Blegion|thegreatestdemonlordisrebornasatypicalnobody|s1|0 1080p 2 audio bluray dual opus x265
+Bt9|kimitobokunosaigonosenjouaruiwasekaigahajimaruseisen|s2|1080p audio avc bluray dual remux
+Byurasuka|youcantbeinaromcomwithyourchildhoodfriends|s1|0 1080p 2 audio bluray dual opus x265
+Lyurasuka|deathmarchtotheparallelworldrhapsody|s1|1 10 1080p audio bit bluray dual flac5 x265
+`,
+  "93": `
+Bheadpatter|possiblythegreatestalchemistofalltime|s1|0 1080p audio avc bluray dual flac2 remux
+Bheadpatter|themagicalgirlandtheevillieutenantusedtobearchenemies|s1|0 1080p bluray opus2 x265
+Lheadpatter|243seiinhighschoolboysvolleyballteam|s1|0 1080p 10bit audio bluray dual opus2 x264
+Lheadpatter|magiarecordpuellamagimadokamagicasidestory|s2|0 1080p audio bluray dual opus2 x265
+Lheadpatter|magiarecordpuellamagimadokamagicasidestory|s3|0 1080p audio bluray dual opus2 x265
+`,
+  "94": `
+Bcrucible|thebrillianthealersnewlifeintheshadows|s1|0 1080p 264 audio bluray dual flac2 h remux
+Bgungirls|swordartonlinealternativegungaleonline|s2|0 1080p 264 audio bluray dual flac2 h remux
+`,
+  "95": `
+Bheadpatter|iwantyoutomakeadisgustedfaceandshowmeyourunderwear|s1|0 1080p avc bluray flac2 remux
+Bsho|swordartonlinealternativegungaleonline|s1|0 1080p 2 audio avc bluray dual flac remux repack
+Bzerobuild|mystatusasanassassinobviouslyexceedstheheros|s1|0 1080p 2 audio bluray dual opus x265
+Lheadpatter|imanobleonthebrinkofruinsoimightaswelltrymasteringmagic|s1|0 1080p bluray opus2 x264
+Lyurasuka|konosubaanexplosiononthiswonderfulworld|s1|0 10 1080p audio bit bluray dual flac2 x265
+`,
+  "96": `
+Byurasuka|frombureaucrattovillainessdadsbeenreincarnated|s1|0 1080p 2 audio bluray dual opus x265
+`,
+  "97": `
+Bcrucible|chillininmy30saftergettingfiredfromthedemonkingsarmy|s1|0 1080p 264 bluray flac2 h remux
+Lheadpatter|iwantyoutomakeadisgustedfaceandshowmeyourunderwear|s1|0 1080p 10bits bluray opus2 x264
+`,
+  "98": `
+Lyurasuka|behenekotheelfgirlscatissecretlyansrankedmonster|s1|0 1080p 2 audio bluray dual opus x265
+`,
+}
 
 default selected_match := []
 
-selected_match := ["strict", score] if {
+# A hash names exactly one torrent, so it decides before any name does.
+selected_match := ["info_hash", score] if {
+    anime_context
+    score := framed_recommendation(info_hash_buckets[substring(known_info_hash, 0, 1)], known_info_hash)
+} else := [] if {
+    anime_context
+    contains(info_hash_buckets[substring(known_info_hash, 0, 1)], sprintf("\nX%s\n", [known_info_hash]))
+} else := ["strict", score] if {
     anime_context
     strict_key := strict_signature(input.release.raw_title)
     score := strict_recommendation(strict_key)
@@ -45789,6 +47100,21 @@ selected_match := ["strict", score] if {
     has_edge_group(raw_title, release_group)
     key := sprintf("%s|%s", [group_key, tolerant_signature(raw_title, release_group)])
     score := tolerant_recommendation(key)
+} else := ["batch", score] if {
+    anime_context
+    lacks_info_hash
+    release_group := input.release.release_group
+    release_group != null
+    key := batch_key(input.release.raw_title, release_group)
+    score := framed_recommendation(batch_buckets[bucket_length(key)], key)
+}
+
+score_entry["seadex_info_hash_best"] := 400 if {
+    selected_match == ["info_hash", 400]
+}
+
+score_entry["seadex_info_hash_listed"] := 200 if {
+    selected_match == ["info_hash", 200]
 }
 
 score_entry["seadex_strict_best"] := 400 if {
@@ -45805,6 +47131,41 @@ score_entry["seadex_tolerant_best"] := 400 if {
 
 score_entry["seadex_tolerant_listed"] := 200 if {
     selected_match == ["tolerant", 200]
+}
+
+score_entry["seadex_batch_best"] := 400 if {
+    selected_match == ["batch", 400]
+}
+
+score_entry["seadex_batch_listed"] := 200 if {
+    selected_match == ["batch", 200]
+}
+
+# Hosts that predate the field have no such key and reject a direct reference to
+# it, so it is read through its section. There it reads as "", which is neither a
+# known hash nor a stated absence. Such a host passes the indexer's own value in
+# `extra` instead, in whatever spelling the indexer used.
+release_info_hash := object.get(input.release, "info_hash", "")
+
+known_info_hash := release_info_hash if {
+    is_string(release_info_hash)
+    release_info_hash != ""
+} else := legacy_info_hash if {
+    release_info_hash == ""
+    announced := object.get(object.get(input.release, "extra", {}), "info_hash", "")
+    is_string(announced)
+    legacy_info_hash := regex.replace(lower(trim_space(announced)), `^urn:btih:`, "")
+    regex.match(`^[0-9a-f]{40}$`, legacy_info_hash)
+}
+
+lacks_info_hash if {
+    release_info_hash == null
+}
+
+framed_recommendation(records, key) := 400 if {
+    contains(records, sprintf("\nB%s\n", [key]))
+} else := 200 if {
+    contains(records, sprintf("\nL%s\n", [key]))
 }
 
 strict_recommendation(key) := 400 if {
@@ -45989,4 +47350,38 @@ has_title_evidence(raw_title, release_group) if {
     normalized := regex.replace(without_crc, "[^a-z0-9]+", " ")
     some token in split(normalized, " ")
     title_token(token)
+}
+
+# The whole title is used here: a slash in a batch title belongs to the show's
+# name, and a batch title is never a path.
+batch_key(raw_title, release_group) := key if {
+    regex.match("^[\\x00-\\x7f]*$", raw_title)
+    regex.match("^[\\x00-\\x7f]*$", release_group)
+    group_key := group_signature(release_group)
+    group_key != ""
+    title := trim_space(lower(raw_title))
+    without_group := strip_edge_group(title, release_group)
+    without_group != title
+    without_crc := regex.replace(without_group, "\\[[ \\t\\r\\n]*[0-9a-f]{8}[ \\t\\r\\n]*\\]", "")
+    parts := batch_parts(without_crc)
+    key := concat("|", [group_key, regex.replace(parts[0], "[^a-z0-9]+", ""), parts[1], technical_key(parts[2])])
+}
+
+batch_parts(title) := [match[1], concat("", ["s", match[2]]), match[3]] if {
+    matches := regex.find_all_string_submatch_n("^(.*?)(?:^|[^a-z0-9])(?:s|season[ ._]?)0*([0-9]{1,2})((?:[^a-z0-9].*)?)$", title, 1)
+    match := matches[0]
+} else := [match[1], concat("-", [match[2], match[3]]), match[4]] if {
+    matches := regex.find_all_string_submatch_n("^(.*?)(?:^|[^a-z0-9])0*([0-9]{1,4}) ?[-~] ?0*([0-9]{1,4})((?:[^a-z0-9].*)?)$", title, 1)
+    match := matches[0]
+}
+
+batch_filler_tokens := {"batch", "complete"}
+
+technical_key(value) := key if {
+    tokens := {token |
+        some token in split(regex.replace(value, "[^a-z0-9]+", " "), " ")
+        token != ""
+        not batch_filler_tokens[token]
+    }
+    key := concat(" ", sort(tokens))
 }

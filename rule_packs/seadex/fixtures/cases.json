@@ -210,5 +210,308 @@
         "title": "[G] Escaped \"title\" - 01.mkv",
         "group": "G",
         "score": 400
+      },
+      {
+        "title": "Anything At All S01",
+        "group": "Other",
+        "score": 400,
+        "code": "seadex_info_hash_best",
+        "info_hash": "1111111111111111111111111111111111111111"
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 400,
+        "code": "seadex_info_hash_best",
+        "info_hash": "1111111111111111111111111111111111111111"
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 200,
+        "code": "seadex_info_hash_listed",
+        "info_hash": "3333333333333333333333333333333333333333"
+      },
+      {
+        "title": "Anything At All S01",
+        "group": "Other",
+        "score": 0,
+        "info_hash": "1111111111111111111111111111111111111111",
+        "facet": "movie"
+      },
+      {
+        "title": "Anything At All S01",
+        "group": "Other",
+        "score": 0,
+        "info_hash": "1111111111111111111111111111111111111111",
+        "is_anime": false
+      },
+      {
+        "title": "InSpectre - S01E01 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+        "group": "uba",
+        "score": 400,
+        "code": "seadex_info_hash_best",
+        "info_hash": "1111111111111111111111111111111111111111"
+      },
+      {
+        "title": "[Pair] Paired Story - 01.mkv",
+        "group": "Pair",
+        "score": 400,
+        "code": "seadex_info_hash_best",
+        "info_hash": "1111111111111111111111111111111111111111"
+      },
+      {
+        "title": "[Hash] Split Level - 01.mkv",
+        "group": "Hash",
+        "score": 0,
+        "info_hash": "2222222222222222222222222222222222222222"
+      },
+      {
+        "title": "[Hash] Split Level - 01.mkv",
+        "group": "Hash",
+        "score": 400,
+        "code": "seadex_strict_best"
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 0,
+        "extra_info_hash": "URN:BTIH:1111111111111111111111111111111111111111",
+        "legacy_score": 400
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 0,
+        "extra_info_hash": "  1111111111111111111111111111111111111111 ",
+        "legacy_score": 400
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 0,
+        "extra_info_hash": "111111111111111111111111111111111111111",
+        "legacy_score": 0
+      },
+      {
+        "title": "Anything At All S01",
+        "group": null,
+        "score": 0,
+        "extra_info_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Hash] Split Level - 01.mkv",
+        "group": "Hash",
+        "score": 400,
+        "extra_info_hash": "urn:btih:2222222222222222222222222222222222222222",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Hash] Split Level - 01.mkv",
+        "group": "Hash",
+        "score": 400,
+        "extra_info_hash": "not a hash",
+        "legacy_score": 400
+      },
+      {
+        "title": "[Hash] Split Level - 01.mkv",
+        "group": "Hash",
+        "score": 400,
+        "code": "seadex_strict_best",
+        "info_hash": "9999999999999999999999999999999999999999"
+      },
+      {
+        "title": "Northern.Sky.01v2.1080p-Team-A",
+        "group": "Team-A",
+        "score": 400,
+        "code": "seadex_tolerant_best",
+        "info_hash": "9999999999999999999999999999999999999999"
+      },
+      {
+        "title": "[uba] In/Spectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 400,
+        "code": "seadex_batch_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[uba] InSpectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 400,
+        "code": "seadex_batch_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "In/Spectre - S01 [BD 1080p HEVC Opus] [Dual Audio] [uba]",
+        "group": "uba",
+        "score": 400,
+        "code": "seadex_batch_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "InSpectre - S01 [BD 1080p HEVC Opus] [Dual Audio] [uba]",
+        "group": "uba",
+        "score": 400,
+        "code": "seadex_batch_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "InSpectre - Season 1 [Dual Audio] [BD 1080p HEVC Opus] [Batch] [uba]",
+        "group": "uba",
+        "score": 400,
+        "code": "seadex_batch_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0,
+        "info_hash": "9999999999999999999999999999999999999999"
+      },
+      {
+        "title": "[uba] In/Spectre S02 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01+S02 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01-S02 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 + OVA (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[abu] In/Spectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "abu",
+        "score": 0
+      },
+      {
+        "title": "[abu] In/Spectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "In/Spectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": null,
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01E13 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 E03 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 - 03 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 (WEB 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 (BD 720p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 (BD 1080p HEVC Opus)",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] Another Spectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "[uba] In/Spectre 虚構 S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0
+      },
+      {
+        "title": "Rival.Story.S01.1080p.BluRay.x265-Lv",
+        "group": "Lv",
+        "score": 0
+      },
+      {
+        "title": "Mixed.Story.S01.1080p.BluRay.x265-Mx",
+        "group": "Mx",
+        "score": 0
+      },
+      {
+        "title": "Late.Story.S01.1080p.BluRay.x265-Late",
+        "group": "Late",
+        "score": 0
+      },
+      {
+        "title": "Named.Story.S01.1080p.BluRay.x265-Named",
+        "group": "Named",
+        "score": 0
+      },
+      {
+        "title": "[Range] Plain Story (01-24) (1080p) [Batch]",
+        "group": "Range",
+        "score": 0
+      },
+      {
+        "title": "[Range] Plain Story (1080p) [Batch]",
+        "group": "Range",
+        "score": 0
+      },
+      {
+        "title": "[Range] Plain Story S01 (1080p) [Batch]",
+        "group": "Range",
+        "score": 0
+      },
+      {
+        "title": "[Range] Plain Story 2 (01-12) (1080p) [Batch]",
+        "group": "Range",
+        "score": 0
+      },
+      {
+        "title": "[Range] Plain Story (01-12) (1080p) [Batch]",
+        "group": "Range",
+        "score": 200,
+        "code": "seadex_batch_listed",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Range] Plain Story - 01 ~ 12 (1080p)",
+        "group": "Range",
+        "score": 200,
+        "code": "seadex_batch_listed",
+        "legacy_score": 0
+      },
+      {
+        "title": "[uba] In/Spectre S01 (BD 1080p HEVC Opus) [Dual Audio]",
+        "group": "uba",
+        "score": 0,
+        "facet": "movie"
       }
     ]
