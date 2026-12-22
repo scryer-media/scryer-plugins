@@ -842,7 +842,7 @@ mod tests {
 
         assert_eq!(ready(gate.acquire()), Ok(()));
         assert_eq!(host.monotonic_now_ms(), 100);
-        assert_eq!(*host.sleeps.lock().unwrap(), []);
+        assert!(host.sleeps.lock().unwrap().is_empty());
         assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
 
         assert_eq!(ready(gate.acquire()), Ok(()));
@@ -871,7 +871,7 @@ mod tests {
             ready(StartRateGate::new("gate", 1, 2_000).acquire()),
             Ok(())
         );
-        assert_eq!(*host.sleeps.lock().unwrap(), []);
+        assert!(host.sleeps.lock().unwrap().is_empty());
         assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
     }
 
@@ -918,7 +918,7 @@ mod tests {
                 retry_after_ms: 1_500
             })
         );
-        assert_eq!(*host.sleeps.lock().unwrap(), []);
+        assert!(host.sleeps.lock().unwrap().is_empty());
     }
 
     #[test]
