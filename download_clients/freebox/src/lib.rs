@@ -3054,22 +3054,15 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(&body),
             concat!(
-                "--b
-Content-Disposition: form-data; name=\"download_dir\"
-
-",
-                "L3NvbWUvcGF0aA==
-",
-                "--b
-Content-Disposition: form-data; name=\"download_file\"; ",
-                "filename=\"release.torrent\"
-",
-                "Content-Type: application/x-bittorrent
-
-",
-                "d8:announce
---b--
-",
+                "--b\r\n",
+                "Content-Disposition: form-data; name=\"download_dir\"\r\n\r\n",
+                "L3NvbWUvcGF0aA==\r\n",
+                "--b\r\n",
+                "Content-Disposition: form-data; name=\"download_file\"; ",
+                "filename=\"release.torrent\"\r\n",
+                "Content-Type: application/x-bittorrent\r\n\r\n",
+                "d8:announce\r\n",
+                "--b--\r\n",
             )
         );
         assert!(encode_multipart("b", &fields, "release.torrent", "not base64").is_err());
