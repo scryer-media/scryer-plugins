@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
 use base64::{Engine as _, engine::general_purpose};
+use scryer_plugin_json::Answer;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -393,8 +394,7 @@ fn handle_download_add(
     let add_response = post_add(&config, prepared_request)?;
     let hash = match add_disposition(
         &config,
-        add_response.status_code(),
-        &String::from_utf8_lossy(&add_response.body()),
+        &answer(&add_response),
         expected.as_ref(),
         |expected| held_torrent_hash(&config, &before, expected),
     )? {
@@ -1275,22 +1275,24 @@ fn login(config: &QbittorrentConfig) -> Result<String, Error> {
         .with_header("User-Agent", "scryer-qbittorrent-plugin/0.1");
     let response = http::request::<Vec<u8>>(&request, Some(body.into_bytes()))
         .map_err(|e| e.context("qBittorrent login request failed"))?;
-    let body = String::from_utf8_lossy(&response.body()).trim().to_string();
-    if response.status_code() >= 400 {
+    let answer = answer(&response);
+    if answer.status >= 400 {
         return Err(http_failure(
             config,
             "/auth/login",
-            response.status_code(),
             retry_after(&response),
-            &body,
+            &answer,
         ));
     }
-    if !login_response_is_success(&body) {
+    if !login_response_is_success(answer.text.trim()) {
         return plugin_error(
             codes::INVALID_USERNAME_PASSWORD,
             "qBittorrent rejected the username or password",
         )
-        .debug(format_args!("qBittorrent login answered: {body}"))
+        .debug(format_args!(
+            "qBittorrent login was refused ({})",
+            answer.describe()
+        ))
         .err();
     }
     let Some(cookie) = extract_cookie(&response) else {
@@ -1378,8 +1380,8 @@ fn get_json<T: for<'de> Deserialize<'de>>(
 ) -> Result<T, Error> {
     let response = request_with_auth(config, "GET", path, None, None)?;
     ensure_success(config, path, &response)?;
-    response.json().map_err(|e| {
-        let body = response.body();
+    let body = response.body();
+    scryer_plugin_json::from_slice(&body).map_err(|error| {
         let code = if looks_like_html(&body) {
             codes::ENDPOINT_NOT_FOUND
         } else {
@@ -1389,9 +1391,16 @@ fn get_json<T: for<'de> Deserialize<'de>>(
             code,
             "qBittorrent answered with something other than its Web API",
         )
-        .debug(format_args!("invalid qBittorrent JSON from {path}: {e}"))
+        .debug(format_args!(
+            "invalid qBittorrent JSON from {path}: {}",
+            Answer::new(response.status_code(), response.headers(), body).unreadable(&error)
+        ))
         .into_error()
     })
+}
+
+fn answer(response: &HttpResponse) -> Answer {
+    Answer::new(response.status_code(), response.headers(), response.body())
 }
 
 /// A reverse proxy or another web app at the configured URL answers with a
@@ -1462,15 +1471,14 @@ enum AddDisposition {
 /// the held torrent is left exactly as it is).
 fn add_disposition(
     config: &QbittorrentConfig,
-    status_code: u16,
-    body: &str,
+    answer: &Answer,
     expected: Option<&ExpectedIdentity>,
     held_torrent_hash: impl FnOnce(&ExpectedIdentity) -> Result<Option<String>, Error>,
 ) -> Result<AddDisposition, Error> {
-    if status_code < 400 {
+    if answer.status < 400 {
         return Ok(AddDisposition::Accepted);
     }
-    if status_code == 409
+    if answer.status == 409
         && let Some(expected) = expected
         && let Some(hash) = held_torrent_hash(expected)?
     {
@@ -1478,24 +1486,18 @@ fn add_disposition(
     }
     // 400 (bad request), 409 (nothing added) and 415 (not a torrent file) are
     // qBittorrent refusing this add, not failing to answer.
-    if matches!(status_code, 400 | 409 | 415) {
+    if matches!(answer.status, 400 | 409 | 415) {
         return plugin_error(
             codes::DOWNLOAD_REJECTED,
             "qBittorrent refused to add the torrent",
         )
         .debug(format_args!(
-            "qBittorrent {TORRENTS_ADD_PATH} failed with HTTP {status_code}: {}",
-            body.trim()
+            "qBittorrent {TORRENTS_ADD_PATH} was refused ({})",
+            answer.describe()
         ))
         .err();
     }
-    Err(http_failure(
-        config,
-        TORRENTS_ADD_PATH,
-        status_code,
-        None,
-        body,
-    ))
+    Err(http_failure(config, TORRENTS_ADD_PATH, None, answer))
 }
 
 /// The error for a non-success Web API answer, classified by what the status
@@ -1503,18 +1505,12 @@ fn add_disposition(
 fn http_failure(
     config: &QbittorrentConfig,
     path: &str,
-    status_code: u16,
     retry_after: Option<&str>,
-    body: &str,
+    answer: &Answer,
 ) -> Error {
-    let debug = format!(
-        "qBittorrent {} failed with HTTP {}: {}",
-        path,
-        status_code,
-        body.trim()
-    );
-    match status_code {
-        403 if is_ip_ban(body) => plugin_error(
+    let debug = format!("qBittorrent {path} was refused ({})", answer.describe());
+    match answer.status {
+        403 if is_ip_ban(&answer.text) => plugin_error(
             codes::ACCOUNT_BANNED,
             "qBittorrent has banned Scryer's address after too many failed logins; fix the \
              credentials, then wait for the ban to lift or restart qBittorrent",
@@ -1528,7 +1524,7 @@ fn http_failure(
         )
         .debug(debug)
         .into_error(),
-        _ => match check_http_status(status_code, retry_after) {
+        status => match check_http_status(status, retry_after) {
             Err(error) => error.context(debug),
             Ok(()) => Error::msg(debug),
         },
@@ -1580,9 +1576,8 @@ fn ensure_success(
         return Err(http_failure(
             config,
             path,
-            response.status_code(),
             retry_after(response),
-            &String::from_utf8_lossy(&response.body()),
+            &answer(response),
         ));
     }
     Ok(())
@@ -2940,7 +2935,13 @@ fn is_localhost_url(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
+
+    fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
+    }
 
     #[test]
     fn descriptor_is_download_client() {
@@ -4251,12 +4252,12 @@ mod tests {
     #[test]
     fn torrent_listing_deserializes_with_and_without_v2_fields() {
         let legacy: QbTorrent =
-            serde_json::from_str(r#"{"hash":"abcd","name":"Example","state":"uploading"}"#)
+            scryer_plugin_json::from_str(r#"{"hash":"abcd","name":"Example","state":"uploading"}"#)
                 .unwrap();
         assert_eq!(legacy.infohash_v1, "");
         assert_eq!(legacy.infohash_v2, "");
 
-        let current: QbTorrent = serde_json::from_str(
+        let current: QbTorrent = scryer_plugin_json::from_str(
             r#"{"hash":"abcd","infohash_v1":"abcd","infohash_v2":"ef01","name":"Example","state":"uploading"}"#,
         )
         .unwrap();
@@ -4472,8 +4473,7 @@ mod tests {
         let mut probed = None;
         let disposition = add_disposition(
             &test_config(),
-            409,
-            "Fails.",
+            &answer(409, "Fails."),
             Some(&v1_only(HELD_HASH)),
             |expected| {
                 probed = expected.v1.clone();
@@ -4494,8 +4494,7 @@ mod tests {
         // 409 also covers an add whose every source was invalid.
         let error = add_disposition(
             &test_config(),
-            409,
-            "Fails.",
+            &answer(409, "Fails."),
             Some(&v1_only(HELD_HASH)),
             |_| Ok(None),
         )
@@ -4511,7 +4510,7 @@ mod tests {
 
     #[test]
     fn add_conflict_without_a_known_hash_stays_an_error() {
-        let error = add_disposition(&test_config(), 409, "Fails.", None, |_| {
+        let error = add_disposition(&test_config(), &answer(409, "Fails."), None, |_| {
             panic!("there is no hash to look up")
         })
         .expect_err("an unidentified conflict cannot be adopted");
@@ -4530,8 +4529,7 @@ mod tests {
         ] {
             let error = add_disposition(
                 &test_config(),
-                status,
-                "nope",
+                &answer(status, "nope"),
                 Some(&v1_only(HELD_HASH)),
                 |_| panic!("only a conflict can mean the torrent is already held"),
             )
@@ -4556,9 +4554,8 @@ mod tests {
             scryer_plugin_pdk::error::plugin_error_from(&http_failure(
                 config,
                 "/torrents/info",
-                status,
                 None,
-                "Forbidden",
+                &answer(status, "Forbidden"),
             ))
         };
 
@@ -4578,9 +4575,8 @@ mod tests {
             let error = scryer_plugin_pdk::error::plugin_error_from(&http_failure(
                 &credentials,
                 "/auth/login",
-                403,
                 None,
-                body,
+                &answer(403, body),
             ));
             assert_eq!(
                 error.code,
@@ -4615,6 +4611,41 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_request_is_described_without_its_body() {
+        let body = "synthetic-secret";
+        for (error, debug) in [
+            (
+                http_failure(&test_config(), "/torrents/info", None, &answer(403, body)),
+                "qBittorrent /torrents/info was refused (HTTP 403, no content type, 16 bytes)",
+            ),
+            (
+                add_disposition(&test_config(), &answer(415, body), None, |_| Ok(None))
+                    .expect_err("a refused add"),
+                "qBittorrent /torrents/add was refused (HTTP 415, no content type, 16 bytes)",
+            ),
+        ] {
+            let error = scryer_plugin_pdk::error::plugin_error_from(&error);
+            assert_eq!(error.debug_message.as_deref(), Some(debug));
+        }
+    }
+
+    /// A repeated member is refused and a stray byte in a skipped member is
+    /// not, as before.
+    #[test]
+    fn listings_accept_and_refuse_the_same_answers() {
+        let read = |body: &[u8]| scryer_plugin_json::from_slice::<Vec<QbTorrent>>(body);
+        let row = read(
+            b"[{\"hash\":\"a1\",\"name\":\"n\",\"state\":\"uploading\",\"comment\":\"\xff\",\"ratio\":2}]",
+        )
+        .expect("a stray byte in a member the plugin does not read");
+        assert_eq!(row[0].hash, "a1");
+        assert_eq!(row[0].ratio, Some(2.0));
+        assert!(read(br#"[{"hash":"a1","hash":"a2","name":"n","state":"uploading"}]"#).is_err());
+        assert!(read(br#"[{"hash":"a1","name":"n"}]"#).is_err());
+        assert!(read(br#"[{"hash":"a1","name":"n","state":"uploading","size":1.5}]"#).is_err());
+    }
+
+    #[test]
     fn an_html_page_is_not_the_web_api() {
         assert!(looks_like_html(b"  <!DOCTYPE html><html></html>"));
         assert!(looks_like_html(b"<html><body>login</body></html>"));
@@ -4625,8 +4656,7 @@ mod tests {
     fn successful_add_leaves_hash_resolution_to_the_listing() {
         let disposition = add_disposition(
             &test_config(),
-            200,
-            "Ok.",
+            &answer(200, "Ok."),
             Some(&v1_only(HELD_HASH)),
             |_| panic!("an accepted add does not probe for an existing torrent"),
         )
@@ -4850,9 +4880,9 @@ mod tests {
         let raw_public = r#"[{"hash":"a1","name":"n","state":"uploading","private":false}]"#;
         let raw_absent = r#"[{"hash":"a1","name":"n","state":"uploading"}]"#;
 
-        let private: Vec<QbTorrent> = serde_json::from_str(raw_private).unwrap();
-        let public: Vec<QbTorrent> = serde_json::from_str(raw_public).unwrap();
-        let absent: Vec<QbTorrent> = serde_json::from_str(raw_absent).unwrap();
+        let private: Vec<QbTorrent> = scryer_plugin_json::from_str(raw_private).unwrap();
+        let public: Vec<QbTorrent> = scryer_plugin_json::from_str(raw_public).unwrap();
+        let absent: Vec<QbTorrent> = scryer_plugin_json::from_str(raw_absent).unwrap();
 
         let map = |torrents: Vec<QbTorrent>| {
             torrent_to_item_with_preferences(torrents.into_iter().next().unwrap(), None)
@@ -4871,7 +4901,7 @@ mod tests {
     fn observed_seed_state_is_taken_from_the_list_payload() {
         let raw =
             r#"[{"hash":"a1","name":"n","state":"uploading","ratio":1.75,"seeding_time":7200}]"#;
-        let torrents: Vec<QbTorrent> = serde_json::from_str(raw).unwrap();
+        let torrents: Vec<QbTorrent> = scryer_plugin_json::from_str(raw).unwrap();
         let item = torrent_to_item_with_preferences(torrents.into_iter().next().unwrap(), None);
         let torrent = item.torrent.unwrap();
         assert_eq!(torrent.seed_ratio, Some(1.75));
@@ -4903,7 +4933,7 @@ mod tests {
     #[test]
     fn share_limit_fields_deserialize_from_the_list_payload() {
         let raw = r#"[{"hash":"a1","name":"n","state":"stoppedUP","ratio":2.5,"ratio_limit":2.0,"seeding_time_limit":-2,"inactive_seeding_time_limit":-2,"last_activity":1699999000}]"#;
-        let torrents: Vec<QbTorrent> = serde_json::from_str(raw).unwrap();
+        let torrents: Vec<QbTorrent> = scryer_plugin_json::from_str(raw).unwrap();
         let torrent = torrents.into_iter().next().unwrap();
         assert_eq!(torrent.ratio_limit, Some(2.0));
         assert_eq!(torrent.seeding_time_limit, Some(-2));

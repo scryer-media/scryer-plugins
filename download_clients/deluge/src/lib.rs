@@ -14,7 +14,9 @@
 //! and status keys that a 1.3 daemon simply omits (`completed_time`, `private`) being
 //! optional here rather than required.
 
-use scryer_plugin_json::{Answer, JsonError, content_type, describe_answer};
+use scryer_plugin_json::loose::{Loose, LooseOwned};
+use scryer_plugin_json::shape::{ArrayOr, ObjectOr};
+use scryer_plugin_json::{Answer, JsonError, JsonErrorKind, content_type, describe_answer};
 use std::collections::HashMap;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -33,6 +35,7 @@ use scryer_plugin_sdk::{
     ProviderDescriptor, SDK_VERSION,
 };
 use serde::Deserialize;
+use serde::de::{DeserializeOwned, IgnoredAny};
 
 const COOKIE_VAR_KEY: &str = "deluge.cookie";
 /// Labels this instance has already proven exist, so the add path pays for
@@ -177,11 +180,19 @@ fn debug(message: impl AsRef<str>) {
     log::log(log::LogLevel::Debug, message.as_ref());
 }
 
-#[derive(Debug, Deserialize)]
-struct RpcResponse {
+/// The JSON-RPC envelope as Deluge writes it.
+#[derive(Deserialize)]
+struct RpcEnvelope<T> {
+    #[serde(default = "Option::default")]
+    result: Option<T>,
     #[serde(default)]
-    result: serde_json::Value,
-    #[serde(default)]
+    error: Option<DelugeError>,
+}
+
+/// A JSON-RPC answer. An error member counts whatever the result looks like,
+/// so a result that is not a `T` is held rather than failing the answer.
+struct RpcResponse<T> {
+    result: Result<T, JsonError>,
     error: Option<DelugeError>,
 }
 
@@ -197,6 +208,17 @@ struct DelugeError {
 struct UpdateUiResult {
     #[serde(default)]
     torrents: HashMap<String, DelugeTorrent>,
+}
+
+/// The members of `core.get_config` the output root is taken from.
+#[derive(Debug, Default, Deserialize)]
+struct CoreConfig {
+    #[serde(default)]
+    move_completed: LooseOwned,
+    #[serde(default)]
+    move_completed_path: LooseOwned,
+    #[serde(default)]
+    download_location: LooseOwned,
 }
 
 /// The Label plugin's per-label options (`label.get_options`), used by the
@@ -389,21 +411,21 @@ fn add_torrent(
     // Sonarr's non-`PreferTorrentFile` order (TorrentClientBase.cs:107-127): magnet,
     // then the `.torrent`. The core hands us bytes it fetched with indexer auth; the
     // plain GET below is only a last resort for a public, cookieless URL.
-    let added = if let Some(source) = magnet_source(request) {
-        call_value(
+    let added: LooseOwned = if let Some(source) = magnet_source(request) {
+        call(
             config,
             "core.add_torrent_magnet",
             serde_json::json!([source, options]),
         )?
     } else if let Some(bytes_base64) = request.source.torrent_bytes_base64.as_deref() {
-        call_value(
+        call(
             config,
             "core.add_torrent_file",
             serde_json::json!([torrent_file_name(request), bytes_base64, options]),
         )?
     } else if let Some(source) = torrent_file_url(request) {
         let bytes = get_external_bytes(&source)?;
-        call_value(
+        call(
             config,
             "core.add_torrent_file",
             serde_json::json!([torrent_file_name(request), STANDARD.encode(bytes), options]),
@@ -424,7 +446,7 @@ fn add_torrent(
                 PluginErrorCode::Temporary,
                 "Deluge did not return an added torrent hash",
             )
-            .with_detail(added.to_string())
+            .with_detail("the result of the add is not a hash")
         })?;
 
     apply_seed_limits(config, &hash, request)?;
@@ -433,7 +455,7 @@ fn add_torrent(
     }
     if should_move_to_top(config, request) {
         // Queue placement is a preference, not a precondition for the grab.
-        if let Err(failure) = call_value(
+        if let Err(failure) = call::<IgnoredAny>(
             config,
             "core.queue_top",
             serde_json::json!([[hash.clone()]]),
@@ -536,7 +558,7 @@ fn control(
     }
     match request.action {
         DownloadControlAction::Remove => {
-            call_value(
+            call::<IgnoredAny>(
                 config,
                 "core.remove_torrent",
                 serde_json::json!([hash, request.remove_data]),
@@ -966,7 +988,7 @@ fn authenticate(config: &DelugeConfig, force: bool) -> DelugeResult<String> {
         serde_json::json!([config.password]),
         None,
     )?;
-    let parsed = parse_rpc(&response.answer)?;
+    let parsed = parse_rpc::<LooseOwned>(&response.answer)?;
     if let Some(error) = parsed.error {
         return Err(DelugeFailure::for_field(
             codes::INVALID_USERNAME_PASSWORD,
@@ -978,7 +1000,10 @@ fn authenticate(config: &DelugeConfig, force: bool) -> DelugeResult<String> {
             error.code, error.message
         )));
     }
-    if !parsed.result.as_bool().unwrap_or(false) {
+    if !parsed
+        .result
+        .is_ok_and(|accepted| accepted.as_bool() == Some(true))
+    {
         return Err(DelugeFailure::for_field(
             codes::INVALID_USERNAME_PASSWORD,
             "password",
@@ -997,25 +1022,17 @@ fn authenticate(config: &DelugeConfig, force: bool) -> DelugeResult<String> {
 }
 
 fn connect_daemon(config: &DelugeConfig, cookie: &str) -> DelugeResult<()> {
-    let connected = call_value_with_cookie(config, "web.connected", serde_json::json!([]), cookie)?;
-    if connected.as_bool().unwrap_or(false) {
+    let connected: LooseOwned =
+        call_with_cookie(config, "web.connected", serde_json::json!([]), cookie)?;
+    if connected.as_bool() == Some(true) {
         return Ok(());
     }
-    let hosts = call_value_with_cookie(config, "web.get_hosts", serde_json::json!([]), cookie)?;
-    if let Some(hosts) = hosts.as_array() {
-        // The returned list carries id, ip, port and status per connection; Sonarr
-        // takes the 127.0.0.1 one (DelugeProxy.cs:355-365).
-        for host in hosts {
-            let Some(values) = host.as_array() else {
-                continue;
-            };
-            if values.get(1).and_then(|value| value.as_str()) == Some("127.0.0.1")
-                && let Some(id) = values.first()
-            {
-                call_value_with_cookie(config, "web.connect", serde_json::json!([id]), cookie)?;
-                return Ok(());
-            }
-        }
+    let hosts: ArrayOr<ArrayOr<LooseOwned>> =
+        call_with_cookie(config, "web.get_hosts", serde_json::json!([]), cookie)?;
+    if let Some(id) = local_daemon(hosts) {
+        let _: IgnoredAny =
+            call_with_cookie(config, "web.connect", serde_json::json!([id]), cookie)?;
+        return Ok(());
     }
     Err(DelugeFailure::new(
         PluginErrorCode::UpstreamUnavailable,
@@ -1023,77 +1040,59 @@ fn connect_daemon(config: &DelugeConfig, cookie: &str) -> DelugeResult<()> {
     ))
 }
 
+/// The id of the 127.0.0.1 daemon. The list carries id, ip, port and status per
+/// connection; Sonarr takes the 127.0.0.1 one (DelugeProxy.cs:355-365).
+fn local_daemon(hosts: ArrayOr<ArrayOr<LooseOwned>>) -> Option<serde_json::Value> {
+    hosts
+        .into_array()?
+        .into_iter()
+        .filter_map(ArrayOr::into_array)
+        .find(|host| host.get(1).and_then(|address| address.as_str()) == Some("127.0.0.1"))
+        .and_then(|host| host.into_iter().next())
+        .and_then(|id| match id.0 {
+            Loose::Null => Some(serde_json::Value::Null),
+            Loose::Bool(flag) => Some(flag.into()),
+            Loose::Number(number) => Some(number.into()),
+            Loose::Str(text) => Some(text.into_owned().into()),
+            Loose::Array { .. } | Loose::Object => None,
+        })
+}
+
 /// `ReconnectToDaemon` (DelugeProxy.cs:208-212).
 fn reconnect_daemon(config: &DelugeConfig) -> DelugeResult<()> {
     let cookie = authenticate(config, false)?;
-    let _ = call_value_with_cookie(config, "web.disconnect", serde_json::json!([]), &cookie);
+    let _: DelugeResult<IgnoredAny> =
+        call_with_cookie(config, "web.disconnect", serde_json::json!([]), &cookie);
     connect_daemon(config, &cookie)
 }
 
-fn call_value(
+fn call<T: DeserializeOwned>(
     config: &DelugeConfig,
     method: &str,
     params: serde_json::Value,
-) -> DelugeResult<serde_json::Value> {
+) -> DelugeResult<T> {
+    call_result(config, method, params)?.map_err(unreadable_result)
+}
+
+/// [`call`] for a method whose refused result the caller handles itself.
+fn call_result<T: DeserializeOwned>(
+    config: &DelugeConfig,
+    method: &str,
+    params: serde_json::Value,
+) -> DelugeResult<Result<T, JsonError>> {
     let cookie = authenticate(config, false)?;
-    let response = raw_call(config, method, params.clone(), Some(cookie.clone()))?;
+    let response = raw_call(config, method, params.clone(), Some(cookie))?;
     finish_call(config, method, params, &response.answer)
 }
 
-/// [`call_value`] with the result read straight into `T` in one pass. An
-/// answer that pass refuses (an error member, a missing or unreadable result)
-/// goes through [`call_value`]'s handling of that same answer, and `read`
-/// turns its result into `T` exactly as before.
-fn call_typed<T: for<'de> Deserialize<'de>>(
-    config: &DelugeConfig,
-    method: &str,
-    params: serde_json::Value,
-    read: impl FnOnce(serde_json::Value) -> DelugeResult<T>,
-) -> DelugeResult<T> {
-    let cookie = authenticate(config, false)?;
-    let response = raw_call(config, method, params.clone(), Some(cookie))?;
-    decode_answer(config, method, params, &response.answer, read)
-}
-
-fn decode_answer<T: for<'de> Deserialize<'de>>(
-    config: &DelugeConfig,
-    method: &str,
-    params: serde_json::Value,
-    answer: &Answer,
-    read: impl FnOnce(serde_json::Value) -> DelugeResult<T>,
-) -> DelugeResult<T> {
-    if let Some(result) = read_typed_answer(&answer.text) {
-        return Ok(result);
-    }
-    read(finish_call(config, method, params, answer)?)
-}
-
-/// The result of a successful JSON-RPC answer, when it decodes as `T`.
-fn read_typed_answer<T: for<'de> Deserialize<'de>>(body: &str) -> Option<T> {
-    #[derive(Deserialize)]
-    struct TypedAnswer<T> {
-        #[serde(default = "Option::default")]
-        result: Option<T>,
-        #[serde(default)]
-        error: Option<DelugeError>,
-    }
-    match scryer_plugin_json::from_str::<TypedAnswer<T>>(body) {
-        Ok(TypedAnswer {
-            result: Some(result),
-            error: None,
-        }) => Some(result),
-        Ok(_) | Err(_) => None,
-    }
-}
-
-/// The rest of [`call_value`] once the first answer is in: an error member
+/// The rest of [`call_result`] once the first answer is in: an error member
 /// re-authenticates once and retries.
-fn finish_call(
+fn finish_call<T: DeserializeOwned>(
     config: &DelugeConfig,
     method: &str,
     params: serde_json::Value,
     answer: &Answer,
-) -> DelugeResult<serde_json::Value> {
+) -> DelugeResult<Result<T, JsonError>> {
     let parsed = parse_rpc(answer)?;
     let Some(error) = parsed.error else {
         return Ok(parsed.result);
@@ -1117,18 +1116,26 @@ fn finish_call(
     }
 }
 
-fn call_value_with_cookie(
+fn call_with_cookie<T: DeserializeOwned>(
     config: &DelugeConfig,
     method: &str,
     params: serde_json::Value,
     cookie: &str,
-) -> DelugeResult<serde_json::Value> {
+) -> DelugeResult<T> {
     let response = raw_call(config, method, params, Some(cookie.to_string()))?;
     let parsed = parse_rpc(&response.answer)?;
     match parsed.error {
-        None => Ok(parsed.result),
+        None => parsed.result.map_err(unreadable_result),
         Some(error) => Err(rpc_failure(method, error.code, &error.message)),
     }
+}
+
+fn unreadable_result(error: JsonError) -> DelugeFailure {
+    DelugeFailure::new(
+        codes::INVALID_RESPONSE,
+        "Deluge returned a response Scryer could not parse",
+    )
+    .with_detail(error.to_string())
 }
 
 fn is_reauth_error(code: i64) -> bool {
@@ -1201,7 +1208,7 @@ fn raw_call(
     // Deluge answers 200 with `error` set for almost everything, so the body is read
     // before the status is judged; only a body that is not a JSON-RPC envelope falls
     // through to status classification.
-    if answer.status < 400 || parse_rpc(&answer).is_ok() {
+    if answer.status < 400 || parse_rpc::<IgnoredAny>(&answer).is_ok() {
         return Ok(RawResponse {
             answer,
             cookie: extract_cookie(&response),
@@ -1288,22 +1295,45 @@ fn transport_failure(error: &Error) -> DelugeFailure {
     .with_detail(detail)
 }
 
-fn parse_rpc(answer: &Answer) -> DelugeResult<RpcResponse> {
-    serde_json::from_str(&answer.text).map_err(|error| {
-        let failure = if looks_like_html(&answer.text) {
-            DelugeFailure::for_field(
-                codes::ENDPOINT_NOT_FOUND,
-                "url_base",
-                "Deluge answered with a web page instead of its JSON-RPC endpoint",
-            )
-        } else {
-            DelugeFailure::new(
-                codes::INVALID_RESPONSE,
-                "Deluge returned a response Scryer could not parse",
-            )
+fn parse_rpc<T: DeserializeOwned>(answer: &Answer) -> DelugeResult<RpcResponse<T>> {
+    let error =
+        match scryer_plugin_json::from_slice_last_wins::<RpcEnvelope<T>>(answer.text.as_bytes()) {
+            Ok(RpcEnvelope { result, error }) => {
+                return Ok(RpcResponse {
+                    // An absent result is a `null` one.
+                    result: result.map_or_else(|| scryer_plugin_json::from_str("null"), Ok),
+                    error,
+                });
+            }
+            Err(error) => error,
         };
-        failure.with_detail(answer.unreadable(&JsonError::from(error)))
-    })
+    // Only the result may be at fault; the envelope is then still an answer.
+    let error = if error.kind() == JsonErrorKind::Data {
+        match scryer_plugin_json::from_str::<RpcEnvelope<IgnoredAny>>(&answer.text) {
+            Ok(envelope) => {
+                return Ok(RpcResponse {
+                    result: Err(error),
+                    error: envelope.error,
+                });
+            }
+            Err(error) => error,
+        }
+    } else {
+        error
+    };
+    let failure = if looks_like_html(&answer.text) {
+        DelugeFailure::for_field(
+            codes::ENDPOINT_NOT_FOUND,
+            "url_base",
+            "Deluge answered with a web page instead of its JSON-RPC endpoint",
+        )
+    } else {
+        DelugeFailure::new(
+            codes::INVALID_RESPONSE,
+            "Deluge returned a response Scryer could not parse",
+        )
+    };
+    Err(failure.with_detail(answer.unreadable(&error)))
 }
 
 fn looks_like_html(body: &str) -> bool {
@@ -1371,23 +1401,21 @@ fn list_torrents(config: &DelugeConfig) -> DelugeResult<Vec<DelugeTorrent>> {
     // need not be the configured one, so filtering on it hid Scryer's own torrents;
     // scoping happens client-side in `torrent_in_feedback_scope`. The cost is that an
     // unscoped poll carries every torrent in the session, not just Scryer's.
-    let update: UpdateUiResult = call_typed(
+    let update: UpdateUiResult = call_result(
         config,
         "web.update_ui",
         serde_json::json!([REQUIRED_PROPERTIES, serde_json::Map::new()]),
-        read_update_ui,
-    )?;
+    )?
+    .map_err(unreadable_listing)?;
     Ok(update.torrents.into_values().collect())
 }
 
-fn read_update_ui(response: serde_json::Value) -> DelugeResult<UpdateUiResult> {
-    serde_json::from_value(response).map_err(|error| {
-        DelugeFailure::new(
-            codes::INVALID_RESPONSE,
-            "Deluge returned a torrent listing Scryer could not parse",
-        )
-        .with_detail(JsonError::from(error).to_string())
-    })
+fn unreadable_listing(error: JsonError) -> DelugeFailure {
+    DelugeFailure::new(
+        codes::INVALID_RESPONSE,
+        "Deluge returned a torrent listing Scryer could not parse",
+    )
+    .with_detail(error.to_string())
 }
 
 /// Sonarr skips hashless/nameless torrents and, once per instance, reconnects the web
@@ -1439,16 +1467,13 @@ fn status_warnings() -> Vec<String> {
 }
 
 fn get_methods(config: &DelugeConfig) -> DelugeResult<Vec<String>> {
-    let methods = call_value(config, "system.listMethods", serde_json::json!([]))?;
+    let methods: ArrayOr<LooseOwned> = call(config, "system.listMethods", serde_json::json!([]))?;
     Ok(methods
-        .as_array()
-        .map(|methods| {
-            methods
-                .iter()
-                .filter_map(|value| value.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default())
+        .into_array()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|value| value.as_str().map(str::to_string))
+        .collect())
 }
 
 fn label_plugin_available(methods: &[String]) -> bool {
@@ -1463,7 +1488,7 @@ fn version_from_methods(config: &DelugeConfig, methods: &[String]) -> DelugeResu
     } else {
         "daemon.info"
     };
-    call_value(config, method, serde_json::json!([]))?
+    call::<LooseOwned>(config, method, serde_json::json!([]))?
         .as_str()
         .map(str::to_string)
         .ok_or_else(|| {
@@ -1475,21 +1500,18 @@ fn version_from_methods(config: &DelugeConfig, methods: &[String]) -> DelugeResu
 }
 
 fn available_labels(config: &DelugeConfig) -> DelugeResult<Vec<String>> {
-    let labels = call_value(config, "label.get_labels", serde_json::json!([]))?;
+    let labels: ArrayOr<LooseOwned> = call(config, "label.get_labels", serde_json::json!([]))?;
     Ok(labels
-        .as_array()
-        .map(|labels| {
-            labels
-                .iter()
-                .filter_map(|value| value.as_str())
-                .map(|value| value.trim().to_ascii_lowercase())
-                .collect()
-        })
-        .unwrap_or_default())
+        .into_array()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|value| value.as_str())
+        .map(|value| value.trim().to_ascii_lowercase())
+        .collect())
 }
 
 fn create_label(config: &DelugeConfig, label: &str) -> DelugeResult<()> {
-    call_value(config, "label.add", serde_json::json!([label]))?;
+    call::<IgnoredAny>(config, "label.add", serde_json::json!([label]))?;
     Ok(())
 }
 
@@ -1519,7 +1541,7 @@ fn ensure_label(config: &DelugeConfig, label: &str) -> DelugeResult<()> {
 }
 
 fn set_label(config: &DelugeConfig, hash: &str, label: &str) -> DelugeResult<()> {
-    call_value(
+    call::<IgnoredAny>(
         config,
         "label.set_torrent",
         serde_json::json!([hash, label]),
@@ -1542,7 +1564,7 @@ fn apply_seed_limits(
     else {
         return Ok(());
     };
-    call_value(
+    call::<IgnoredAny>(
         config,
         "core.set_torrent_options",
         serde_json::json!([[hash], { "stop_ratio": ratio, "stop_at_ratio": 1 }]),
@@ -1571,12 +1593,10 @@ fn output_roots(config: &DelugeConfig, methods: &[String]) -> DelugeResult<Vec<S
     // Neither directory is configured — the common case, and the one where the old
     // port reported no root at all and left the core with nothing to path-map.
     let label = label_options(config, methods);
-    let core_config: HashMap<String, serde_json::Value> = serde_json::from_value(call_value(
-        config,
-        "core.get_config",
-        serde_json::json!([]),
-    )?)
-    .unwrap_or_default();
+    let core_config =
+        call::<ObjectOr<CoreConfig>>(config, "core.get_config", serde_json::json!([]))?
+            .into_object()
+            .unwrap_or_default();
     Ok(resolve_output_root(label.as_ref(), &core_config)
         .into_iter()
         .collect())
@@ -1589,14 +1609,10 @@ fn label_options(config: &DelugeConfig, methods: &[String]) -> Option<DelugeLabe
     }
     // Best effort: a label that has never been given options answers with an error,
     // and that just means "fall through to the daemon's configuration".
-    let value = call_value(config, "label.get_options", serde_json::json!([label])).ok()?;
-    serde_json::from_value(value).ok()
+    call(config, "label.get_options", serde_json::json!([label])).ok()
 }
 
-fn resolve_output_root(
-    label: Option<&DelugeLabel>,
-    core_config: &HashMap<String, serde_json::Value>,
-) -> Option<String> {
+fn resolve_output_root(label: Option<&DelugeLabel>, core_config: &CoreConfig) -> Option<String> {
     if let Some(label) = label
         && label.apply_move_completed
         && label.move_completed
@@ -1606,14 +1622,12 @@ fn resolve_output_root(
             return Some(path.to_string());
         }
     }
-    let key = if config_flag(core_config.get("move_completed")) {
-        "move_completed_path"
+    let root = if config_flag(&core_config.move_completed) {
+        &core_config.move_completed_path
     } else {
-        "download_location"
+        &core_config.download_location
     };
-    core_config
-        .get(key)
-        .and_then(|value| value.as_str())
+    root.as_str()
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToString::to_string)
@@ -1622,12 +1636,12 @@ fn resolve_output_root(
 /// Deluge answers booleans as JSON booleans, but Sonarr compares
 /// `config.GetValueOrDefault("move_completed", false).ToString() == "True"`, which also
 /// accepts the stringified form some builds emit.
-fn config_flag(value: Option<&serde_json::Value>) -> bool {
+fn config_flag(value: &Loose<'_>) -> bool {
     match value {
-        Some(serde_json::Value::Bool(flag)) => *flag,
-        Some(serde_json::Value::String(text)) => text.eq_ignore_ascii_case("true"),
-        Some(serde_json::Value::Number(number)) => number.as_i64().is_some_and(|value| value != 0),
-        _ => false,
+        Loose::Bool(flag) => *flag,
+        Loose::Str(text) => text.eq_ignore_ascii_case("true"),
+        Loose::Number(number) => number.as_i64().is_some_and(|value| value != 0),
+        Loose::Null | Loose::Array { .. } | Loose::Object => false,
     }
 }
 
@@ -2106,7 +2120,7 @@ mod tests {
             Some("HTTP 500, no content type, 18 bytes")
         );
         for body in [page, r#"{"result":null,"error":"synthetic-secret"}"#] {
-            let Err(failure) = parse_rpc(&answer(200, body)) else {
+            let Err(failure) = parse_rpc::<IgnoredAny>(&answer(200, body)) else {
                 panic!("{body} is not a JSON-RPC answer");
             };
             let detail = failure.detail.expect("detail");
@@ -2119,10 +2133,16 @@ mod tests {
                 "{detail}"
             );
         }
-        let Err(failure) = read_update_ui(serde_json::json!({"torrents": "synthetic-secret"}))
-        else {
-            panic!("a string is not a torrent map");
-        };
+        let failure = unreadable_listing(
+            parse_rpc::<UpdateUiResult>(&answer(
+                200,
+                r#"{"result":{"torrents":"synthetic-secret"}}"#,
+            ))
+            .expect("an answer")
+            .result
+            .map(|_| ())
+            .expect_err("a string is not a torrent map"),
+        );
         let detail = failure.detail.expect("detail");
         assert!(!detail.contains("synthetic-secret"), "{detail}");
     }
@@ -2130,13 +2150,13 @@ mod tests {
     #[test]
     fn update_ui_answers_read_as_before() {
         let read = |body: &str| -> DelugeResult<Vec<(String, String, i64)>> {
-            let update = decode_answer(
+            let update: UpdateUiResult = finish_call(
                 &test_config(),
                 "web.update_ui",
                 serde_json::json!([]),
                 &answer(200, body),
-                read_update_ui,
-            )?;
+            )?
+            .map_err(unreadable_listing)?;
             let mut rows: Vec<(String, String, i64)> = update
                 .torrents
                 .into_iter()
@@ -2177,14 +2197,16 @@ mod tests {
         assert_eq!(
             failure.detail.as_deref(),
             Some(
-                "JSON does not match the expected shape: \
-                 invalid type: null, expected struct UpdateUiResult"
+                "JSON does not match the expected shape \
+                 at line 1 column 4: invalid type: null, expected struct UpdateUiResult"
             )
         );
         let failure = read(r#"{"result":{"torrents":{"a":{"total_size":"9"}}}}"#).unwrap_err();
         assert_eq!(
             failure.detail.as_deref(),
-            Some("JSON does not match the expected shape: invalid type: string, expected i64")
+            Some(
+                "JSON does not match the expected shape at line 1 column 44: invalid type: string, expected i64"
+            )
         );
         let failure = read(r#"{"result":[1]}"#).unwrap_err();
         assert_eq!(failure.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
@@ -2895,9 +2917,7 @@ mod tests {
     /// `Deluge.cs:237-249`, the branch the old port had no answer for.
     #[test]
     fn output_root_falls_back_through_the_label_and_daemon_configuration() {
-        let core_config = |raw: &str| -> HashMap<String, serde_json::Value> {
-            serde_json::from_str(raw).unwrap()
-        };
+        let core_config = |raw: &str| -> CoreConfig { serde_json::from_str(raw).unwrap() };
 
         // Label move-completed path wins.
         let label = DelugeLabel {
@@ -3048,7 +3068,7 @@ mod tests {
 
     #[test]
     fn an_html_page_is_not_the_json_rpc_endpoint() {
-        let Err(failure) = parse_rpc(&answer(
+        let Err(failure) = parse_rpc::<IgnoredAny>(&answer(
             200,
             "<!DOCTYPE html><html><body>login</body></html>",
         )) else {
@@ -3058,7 +3078,7 @@ mod tests {
             failure.code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
-        let Err(failure) = parse_rpc(&answer(200, "{\"result\": tru")) else {
+        let Err(failure) = parse_rpc::<IgnoredAny>(&answer(200, "{\"result\": tru")) else {
             panic!("truncated JSON does not parse");
         };
         assert_eq!(failure.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
