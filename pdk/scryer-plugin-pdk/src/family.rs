@@ -367,7 +367,7 @@ mod tests {
             ),
             "{text}"
         );
-        let decoded: PluginDescriptor = scryer_plugin_json::from_str(&text).expect("descriptor");
+        let decoded: PluginDescriptor = crate::json::from_str(&text).expect("descriptor");
         assert_eq!(decoded.name, "Tëst \"1\"");
     }
 }

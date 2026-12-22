@@ -4463,11 +4463,11 @@ fn run_ci_retired_catalog_v2_guard(ctx: &TaskContext) -> Result<()> {
 /// Sites in the PDK that must name `serde_json` or `sonic_rs` because an SDK
 /// type leaves no other way: file under `pdk/scryer-plugin-pdk/src`, the exact
 /// trimmed line, and the reason. Empty on purpose: SDK types that hold a
-/// `serde_json::Value` are still read and written by the shared codec.
+/// `serde_json::Value` are still read and written by the codec.
 const PDK_JSON_EXEMPTIONS: &[(&str, &str, &str)] = &[];
 
 /// PDK code outside tests that names a JSON library instead of going through
-/// `scryer-plugin-json`.
+/// the codec, `src/json`, the one place that may.
 fn pdk_json_guard_violations(
     repo_root: &Path,
     exemptions: &[(&str, &str, &str)],
@@ -4480,6 +4480,9 @@ fn pdk_json_guard_violations(
             fs::read_dir(&dir).with_context(|| format!("failed to read {}", dir.display()))?
         {
             let path = entry?.path();
+            if path == source_dir.join("json") {
+                continue;
+            }
             if path.is_dir() {
                 pending.push(path);
             } else if path.extension().and_then(OsStr::to_str) == Some("rs") {
@@ -4522,7 +4525,7 @@ fn pdk_json_guard_violations(
                 continue;
             }
             violations.push(format!(
-                "pdk/scryer-plugin-pdk/src/{file}:{} names a JSON library; use scryer-plugin-json",
+                "pdk/scryer-plugin-pdk/src/{file}:{} names a JSON library; use crate::json",
                 index + 1
             ));
         }
@@ -4531,7 +4534,7 @@ fn pdk_json_guard_violations(
 }
 
 fn run_ci_pdk_json_guard(ctx: &TaskContext) -> Result<()> {
-    step("Checking that the PDK reads and writes JSON through the shared codec");
+    step("Checking that the PDK reads and writes JSON through its codec");
     let violations = pdk_json_guard_violations(&ctx.repo_root, PDK_JSON_EXEMPTIONS)?;
     if !violations.is_empty() {
         bail!("PDK JSON guard failed:\n{}", violations.join("\n"));
@@ -4694,12 +4697,6 @@ fn run_pdk_release(ctx: &TaskContext, args: PdkReleaseArgs) -> Result<()> {
 
     run_ci_pdk_json_guard(ctx)?;
 
-    let codec_dir = ctx.path("pdk/scryer-plugin-json");
-    step("Validating the JSON codec package");
-    let mut codec_dry_run = repo_cargo_command_in(ctx, &codec_dir)?;
-    codec_dry_run.args(["publish", "--dry-run", "--locked"]);
-    run_checked(&mut codec_dry_run)?;
-
     step("Checking PDK formatting");
     let mut fmt = repo_cargo_command_in(ctx, pdk_dir)?;
     fmt.args(["fmt", "--", "--check"]);
@@ -4731,12 +4728,6 @@ fn run_pdk_release(ctx: &TaskContext, args: PdkReleaseArgs) -> Result<()> {
     step("Validating the crates.io package");
     let mut publish_dry_run = repo_cargo_command_in(ctx, pdk_dir)?;
     publish_dry_run.args(["publish", "--dry-run", "--locked"]);
-    // The tag publishes the codec first, so its version may not be on
-    // crates.io yet. The publish job packages the PDK without this.
-    publish_dry_run.arg("--config").arg(format!(
-        "patch.crates-io.scryer-plugin-json.path='{}'",
-        codec_dir.display()
-    ));
     run_checked(&mut publish_dry_run)?;
     if args.dry_run {
         println!(
@@ -9851,6 +9842,9 @@ mod tests {
             "fn a() { sonic_rs::to_vec(&1); }\n",
         )
         .expect("write nested source");
+
+        fs::create_dir_all(source.join("json")).expect("create codec dir");
+        fs::write(source.join("json/mod.rs"), "use sonic_rs::Value;\n").expect("write codec");
 
         let found = |exemptions: &[(&str, &str, &str)]| -> Vec<String> {
             pdk_json_guard_violations(repo.path(), exemptions)

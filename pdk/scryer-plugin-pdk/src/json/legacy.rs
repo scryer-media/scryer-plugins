@@ -3,7 +3,7 @@
 //! Everything else uses the `sonic-rs` functions in the crate root. Use this
 //! path only:
 //!
-//! 1. **Bytes that are not valid UTF-8.** [`crate::from_slice`] sends them
+//! 1. **Bytes that are not valid UTF-8.** [`crate::json::from_slice`] sends them
 //!    here itself: `serde_json` checks only the strings it decodes, so a
 //!    stray byte in a skipped field decodes as it did before.
 //! 2. **An API that requires `serde_json` itself**, for example the SDK's
@@ -14,14 +14,14 @@
 //!
 //! Same signatures, limits and error type as the crate root. Differences:
 //! invalid UTF-8 inside a decoded string is reported as
-//! [`JsonErrorKind::Syntax`](crate::JsonErrorKind::Syntax), and a document
+//! [`JsonErrorKind::Syntax`](crate::json::JsonErrorKind::Syntax), and a document
 //! nested past 127 levels is refused by `serde_json` itself, reported as
-//! [`JsonErrorKind::Syntax`](crate::JsonErrorKind::Syntax).
+//! [`JsonErrorKind::Syntax`](crate::json::JsonErrorKind::Syntax).
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use crate::depth::{Depth, Guarded};
-use crate::{JsonError, Limits, check_size, depth_limit};
+use crate::json::depth::{Depth, Guarded};
+use crate::json::{JsonError, Limits, check_size, depth_limit};
 
 /// Decode `T` from JSON bytes with `serde_json` and [`Limits::DEFAULT`].
 pub fn from_slice<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, JsonError> {
@@ -49,6 +49,16 @@ pub fn from_str_bounded<'a, T: Deserialize<'a>>(
 ) -> Result<T, JsonError> {
     check_size(text.len(), limits)?;
     decode(serde_json::Deserializer::from_str(text), limits)
+}
+
+/// Serialize `value` to JSON bytes with `serde_json`.
+pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, JsonError> {
+    serde_json::to_vec(value).map_err(JsonError::from_serde_json)
+}
+
+/// Serialize `value` to a JSON string with `serde_json`.
+pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
+    serde_json::to_string(value).map_err(JsonError::from_serde_json)
 }
 
 /// Decode `T` from `text`, letting a later value of a loose object's member

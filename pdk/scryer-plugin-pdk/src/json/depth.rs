@@ -5,7 +5,7 @@
 //! visitor an array or object (`visit_seq` / `visit_map`), the shared
 //! [`Depth`] counter goes up for as long as that container is being read. One
 //! level past the limit fails with a `custom` error and marks the counter, so
-//! the caller reports [`JsonErrorKind::TooDeep`](crate::JsonErrorKind::TooDeep)
+//! the caller reports [`JsonErrorKind::TooDeep`](crate::json::JsonErrorKind::TooDeep)
 //! from the mark, never from message text.
 //!
 //! The parser recurses only for values the target type decodes, which all pass
@@ -23,9 +23,9 @@ use serde::de::{
 };
 use serde_json::value::RawValue;
 
-use crate::loose;
+use crate::json::loose;
 
-/// How the members of a [`loose_object!`](crate::loose_object) are decoded.
+/// How the members of a [`loose_object!`](crate::json::loose_object) are decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Members {
     /// Straight from the parser. A value that does not fit its member ends

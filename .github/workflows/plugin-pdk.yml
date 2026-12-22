@@ -3,7 +3,6 @@ name: plugin-pdk
 on:
   pull_request:
     paths:
-      - "pdk/scryer-plugin-json/**"
       - "pdk/scryer-plugin-pdk/**"
       - ".github/workflows/plugin-pdk.yml"
       - "rust-toolchain.toml"
@@ -73,18 +72,6 @@ jobs:
               )
           PY
 
-      - name: Check JSON codec formatting
-        run: cargo fmt --manifest-path pdk/scryer-plugin-json/Cargo.toml -- --check
-
-      - name: Test JSON codec
-        run: cargo test --no-fail-fast --locked --manifest-path pdk/scryer-plugin-json/Cargo.toml
-
-      - name: Lint JSON codec
-        run: cargo clippy --locked --manifest-path pdk/scryer-plugin-json/Cargo.toml --all-targets -- -D warnings
-
-      - name: Package JSON codec
-        run: cargo package --locked --manifest-path pdk/scryer-plugin-json/Cargo.toml
-
       - name: Check PDK formatting
         run: cargo fmt --manifest-path pdk/scryer-plugin-pdk/Cargo.toml -- --check
 
@@ -102,14 +89,8 @@ jobs:
       - name: Check PDK component consumer
         run: cargo check --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml --example component_smoke --target wasm32-wasip2
 
-      # A pull request may change the codec and the PDK together, before that
-      # codec version is on crates.io. The publish job packages the PDK against
-      # crates.io alone, once the codec it needs is there.
-      - name: Package PDK with the codec from this checkout
-        if: github.event_name == 'pull_request'
-        run: >-
-          cargo package --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml
-          --config "patch.crates-io.scryer-plugin-json.path='${GITHUB_WORKSPACE}/pdk/scryer-plugin-json'"
+      - name: Package PDK
+        run: cargo package --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/scryer-plugin-pdk/v')
@@ -130,50 +111,9 @@ jobs:
         with:
           toolchain: "1.100.1"
 
-      # The PDK depends on the codec, so the codec goes first. A codec version
-      # that is already published must be the one in this checkout.
-      - name: Compare the JSON codec with crates.io
-        id: codec
-        run: |
-          set -euo pipefail
-          manifest=pdk/scryer-plugin-json/Cargo.toml
-          version="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["package"]["version"])' "${manifest}")"
-          index="$(mktemp)"
-          status="$(curl --silent --show-error --retry 3 --output "${index}" --write-out '%{http_code}' https://index.crates.io/sc/ry/scryer-plugin-json)"
-          case "${status}" in
-            200) published="$(jq --raw-output --arg version "${version}" 'select(.vers == $version) | .vers' "${index}")" ;;
-            404) published="" ;;
-            *) echo "crates.io index answered HTTP ${status}."; exit 1 ;;
-          esac
-          if [ -z "${published}" ]; then
-            echo "publish=true" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
-          cargo package --locked --no-verify --manifest-path "${manifest}"
-          name="scryer-plugin-json-${version}"
-          work="$(mktemp -d)"
-          mkdir "${work}/here" "${work}/published"
-          curl --fail --silent --show-error --retry 3 --output "${work}/published.crate" "https://static.crates.io/crates/scryer-plugin-json/${name}.crate"
-          tar -xzf "pdk/scryer-plugin-json/target/package/${name}.crate" -C "${work}/here"
-          tar -xzf "${work}/published.crate" -C "${work}/published"
-          if ! diff --recursive --brief --exclude=.cargo_vcs_info.json "${work}/published" "${work}/here"; then
-            echo "scryer-plugin-json ${version} is published with other contents; give the changed codec a new version."
-            exit 1
-          fi
-          echo "publish=false" >> "${GITHUB_OUTPUT}"
-
       - name: Authenticate to crates.io through Trusted Publishing
         id: crates-io-auth
         uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
-
-      - name: Publish JSON codec
-        if: steps.codec.outputs.publish == 'true'
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token }}
-        run: cargo publish --locked --manifest-path pdk/scryer-plugin-json/Cargo.toml
-
-      - name: Package PDK
-        run: cargo package --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml
 
       - name: Publish PDK
         env:

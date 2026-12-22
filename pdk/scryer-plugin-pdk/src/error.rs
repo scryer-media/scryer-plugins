@@ -432,7 +432,7 @@ fn from_host_service(service: &PluginError, debug: String) -> PluginError {
     if let Some(socket) = service
         .debug_message
         .as_deref()
-        .and_then(|message| scryer_plugin_json::legacy::from_str::<SocketError>(message).ok())
+        .and_then(|message| crate::json::legacy::from_str::<SocketError>(message).ok())
     {
         let builder = match socket.code {
             SocketErrorCode::TlsVerificationFailed | SocketErrorCode::StartTlsFailed => {

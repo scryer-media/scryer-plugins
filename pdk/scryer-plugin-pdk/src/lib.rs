@@ -52,8 +52,10 @@
 //!
 //! ### What 0.9 changed
 //!
-//! The PDK reads and writes JSON through one bounded codec. The bytes that
-//! cross to and from Scryer, and stored state, are unchanged.
+//! [`json`] is the one JSON decoder and encoder: typed, bounded, with errors
+//! that never repeat the input. The PDK reads and writes its own JSON through
+//! it; the bytes that cross to and from Scryer, and stored state, are
+//! unchanged.
 //! [`runtime::provider_profile`] reports a [`JsonError`] instead of a
 //! `serde_json::Error`, and [`HttpResponse::json`] and [`var::get`] carry a
 //! [`JsonError`], which never repeats the input. [`HttpResponse`] lends its
@@ -128,6 +130,7 @@ pub mod error;
 pub mod family;
 pub mod host;
 mod host_api;
+pub mod json;
 pub mod log;
 pub mod runtime;
 mod wire;
@@ -142,7 +145,7 @@ pub use error::{
 pub use host_api::{Error, FnResult, HttpRequest, HttpResponse, config, http, var};
 /// What [`HttpResponse::json`], [`var`] and [`runtime::provider_profile`]
 /// report for JSON that cannot be read.
-pub use scryer_plugin_json::{JsonError, JsonErrorKind};
+pub use json::{JsonError, JsonErrorKind};
 pub use scryer_plugin_sdk::{
     DynamicConfigFieldsCapability, PluginError, PluginErrorCode, PluginErrorDetails, PluginResult,
 };

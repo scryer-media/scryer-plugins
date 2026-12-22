@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::JsonError;
+use crate::json::JsonError;
 
 /// The longest media type named; registered ones are far shorter.
 const MAX_MEDIA_TYPE_CHARS: usize = 64;
@@ -188,8 +188,8 @@ mod tests {
             BTreeMap::from([("Content-Type".to_string(), "application/json".to_string())]);
         let answer = Answer::new(200, &headers, b"{\"id\":\"synthetic-secret\"}\xff".to_vec());
         assert_eq!(answer.text, "{\"id\":\"synthetic-secret\"}\u{fffd}");
-        let error =
-            crate::from_str::<BTreeMap<String, u32>>("{\"id\":\"synthetic-secret\"}").unwrap_err();
+        let error = crate::json::from_str::<BTreeMap<String, u32>>("{\"id\":\"synthetic-secret\"}")
+            .unwrap_err();
         let text = answer.unreadable(&error);
         assert!(!text.contains("synthetic-secret"), "{text}");
         assert_eq!(

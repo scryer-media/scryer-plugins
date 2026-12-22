@@ -89,7 +89,7 @@ impl HttpResponse {
     /// A failure is a [`JsonError`](crate::JsonError), which names the cause
     /// and the position and never repeats the body.
     pub fn json<T: serde::de::DeserializeOwned>(&self) -> FnResult<T> {
-        Ok(scryer_plugin_json::from_slice(self.body_bytes())?)
+        Ok(crate::json::from_slice(self.body_bytes())?)
     }
 
     pub fn headers(&self) -> &BTreeMap<String, String> {
@@ -170,11 +170,11 @@ pub mod var {
 
     /// The stored form. Released plugins have written it, so it is API.
     pub(super) fn decode<T: serde::de::DeserializeOwned>(value: &[u8]) -> FnResult<T> {
-        Ok(scryer_plugin_json::from_slice(value)?)
+        Ok(crate::json::from_slice(value)?)
     }
 
     pub(super) fn encode<T: serde::Serialize>(value: &T) -> FnResult<Vec<u8>> {
-        Ok(scryer_plugin_json::to_vec(value)?)
+        Ok(crate::json::to_vec(value)?)
     }
 }
 
