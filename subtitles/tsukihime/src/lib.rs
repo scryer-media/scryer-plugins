@@ -1165,7 +1165,7 @@ fn check_download_status(response: &TsukihimeHttpResponse) -> Result<(), Tsukihi
                 )
             ),
         )),
-        status => Err(TsukihimeError::Message(format!(
+        _ => Err(TsukihimeError::Message(format!(
             "Tsukihime subtitle storage returned {}",
             describe_answer(
                 response.status,
@@ -1331,7 +1331,7 @@ fn get_body(config: &TsukihimeConfig, path: &str) -> Result<Vec<u8>, TsukihimeEr
             let _ = remember_api_rate_limit(path, retry_after);
             Err(TsukihimeError::RateLimited(retry_after))
         }
-        status @ 500..=599 => Err(TsukihimeError::Plugin(
+        500..=599 => Err(TsukihimeError::Plugin(
             plugin_error(
                 PluginErrorCode::UpstreamUnavailable,
                 "Tsukihime answered with a server error.",
@@ -1346,7 +1346,7 @@ fn get_body(config: &TsukihimeConfig, path: &str) -> Result<Vec<u8>, TsukihimeEr
             ))
             .build(),
         )),
-        status => Err(TsukihimeError::Message(format!(
+        _ => Err(TsukihimeError::Message(format!(
             "Tsukihime API returned {}",
             describe_answer(
                 response.status,
