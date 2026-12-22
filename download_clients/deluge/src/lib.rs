@@ -14,6 +14,7 @@
 //! and status keys that a 1.3 daemon simply omits (`completed_time`, `private`) being
 //! optional here rather than required.
 
+use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
 use scryer_plugin_pdk::json::loose::{Loose, LooseOwned};
 use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_pdk::json::{Answer, JsonError, JsonErrorKind, content_type, describe_answer};
@@ -1271,6 +1272,32 @@ fn transport_failure(error: &Error) -> DelugeFailure {
         .debug_message
         .clone()
         .unwrap_or_else(|| format!("{error:#}"));
+    match error.downcast_ref::<HostCallError>() {
+        // Refused again on every try, so waiting does not help.
+        Some(
+            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
+        ) => {
+            return DelugeFailure::new(
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Deluge; the file may be too large",
+            )
+            .with_detail(detail);
+        }
+        Some(
+            HostCallError::Transport(HostTransportError::Failed)
+            | HostCallError::Unavailable
+            | HostCallError::Decode(_)
+            | HostCallError::ResponseTooLarge(_)
+            | HostCallError::UnexpectedResponse(_),
+        ) => {
+            return DelugeFailure::new(
+                PluginErrorCode::Temporary,
+                "Scryer could not complete the request to Deluge",
+            )
+            .with_detail(detail);
+        }
+        Some(HostCallError::Service(_)) | None => {}
+    }
     if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         return DelugeFailure::for_field(
             codes::TLS_ERROR,
@@ -1280,8 +1307,12 @@ fn transport_failure(error: &Error) -> DelugeFailure {
         .with_detail(detail);
     }
     if classified.code == PluginErrorCode::Temporary {
-        return DelugeFailure::new(PluginErrorCode::Temporary, "Deluge did not answer in time")
-            .with_detail(detail);
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        return DelugeFailure::new(
+            PluginErrorCode::Temporary,
+            format!("Deluge did not answer: {}", classified.public_message),
+        )
+        .with_detail(detail);
     }
     DelugeFailure::for_field(
         PluginErrorCode::UpstreamUnavailable,
@@ -2093,6 +2124,52 @@ mod tests {
 
     pub(super) fn answer(status: u16, body: &str) -> Answer {
         Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
+    }
+
+    #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = transport_failure(&Error::new(failure));
+            (error.code, error.message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Deluge; the file may be too large"
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to Deluge".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("Deluge did not answer: the request to the service {reason}")
+                )
+            );
+        }
     }
 
     #[test]

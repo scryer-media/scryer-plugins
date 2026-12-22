@@ -8,6 +8,7 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hmac::{Hmac, KeyInit, Mac};
+use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
 use scryer_plugin_pdk::json::loose::LooseOwned;
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
 use scryer_plugin_pdk::*;
@@ -1672,13 +1673,41 @@ fn api_error_code(code: &str) -> PluginErrorCode {
 
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
+    match error.downcast_ref::<HostCallError>() {
+        // Refused again on every try, so waiting does not help.
+        Some(
+            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
+        ) => {
+            classified.code = PluginErrorCode::Permanent;
+            classified.public_message =
+                "Scryer could not send the request to the Freebox API; the file may be too large."
+                    .to_string();
+            return classified;
+        }
+        Some(
+            HostCallError::Transport(HostTransportError::Failed)
+            | HostCallError::Unavailable
+            | HostCallError::Decode(_)
+            | HostCallError::ResponseTooLarge(_)
+            | HostCallError::UnexpectedResponse(_),
+        ) => {
+            classified.public_message =
+                "Scryer could not complete the request to the Freebox API.".to_string();
+            return classified;
+        }
+        Some(HostCallError::Service(_)) | None => {}
+    }
     classified.public_message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to reach the Freebox API: certificate validation failed. The Freebox uses its own root CA."
             .to_string()
     } else if classified.code == PluginErrorCode::UpstreamUnavailable {
         "Unable to reach Freebox API. Verify 'Host', 'Port' or 'Use SSL' settings.".to_string()
     } else {
-        "The Freebox API did not answer in time.".to_string()
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        format!(
+            "The Freebox API did not answer: {}",
+            classified.public_message
+        )
     };
     classified
 }
@@ -2076,6 +2105,52 @@ mod tests {
 
     /// One listed task as its id, name and size.
     type TaskRow = (String, String, i64);
+
+    #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = classify_transport_error(&Error::new(failure));
+            (error.code, error.public_message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to the Freebox API; the file may be too large."
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to the Freebox API.".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("The Freebox API did not answer: the request to the service {reason}")
+                )
+            );
+        }
+    }
 
     #[test]
     fn download_listings_read_as_before() {

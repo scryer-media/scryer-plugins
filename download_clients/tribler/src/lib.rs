@@ -14,6 +14,7 @@
 //! honestly (tri-state `can_remove`, richer `DownloadItemState`s, `completed_at`,
 //! rates, content paths) and to execute what the core routes to it.
 
+use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
 use scryer_plugin_pdk::json::Answer;
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
@@ -550,12 +551,37 @@ fn classify_add_status(response: &TriblerHttpResponse) -> Option<PluginError> {
 /// turns into its `Host` "Unable to connect" validation failure.
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
+    match error.downcast_ref::<HostCallError>() {
+        // Refused again on every try, so waiting does not help.
+        Some(
+            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
+        ) => {
+            classified.code = PluginErrorCode::Permanent;
+            classified.public_message =
+                "Scryer could not send the request to Tribler; the file may be too large."
+                    .to_string();
+            return classified;
+        }
+        Some(
+            HostCallError::Transport(HostTransportError::Failed)
+            | HostCallError::Unavailable
+            | HostCallError::Decode(_)
+            | HostCallError::ResponseTooLarge(_)
+            | HostCallError::UnexpectedResponse(_),
+        ) => {
+            classified.public_message =
+                "Scryer could not complete the request to Tribler.".to_string();
+            return classified;
+        }
+        Some(HostCallError::Service(_)) | None => {}
+    }
     classified.public_message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to connect to Tribler: certificate validation failed.".to_string()
     } else if classified.code == PluginErrorCode::UpstreamUnavailable {
         "Unable to connect to Tribler, please check your settings.".to_string()
     } else {
-        "Tribler did not answer in time.".to_string()
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        format!("Tribler did not answer: {}", classified.public_message)
     };
     classified
 }
@@ -1711,6 +1737,52 @@ mod tests {
 
     fn answer(status: u16, body: &str) -> Answer {
         Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
+    }
+
+    #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = classify_transport_error(&Error::new(failure));
+            (error.code, error.public_message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Tribler; the file may be too large."
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to Tribler.".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("Tribler did not answer: the request to the service {reason}")
+                )
+            );
+        }
     }
 
     #[test]

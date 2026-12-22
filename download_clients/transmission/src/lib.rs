@@ -8,6 +8,7 @@
 //! `DownloadItemState`s, `completed_at`, transfer rates) and to execute what
 //! the core routes to it.
 
+use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
 use scryer_plugin_pdk::json::loose::LooseOwned;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
@@ -1289,16 +1290,41 @@ fn rpc_once(
 /// `tls_error` (Sonarr's `WebExceptionStatus.TrustFailure`,
 /// `TransmissionProxy.cs:365-372`), a refused connection or DNS failure is
 /// `UpstreamUnavailable`, and a timeout is `Temporary`. The sentence stays this
-/// plugin's.
+/// plugin's. A failure in which Scryer never ran the request is told apart by
+/// its type: a refused request, one over Scryer's size limit above all, is
+/// refused again on every try, so it is `Permanent`.
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
+    if let Some(failure) = error.downcast_ref::<HostCallError>() {
+        match failure {
+            HostCallError::Transport(HostTransportError::InvalidRequest)
+            | HostCallError::Encode(_) => {
+                classified.code = PluginErrorCode::Permanent;
+                classified.public_message =
+                    "Scryer could not send the request to Transmission; the file may be too large."
+                        .to_string();
+                return classified;
+            }
+            HostCallError::Transport(HostTransportError::Failed)
+            | HostCallError::Unavailable
+            | HostCallError::Decode(_)
+            | HostCallError::ResponseTooLarge(_)
+            | HostCallError::UnexpectedResponse(_) => {
+                classified.public_message =
+                    "Scryer could not complete the request to Transmission.".to_string();
+                return classified;
+            }
+            HostCallError::Service(_) => {}
+        }
+    }
     let code = &classified.code;
     classified.public_message = if *code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to connect to Transmission: certificate validation failed.".to_string()
     } else if *code == PluginErrorCode::UpstreamUnavailable {
         "Unable to connect to Transmission, please check your settings.".to_string()
     } else {
-        "Transmission did not answer in time.".to_string()
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        format!("Transmission did not answer: {}", classified.public_message)
     };
     classified
 }
@@ -3234,6 +3260,52 @@ mod tests {
                 .unwrap()
                 .contains("connection refused")
         );
+    }
+
+    #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = classify_transport_error(&Error::new(failure));
+            (error.code, error.public_message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Transmission; the file may be too large."
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to Transmission.".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("Transmission did not answer: the request to the service {reason}")
+                )
+            );
+        }
     }
 
     // -----------------------------------------------------------------------

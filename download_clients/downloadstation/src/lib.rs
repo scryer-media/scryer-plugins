@@ -1,4 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
 use scryer_plugin_pdk::json::loose::{Loose, LooseOwned};
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
 use scryer_plugin_pdk::*;
@@ -1553,12 +1554,39 @@ fn retry_after(response: &HttpResponse) -> Option<i64> {
 /// the sentence stays Download Station's own.
 fn transport_error(error: &Error) -> DsError {
     let classified = scryer_plugin_pdk::error::plugin_error_from(error);
+    match error.downcast_ref::<HostCallError>() {
+        // Refused again on every try, so waiting does not help.
+        Some(
+            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
+        ) => {
+            return DsError::new(
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Diskstation; the file may be too large",
+            )
+            .with_debug(format!("{error:#}"));
+        }
+        Some(
+            HostCallError::Transport(HostTransportError::Failed)
+            | HostCallError::Unavailable
+            | HostCallError::Decode(_)
+            | HostCallError::ResponseTooLarge(_)
+            | HostCallError::UnexpectedResponse(_),
+        ) => {
+            return DsError::new(
+                PluginErrorCode::Temporary,
+                "Scryer could not complete the request to Diskstation",
+            )
+            .with_debug(format!("{error:#}"));
+        }
+        Some(HostCallError::Service(_)) | None => {}
+    }
     let message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
-        "Unable to connect to Diskstation: certificate validation failed"
+        "Unable to connect to Diskstation: certificate validation failed".to_string()
     } else if classified.code == PluginErrorCode::UpstreamUnavailable {
-        "Unable to connect to Diskstation, please check your settings"
+        "Unable to connect to Diskstation, please check your settings".to_string()
     } else {
-        "Diskstation did not answer in time"
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        format!("Diskstation did not answer: {}", classified.public_message)
     };
     DsError::new(classified.code, message).with_debug(format!("{error:#}"))
 }
@@ -2820,6 +2848,52 @@ mod tests {
     fn items(config: &DsConfig, tasks: Vec<DsTask>) -> Vec<PluginDownloadItem> {
         let mut resolve = given_shared_folder();
         build_items(config, "SERIAL", tasks, &mut resolve).expect("items")
+    }
+
+    #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = transport_error(&Error::new(failure));
+            (error.code, error.public_message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Diskstation; the file may be too large"
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to Diskstation".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("Diskstation did not answer: the request to the service {reason}")
+                )
+            );
+        }
     }
 
     // -----------------------------------------------------------------------
