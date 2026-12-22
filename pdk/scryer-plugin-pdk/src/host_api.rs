@@ -202,7 +202,7 @@ pub mod http {
         Ok(host::http_with_body(head(request), body)?.into())
     }
 
-    fn head(request: &HttpRequest) -> PluginHttpRequest {
+    pub(crate) fn head(request: &HttpRequest) -> PluginHttpRequest {
         PluginHttpRequest {
             url: request.url.clone(),
             method: request.method.clone(),

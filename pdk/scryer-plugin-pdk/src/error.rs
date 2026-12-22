@@ -362,6 +362,10 @@ pub fn plugin_error_from(error: &crate::Error) -> PluginError {
         if let Some(status) = cause.downcast_ref::<HttpStatusError>() {
             return from_http_status(status).debug(debug).build();
         }
+        #[cfg(feature = "payload")]
+        if let Some(payload) = cause.downcast_ref::<crate::payload::PayloadError>() {
+            return from_payload_error(*payload).debug(debug).build();
+        }
         if let Some(host) = cause.downcast_ref::<HostError>() {
             return from_host_error(*host).debug(debug).build();
         }
@@ -405,6 +409,21 @@ fn from_http_status(status: &HttpStatusError) -> PluginErrorBuilder {
         401 => plugin_error(PluginErrorCode::AuthFailed, AUTH_REJECTED),
         500..=599 => plugin_error(PluginErrorCode::UpstreamUnavailable, SERVER_ERROR),
         _ => plugin_error(PluginErrorCode::Temporary, REQUEST_FAILED),
+    }
+}
+
+#[cfg(feature = "payload")]
+fn from_payload_error(error: crate::payload::PayloadError) -> PluginErrorBuilder {
+    use crate::payload::PayloadError;
+    match error {
+        PayloadError::Transport(error) => from_host_error(error),
+        PayloadError::NoPayload
+        | PayloadError::RepeatedPayload
+        | PayloadError::PartsTooLarge
+        | PayloadError::InvalidEncoding
+        | PayloadError::Incomplete => {
+            plugin_error(PluginErrorCode::Permanent, "the file could not be added")
+        }
     }
 }
 

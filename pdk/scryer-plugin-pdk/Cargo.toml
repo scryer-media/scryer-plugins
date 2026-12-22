@@ -22,6 +22,13 @@ postcard = { version = "1", features = ["use-std"] }
 anyhow = "1"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 wit-bindgen = { version = "0.61", features = ["async"] }
+# `payload`: the file of an add on contract 1.0 arrives as base64.
+base64 = { version = "0.23", optional = true }
+
+[features]
+# `payload` and the entry macro of `scryer:download-client@1.1.0`. The macro
+# needs `scryer-plugin-sdk` 3.24 in the plugin.
+payload = ["dep:base64"]
 
 [[example]]
 name = "component_smoke"
