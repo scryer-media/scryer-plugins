@@ -2176,12 +2176,15 @@ mod tests {
         );
         assert_eq!(
             failure.detail.as_deref(),
-            Some("invalid type: null, expected struct UpdateUiResult")
+            Some(
+                "JSON does not match the expected shape: \
+                 invalid type: null, expected struct UpdateUiResult"
+            )
         );
         let failure = read(r#"{"result":{"torrents":{"a":{"total_size":"9"}}}}"#).unwrap_err();
         assert_eq!(
             failure.detail.as_deref(),
-            Some("invalid type: string \"9\", expected i64")
+            Some("JSON does not match the expected shape: invalid type: string, expected i64")
         );
         let failure = read(r#"{"result":[1]}"#).unwrap_err();
         assert_eq!(failure.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
