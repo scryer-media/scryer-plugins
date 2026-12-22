@@ -1082,7 +1082,7 @@ dependencies = [
 
 [[package]]
 name = "ocr-subtitle-plugin"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "base64",
  "blake3",
@@ -1496,6 +1496,7 @@ name = "scryer-plugin-pdk"
 version = "0.9.0"
 dependencies = [
  "anyhow",
+ "base64",
  "futures-util",
  "postcard",
  "scryer-plugin-sdk",
@@ -1507,9 +1508,9 @@ dependencies = [
 
 [[package]]
 name = "scryer-plugin-sdk"
-version = "3.23.0"
+version = "3.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ed40562e7f7858e7c764e98c15e92c5546ea83188a83b305c2b20731338c389"
+checksum = "6f92d108d63ebc03c26a2a6cbcdcf16d6b347548b0a05236f0b04c1123019f8a"
 dependencies = [
  "base64",
  "schemars",
