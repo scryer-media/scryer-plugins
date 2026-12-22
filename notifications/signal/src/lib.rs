@@ -116,6 +116,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -1672,12 +1673,16 @@ struct SignalBody {
     /// answered — an auth proxy, a captive portal, or nginx's
     /// "plain HTTP request was sent to HTTPS port" page.
     is_json: bool,
-    raw: String,
+    /// Whether this is nginx's page for an HTTP request that reached an HTTPS
+    /// listener. Sonarr matches the same words (`SignalProxy.cs:86`).
+    plain_http_to_https: bool,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl SignalBody {
-    /// The one line of upstream text quoted back to the operator, bounded.
-    fn detail(&self, status: u16) -> String {
+    /// The server's own error text, bounded, or what kind of body came instead.
+    fn detail(&self) -> String {
         if let Some(text) = self
             .error
             .as_deref()
@@ -1686,18 +1691,19 @@ impl SignalBody {
         {
             return ellipsize(text, MAX_QUOTED_ERROR);
         }
-        match self.raw.trim() {
-            "" => format!("HTTP {status}"),
-            raw => ellipsize(raw, MAX_QUOTED_ERROR),
-        }
+        self.described.clone()
     }
 }
 
-fn parse_signal_body(body: &[u8]) -> SignalBody {
-    let raw = String::from_utf8_lossy(body).to_string();
+fn parse_signal_body(headers: &BTreeMap<String, String>, body: &[u8]) -> SignalBody {
+    let described = describe_body(content_type(headers), body.len());
+    let plain_http_to_https = String::from_utf8_lossy(body)
+        .to_ascii_lowercase()
+        .contains(PLAIN_HTTP_TO_HTTPS);
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return SignalBody {
-            raw,
+            plain_http_to_https,
+            described,
             ..SignalBody::default()
         };
     };
@@ -1730,7 +1736,8 @@ fn parse_signal_body(body: &[u8]) -> SignalBody {
             })
             .unwrap_or_default(),
         is_json: true,
-        raw,
+        plain_http_to_https,
+        described,
     }
 }
 
@@ -1774,8 +1781,7 @@ fn ellipsize(text: &str, budget: usize) -> String {
     out
 }
 
-/// nginx's response when an HTTP request reaches an HTTPS listener. Sonarr
-/// matches the same substring (`SignalProxy.cs:86`).
+/// What nginx says when an HTTP request reaches an HTTPS listener.
 const PLAIN_HTTP_TO_HTTPS: &str = "the plain http request was sent to https port";
 
 /// Sonarr's `Test` table (`SignalProxy.cs:84-112`), lifted out of Test and onto
@@ -1787,8 +1793,8 @@ fn classify_response(
     body: &[u8],
     settings: &Settings,
 ) -> Outcome {
-    let answer = parse_signal_body(body);
-    let detail = scrub_identifiers(&answer.detail(status), settings);
+    let answer = parse_signal_body(headers, body);
+    let detail = scrub_identifiers(&answer.detail(), settings);
     let debug = format!("HTTP {status}: {detail}");
     let mut warnings = Vec::new();
 
@@ -1807,13 +1813,9 @@ fn classify_response(
         };
     }
 
-    // Checked before anything else, and against the raw body: nginx answers this
+    // Checked before anything else, and whatever the body is: nginx answers this
     // one as an HTML page, so it never reaches the JSON branch below.
-    if answer
-        .raw
-        .to_ascii_lowercase()
-        .contains(PLAIN_HTTP_TO_HTTPS)
-    {
+    if answer.plain_http_to_https {
         return Outcome::Misconfigured(plugin_error(
             PluginErrorCode::InvalidConfig,
             "the Signal server speaks HTTPS but was addressed over HTTP: use an https:// server_url (or enable use_ssl with the legacy settings)"

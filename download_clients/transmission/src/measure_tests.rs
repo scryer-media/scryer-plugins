@@ -31,7 +31,8 @@ pub(crate) fn answer(torrents: usize) -> String {
 fn measure_transmission() {
     for rows in [100, 5_000] {
         let body = answer(rows);
-        let (read, peak, time) = measure(5, || read_torrents(&body).expect("answer reads").len());
+        let wire = tests::answer(200, &body);
+        let (read, peak, time) = measure(5, || read_torrents(&wire).expect("answer reads").len());
         eprintln!(
             "measure transmission rows={rows} body={} B read={} peak_heap={peak} B time={:.2} ms",
             body.len(),

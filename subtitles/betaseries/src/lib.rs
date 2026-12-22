@@ -21,6 +21,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -72,7 +73,6 @@ const MAX_RATE_LIMIT_SECONDS: i64 = 86_400;
 /// Scryer sends the series and the episode TVDB id at most.
 const MAX_TVDB_IDS: usize = 2;
 const MAX_REFERENCE_CHARS: usize = 20;
-const MAX_DEBUG_BODY_CHARS: usize = 240;
 
 /// BetaSeries error numbers this plugin acts on.
 const ERROR_NO_API_KEY_OR_INVALID: i64 = 1001;
@@ -474,26 +474,25 @@ async fn episode_listing(
     };
     let response = get(&url, Some(key)).await?;
     let body = response.body();
-    let parsed = scryer_plugin_json::from_slice::<EpisodesResponse>(&body).ok();
+    let described = || describe_body(content_type(response.headers()), body.len());
+    let parsed = scryer_plugin_json::from_slice::<EpisodesResponse>(&body);
     let error_codes = parsed
         .as_ref()
         .map(|parsed| error_codes(&parsed.errors))
         .unwrap_or_default();
-    if let Some(failure) =
-        status_failure(response.status_code(), &error_codes, || debug_text(&body))
-    {
+    if let Some(failure) = status_failure(response.status_code(), &error_codes, described) {
         return Err(failure);
     }
     if error_codes.contains(&ERROR_SHOW_NOT_FOUND) {
         return Ok(None);
     }
-    let parsed = parsed.ok_or_else(|| Failure::InvalidResponse {
-        detail: debug_text(&body),
+    let parsed = parsed.map_err(|error| Failure::InvalidResponse {
+        detail: format!("{error} ({})", described()),
     })?;
     if !error_codes.is_empty() {
         return Err(Failure::ApiError {
             codes: error_codes,
-            detail: debug_text(&body),
+            detail: described(),
         });
     }
     Ok(Some(parsed))
@@ -658,7 +657,9 @@ async fn download(
     let url = format!("https://{FILE_HOST}/srt/{reference}");
     let response = get(&url, None).await?;
     let body = response.body();
-    if let Some(failure) = status_failure(response.status_code(), &[], || debug_text(&body)) {
+    if let Some(failure) = status_failure(response.status_code(), &[], || {
+        describe_body(content_type(response.headers()), body.len())
+    }) {
         return Err(failure);
     }
     if body.is_empty() {
@@ -853,14 +854,6 @@ fn header(response: &HttpResponse, name: &str) -> Option<String> {
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.trim().to_string())
-}
-
-fn debug_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body)
-        .trim()
-        .chars()
-        .take(MAX_DEBUG_BODY_CHARS)
-        .collect()
 }
 
 // ---------------------------------------------------------------------------

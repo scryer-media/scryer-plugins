@@ -88,6 +88,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, current_sdk_constraint,
@@ -1579,13 +1580,12 @@ struct GotifyBody {
     /// documented status, so anything else means something that is not Gotify
     /// answered.
     is_json: bool,
-    raw: String,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl GotifyBody {
-    /// The one line of upstream text quoted back to the operator, bounded: this
-    /// ends up in `public_message`, and a server that answers with a whole HTML
-    /// page must not turn a notification failure into a wall of markup.
+    /// Gotify's own error text, bounded, or what kind of body came instead.
     fn detail(&self, status: u16) -> String {
         for candidate in [self.error_description.as_deref(), self.error.as_deref()] {
             if let Some(text) = candidate.map(str::trim).filter(|text| !text.is_empty()) {
@@ -1596,18 +1596,15 @@ impl GotifyBody {
                 };
             }
         }
-        match self.raw.trim() {
-            "" => format!("HTTP {status}"),
-            raw => ellipsize(raw, MAX_QUOTED_ERROR),
-        }
+        self.described.clone()
     }
 }
 
-fn parse_gotify_body(body: &[u8]) -> GotifyBody {
-    let raw = String::from_utf8_lossy(body).to_string();
+fn parse_gotify_body(headers: &BTreeMap<String, String>, body: &[u8]) -> GotifyBody {
+    let described = describe_body(content_type(headers), body.len());
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return GotifyBody {
-            raw,
+            described,
             ..GotifyBody::default()
         };
     };
@@ -1620,7 +1617,7 @@ fn parse_gotify_body(body: &[u8]) -> GotifyBody {
             .map(str::to_string),
         message_id: map.get("id").and_then(Value::as_i64),
         is_json: true,
-        raw,
+        described,
     }
 }
 
@@ -1644,7 +1641,7 @@ fn classify_response(
     body: &[u8],
     mut warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_gotify_body(body);
+    let answer = parse_gotify_body(headers, body);
     let detail = answer.detail(status);
     let debug = format!("HTTP {status}: {detail}");
 

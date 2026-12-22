@@ -1,4 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use scryer_plugin_json::Answer;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -468,7 +469,7 @@ fn list_torrents(config: &RqbitConfig) -> Result<Vec<TorrentWithStats>, Error> {
     Ok(response.torrents)
 }
 
-fn get_text(config: &RqbitConfig, path: &str) -> Result<String, Error> {
+fn get_text(config: &RqbitConfig, path: &str) -> Result<Answer, Error> {
     let request = HttpRequest::new(api_url(config, path))
         .with_header("User-Agent", "scryer-rqbit-plugin/0.1");
     let response = http::request::<Vec<u8>>(&request, None)
@@ -476,7 +477,7 @@ fn get_text(config: &RqbitConfig, path: &str) -> Result<String, Error> {
     checked_body("GET", path, &response)
 }
 
-fn post_bytes(config: &RqbitConfig, path: &str, body: Vec<u8>) -> Result<String, Error> {
+fn post_bytes(config: &RqbitConfig, path: &str, body: Vec<u8>) -> Result<Answer, Error> {
     let request = HttpRequest::new(api_url(config, path))
         .with_method("POST")
         .with_header("User-Agent", "scryer-rqbit-plugin/0.1");
@@ -485,86 +486,17 @@ fn post_bytes(config: &RqbitConfig, path: &str, body: Vec<u8>) -> Result<String,
     checked_body("POST", path, &response)
 }
 
-fn checked_body(method: &str, path: &str, response: &HttpResponse) -> Result<String, Error> {
-    let status = response.status_code();
-    let body = String::from_utf8_lossy(&response.body()).to_string();
-    if status >= 400 {
+fn checked_body(method: &str, path: &str, response: &HttpResponse) -> Result<Answer, Error> {
+    let answer = Answer::new(response.status_code(), response.headers(), &response.body());
+    if answer.status >= 400 {
         let retry_after = response
             .headers()
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case("retry-after"))
             .map(|(_, value)| value.clone());
-        return Err(http_failure(
-            method,
-            path,
-            status,
-            retry_after.as_deref(),
-            &body,
-        ));
+        return Err(http_failure(method, path, retry_after.as_deref(), &answer));
     }
-    Ok(body)
-}
-
-/// What an HTTP failure from rqbit's REST API means. rqbit has no credential
-/// of its own, so a 401/403 comes from whatever sits in front of it and cannot
-/// name a setting.
-fn http_failure(
-    method: &str,
-    path: &str,
-    status: u16,
-    retry_after: Option<&str>,
-    body: &str,
-) -> Error {
-    let debug = format!("{method} {path} returned HTTP {status}: {}", truncate(body));
-    let on_torrent = path.starts_with("/torrents/");
-    let is_add = method == "POST" && path.starts_with("/torrents?");
-    match status {
-        401 | 403 => plugin_error(
-            PluginErrorCode::AuthFailed,
-            "RQBit rejected the request as unauthorized.",
-        ),
-        404 if on_torrent => {
-            plugin_error(codes::ITEM_NOT_FOUND, "RQBit no longer has that torrent.")
-        }
-        404 => plugin_error(
-            codes::ENDPOINT_NOT_FOUND,
-            "No RQBit API was found at this address; check host, port and URL base.",
-        ),
-        400 | 422 if is_add => plugin_error(
-            codes::DOWNLOAD_REJECTED,
-            "RQBit refused to add the torrent.",
-        ),
-        _ => {
-            return check_http_status(status, retry_after)
-                .err()
-                .map(|error| error.context(debug.clone()))
-                .unwrap_or_else(|| Error::msg(debug.clone()));
-        }
-    }
-    .debug(debug)
-    .into_error()
-}
-
-fn parse_json<T: serde::de::DeserializeOwned>(body: &str) -> Result<T, Error> {
-    scryer_plugin_json::from_str(body).map_err(|error| {
-        let code = if body.trim_start().starts_with('<') {
-            codes::ENDPOINT_NOT_FOUND
-        } else {
-            codes::INVALID_RESPONSE
-        };
-        plugin_error(code, "RQBit returned a response Scryer could not read.")
-            .debug(format!("{error}: {}", truncate(body)))
-            .into_error()
-    })
-}
-
-/// The start of a body, for debug text.
-fn truncate(body: &str) -> String {
-    const LIMIT: usize = 512;
-    match body.char_indices().nth(LIMIT) {
-        Some((index, _)) => format!("{}…", &body[..index]),
-        None => body.to_string(),
-    }
+    Ok(answer)
 }
 
 fn api_url(config: &RqbitConfig, path: &str) -> String {
@@ -945,6 +877,8 @@ fn is_localhost_url(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     const NOW: i64 = 1_700_000_000;
@@ -1013,12 +947,16 @@ mod tests {
         scryer_plugin_pdk::error::plugin_error_from(&error)
     }
 
+    fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+    }
+
     /// rqbit has no credential setting, so an unauthorized answer from a
     /// proxy in front of it is an auth failure that names no setting rather
     /// than a retried generic error.
     #[test]
     fn an_unauthorized_answer_is_an_auth_failure() {
-        let error = classified(http_failure("GET", "", 401, None, "Unauthorized"));
+        let error = classified(http_failure("GET", "", None, &answer(401, "Unauthorized")));
         assert_eq!(error.code, PluginErrorCode::AuthFailed);
         assert!(!error.public_message.contains("Unauthorized"));
     }
@@ -1026,38 +964,50 @@ mod tests {
     #[test]
     fn http_failures_carry_the_code_the_operator_can_act_on() {
         assert_eq!(
-            classified(http_failure("GET", "", 404, None, "")).code,
+            classified(http_failure("GET", "", None, &answer(404, ""))).code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
         assert_eq!(
-            classified(http_failure("POST", "/torrents/abc/delete", 404, None, "")).code,
+            classified(http_failure(
+                "POST",
+                "/torrents/abc/delete",
+                None,
+                &answer(404, "")
+            ))
+            .code,
             PluginErrorCode::from(codes::ITEM_NOT_FOUND)
         );
         assert_eq!(
             classified(http_failure(
                 "POST",
                 "/torrents?overwrite=true",
-                400,
                 None,
-                "bad torrent"
+                &answer(400, "bad torrent")
             ))
             .code,
             PluginErrorCode::from(codes::DOWNLOAD_REJECTED)
         );
-        let limited = classified(http_failure("GET", "/torrents", 429, Some("30"), ""));
+        let limited = classified(http_failure(
+            "GET",
+            "/torrents",
+            Some("30"),
+            &answer(429, ""),
+        ));
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
         assert_eq!(limited.retry_after_seconds, Some(30));
         assert_eq!(
-            classified(http_failure("GET", "/torrents", 503, None, "")).code,
+            classified(http_failure("GET", "/torrents", None, &answer(503, ""))).code,
             PluginErrorCode::UpstreamUnavailable
         );
     }
 
     #[test]
     fn unreadable_bodies_are_invalid_responses_and_html_is_the_wrong_endpoint() {
-        let error = classified(parse_json::<serde_json::Value>("{\"version\":").unwrap_err());
+        let error =
+            classified(parse_json::<serde_json::Value>(&answer(200, "{\"version\":")).unwrap_err());
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
-        let error = classified(parse_json::<serde_json::Value>("<html></html>").unwrap_err());
+        let error =
+            classified(parse_json::<serde_json::Value>(&answer(200, "<html></html>")).unwrap_err());
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
     }
 
@@ -1272,28 +1222,40 @@ mod tests {
         );
     }
 
-    /// Debug text carries the start of a body, never all of it.
+    /// Debug text says what kind of answer came back, never what it held.
     #[test]
-    fn an_unreadable_body_is_quoted_up_to_a_bound() {
-        let body = format!("[{}", "é".repeat(5_000));
-        let error = parse_json::<ListTorrentsResponse>(&body)
+    fn debug_text_describes_a_body_without_repeating_it() {
+        let debug = |error: Error| {
+            scryer_plugin_pdk::error::plugin_error_from(&error)
+                .debug_message
+                .expect("debug text")
+        };
+        let headers = BTreeMap::from([(
+            "content-type".to_string(),
+            "text/html; charset=utf-8".to_string(),
+        )]);
+        let page = |status| Answer::new(status, &headers, b"[\"synthetic-secret");
+
+        let error = parse_json::<ListTorrentsResponse>(&page(200))
             .err()
             .expect("not a listing");
-        let error = scryer_plugin_pdk::error::plugin_error_from(&error);
-        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
-        let debug = error.debug_message.expect("debug text");
-        assert!(
-            debug.ends_with(&format!(": [{}…", "é".repeat(511))),
-            "{debug}"
+        assert_eq!(
+            scryer_plugin_pdk::error::plugin_error_from(&error).code,
+            PluginErrorCode::from(codes::INVALID_RESPONSE)
         );
-        assert_eq!(debug.matches('é').count(), 511);
+        let text = debug(error);
+        assert!(!text.contains("synthetic-secret"), "{text}");
+        assert!(
+            text.ends_with("(HTTP 200, content type text/html, 18 bytes)"),
+            "{text}"
+        );
 
-        let error = http_failure("GET", "/torrents", 500, None, &body);
-        let debug = scryer_plugin_pdk::error::plugin_error_from(&error)
-            .debug_message
-            .expect("debug text");
-        assert_eq!(debug.matches('é').count(), 511);
-        assert_eq!(truncate("short"), "short");
+        let text = debug(http_failure("GET", "/torrents", None, &page(500)));
+        assert!(!text.contains("synthetic-secret"), "{text}");
+        assert!(
+            text.contains("GET /torrents was refused (HTTP 500, content type text/html, 18 bytes)"),
+            "{text}"
+        );
     }
 
     #[test]

@@ -16,6 +16,7 @@
 //!   it produced nothing. FileList bills a documented 150 calls per hour per
 //!   account, so a search must never fan out where a fall-through will do.
 
+use scryer_plugin_json::{content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -779,22 +780,25 @@ fn classify_response(
             return Err(invalid_config_error(
                 "categories",
                 format!(
-                    "FileList rejected the search parameters with HTTP 400: {}",
-                    body_excerpt(body)
+                    "FileList rejected the search parameters ({})",
+                    describe_answer(status, content_type(headers), body.len())
                 ),
             ));
         }
         401 | 403 => {
             return Err(auth_failed_error(format!(
-                "FileList rejected the account credentials with HTTP {status}: {}",
-                body_excerpt(body)
+                "FileList rejected the account credentials ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         404 => {
             return Err(typed_error(
                 PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND),
                 "the FileList API endpoint was not found".to_string(),
-                format!("FileList returned HTTP 404: {}", body_excerpt(body)),
+                format!(
+                    "FileList returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
                 None,
                 None,
             ));
@@ -807,7 +811,10 @@ fn classify_response(
                 IndexerSearchIncompleteReason::UpstreamFailure,
                 None,
                 format!("FileList returned HTTP {status}"),
-                format!("FileList returned HTTP {status}: {}", body_excerpt(body)),
+                format!(
+                    "FileList returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             ));
         }
     }
@@ -870,15 +877,6 @@ fn header_value<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.as_str())
-}
-
-fn body_excerpt(body: &[u8]) -> String {
-    let text = String::from_utf8_lossy(body);
-    let trimmed = text.trim();
-    if trimmed.chars().count() <= 400 {
-        return trimmed.to_string();
-    }
-    trimmed.chars().take(400).collect::<String>() + "…"
 }
 
 // ---------------------------------------------------------------------------

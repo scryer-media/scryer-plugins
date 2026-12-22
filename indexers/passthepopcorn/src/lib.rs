@@ -28,6 +28,7 @@
 //!   files directly with `ApiUser`/`ApiKey` headers as Prowlarr's
 //!   `PassThePopcorn.GetDownloadRequest` does.
 
+use scryer_plugin_json::{content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
 use scryer_plugin_json::loose::Loose;
@@ -1188,16 +1189,17 @@ fn classify_download_response(
     }
 
     if body.first() != Some(&b'd') || !body.ends_with(b"e") {
-        let excerpt = body_excerpt(&body);
-        if looks_like_login_or_auth_failure(&excerpt) {
+        let text = opening_text(&body);
+        if looks_like_login_or_auth_failure(&text) {
             return Err(invalid_passkey_error(format!(
-                "PassThePopcorn rejected the download credentials: {excerpt}"
+                "PassThePopcorn rejected the download credentials ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         return Err(typed_error(
             PluginErrorCode::UpstreamUnavailable,
             "PassThePopcorn returned a non-torrent payload for the download request".to_string(),
-            excerpt,
+            describe_answer(status, content_type(headers), body.len()),
             None,
             None,
         ));
@@ -1233,10 +1235,11 @@ fn classify_response(
     })?;
 
     if !is_json_delivery(headers, text) {
-        let excerpt = body_excerpt(body);
-        if looks_like_login_or_auth_failure(&excerpt) {
+        let opening = opening_text(body);
+        if looks_like_login_or_auth_failure(&opening) {
             return Err(invalid_passkey_error(format!(
-                "PassThePopcorn rejected the configured ApiUser/ApiKey and served a login page: {excerpt}"
+                "PassThePopcorn rejected the configured ApiUser/ApiKey and served a login page ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         return Err(invalid_response_error(
@@ -1270,30 +1273,36 @@ fn classify_non_200_status(status: u16, headers: &BTreeMap<String, String>, body
             )
         }
         401 => invalid_passkey_error(format!(
-            "PassThePopcorn rejected the account credentials with HTTP 401: {}",
-            body_excerpt(body)
+            "PassThePopcorn rejected the account credentials ({})",
+            describe_answer(status, content_type(headers), body.len())
         )),
         // Prowlarr `PassThePopcornParser.ParseResponse` treats every 403 from PTP
         // as "query limit reached".
         403 => {
-            let excerpt = body_excerpt(body);
+            let text = opening_text(body);
             rate_limited_error(
                 retry_after_seconds(headers)
-                    .or_else(|| retry_minutes_from_body(&excerpt).map(|value| value * 60))
+                    .or_else(|| retry_minutes_from_body(&text).map(|value| value * 60))
                     .unwrap_or(RATE_LIMITED_FALLBACK_SECONDS),
-                format!("PassThePopcorn returned HTTP 403: {excerpt}"),
+                format!(
+                    "PassThePopcorn returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             )
         }
         404 => typed_error(
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND),
             "the PassThePopcorn API endpoint was not found".to_string(),
-            format!("PassThePopcorn returned HTTP 404: {}", body_excerpt(body)),
+            format!(
+                "PassThePopcorn returned {}",
+                describe_answer(status, content_type(headers), body.len())
+            ),
             None,
             None,
         ),
         429 => {
-            let excerpt = body_excerpt(body);
-            if excerpt
+            let text = opening_text(body);
+            if text
                 .to_ascii_lowercase()
                 .contains("we are not a tv indexer")
             {
@@ -1301,16 +1310,22 @@ fn classify_non_200_status(status: u16, headers: &BTreeMap<String, String>, body
                     PluginErrorCode::Permanent,
                     "PassThePopcorn rejected a TV search query ('We are not a TV indexer.')"
                         .to_string(),
-                    format!("PassThePopcorn returned HTTP 429: {excerpt}"),
+                    format!(
+                        "PassThePopcorn returned {}",
+                        describe_answer(status, content_type(headers), body.len())
+                    ),
                     None,
                     None,
                 );
             }
             rate_limited_error(
                 retry_after_seconds(headers)
-                    .or_else(|| retry_minutes_from_body(&excerpt).map(|value| value * 60))
+                    .or_else(|| retry_minutes_from_body(&text).map(|value| value * 60))
                     .unwrap_or(RATE_LIMITED_FALLBACK_SECONDS),
-                format!("PassThePopcorn returned HTTP 429: {excerpt}"),
+                format!(
+                    "PassThePopcorn returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             )
         }
         _ => deferred_error(
@@ -1318,8 +1333,8 @@ fn classify_non_200_status(status: u16, headers: &BTreeMap<String, String>, body
             None,
             format!("PassThePopcorn returned HTTP {status}"),
             format!(
-                "PassThePopcorn returned HTTP {status}: {}",
-                body_excerpt(body)
+                "PassThePopcorn returned {}",
+                describe_answer(status, content_type(headers), body.len())
             ),
         ),
     }
@@ -1389,7 +1404,9 @@ fn header_value<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option
         .map(|(_, value)| value.as_str())
 }
 
-fn body_excerpt(body: &[u8]) -> String {
+/// The start of a body, only to decide what a refusal means. It is never
+/// repeated in an error.
+fn opening_text(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
     let trimmed = text.trim();
     if trimmed.chars().count() <= 400 {

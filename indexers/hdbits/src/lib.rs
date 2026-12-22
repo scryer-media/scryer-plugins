@@ -25,6 +25,7 @@
 //! * one page of at most 100 results per call, exactly as Sonarr and Prowlarr
 //!   do — see `MAX_PAGE_SIZE`.
 
+use scryer_plugin_json::{content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
 use scryer_plugin_json::shape::ArrayOr;
@@ -987,29 +988,36 @@ fn classify_response(
         }
         401 => {
             return Err(invalid_passkey_error(format!(
-                "HDBits rejected the account credentials with HTTP 401: {}",
-                body_excerpt(body)
+                "HDBits rejected the account credentials ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         403 => {
-            let excerpt = body_excerpt(body);
-            if looks_like_rate_limit(&excerpt) {
+            let text = opening_text(body);
+            if looks_like_rate_limit(&text) {
                 return Err(rate_limited_error(
                     retry_after_seconds(headers)
-                        .or_else(|| retry_minutes_from_body(&excerpt).map(|value| value * 60))
+                        .or_else(|| retry_minutes_from_body(&text).map(|value| value * 60))
                         .unwrap_or(FORBIDDEN_RATE_LIMIT_SECONDS),
-                    format!("HDBits returned HTTP 403: {excerpt}"),
+                    format!(
+                        "HDBits returned {}",
+                        describe_answer(status, content_type(headers), body.len())
+                    ),
                 ));
             }
             return Err(auth_failed_error(format!(
-                "HDBits refused the API call with HTTP 403: {excerpt}"
+                "HDBits refused the API call ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         404 => {
             return Err(typed_error(
                 PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND),
                 "the HDBits API endpoint was not found".to_string(),
-                format!("HDBits returned HTTP 404: {}", body_excerpt(body)),
+                format!(
+                    "HDBits returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
                 None,
                 None,
             ));
@@ -1017,7 +1025,10 @@ fn classify_response(
         429 => {
             return Err(rate_limited_error(
                 retry_after_seconds(headers).unwrap_or(RATE_LIMITED_FALLBACK_SECONDS),
-                format!("HDBits returned HTTP 429: {}", body_excerpt(body)),
+                format!(
+                    "HDBits returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             ));
         }
         _ => {
@@ -1025,7 +1036,10 @@ fn classify_response(
                 IndexerSearchIncompleteReason::UpstreamFailure,
                 None,
                 format!("HDBits returned HTTP {status}"),
-                format!("HDBits returned HTTP {status}: {}", body_excerpt(body)),
+                format!(
+                    "HDBits returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             ));
         }
     }
@@ -1110,7 +1124,9 @@ fn header_value<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option
         .map(|(_, value)| value.as_str())
 }
 
-fn body_excerpt(body: &[u8]) -> String {
+/// The start of a body, only to decide what a refusal means. It is never
+/// repeated in an error.
+fn opening_text(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
     let trimmed = text.trim();
     if trimmed.chars().count() <= 400 {

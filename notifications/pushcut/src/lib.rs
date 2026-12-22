@@ -76,6 +76,7 @@
 //! or status is published, so a 429 is handled generically from `Retry-After`.
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationExternalIds, current_sdk_constraint,
@@ -1410,7 +1411,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
 }
 
 /// One authenticated `GET` against the API, used only by the Test probes.
-fn get(path: &str, settings: &Settings) -> Result<(u16, Vec<u8>), String> {
+fn get(path: &str, settings: &Settings) -> Result<HttpResponse, String> {
     let url = format!("{API_BASE}{path}");
     let request = HttpRequest::new(url.as_str())
         .with_method("GET")
@@ -1418,7 +1419,7 @@ fn get(path: &str, settings: &Settings) -> Result<(u16, Vec<u8>), String> {
         .with_header("Accept", "application/json")
         .with_header("User-Agent", USER_AGENT);
     match http::request::<Vec<u8>>(&request, None::<Vec<u8>>) {
-        Ok(response) => Ok((response.status_code(), response.body())),
+        Ok(response) => Ok(response),
         Err(error) => Err(error.to_string()),
     }
 }
@@ -1437,7 +1438,7 @@ fn resolve_notification_name(
     settings: &Settings,
     warnings: &mut Vec<String>,
 ) -> Result<Option<String>, PluginError> {
-    let (status, body) = match get("/notifications", settings) {
+    let response = match get("/notifications", settings) {
         Ok(answer) => answer,
         Err(error) => {
             warnings.push(format!(
@@ -1446,9 +1447,12 @@ fn resolve_notification_name(
             return Ok(None);
         }
     };
+    let (status, body) = (response.status_code(), response.body());
 
     if matches!(status, 401 | 403) {
-        return Err(rejected_key(&parse_body(&body).detail(status)));
+        return Err(rejected_key(
+            &parse_body(response.headers(), &body).detail(),
+        ));
     }
     if !(200..300).contains(&status) {
         warnings.push(format!(
@@ -1503,7 +1507,7 @@ fn resolve_notification_name(
 /// falsify: a device name that does not exist sends the notification nowhere and
 /// Pushcut still answers 200.
 fn verify_devices(settings: &Settings, warnings: &mut Vec<String>) -> Result<(), PluginError> {
-    let (status, body) = match get("/devices", settings) {
+    let response = match get("/devices", settings) {
         Ok(answer) => answer,
         Err(error) => {
             warnings.push(format!(
@@ -1512,9 +1516,12 @@ fn verify_devices(settings: &Settings, warnings: &mut Vec<String>) -> Result<(),
             return Ok(());
         }
     };
+    let (status, body) = (response.status_code(), response.body());
 
     if matches!(status, 401 | 403) {
-        return Err(rejected_key(&parse_body(&body).detail(status)));
+        return Err(rejected_key(
+            &parse_body(response.headers(), &body).detail(),
+        ));
     }
     if !(200..300).contains(&status) {
         warnings.push(format!(
@@ -1591,11 +1598,12 @@ struct PushcutBody {
     detail_code: Option<String>,
     id: Option<String>,
     scheduled: bool,
-    raw: Option<String>,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl PushcutBody {
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         if let Some(error) = self.error.as_deref().map(str::trim)
             && !error.is_empty()
         {
@@ -1604,10 +1612,7 @@ impl PushcutBody {
                 _ => error.to_string(),
             };
         }
-        match self.raw.as_deref().map(str::trim) {
-            Some(raw) if !raw.is_empty() => ellipsize(raw, 300),
-            _ => format!("HTTP {status}"),
-        }
+        self.described.clone()
     }
 
     fn mentions(&self, needle: &str) -> bool {
@@ -1618,11 +1623,11 @@ impl PushcutBody {
     }
 }
 
-fn parse_body(body: &[u8]) -> PushcutBody {
-    let text = String::from_utf8_lossy(body).to_string();
+fn parse_body(headers: &BTreeMap<String, String>, body: &[u8]) -> PushcutBody {
+    let described = describe_body(content_type(headers), body.len());
     let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
         return PushcutBody {
-            raw: Some(text),
+            described,
             ..PushcutBody::default()
         };
     };
@@ -1639,7 +1644,7 @@ fn parse_body(body: &[u8]) -> PushcutBody {
             .filter(|id| !id.is_empty())
             .map(str::to_string),
         scheduled: map.contains_key("scheduleTimestamp"),
-        raw: Some(text),
+        described,
     }
 }
 
@@ -1655,8 +1660,8 @@ fn classify_response(
     notification_name: &str,
     mut warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_body(body);
-    let detail = answer.detail(status);
+    let answer = parse_body(headers, body);
+    let detail = answer.detail();
 
     if (200..300).contains(&status) {
         let mut response = ok_response();
@@ -2704,11 +2709,9 @@ mod tests {
         assert_eq!(error.code, PluginErrorCode::UpstreamUnavailable);
         assert!(!error.public_message.contains("upstream exploded"));
         assert!(!error.public_message.contains("503"));
-        assert!(
-            error
-                .debug_message
-                .expect("a non-JSON body still yields a detail")
-                .contains("upstream exploded")
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HTTP 503: no content type, 17 bytes")
         );
     }
 

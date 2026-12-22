@@ -41,6 +41,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_json::{content_type, describe_answer};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -934,8 +935,8 @@ fn download_response(
             "The Jimaku subtitle file no longer exists.",
         )
         .debug(format_args!(
-            "Jimaku subtitle download returned HTTP {status}: {}",
-            String::from_utf8_lossy(&response.body).trim()
+            "Jimaku subtitle download returned {}",
+            describe_answer(status, content_type(&response.headers), response.body.len())
         ))
         .build());
     }
@@ -1076,15 +1077,19 @@ where
 
 fn http_error(provider: &str, response: &JimakuHttpResponse) -> String {
     let status = response.status_code();
-    let body = String::from_utf8_lossy(&response.body()).trim().to_string();
+    let described = describe_answer(
+        status,
+        content_type(response.headers()),
+        response.body().len(),
+    );
     match status {
-        401 => format!("{provider} authentication failed: {body}"),
+        401 => format!("{provider} authentication failed: {described}"),
         429 => format!(
             "{provider} rate limited — retry after {}s",
             retry_after_seconds(response).unwrap_or(1)
         ),
-        500..=599 => format!("{provider} returned HTTP {status} ({SERVER_ERROR}): {body}"),
-        _ => format!("{provider} returned HTTP {status}: {body}"),
+        500..=599 => format!("{provider} returned {described} ({SERVER_ERROR})"),
+        _ => format!("{provider} returned {described}"),
     }
 }
 
@@ -1294,7 +1299,7 @@ mod tests {
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
         assert!(!error.public_message.contains("fixture upstream text"));
         assert!(
-            error
+            !error
                 .debug_message
                 .as_deref()
                 .unwrap()
@@ -1323,7 +1328,7 @@ mod tests {
         assert!(!error.public_message.contains("fixture upstream text"));
         let debug = error.debug_message.as_deref().unwrap();
         assert!(debug.contains(&format!("HTTP {status}")));
-        assert!(debug.contains("fixture upstream text"));
+        assert!(!debug.contains("fixture upstream text"), "{debug}");
     }
 
     #[test]

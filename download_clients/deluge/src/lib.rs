@@ -14,6 +14,7 @@
 //! and status keys that a 1.3 daemon simply omits (`completed_time`, `private`) being
 //! optional here rather than required.
 
+use scryer_plugin_json::{Answer, JsonError, content_type, describe_answer};
 use std::collections::HashMap;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -965,7 +966,7 @@ fn authenticate(config: &DelugeConfig, force: bool) -> DelugeResult<String> {
         serde_json::json!([config.password]),
         None,
     )?;
-    let parsed = parse_rpc(&response.body_text)?;
+    let parsed = parse_rpc(&response.answer)?;
     if let Some(error) = parsed.error {
         return Err(DelugeFailure::for_field(
             codes::INVALID_USERNAME_PASSWORD,
@@ -1036,7 +1037,7 @@ fn call_value(
 ) -> DelugeResult<serde_json::Value> {
     let cookie = authenticate(config, false)?;
     let response = raw_call(config, method, params.clone(), Some(cookie.clone()))?;
-    finish_call(config, method, params, &response.body_text)
+    finish_call(config, method, params, &response.answer)
 }
 
 /// [`call_value`] with the result read straight into `T` in one pass. An
@@ -1051,20 +1052,20 @@ fn call_typed<T: for<'de> Deserialize<'de>>(
 ) -> DelugeResult<T> {
     let cookie = authenticate(config, false)?;
     let response = raw_call(config, method, params.clone(), Some(cookie))?;
-    decode_answer(config, method, params, &response.body_text, read)
+    decode_answer(config, method, params, &response.answer, read)
 }
 
 fn decode_answer<T: for<'de> Deserialize<'de>>(
     config: &DelugeConfig,
     method: &str,
     params: serde_json::Value,
-    body_text: &str,
+    answer: &Answer,
     read: impl FnOnce(serde_json::Value) -> DelugeResult<T>,
 ) -> DelugeResult<T> {
-    if let Some(result) = read_typed_answer(body_text) {
+    if let Some(result) = read_typed_answer(&answer.text) {
         return Ok(result);
     }
-    read(finish_call(config, method, params, body_text)?)
+    read(finish_call(config, method, params, answer)?)
 }
 
 /// The result of a successful JSON-RPC answer, when it decodes as `T`.
@@ -1091,9 +1092,9 @@ fn finish_call(
     config: &DelugeConfig,
     method: &str,
     params: serde_json::Value,
-    body_text: &str,
+    answer: &Answer,
 ) -> DelugeResult<serde_json::Value> {
-    let parsed = parse_rpc(body_text)?;
+    let parsed = parse_rpc(answer)?;
     let Some(error) = parsed.error else {
         return Ok(parsed.result);
     };
@@ -1104,7 +1105,7 @@ fn finish_call(
     }
     let cookie = authenticate(config, true)?;
     let response = raw_call(config, method, params, Some(cookie))?;
-    let parsed = parse_rpc(&response.body_text)?;
+    let parsed = parse_rpc(&response.answer)?;
     match parsed.error {
         None => Ok(parsed.result),
         Some(error) => Err(DelugeFailure::for_field(
@@ -1123,7 +1124,7 @@ fn call_value_with_cookie(
     cookie: &str,
 ) -> DelugeResult<serde_json::Value> {
     let response = raw_call(config, method, params, Some(cookie.to_string()))?;
-    let parsed = parse_rpc(&response.body_text)?;
+    let parsed = parse_rpc(&response.answer)?;
     match parsed.error {
         None => Ok(parsed.result),
         Some(error) => Err(rpc_failure(method, error.code, &error.message)),
@@ -1161,7 +1162,7 @@ fn rpc_failure(method: &str, code: i64, message: &str) -> DelugeFailure {
 }
 
 struct RawResponse {
-    body_text: String,
+    answer: Answer,
     cookie: Option<String>,
 }
 
@@ -1195,23 +1196,18 @@ fn raw_call(
     })?;
     let response = http::request::<Vec<u8>>(&request, Some(payload))
         .map_err(|error| transport_failure(&error))?;
-    let status = response.status_code();
-    let body_text = String::from_utf8_lossy(&response.body()).to_string();
+    let answer = Answer::new(response.status_code(), response.headers(), &response.body());
 
     // Deluge answers 200 with `error` set for almost everything, so the body is read
     // before the status is judged; only a body that is not a JSON-RPC envelope falls
     // through to status classification.
-    if status < 400 || parse_rpc(&body_text).is_ok() {
+    if answer.status < 400 || parse_rpc(&answer).is_ok() {
         return Ok(RawResponse {
-            body_text,
+            answer,
             cookie: extract_cookie(&response),
         });
     }
-    Err(http_status_failure(
-        status,
-        retry_after(&response),
-        &body_text,
-    ))
+    Err(http_status_failure(retry_after(&response), &answer))
 }
 
 fn retry_after(response: &HttpResponse) -> Option<i64> {
@@ -1223,8 +1219,8 @@ fn retry_after(response: &HttpResponse) -> Option<i64> {
         .filter(|seconds| *seconds >= 0)
 }
 
-fn http_status_failure(status: u16, retry_after: Option<i64>, body: &str) -> DelugeFailure {
-    let detail = format!("HTTP {status}: {}", truncate(body, 512));
+fn http_status_failure(retry_after: Option<i64>, answer: &Answer) -> DelugeFailure {
+    let status = answer.status;
     match status {
         401 | 403 => DelugeFailure::for_field(
             codes::INVALID_USERNAME_PASSWORD,
@@ -1260,7 +1256,7 @@ fn http_status_failure(status: u16, retry_after: Option<i64>, body: &str) -> Del
             format!("Deluge rejected the request with HTTP {status}"),
         ),
     }
-    .with_detail(detail)
+    .with_detail(answer.describe())
 }
 
 /// Sonarr splits `WebException.Status` into Host / UseSsl validation failures
@@ -1292,9 +1288,9 @@ fn transport_failure(error: &Error) -> DelugeFailure {
     .with_detail(detail)
 }
 
-fn parse_rpc(body: &str) -> DelugeResult<RpcResponse> {
-    serde_json::from_str(body).map_err(|error| {
-        let failure = if looks_like_html(body) {
+fn parse_rpc(answer: &Answer) -> DelugeResult<RpcResponse> {
+    serde_json::from_str(&answer.text).map_err(|error| {
+        let failure = if looks_like_html(&answer.text) {
             DelugeFailure::for_field(
                 codes::ENDPOINT_NOT_FOUND,
                 "url_base",
@@ -1306,7 +1302,7 @@ fn parse_rpc(body: &str) -> DelugeResult<RpcResponse> {
                 "Deluge returned a response Scryer could not parse",
             )
         };
-        failure.with_detail(format!("{error}; body: {}", truncate(body, 512)))
+        failure.with_detail(answer.unreadable(&JsonError::from(error)))
     })
 }
 
@@ -1390,7 +1386,7 @@ fn read_update_ui(response: serde_json::Value) -> DelugeResult<UpdateUiResult> {
             codes::INVALID_RESPONSE,
             "Deluge returned a torrent listing Scryer could not parse",
         )
-        .with_detail(error.to_string())
+        .with_detail(JsonError::from(error).to_string())
     })
 }
 
@@ -1884,7 +1880,11 @@ fn get_external_bytes(url: &str) -> DelugeResult<Vec<u8>> {
             PluginErrorCode::Temporary,
             format!("The .torrent URL returned HTTP {status}"),
         )
-        .with_detail(truncate(&String::from_utf8_lossy(&body), 512)));
+        .with_detail(describe_answer(
+            status,
+            content_type(response.headers()),
+            body.len(),
+        )));
     }
     if body.is_empty() {
         return Err(DelugeFailure::new(
@@ -1931,13 +1931,6 @@ fn path_looks_like_file(path: &str) -> bool {
         return false;
     };
     ext != last
-}
-
-fn truncate(value: &str, limit: usize) -> String {
-    if value.chars().count() <= limit {
-        return value.to_string();
-    }
-    value.chars().take(limit).collect::<String>() + "…"
 }
 
 fn user_agent() -> String {
@@ -2098,6 +2091,41 @@ mod measure_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    pub(super) fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+    }
+
+    #[test]
+    fn failures_describe_a_body_without_repeating_it() {
+        let page = "[\"synthetic-secret";
+        let refused = http_status_failure(None, &answer(500, page));
+        assert_eq!(
+            refused.detail.as_deref(),
+            Some("HTTP 500, no content type, 18 bytes")
+        );
+        for body in [page, r#"{"result":null,"error":"synthetic-secret"}"#] {
+            let Err(failure) = parse_rpc(&answer(200, body)) else {
+                panic!("{body} is not a JSON-RPC answer");
+            };
+            let detail = failure.detail.expect("detail");
+            assert!(!detail.contains("synthetic-secret"), "{detail}");
+            assert!(
+                detail.ends_with(&format!(
+                    "(HTTP 200, no content type, {} bytes)",
+                    body.len()
+                )),
+                "{detail}"
+            );
+        }
+        let Err(failure) = read_update_ui(serde_json::json!({"torrents": "synthetic-secret"}))
+        else {
+            panic!("a string is not a torrent map");
+        };
+        let detail = failure.detail.expect("detail");
+        assert!(!detail.contains("synthetic-secret"), "{detail}");
+    }
 
     #[test]
     fn update_ui_answers_read_as_before() {
@@ -2106,7 +2134,7 @@ mod tests {
                 &test_config(),
                 "web.update_ui",
                 serde_json::json!([]),
-                body,
+                &answer(200, body),
                 read_update_ui,
             )?;
             let mut rows: Vec<(String, String, i64)> = update
@@ -2966,12 +2994,12 @@ mod tests {
         ];
         for (status, expected) in cases {
             assert_eq!(
-                http_status_failure(status, None, "body").code,
+                http_status_failure(None, &answer(status, "body")).code,
                 expected,
                 "status {status}"
             );
         }
-        let limited = http_status_failure(429, Some(30), "slow down");
+        let limited = http_status_failure(Some(30), &answer(429, "slow down"));
         assert_eq!(limited.retry_after, Some(30));
         let PluginResult::Err(error) = limited.into_result::<()>() else {
             panic!("a failure is an error");
@@ -3017,14 +3045,17 @@ mod tests {
 
     #[test]
     fn an_html_page_is_not_the_json_rpc_endpoint() {
-        let Err(failure) = parse_rpc("<!DOCTYPE html><html><body>login</body></html>") else {
+        let Err(failure) = parse_rpc(&answer(
+            200,
+            "<!DOCTYPE html><html><body>login</body></html>",
+        )) else {
             panic!("an HTML page is not JSON-RPC");
         };
         assert_eq!(
             failure.code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
-        let Err(failure) = parse_rpc("{\"result\": tru") else {
+        let Err(failure) = parse_rpc(&answer(200, "{\"result\": tru")) else {
             panic!("truncated JSON does not parse");
         };
         assert_eq!(failure.code, PluginErrorCode::from(codes::INVALID_RESPONSE));

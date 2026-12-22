@@ -46,6 +46,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -1072,15 +1073,16 @@ struct ApiError {
     code: Option<String>,
     message: Option<String>,
     param: Option<String>,
-    raw: String,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl ApiError {
-    fn parse(body: &[u8]) -> Self {
-        let raw = String::from_utf8_lossy(body).trim().to_string();
+    fn parse(headers: &BTreeMap<String, String>, body: &[u8]) -> Self {
+        let described = describe_body(content_type(headers), body.len());
         let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
             return Self {
-                raw,
+                described,
                 ..Self::default()
             };
         };
@@ -1097,22 +1099,15 @@ impl ApiError {
                 .or_else(|| text(map.get("error_code"))),
             message: text(error.and_then(|error| error.get("message"))),
             param: text(error.and_then(|error| error.get("param"))),
-            raw,
+            described,
         }
     }
 
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         if let Some(message) = &self.message {
             return message.clone();
         }
-        if self.raw.is_empty() {
-            return format!("HTTP {status}");
-        }
-        let mut raw: String = self.raw.chars().take(300).collect();
-        if raw.len() < self.raw.len() {
-            raw.push('…');
-        }
-        raw
+        self.described.clone()
     }
 
     fn is_monthly_quota(&self) -> bool {
@@ -1211,8 +1206,8 @@ fn classify_push(target: &Target, reply: &Reply, now: Option<i64>) -> Outcome {
         };
     }
 
-    let answer = ApiError::parse(&reply.body);
-    let detail = answer.detail(status);
+    let answer = ApiError::parse(&reply.headers, &reply.body);
+    let detail = answer.detail();
 
     // Checked before the status: the docs do not say which status the quota
     // error carries, only that "going over will result in an error".
@@ -1625,8 +1620,8 @@ fn list_devices(
         let outbound = Outbound::new("GET", append_query(DEVICES_URL, &query), token);
         let reply = transport(&outbound).map_err(DeviceListError::Unreachable)?;
         if !(200..300).contains(&reply.status) {
-            let answer = ApiError::parse(&reply.body);
-            let detail = answer.detail(reply.status);
+            let answer = ApiError::parse(&reply.headers, &reply.body);
+            let detail = answer.detail();
             return Err(if answer.is_monthly_quota() {
                 DeviceListError::Quota(detail)
             } else if matches!(reply.status, 401 | 403) {

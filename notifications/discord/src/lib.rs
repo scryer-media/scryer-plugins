@@ -41,6 +41,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, current_sdk_constraint,
@@ -1605,7 +1606,7 @@ fn classify_response(
     body: &[u8],
     warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let detail = discord_detail(body);
+    let detail = discord_detail(headers, body);
     match status {
         200..=299 => {
             let mut response = ok_response();
@@ -1667,10 +1668,8 @@ fn header<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option<&'a s
 
 /// Discord's JSON error shape is `{ "message": …, "code": … }`
 /// (docs.discord.com, "Opcodes and Status Codes").
-fn discord_detail(body: &[u8]) -> String {
-    let text = String::from_utf8_lossy(body);
-    let text = text.trim();
-    if let Ok(Value::Object(map)) = scryer_plugin_json::from_str::<Value>(text) {
+fn discord_detail(headers: &BTreeMap<String, String>, body: &[u8]) -> String {
+    if let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) {
         let message = map
             .get("message")
             .and_then(Value::as_str)
@@ -1683,11 +1682,7 @@ fn discord_detail(body: &[u8]) -> String {
             };
         }
     }
-    if text.is_empty() {
-        "no response body".to_string()
-    } else {
-        clamp(text, 500).0
-    }
+    describe_body(content_type(headers), body.len())
 }
 
 fn plugin_error(
@@ -2738,14 +2733,17 @@ mod tests {
     }
 
     #[test]
-    fn a_5xx_is_upstream_unavailable_with_the_body_in_debug_only() {
+    fn a_5xx_is_upstream_unavailable_and_its_body_is_only_described() {
         let result = classify_response(503, &BTreeMap::new(), b"upstream exploded", Vec::new());
         let PluginResult::Err(error) = result else {
             panic!("a 5xx must be a typed error");
         };
         assert_eq!(error.code, PluginErrorCode::UpstreamUnavailable);
         assert!(!error.public_message.contains("upstream exploded"));
-        assert!(error.debug_message.unwrap().contains("upstream exploded"));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HTTP 503: no content type, 17 bytes")
+        );
     }
 
     #[test]

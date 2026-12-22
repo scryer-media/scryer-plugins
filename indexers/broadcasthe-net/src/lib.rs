@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 
 use chrono::DateTime;
+use scryer_plugin_json::{content_type, describe_answer};
 use scryer_plugin_pdk::component::StructuredPluginError;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -589,7 +590,10 @@ async fn execute_query(
                 PluginErrorCode::Temporary,
                 "BTN answered with an unexpected status",
             )
-            .debug(format!("BTN API returned HTTP {status}: {body_text}"))
+            .debug(format!(
+                "BTN API returned {}",
+                describe_answer(status, content_type(&response.headers), body_text.len())
+            ))
             .err();
         }
     }
@@ -641,10 +645,17 @@ fn rpc_error<T>(error: &serde_json::Value) -> Result<T, Error> {
     let message = error
         .get("message")
         .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| error.to_string());
-    let lowered = message.to_ascii_lowercase();
-    let detail = format!("BTN API returned an error: {error}");
+        .unwrap_or("no message");
+    // An error that is not the documented object is still read for its cause.
+    let lowered = error
+        .get("message")
+        .and_then(serde_json::Value::as_str)
+        .map_or_else(|| error.to_string(), str::to_string)
+        .to_ascii_lowercase();
+    let detail = match code {
+        Some(code) => format!("BTN API returned error {code}: {message}"),
+        None => format!("BTN API returned an error without a code: {message}"),
+    };
     if code == Some(-32001) || lowered.contains("api key") {
         return plugin_error(codes::INVALID_API_KEY, "BTN rejected the API key")
             .debug(detail)
@@ -1617,6 +1628,26 @@ mod tests {
 
         let error = query_error(401, "");
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
+    }
+
+    #[test]
+    fn an_error_states_its_code_and_message_and_nothing_else() {
+        let error = query_error(
+            200,
+            r#"{"error":{"code":-32603,"message":"Internal error","data":"synthetic-secret"}}"#,
+        );
+        assert_eq!(error.code, PluginErrorCode::Temporary);
+        let debug = error.debug_message.as_deref().unwrap_or_default();
+        assert!(
+            debug.contains("BTN API returned error -32603: Internal error"),
+            "{debug}"
+        );
+        assert!(!debug.contains("synthetic-secret"), "{debug}");
+
+        let error = query_error(200, r#"{"error":"Invalid API Key"}"#);
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
+        let debug = error.debug_message.as_deref().unwrap_or_default();
+        assert!(!debug.contains("Invalid API Key"), "{debug}");
     }
 
     #[test]

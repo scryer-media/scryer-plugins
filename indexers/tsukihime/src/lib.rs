@@ -989,8 +989,12 @@ async fn get_json<T: for<'de> Deserialize<'de>>(
         status => Err(TsukihimeError::http_status(
             status,
             format!(
-                "Tsukihime API returned HTTP {status}: {}",
-                compact_error_body(&response.body)
+                "Tsukihime API returned {}",
+                scryer_plugin_json::describe_answer(
+                    status,
+                    scryer_plugin_json::content_type(&response.headers),
+                    response.body.len()
+                )
             ),
         )),
     }
@@ -1135,23 +1139,6 @@ fn header_value<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.as_str())
-}
-
-fn compact_error_body(body: &[u8]) -> String {
-    let body = String::from_utf8_lossy(body);
-    let trimmed = body.trim();
-    const MAX_ERROR_BODY_CHARS: usize = 240;
-    if trimmed.chars().count() > MAX_ERROR_BODY_CHARS {
-        format!(
-            "{}...",
-            trimmed
-                .chars()
-                .take(MAX_ERROR_BODY_CHARS)
-                .collect::<String>()
-        )
-    } else {
-        trimmed.to_string()
-    }
 }
 
 #[derive(Debug)]
@@ -1711,15 +1698,6 @@ mod tests {
 
         assert_eq!(search_query(&request), "a");
         assert!(search_query(&request).chars().count() < 2);
-    }
-
-    #[test]
-    fn compact_error_body_truncates_on_utf8_boundary() {
-        let body = "界".repeat(241);
-        let compact = compact_error_body(body.as_bytes());
-
-        assert_eq!(compact.chars().count(), 243);
-        assert!(compact.ends_with("..."));
     }
 
     #[test]
