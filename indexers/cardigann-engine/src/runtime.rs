@@ -1726,11 +1726,8 @@ fn complete_grab(
     need_http(request, Continuation::GrabDownload(context.clone()))
 }
 
-/// The largest torrent a grab returns.
-///
-/// The reply carries each byte as a number of up to three digits and a comma,
-/// so a torrent takes up to five times its size while the reply is written.
-/// Scryer gives an indexer 128 MiB of memory; this leaves 8 MiB for the rest.
+/// The largest torrent a grab returns. It is in the plugin's memory until the
+/// reply, when it moves to the host.
 const MAX_TORRENT_BYTES: usize = 24 * 1024 * 1024;
 
 fn complete_grab_response(
@@ -6717,18 +6714,18 @@ search:
     fn grabbed(reply: ActionReply) -> GrabReply {
         match reply {
             ActionReply::Grab(reply) => reply,
-            ActionReply::Value(response) => panic!("a file expected, not {response:?}"),
+            other => panic!("a file expected, not {other:?}"),
         }
     }
 
     fn answered(reply: ActionReply) -> Value {
         match reply {
             ActionReply::Value(response) => response.payload,
-            ActionReply::Grab(_) => panic!("a value expected, not a file"),
+            other => panic!("a value expected, not {other:?}"),
         }
     }
 
-    /// The bytes released Scryer versions read.
+    /// The reply as it is where the host holds no files.
     #[test]
     fn a_grab_keeps_its_wire_bytes() {
         let wire = |url: &str, responses: Vec<PluginHttpResponse>| {

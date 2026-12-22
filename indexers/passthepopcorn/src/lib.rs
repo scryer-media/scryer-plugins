@@ -28,6 +28,7 @@
 //!   files directly with `ApiUser`/`ApiKey` headers as Prowlarr's
 //!   `PassThePopcorn.GetDownloadRequest` does.
 
+use scryer_plugin_pdk::held::{self, HeldBody, HeldHttpError, HeldPayload};
 use scryer_plugin_pdk::json::{JsonError, content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
@@ -65,7 +66,9 @@ const CATCH_UP_DEADLINE_RESERVE_MS: u64 = 20_000;
 /// Fallback window when a 429 carries no `Retry-After` header.
 const RATE_LIMITED_FALLBACK_SECONDS: i64 = 3_600;
 const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
-const MAX_TORRENT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_TORRENT_BYTES: u64 = 16 * 1024 * 1024;
+/// How much of an answer that is not a torrent is read to say what it is.
+const OPENING_BYTES: usize = 64 * 1024;
 const USER_AGENT: &str = concat!("scryer-passthepopcorn-indexer/", env!("CARGO_PKG_VERSION"));
 const TORRENT_MIME_TYPE: &str = "application/x-bittorrent";
 
@@ -221,6 +224,7 @@ fn build_descriptor() -> PluginDescriptor {
                     password_hint: false,
                     protection_hint: false,
                 }),
+                ..Capabilities::default()
             },
             scoring_policies: vec![
                 PluginScoringPolicy {
@@ -405,7 +409,7 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
     Ok(SearchResponse::default())
 }
 
-async fn handle_action(req: PluginActionRequest) -> FnResult<component::GrabReply> {
+async fn handle_action(req: PluginActionRequest) -> FnResult<component::HeldGrabReply> {
     let action = req.action.trim();
     if action != "grab" {
         return Err(component::structured_plugin_error(
@@ -424,15 +428,16 @@ async fn handle_action(req: PluginActionRequest) -> FnResult<component::GrabRepl
     })?;
 
     let config = PassThePopcornConfig::from_host()?;
-    let grab = download_torrent_bytes(&config, &payload.download_url).await?;
-    Ok(component::GrabReply {
+    let grab = download_torrent(&config, &payload.download_url).await?;
+    Ok(component::HeldGrabReply {
         url: grab.resolved_url,
-        body: grab.bytes,
+        method: None,
+        headers: None,
+        body: grab.torrent,
         file: Some(component::GrabFile {
             file_name: grab.filename,
             content_type: TORRENT_MIME_TYPE.to_string(),
         }),
-        ..component::GrabReply::default()
     })
 }
 
@@ -1042,11 +1047,11 @@ async fn get_query(config: &PassThePopcornConfig, query: &TorrentQuery) -> Resul
 
 struct GrabbedTorrent {
     resolved_url: String,
-    bytes: Vec<u8>,
+    torrent: HeldPayload,
     filename: Option<String>,
 }
 
-async fn download_torrent_bytes(
+async fn download_torrent(
     config: &PassThePopcornConfig,
     raw_url: &str,
 ) -> Result<GrabbedTorrent, Error> {
@@ -1067,33 +1072,36 @@ async fn download_torrent_bytes(
         .await
         .map_err(component::deadline_deferred_error)?;
 
-    let response = component::http(PluginHttpRequest {
-        url: resolved_url.clone(),
-        method: Some("GET".to_string()),
-        headers: BTreeMap::from([
-            ("Accept".to_string(), format!("{TORRENT_MIME_TYPE}, */*")),
-            ("User-Agent".to_string(), USER_AGENT.to_string()),
-            ("ApiUser".to_string(), config.api_user.clone()),
-            ("ApiKey".to_string(), config.api_key.clone()),
-        ]),
-        body: Vec::new(),
-    })
-    .await
-    .map_err(|error| {
-        typed_error(
-            PluginErrorCode::UpstreamUnavailable,
-            "PassThePopcorn torrent download failed".to_string(),
-            format!("PassThePopcorn download transport error: {error:?}"),
-            None,
-            None,
-        )
-    })?;
+    let request = HttpRequest::new(&resolved_url)
+        .with_header("Accept", format!("{TORRENT_MIME_TYPE}, */*"))
+        .with_header("User-Agent", USER_AGENT)
+        .with_header("ApiUser", &config.api_user)
+        .with_header("ApiKey", &config.api_key);
+    let response = held::http(&request, HeldBody::new(), Some(MAX_TORRENT_BYTES))
+        .await
+        .map_err(|error| match error {
+            HeldHttpError::ResponseTooLarge(limit) => typed_error(
+                PluginErrorCode::UpstreamUnavailable,
+                "PassThePopcorn returned an oversized torrent payload".to_string(),
+                format!("more than {limit} bytes"),
+                None,
+                None,
+            ),
+            error => typed_error(
+                PluginErrorCode::UpstreamUnavailable,
+                "PassThePopcorn torrent download failed".to_string(),
+                format!("PassThePopcorn download transport error: {error:?}"),
+                None,
+                None,
+            ),
+        })?;
 
-    let filename = torrent_filename_from_response(&response.headers, &resolved_url);
-    let bytes = classify_download_response(response.status, &response.headers, response.body)?;
+    let headers = response.headers.into_iter().collect();
+    let filename = torrent_filename_from_response(&headers, &resolved_url);
+    let torrent = classify_download_response(response.status, &headers, response.body)?;
     Ok(GrabbedTorrent {
         resolved_url,
-        bytes,
+        torrent,
         filename,
     })
 }
@@ -1171,37 +1179,35 @@ fn torrent_filename_from_response(headers: &BTreeMap<String, String>, url: &str)
     None
 }
 
+/// The downloaded torrent, or why the answer is not one. Only the ends of a
+/// torrent are read.
 fn classify_download_response(
     status: u16,
     headers: &BTreeMap<String, String>,
-    body: Vec<u8>,
-) -> Result<Vec<u8>, Error> {
+    body: HeldPayload,
+) -> Result<HeldPayload, Error> {
     if status != 200 {
+        let body = body.read_all(MAX_RESPONSE_BYTES)?;
         return Err(classify_non_200_status(status, headers, &body));
     }
 
-    if body.len() > MAX_TORRENT_BYTES {
-        return Err(typed_error(
-            PluginErrorCode::UpstreamUnavailable,
-            "PassThePopcorn returned an oversized torrent payload".to_string(),
-            format!("{} bytes", body.len()),
-            None,
-            None,
-        ));
-    }
-
-    if body.first() != Some(&b'd') || !body.ends_with(b"e") {
-        let text = opening_text(&body);
+    let starts = body.read(0, 1)? == b"d";
+    if !starts || body.read(body.len().saturating_sub(1), 1)? != b"e" {
+        let answer = describe_answer(
+            status,
+            content_type(headers),
+            usize::try_from(body.len()).unwrap_or(usize::MAX),
+        );
+        let text = opening_text(&body.read(0, OPENING_BYTES)?);
         if looks_like_login_or_auth_failure(&text) {
             return Err(invalid_passkey_error(format!(
-                "PassThePopcorn rejected the download credentials ({})",
-                describe_answer(status, content_type(headers), body.len())
+                "PassThePopcorn rejected the download credentials ({answer})"
             )));
         }
         return Err(typed_error(
             PluginErrorCode::UpstreamUnavailable,
             "PassThePopcorn returned a non-torrent payload for the download request".to_string(),
-            describe_answer(status, content_type(headers), body.len()),
+            answer,
             None,
             None,
         ));
@@ -2441,7 +2447,7 @@ fn connection_field(
     }
 }
 
-scryer_indexer_component_main!(
+scryer_indexer_v1_2_component_main!(
     descriptor = build_descriptor,
     search = search,
     action = handle_action,
@@ -2461,6 +2467,100 @@ mod tests {
     use super::*;
     use scryer_plugin_pdk::component::StructuredPluginError;
     use scryer_plugin_sdk::PluginError;
+
+    /// A host that holds what [`HeldPayload::from_bytes`] gives it.
+    mod held_host {
+        use std::cell::RefCell;
+
+        use scryer_plugin_pdk::held::{HeldError, HeldHost, HeldPayload, install_held_host};
+
+        thread_local! {
+            static HELD: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+        }
+
+        struct Host;
+
+        fn with<T>(payload: u32, read: impl FnOnce(&mut Vec<u8>) -> T) -> Result<T, HeldError> {
+            HELD.with(|held| {
+                held.borrow_mut()
+                    .get_mut(payload as usize)
+                    .map(read)
+                    .ok_or(HeldError::UnknownPayload)
+            })
+        }
+
+        impl HeldHost for Host {
+            fn length(&self, payload: u32) -> Result<u64, HeldError> {
+                with(payload, |bytes| bytes.len() as u64)
+            }
+
+            fn read(&self, payload: u32, offset: u64, length: u32) -> Result<Vec<u8>, HeldError> {
+                with(payload, |bytes| {
+                    let rest = bytes.get(offset as usize..).unwrap_or_default();
+                    rest[..rest.len().min(length as usize)].to_vec()
+                })
+            }
+
+            fn create(&self) -> Result<u32, HeldError> {
+                HELD.with(|held| {
+                    let mut held = held.borrow_mut();
+                    held.push(Vec::new());
+                    Ok(u32::try_from(held.len() - 1).unwrap())
+                })
+            }
+
+            fn append(&self, payload: u32, bytes: &[u8]) -> Result<(), HeldError> {
+                with(payload, |held| held.extend_from_slice(bytes))
+            }
+
+            fn release(&self, payload: u32) {
+                let _ = with(payload, Vec::clear);
+            }
+        }
+
+        pub fn hold(bytes: &[u8]) -> HeldPayload {
+            install_held_host(&Host);
+            HeldPayload::from_bytes(bytes).unwrap()
+        }
+
+        /// Keep `bytes` as the host does and return their number.
+        pub fn keep(bytes: Vec<u8>) -> u32 {
+            install_held_host(&Host);
+            HELD.with(|held| {
+                let mut held = held.borrow_mut();
+                held.push(bytes);
+                u32::try_from(held.len() - 1).unwrap()
+            })
+        }
+    }
+
+    /// A torrent stays on the host; anything else is told apart by its status
+    /// and its opening.
+    #[test]
+    fn a_download_is_accepted_only_as_a_torrent() {
+        let headers = BTreeMap::new();
+        let download = |status, body: &[u8]| {
+            classify_download_response(status, &headers, held_host::hold(body))
+        };
+
+        let torrent = download(200, b"d4:infod6:lengthi1eee").unwrap();
+        assert_eq!(torrent.read_all(64).unwrap(), b"d4:infod6:lengthi1eee");
+
+        let refusal = |status, body: &[u8]| {
+            scryer_plugin_pdk::error::plugin_error_from(&download(status, body).unwrap_err()).code
+        };
+        assert_eq!(refusal(200, b""), PluginErrorCode::UpstreamUnavailable);
+        assert_eq!(
+            refusal(200, b"d4:infod6:length"),
+            PluginErrorCode::UpstreamUnavailable
+        );
+        assert_eq!(
+            refusal(200, b"<form action=\"login.php\">Login</form>"),
+            PluginErrorCode::AuthFailed
+        );
+        assert_eq!(refusal(401, b""), PluginErrorCode::AuthFailed);
+        assert_eq!(refusal(403, b""), PluginErrorCode::RateLimited);
+    }
 
     /// Prowlarr `src/NzbDrone.Core.Test/Files/Indexers/PassThePopcorn/imdbsearch.json`
     /// (`PTPFixture.Should_parse_recent_feed_from_PTP`).
@@ -3174,6 +3274,10 @@ mod tests {
         use std::pin::Pin;
         use std::task::{Context, Poll, Waker};
 
+        use super::held_host;
+        use scryer_plugin_pdk::held::{
+            HeldHttpError, HeldHttpHost, HostHttpRequest, HostHttpResponse, install_held_http_host,
+        };
         use scryer_plugin_pdk::runtime::{
             HostError, HostRuntime, PluginHttpFieldsResponse, PluginHttpRequest,
             install_host_runtime,
@@ -3203,6 +3307,52 @@ mod tests {
 
         static HOST: CannedHost = CannedHost;
 
+        /// Record `request` and take the next reply; the last one repeats.
+        fn answer(request: PluginHttpRequest) -> Option<CannedReply> {
+            CANNED.with(|canned| {
+                let mut canned = canned.borrow_mut();
+                if !canned.active {
+                    return None;
+                }
+                canned.requests.push(request);
+                if canned.replies.len() > 1 {
+                    Some(canned.replies.remove(0))
+                } else {
+                    canned.replies.first().cloned()
+                }
+            })
+        }
+
+        impl HeldHttpHost for CannedHost {
+            fn http(
+                &self,
+                request: HostHttpRequest,
+            ) -> Pin<Box<dyn Future<Output = Result<HostHttpResponse, HeldHttpError>> + '_>>
+            {
+                Box::pin(async move {
+                    let recorded = PluginHttpRequest {
+                        url: request.url,
+                        method: Some(request.method),
+                        headers: request.headers.into_iter().collect(),
+                        body: Vec::new(),
+                    };
+                    let reply = answer(recorded).ok_or(HeldHttpError::Transport)?;
+                    let length = reply.body.len() as u64;
+                    match request.max_response_bytes {
+                        Some(limit) if length > limit => {
+                            Err(HeldHttpError::ResponseTooLarge(limit))
+                        }
+                        _ => Ok(HostHttpResponse {
+                            status: reply.status,
+                            headers: reply.headers,
+                            body: held_host::keep(reply.body),
+                            length,
+                        }),
+                    }
+                })
+            }
+        }
+
         impl HostRuntime for CannedHost {
             fn http_fields(
                 &self,
@@ -3210,26 +3360,11 @@ mod tests {
             ) -> Pin<Box<dyn Future<Output = Result<PluginHttpFieldsResponse, HostError>> + '_>>
             {
                 Box::pin(async move {
-                    CANNED.with(|canned| {
-                        let mut canned = canned.borrow_mut();
-                        if !canned.active {
-                            return Err(HostError::Transport);
-                        }
-                        canned.requests.push(request);
-                        let reply = if canned.replies.len() > 1 {
-                            canned.replies.remove(0)
-                        } else {
-                            canned
-                                .replies
-                                .first()
-                                .cloned()
-                                .ok_or(HostError::Transport)?
-                        };
-                        Ok(PluginHttpFieldsResponse {
-                            status: reply.status,
-                            headers: reply.headers,
-                            body: reply.body,
-                        })
+                    let reply = answer(request).ok_or(HostError::Transport)?;
+                    Ok(PluginHttpFieldsResponse {
+                        status: reply.status,
+                        headers: reply.headers,
+                        body: reply.body,
                     })
                 })
             }
@@ -3280,6 +3415,7 @@ mod tests {
 
         pub fn setup(config: &[(&str, &str)], replies: Vec<CannedReply>) {
             install_host_runtime(&HOST);
+            install_held_http_host(&HOST);
             CANNED.with(|canned| {
                 *canned.borrow_mut() = Canned {
                     active: true,
@@ -3464,7 +3600,7 @@ mod tests {
                 content_type: TORRENT_MIME_TYPE.to_string(),
             })
         );
-        assert_eq!(action_resp.body, fake_torrent);
+        assert_eq!(action_resp.body.read_all(1024).unwrap(), fake_torrent);
 
         // Also supports bare string URL payload
         let bare_req = PluginActionRequest {
@@ -3503,9 +3639,9 @@ mod tests {
         );
     }
 
-    /// The bytes released Scryer versions read.
+    /// The reply names the torrent, which stays on the host.
     #[test]
-    fn a_grab_keeps_its_wire_bytes() {
+    fn a_grab_names_the_held_torrent() {
         canned_host::setup(
             &[("api_user", "alice"), ("api_key", "secret123")],
             vec![canned_host::CannedReply {
@@ -3522,7 +3658,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             String::from_utf8(encoded).unwrap(),
-            r#"{"ok":{"payload":{"url":"https://passthepopcorn.me/torrents.php?action=download&id=506669","body":[100,52,58,105,110,102,111,100,52,58,110,97,109,101,49,58,255,101,101],"file_name":"passthepopcorn-506669.torrent","content_type":"application/x-bittorrent"}}}"#
+            r#"{"ok":{"payload":{"url":"https://passthepopcorn.me/torrents.php?action=download&id=506669","held_body":0,"file_name":"passthepopcorn-506669.torrent","content_type":"application/x-bittorrent"}}}"#
         );
     }
 
