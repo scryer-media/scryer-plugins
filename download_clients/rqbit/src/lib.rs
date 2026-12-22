@@ -499,6 +499,53 @@ fn checked_body(method: &str, path: &str, response: &HttpResponse) -> Result<Ans
     Ok(answer)
 }
 
+/// What an HTTP failure from rqbit's REST API means. rqbit has no credential
+/// of its own, so a 401/403 comes from whatever sits in front of it and cannot
+/// name a setting.
+fn http_failure(method: &str, path: &str, retry_after: Option<&str>, answer: &Answer) -> Error {
+    let debug = format!("{method} {path} was refused ({})", answer.describe());
+    let on_torrent = path.starts_with("/torrents/");
+    let is_add = method == "POST" && path.starts_with("/torrents?");
+    match answer.status {
+        401 | 403 => plugin_error(
+            PluginErrorCode::AuthFailed,
+            "RQBit rejected the request as unauthorized.",
+        ),
+        404 if on_torrent => {
+            plugin_error(codes::ITEM_NOT_FOUND, "RQBit no longer has that torrent.")
+        }
+        404 => plugin_error(
+            codes::ENDPOINT_NOT_FOUND,
+            "No RQBit API was found at this address; check host, port and URL base.",
+        ),
+        400 | 422 if is_add => plugin_error(
+            codes::DOWNLOAD_REJECTED,
+            "RQBit refused to add the torrent.",
+        ),
+        status => {
+            return check_http_status(status, retry_after)
+                .err()
+                .map(|error| error.context(debug.clone()))
+                .unwrap_or_else(|| Error::msg(debug.clone()));
+        }
+    }
+    .debug(debug)
+    .into_error()
+}
+
+fn parse_json<T: serde::de::DeserializeOwned>(answer: &Answer) -> Result<T, Error> {
+    scryer_plugin_json::from_str(&answer.text).map_err(|error| {
+        let code = if answer.text.trim_start().starts_with('<') {
+            codes::ENDPOINT_NOT_FOUND
+        } else {
+            codes::INVALID_RESPONSE
+        };
+        plugin_error(code, "RQBit returned a response Scryer could not read.")
+            .debug(answer.unreadable(&error))
+            .into_error()
+    })
+}
+
 fn api_url(config: &RqbitConfig, path: &str) -> String {
     format!(
         "{}{}{}",
