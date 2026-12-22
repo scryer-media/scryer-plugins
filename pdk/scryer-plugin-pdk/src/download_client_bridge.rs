@@ -1,171 +1,158 @@
-//! Source bridge for the download-client command surface.
+//! The download-client command surface as a table of typed functions.
 //!
-//! The first-party clients keep their operation implementations while this
-//! bridge turns the former JSON export functions into the typed command
-//! protocol their component entry macro dispatches. It is intentionally
+//! A client implements one function per operation. The bridge hands each one the
+//! SDK request it was sent, owned, and returns its typed result, so an add
+//! request's torrent or NZB reaches the client without a copy. It is
 //! PDK-owned so every client has the same exact completed-download lookup and
 //! no one reintroduces a raw path API.
 
 use std::collections::HashMap;
 
-use crate::sdk;
+use crate::sdk::{
+    self, PluginCompletedDownload, PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
+    PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
+    PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadListRecentCompletedRequest,
+    PluginDownloadScopedListRequest, PluginDownloadScopedListResponse,
+    PluginDownloadScopedRecentCompletedRequest, PluginResult,
+};
 use crate::{
-    FnResult, PluginDownloadClientCommand, PluginDownloadClientCommandResult,
+    PluginDownloadClientCommand, PluginDownloadClientCommandResult,
     PluginDownloadGetCompletedRequest,
 };
 
-pub struct LegacyDownloadClientFunctions {
-    pub describe: fn(String) -> FnResult<String>,
-    pub add: fn(String) -> FnResult<String>,
-    pub list_queue: fn(String) -> FnResult<String>,
-    pub list_history: fn(String) -> FnResult<String>,
-    pub list_completed: fn(String) -> FnResult<String>,
-    pub list_recent_completed: Option<fn(String) -> FnResult<String>>,
-    pub control: fn(String) -> FnResult<String>,
-    pub mark_imported: fn(String) -> FnResult<String>,
-    pub mark_imported_non_destructive: Option<fn(String) -> FnResult<String>>,
-    pub status: fn(String) -> FnResult<String>,
-    pub test_connection: fn(String) -> FnResult<String>,
-}
+/// The answer to a listing limited to some categories.
+pub type ScopedListResult<T> = PluginResult<PluginDownloadScopedListResponse<T>>;
 
-pub fn legacy_download_client_descriptor(
-    functions: &LegacyDownloadClientFunctions,
-) -> sdk::PluginDescriptor {
-    let raw = (functions.describe)(String::new())
-        .expect("first-party command DLC descriptor must serialize successfully");
-    crate::wire::decode_text(raw).expect("first-party command DLC descriptor must be valid")
-}
+/// Lists the downloads completed most recently, up to the requested limit.
+pub type ListRecentCompleted =
+    fn(PluginDownloadListRecentCompletedRequest) -> PluginResult<Vec<PluginCompletedDownload>>;
 
-/// Dispatch one download-client command against a legacy function table.
+/// The operations of one download client.
 ///
-/// Public because the bridge is transport-independent: a client on
-/// `scryer:download-client/download-client@1.0.0` keeps this bridge verbatim
-/// and hands it to
+/// A function that fails returns its own [`PluginError`](sdk::PluginError). One
+/// written against [`FnResult`](crate::FnResult) returns
+/// [`to_plugin_result(..)`](crate::to_plugin_result).
+#[derive(Clone, Copy)]
+pub struct DownloadClientFunctions {
+    pub add: fn(PluginDownloadClientAddRequest) -> PluginResult<PluginDownloadClientAddResponse>,
+    pub list_queue: fn() -> PluginResult<Vec<PluginDownloadItem>>,
+    /// Downloads the client moved out of its queue. The bridge adds the failed
+    /// ones to the queue listing. A client whose queue already holds them
+    /// returns an empty list.
+    pub list_history: fn() -> PluginResult<Vec<PluginDownloadItem>>,
+    pub list_completed: fn() -> PluginResult<Vec<PluginCompletedDownload>>,
+    /// `None` answers with the whole completed list.
+    pub list_recent_completed: Option<ListRecentCompleted>,
+    /// `Some` for a client whose descriptor declares
+    /// `category_scoped_feedback`. With `None` a scoped listing is answered
+    /// with `Unsupported`.
+    pub scoped: Option<ScopedDownloadListings>,
+    pub control: fn(PluginDownloadClientControlRequest) -> PluginResult<()>,
+    pub mark_imported: fn(PluginDownloadClientMarkImportedRequest) -> PluginResult<()>,
+    /// `None` answers with success and changes nothing.
+    pub mark_imported_non_destructive:
+        Option<fn(PluginDownloadClientMarkImportedRequest) -> PluginResult<()>>,
+    pub status: fn() -> PluginResult<PluginDownloadClientStatus>,
+    pub test_connection: fn() -> PluginResult<String>,
+}
+
+/// The listings of a client that can limit them to some categories.
+#[derive(Clone, Copy)]
+pub struct ScopedDownloadListings {
+    pub list_queue: fn(PluginDownloadScopedListRequest) -> ScopedListResult<PluginDownloadItem>,
+    pub list_completed:
+        fn(PluginDownloadScopedListRequest) -> ScopedListResult<PluginCompletedDownload>,
+    pub list_recent_completed:
+        fn(PluginDownloadScopedRecentCompletedRequest) -> ScopedListResult<PluginCompletedDownload>,
+}
+
+/// Dispatch one download-client command against a function table.
+///
+/// Public because the bridge is transport-independent: a client hands it to
 /// [`crate::scryer_download_client_component_main!`] as its handler, so the
-/// operation semantics — merged failed history, scoped listings,
-/// non-destructive mark-imported — stay in exactly one place.
+/// operation semantics (merged failed history, scoped listings,
+/// non-destructive mark-imported) stay in exactly one place.
 pub fn bridge_download_client_command(
-    functions: &LegacyDownloadClientFunctions,
+    functions: &DownloadClientFunctions,
     command: PluginDownloadClientCommand,
 ) -> PluginDownloadClientCommandResult {
+    use PluginDownloadClientCommand as Command;
+    use PluginDownloadClientCommandResult as Answer;
+
     match command {
-        PluginDownloadClientCommand::Add(request) => {
-            PluginDownloadClientCommandResult::Add(call(functions.add, request))
-        }
-        PluginDownloadClientCommand::ListQueue => {
-            PluginDownloadClientCommandResult::ListQueue(list_queue_with_failed_history(functions))
-        }
-        PluginDownloadClientCommand::ListQueueScoped(request) => {
-            PluginDownloadClientCommandResult::ListQueueScoped(call(functions.list_queue, request))
-        }
-        PluginDownloadClientCommand::ListHistory => {
-            PluginDownloadClientCommandResult::ListHistory(call(functions.list_completed, ()))
-        }
-        PluginDownloadClientCommand::ListHistoryScoped(request) => {
-            PluginDownloadClientCommandResult::ListHistoryScoped(call(
-                functions.list_completed,
-                request,
+        Command::Add(request) => Answer::Add((functions.add)(request)),
+        Command::ListQueue => Answer::ListQueue(list_queue_with_failed_history(functions)),
+        Command::ListQueueScoped(request) => Answer::ListQueueScoped(
+            functions
+                .scoped
+                .map_or_else(scope_unsupported, |scoped| (scoped.list_queue)(request)),
+        ),
+        Command::ListHistory => Answer::ListHistory((functions.list_completed)()),
+        Command::ListHistoryScoped(request) => Answer::ListHistoryScoped(
+            functions
+                .scoped
+                .map_or_else(scope_unsupported, |scoped| (scoped.list_completed)(request)),
+        ),
+        Command::ListCompleted => Answer::ListCompleted((functions.list_completed)()),
+        Command::ListCompletedScoped(request) => Answer::ListCompletedScoped(
+            functions
+                .scoped
+                .map_or_else(scope_unsupported, |scoped| (scoped.list_completed)(request)),
+        ),
+        Command::ListRecentCompleted(request) => {
+            Answer::ListRecentCompleted(functions.list_recent_completed.map_or_else(
+                || (functions.list_completed)(),
+                |list_recent_completed| list_recent_completed(request),
             ))
         }
-        PluginDownloadClientCommand::ListCompleted => {
-            PluginDownloadClientCommandResult::ListCompleted(call(functions.list_completed, ()))
-        }
-        PluginDownloadClientCommand::ListCompletedScoped(request) => {
-            PluginDownloadClientCommandResult::ListCompletedScoped(call(
-                functions.list_completed,
-                request,
-            ))
-        }
-        PluginDownloadClientCommand::ListRecentCompleted(request) => {
-            PluginDownloadClientCommandResult::ListRecentCompleted(list_recent_completed(
-                functions, request,
-            ))
-        }
-        PluginDownloadClientCommand::ListRecentCompletedScoped(request) => {
-            let result = if let Some(list_recent_completed) = functions.list_recent_completed {
-                call(list_recent_completed, request)
-            } else {
-                let request = sdk::PluginDownloadListRecentCompletedRequest {
-                    limit: request.limit,
-                };
-                scoped_list_response(list_recent_completed(functions, request))
-            };
-            PluginDownloadClientCommandResult::ListRecentCompletedScoped(result)
-        }
-        PluginDownloadClientCommand::GetCompleted(PluginDownloadGetCompletedRequest {
-            client_item_id,
-        }) => {
-            let result =
-                match call::<_, Vec<sdk::PluginCompletedDownload>>(functions.list_completed, ()) {
-                    sdk::PluginResult::Ok(downloads) => sdk::PluginResult::Ok(
-                        downloads
-                            .into_iter()
-                            .find(|download| download.client_item_id == client_item_id),
-                    ),
-                    sdk::PluginResult::Err(error) => sdk::PluginResult::Err(error),
-                };
-            PluginDownloadClientCommandResult::GetCompleted(result)
-        }
-        PluginDownloadClientCommand::Control(request) => {
-            PluginDownloadClientCommandResult::Control(call(functions.control, request))
-        }
-        PluginDownloadClientCommand::MarkImported(request) => {
-            PluginDownloadClientCommandResult::MarkImported(call(functions.mark_imported, request))
-        }
-        PluginDownloadClientCommand::MarkImportedNonDestructive(request) => {
-            let result = functions.mark_imported_non_destructive.map_or_else(
-                || sdk::PluginResult::Ok(()),
-                |mark_imported| call(mark_imported, request),
-            );
-            PluginDownloadClientCommandResult::MarkImportedNonDestructive(result)
-        }
-        PluginDownloadClientCommand::Status => {
-            PluginDownloadClientCommandResult::Status(call(functions.status, ()))
-        }
-        PluginDownloadClientCommand::TestConnection => {
-            PluginDownloadClientCommandResult::TestConnection(call(functions.test_connection, ()))
-        }
-    }
-}
-
-fn list_recent_completed(
-    functions: &LegacyDownloadClientFunctions,
-    request: sdk::PluginDownloadListRecentCompletedRequest,
-) -> sdk::PluginResult<Vec<sdk::PluginCompletedDownload>> {
-    if let Some(list_recent_completed) = functions.list_recent_completed {
-        call(list_recent_completed, request)
-    } else {
-        // Existing first-party DLCs do not export a separate recent endpoint.
-        // Their complete list is still downloader-owned, so preserve the
-        // legacy adapter's conservative fallback.
-        call(functions.list_completed, ())
-    }
-}
-
-fn scoped_list_response<T>(
-    result: sdk::PluginResult<Vec<T>>,
-) -> sdk::PluginResult<sdk::PluginDownloadScopedListResponse<T>> {
-    match result {
-        sdk::PluginResult::Ok(items) => {
-            sdk::PluginResult::Ok(sdk::PluginDownloadScopedListResponse {
-                items,
-                failures: Vec::new(),
+        Command::ListRecentCompletedScoped(request) => Answer::ListRecentCompletedScoped(
+            functions.scoped.map_or_else(scope_unsupported, |scoped| {
+                (scoped.list_recent_completed)(request)
+            }),
+        ),
+        Command::GetCompleted(PluginDownloadGetCompletedRequest { client_item_id }) => {
+            Answer::GetCompleted(match (functions.list_completed)() {
+                PluginResult::Ok(downloads) => PluginResult::Ok(
+                    downloads
+                        .into_iter()
+                        .find(|download| download.client_item_id == client_item_id),
+                ),
+                PluginResult::Err(error) => PluginResult::Err(error),
             })
         }
-        sdk::PluginResult::Err(error) => sdk::PluginResult::Err(error),
+        Command::Control(request) => Answer::Control((functions.control)(request)),
+        Command::MarkImported(request) => Answer::MarkImported((functions.mark_imported)(request)),
+        Command::MarkImportedNonDestructive(request) => {
+            Answer::MarkImportedNonDestructive(functions.mark_imported_non_destructive.map_or_else(
+                || PluginResult::Ok(()),
+                |mark_imported| mark_imported(request),
+            ))
+        }
+        Command::Status => Answer::Status((functions.status)()),
+        Command::TestConnection => Answer::TestConnection((functions.test_connection)()),
     }
+}
+
+fn scope_unsupported<T>() -> PluginResult<T> {
+    PluginResult::Err(
+        crate::error::plugin_error(
+            sdk::PluginErrorCode::Unsupported,
+            "this download client does not list downloads by category",
+        )
+        .build(),
+    )
 }
 
 fn list_queue_with_failed_history(
-    functions: &LegacyDownloadClientFunctions,
-) -> sdk::PluginResult<Vec<sdk::PluginDownloadItem>> {
-    let queue: Vec<sdk::PluginDownloadItem> = match call(functions.list_queue, ()) {
-        sdk::PluginResult::Ok(items) => items,
-        sdk::PluginResult::Err(error) => return sdk::PluginResult::Err(error),
+    functions: &DownloadClientFunctions,
+) -> PluginResult<Vec<PluginDownloadItem>> {
+    let queue = match (functions.list_queue)() {
+        PluginResult::Ok(items) => items,
+        PluginResult::Err(error) => return PluginResult::Err(error),
     };
-    let failed_history: Vec<sdk::PluginDownloadItem> = match call(functions.list_history, ()) {
-        sdk::PluginResult::Ok(items) => items,
-        sdk::PluginResult::Err(_) => return sdk::PluginResult::Ok(queue),
+    let failed_history = match (functions.list_history)() {
+        PluginResult::Ok(items) => items,
+        PluginResult::Err(_) => return PluginResult::Ok(queue),
     };
 
     let mut items = Vec::with_capacity(queue.len() + failed_history.len());
@@ -192,124 +179,66 @@ fn list_queue_with_failed_history(
         }
     }
 
-    sdk::PluginResult::Ok(items)
-}
-
-fn call<Request, Response>(
-    function: fn(String) -> FnResult<String>,
-    request: Request,
-) -> sdk::PluginResult<Response>
-where
-    Request: serde::Serialize,
-    Response: serde::de::DeserializeOwned,
-{
-    let encoded = match crate::wire::encode_text(&request) {
-        Ok(encoded) => encoded,
-        Err(error) => {
-            return bridge_error(format!("failed to encode command request: {error}"));
-        }
-    };
-    // An add request holds a whole torrent or NZB, which the encoded form
-    // holds too.
-    drop(request);
-    let raw = match function(encoded) {
-        Ok(raw) => raw,
-        // The plugin's own error: a `plugin_error(..)` arrives unchanged and
-        // a bare one is classified like every other dispatch path's.
-        Err(error) => return crate::error::to_plugin_result(Err(error)),
-    };
-    match crate::wire::decode_text(raw) {
-        Ok(result) => result,
-        Err(error) => bridge_error(format!("plugin returned malformed response: {error}")),
-    }
-}
-
-/// A failure of the bridge itself, never of the download client: the plugin's
-/// own request or response did not round-trip through JSON.
-fn bridge_error<T>(message: String) -> sdk::PluginResult<T> {
-    sdk::PluginResult::Err(
-        crate::error::plugin_error(
-            sdk::PluginErrorCode::Temporary,
-            "the download client plugin could not complete the request",
-        )
-        .debug(message)
-        .build(),
-    )
+    PluginResult::Ok(items)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn unexpected_legacy_history_call(_input: String) -> FnResult<String> {
-        panic!("command ListHistory must not call the legacy list_history export")
-    }
-
-    fn completed_downloads(_input: String) -> FnResult<String> {
-        Ok(serde_json::to_string(&sdk::PluginResult::Ok(vec![
-            sdk::PluginCompletedDownload {
-                client_item_id: "completed-item".to_string(),
-                download_id: None,
-                info_hash: None,
-                name: "completed item".to_string(),
-                release_name: None,
-                dest_dir: "/downloads".to_string(),
-                category: None,
-                output_kind: None,
-                content_paths: Vec::new(),
-                size_bytes: None,
-                completed_at: None,
-                parameters: Vec::new(),
-                subtitle_paths: Vec::new(),
-            },
-        ]))?)
-    }
-
-    fn scoped_queue_items(input: String) -> FnResult<String> {
-        let request: sdk::PluginDownloadScopedListRequest = serde_json::from_str(&input)?;
-        assert_eq!(request.scope.categories, vec!["Movies"]);
-        Ok(serde_json::to_string(&sdk::PluginResult::Ok(
-            sdk::PluginDownloadScopedListResponse::<sdk::PluginDownloadItem> {
-                items: Vec::new(),
-                failures: Vec::new(),
-            },
-        ))?)
-    }
-
-    fn scoped_completed_downloads(input: String) -> FnResult<String> {
-        let request: sdk::PluginDownloadScopedListRequest = serde_json::from_str(&input)?;
-        assert_eq!(request.scope.categories, vec!["Movies"]);
-        Ok(serde_json::to_string(&sdk::PluginResult::Ok(
-            sdk::PluginDownloadScopedListResponse::<sdk::PluginCompletedDownload> {
-                items: Vec::new(),
-                failures: Vec::new(),
-            },
-        ))?)
-    }
-
-    fn scoped_recent_completed_downloads(input: String) -> FnResult<String> {
-        let request: sdk::PluginDownloadScopedRecentCompletedRequest =
-            serde_json::from_str(&input)?;
-        assert_eq!(request.limit, 25);
-        assert_eq!(request.scope.categories, vec!["Movies"]);
-        Ok(serde_json::to_string(&sdk::PluginResult::Ok(
-            sdk::PluginDownloadScopedListResponse::<sdk::PluginCompletedDownload> {
-                items: Vec::new(),
-                failures: Vec::new(),
-            },
-        ))?)
-    }
-
-    fn unused(_input: String) -> FnResult<String> {
+    fn unused<T>() -> PluginResult<T> {
         unreachable!("unused bridge function")
     }
 
-    fn download_item(
+    fn unused_with<R, T>(_: R) -> PluginResult<T> {
+        unreachable!("unused bridge function")
+    }
+
+    /// A table in which every call fails the test.
+    fn functions() -> DownloadClientFunctions {
+        DownloadClientFunctions {
+            add: unused_with,
+            list_queue: unused,
+            list_history: unused,
+            list_completed: unused,
+            list_recent_completed: None,
+            scoped: None,
+            control: unused_with,
+            mark_imported: unused_with,
+            mark_imported_non_destructive: None,
+            status: unused,
+            test_connection: unused,
+        }
+    }
+
+    fn completed(client_item_id: &str) -> PluginCompletedDownload {
+        PluginCompletedDownload {
+            client_item_id: client_item_id.to_string(),
+            download_id: None,
+            info_hash: None,
+            name: client_item_id.to_string(),
+            release_name: None,
+            dest_dir: "/downloads".to_string(),
+            category: None,
+            output_kind: None,
+            content_paths: Vec::new(),
+            size_bytes: None,
+            completed_at: None,
+            parameters: Vec::new(),
+            subtitle_paths: Vec::new(),
+        }
+    }
+
+    fn two_completed() -> PluginResult<Vec<PluginCompletedDownload>> {
+        PluginResult::Ok(vec![completed("first"), completed("second")])
+    }
+
+    fn item(
         client_item_id: &str,
         state: sdk::DownloadItemState,
         message: Option<&str>,
-    ) -> sdk::PluginDownloadItem {
-        sdk::PluginDownloadItem {
+    ) -> PluginDownloadItem {
+        PluginDownloadItem {
             client_item_id: client_item_id.to_string(),
             download_id: None,
             info_hash: None,
@@ -333,166 +262,8 @@ mod tests {
         }
     }
 
-    fn queue_items(_input: String) -> FnResult<String> {
-        Ok(serde_json::to_string(&sdk::PluginResult::Ok(vec![
-            download_item("failed-item", sdk::DownloadItemState::Downloading, None),
-            download_item("active-item", sdk::DownloadItemState::Downloading, None),
-        ]))?)
-    }
-
-    fn history_items(_input: String) -> FnResult<String> {
-        Ok(serde_json::to_string(&sdk::PluginResult::Ok(vec![
-            download_item(
-                "failed-item",
-                sdk::DownloadItemState::Failed,
-                Some("terminal reason"),
-            ),
-            download_item(
-                "error-item",
-                sdk::DownloadItemState::Error,
-                Some("error reason"),
-            ),
-            download_item("completed-item", sdk::DownloadItemState::Completed, None),
-        ]))?)
-    }
-
-    #[test]
-    fn scoped_feedback_commands_forward_scope_and_recent_limit() {
-        let functions = LegacyDownloadClientFunctions {
-            describe: unused,
-            add: unused,
-            list_queue: scoped_queue_items,
-            list_history: unexpected_legacy_history_call,
-            list_completed: scoped_completed_downloads,
-            list_recent_completed: Some(scoped_recent_completed_downloads),
-            control: unused,
-            mark_imported: unused,
-            mark_imported_non_destructive: None,
-            status: unused,
-            test_connection: unused,
-        };
-        let scope = sdk::PluginDownloadFeedbackScope {
-            categories: vec!["Movies".to_string()],
-        };
-
-        let queue = bridge_download_client_command(
-            &functions,
-            PluginDownloadClientCommand::ListQueueScoped(sdk::PluginDownloadScopedListRequest {
-                scope: scope.clone(),
-            }),
-        );
-        assert!(matches!(
-            queue,
-            PluginDownloadClientCommandResult::ListQueueScoped(sdk::PluginResult::Ok(_))
-        ));
-
-        let history = bridge_download_client_command(
-            &functions,
-            PluginDownloadClientCommand::ListHistoryScoped(sdk::PluginDownloadScopedListRequest {
-                scope: scope.clone(),
-            }),
-        );
-        assert!(matches!(
-            history,
-            PluginDownloadClientCommandResult::ListHistoryScoped(sdk::PluginResult::Ok(_))
-        ));
-
-        let completed = bridge_download_client_command(
-            &functions,
-            PluginDownloadClientCommand::ListCompletedScoped(
-                sdk::PluginDownloadScopedListRequest {
-                    scope: scope.clone(),
-                },
-            ),
-        );
-        assert!(matches!(
-            completed,
-            PluginDownloadClientCommandResult::ListCompletedScoped(sdk::PluginResult::Ok(_))
-        ));
-
-        let recent = bridge_download_client_command(
-            &functions,
-            PluginDownloadClientCommand::ListRecentCompletedScoped(
-                sdk::PluginDownloadScopedRecentCompletedRequest { limit: 25, scope },
-            ),
-        );
-        assert!(matches!(
-            recent,
-            PluginDownloadClientCommandResult::ListRecentCompletedScoped(sdk::PluginResult::Ok(_))
-        ));
-    }
-
-    #[test]
-    fn list_queue_merges_failed_history_with_terminal_state_precedence() {
-        let functions = LegacyDownloadClientFunctions {
-            describe: unused,
-            add: unused,
-            list_queue: queue_items,
-            list_history: history_items,
-            list_completed: completed_downloads,
-            list_recent_completed: None,
-            control: unused,
-            mark_imported: unused,
-            mark_imported_non_destructive: None,
-            status: unused,
-            test_connection: unused,
-        };
-
-        let result =
-            bridge_download_client_command(&functions, PluginDownloadClientCommand::ListQueue);
-        let PluginDownloadClientCommandResult::ListQueue(sdk::PluginResult::Ok(items)) = result
-        else {
-            panic!("expected successful list queue result");
-        };
-
-        assert_eq!(items.len(), 3);
-        assert!(items.iter().any(|item| {
-            item.client_item_id == "failed-item"
-                && item.state == sdk::DownloadItemState::Failed
-                && item.message.as_deref() == Some("terminal reason")
-        }));
-        assert!(items.iter().any(|item| {
-            item.client_item_id == "error-item" && item.state == sdk::DownloadItemState::Error
-        }));
-        assert!(items.iter().any(|item| {
-            item.client_item_id == "active-item"
-                && item.state == sdk::DownloadItemState::Downloading
-        }));
-        assert!(
-            !items
-                .iter()
-                .any(|item| item.client_item_id == "completed-item")
-        );
-    }
-
-    fn rejecting_mark_imported(_input: String) -> FnResult<String> {
-        crate::error::plugin_error(
-            crate::codes::DOWNLOAD_REJECTED,
-            "the client refused the item",
-        )
-        .err()
-    }
-
-    fn unreachable_status(_input: String) -> FnResult<String> {
-        Err(crate::Error::new(crate::runtime::HostError::Transport))
-    }
-
-    #[test]
-    fn plugin_errors_cross_the_bridge_structured_or_classified() {
-        let functions = LegacyDownloadClientFunctions {
-            describe: unused,
-            add: unused,
-            list_queue: unused,
-            list_history: unused,
-            list_completed: unused,
-            list_recent_completed: None,
-            control: unused,
-            mark_imported: rejecting_mark_imported,
-            mark_imported_non_destructive: None,
-            status: unreachable_status,
-            test_connection: unused,
-        };
-        let request = sdk::PluginDownloadClientMarkImportedRequest {
+    fn mark_imported_request() -> PluginDownloadClientMarkImportedRequest {
+        PluginDownloadClientMarkImportedRequest {
             client_item_id: "ABCDEF".to_string(),
             info_hash: None,
             title_id: None,
@@ -501,11 +272,220 @@ mod tests {
             post_import_isolation: Vec::new(),
             imported_path: None,
             download_path: None,
+        }
+    }
+
+    fn scope() -> sdk::PluginDownloadFeedbackScope {
+        sdk::PluginDownloadFeedbackScope {
+            categories: vec!["Movies".to_string()],
+        }
+    }
+
+    fn scoped_commands() -> [PluginDownloadClientCommand; 4] {
+        let request = || PluginDownloadScopedListRequest { scope: scope() };
+        [
+            PluginDownloadClientCommand::ListQueueScoped(request()),
+            PluginDownloadClientCommand::ListHistoryScoped(request()),
+            PluginDownloadClientCommand::ListCompletedScoped(request()),
+            PluginDownloadClientCommand::ListRecentCompletedScoped(
+                PluginDownloadScopedRecentCompletedRequest {
+                    limit: 25,
+                    scope: scope(),
+                },
+            ),
+        ]
+    }
+
+    #[test]
+    fn scoped_listings_receive_the_scope_and_keep_their_failures() {
+        fn queue(request: PluginDownloadScopedListRequest) -> ScopedListResult<PluginDownloadItem> {
+            assert_eq!(request.scope, scope());
+            PluginResult::Ok(PluginDownloadScopedListResponse {
+                items: Vec::new(),
+                failures: vec![sdk::PluginDownloadScopeFailure {
+                    category: "Movies".to_string(),
+                    error: crate::plugin_error(sdk::PluginErrorCode::Temporary, "busy").build(),
+                }],
+            })
+        }
+        fn listed(
+            request: PluginDownloadScopedListRequest,
+        ) -> ScopedListResult<PluginCompletedDownload> {
+            assert_eq!(request.scope, scope());
+            PluginResult::Ok(PluginDownloadScopedListResponse {
+                items: vec![completed("all")],
+                failures: Vec::new(),
+            })
+        }
+        fn recent(
+            request: PluginDownloadScopedRecentCompletedRequest,
+        ) -> ScopedListResult<PluginCompletedDownload> {
+            assert_eq!(request.scope, scope());
+            assert_eq!(request.limit, 25);
+            PluginResult::Ok(PluginDownloadScopedListResponse {
+                items: vec![completed("recent")],
+                failures: Vec::new(),
+            })
+        }
+        let functions = DownloadClientFunctions {
+            scoped: Some(ScopedDownloadListings {
+                list_queue: queue,
+                list_completed: listed,
+                list_recent_completed: recent,
+            }),
+            ..functions()
         };
-        let PluginDownloadClientCommandResult::MarkImported(sdk::PluginResult::Err(error)) =
+        let [queue, history, listed, recent] =
+            scoped_commands().map(|command| bridge_download_client_command(&functions, command));
+
+        let PluginDownloadClientCommandResult::ListQueueScoped(PluginResult::Ok(queue)) = queue
+        else {
+            panic!("expected the scoped queue");
+        };
+        assert_eq!(queue.failures.len(), 1);
+        assert_eq!(queue.failures[0].category, "Movies");
+        assert!(matches!(
+            history,
+            PluginDownloadClientCommandResult::ListHistoryScoped(PluginResult::Ok(response))
+                if response.items[0].client_item_id == "all"
+        ));
+        assert!(matches!(
+            listed,
+            PluginDownloadClientCommandResult::ListCompletedScoped(PluginResult::Ok(response))
+                if response.items[0].client_item_id == "all"
+        ));
+        assert!(matches!(
+            recent,
+            PluginDownloadClientCommandResult::ListRecentCompletedScoped(PluginResult::Ok(response))
+                if response.items[0].client_item_id == "recent"
+        ));
+    }
+
+    /// An unscoped list must never pass for a scoped one.
+    #[test]
+    fn a_client_without_scoped_listings_refuses_them() {
+        use PluginDownloadClientCommandResult as Answer;
+
+        for command in scoped_commands() {
+            let error = match bridge_download_client_command(&functions(), command) {
+                Answer::ListQueueScoped(PluginResult::Err(error))
+                | Answer::ListHistoryScoped(PluginResult::Err(error))
+                | Answer::ListCompletedScoped(PluginResult::Err(error))
+                | Answer::ListRecentCompletedScoped(PluginResult::Err(error)) => error,
+                other => panic!("expected a refusal, got {other:?}"),
+            };
+            assert_eq!(error.code, sdk::PluginErrorCode::Unsupported);
+        }
+    }
+
+    #[test]
+    fn list_queue_merges_failed_history_with_terminal_state_precedence() {
+        fn queue() -> PluginResult<Vec<PluginDownloadItem>> {
+            PluginResult::Ok(vec![
+                item("failed-item", sdk::DownloadItemState::Downloading, None),
+                item("active-item", sdk::DownloadItemState::Downloading, None),
+            ])
+        }
+        fn history() -> PluginResult<Vec<PluginDownloadItem>> {
+            PluginResult::Ok(vec![
+                item(
+                    "failed-item",
+                    sdk::DownloadItemState::Failed,
+                    Some("terminal reason"),
+                ),
+                item(
+                    "error-item",
+                    sdk::DownloadItemState::Error,
+                    Some("error reason"),
+                ),
+                item("completed-item", sdk::DownloadItemState::Completed, None),
+            ])
+        }
+        let functions = DownloadClientFunctions {
+            list_queue: queue,
+            list_history: history,
+            ..functions()
+        };
+        let PluginDownloadClientCommandResult::ListQueue(PluginResult::Ok(items)) =
+            bridge_download_client_command(&functions, PluginDownloadClientCommand::ListQueue)
+        else {
+            panic!("expected the queue");
+        };
+        let seen: Vec<_> = items
+            .iter()
+            .map(|item| {
+                (
+                    item.client_item_id.as_str(),
+                    &item.state,
+                    item.message.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    "failed-item",
+                    &sdk::DownloadItemState::Failed,
+                    Some("terminal reason")
+                ),
+                ("active-item", &sdk::DownloadItemState::Downloading, None),
+                (
+                    "error-item",
+                    &sdk::DownloadItemState::Error,
+                    Some("error reason")
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failing_history_does_not_hide_the_queue() {
+        fn queue() -> PluginResult<Vec<PluginDownloadItem>> {
+            PluginResult::Ok(vec![item(
+                "active-item",
+                sdk::DownloadItemState::Downloading,
+                None,
+            )])
+        }
+        fn history() -> PluginResult<Vec<PluginDownloadItem>> {
+            scope_unsupported()
+        }
+        let functions = DownloadClientFunctions {
+            list_queue: queue,
+            list_history: history,
+            ..functions()
+        };
+        assert!(matches!(
+            bridge_download_client_command(&functions, PluginDownloadClientCommand::ListQueue),
+            PluginDownloadClientCommandResult::ListQueue(PluginResult::Ok(items))
+                if items.len() == 1
+        ));
+    }
+
+    #[test]
+    fn plugin_errors_cross_the_bridge_structured_or_classified() {
+        fn rejecting(_: PluginDownloadClientMarkImportedRequest) -> PluginResult<()> {
+            crate::to_plugin_result(
+                crate::plugin_error(
+                    crate::codes::DOWNLOAD_REJECTED,
+                    "the client refused the item",
+                )
+                .err(),
+            )
+        }
+        fn unreachable_status() -> PluginResult<PluginDownloadClientStatus> {
+            crate::to_plugin_result(Err(crate::Error::new(crate::runtime::HostError::Transport)))
+        }
+        let functions = DownloadClientFunctions {
+            mark_imported: rejecting,
+            status: unreachable_status,
+            ..functions()
+        };
+        let PluginDownloadClientCommandResult::MarkImported(PluginResult::Err(error)) =
             bridge_download_client_command(
                 &functions,
-                PluginDownloadClientCommand::MarkImported(request),
+                PluginDownloadClientCommand::MarkImported(mark_imported_request()),
             )
         else {
             panic!("expected the plugin's own error");
@@ -516,7 +496,7 @@ mod tests {
         );
         assert_eq!(error.public_message, "the client refused the item");
 
-        let PluginDownloadClientCommandResult::Status(sdk::PluginResult::Err(error)) =
+        let PluginDownloadClientCommandResult::Status(PluginResult::Err(error)) =
             bridge_download_client_command(&functions, PluginDownloadClientCommand::Status)
         else {
             panic!("expected a classified error");
@@ -526,166 +506,110 @@ mod tests {
 
     #[test]
     fn unsupported_non_destructive_mark_is_a_safe_no_op() {
-        let functions = LegacyDownloadClientFunctions {
-            describe: unused,
-            add: unused,
-            list_queue: unused,
-            list_history: unused,
-            list_completed: completed_downloads,
-            list_recent_completed: None,
-            control: unused,
-            mark_imported: unused,
-            mark_imported_non_destructive: None,
-            status: unused,
-            test_connection: unused,
-        };
-        let request = sdk::PluginDownloadClientMarkImportedRequest {
-            client_item_id: "ABCDEF".to_string(),
-            info_hash: Some("ABCDEF".to_string()),
-            title_id: None,
-            title_name: None,
-            category: None,
-            post_import_isolation: Vec::new(),
-            imported_path: None,
-            download_path: None,
-        };
-
-        let result = bridge_download_client_command(
-            &functions,
-            PluginDownloadClientCommand::MarkImportedNonDestructive(request),
-        );
-
-        assert!(matches!(
-            result,
-            PluginDownloadClientCommandResult::MarkImportedNonDestructive(
-                sdk::PluginResult::Ok(())
-            )
-        ));
-    }
-
-    #[test]
-    fn list_history_uses_completed_download_shape() {
-        let functions = LegacyDownloadClientFunctions {
-            describe: unused,
-            add: unused,
-            list_queue: unused,
-            list_history: unexpected_legacy_history_call,
-            list_completed: completed_downloads,
-            list_recent_completed: None,
-            control: unused,
-            mark_imported: unused,
-            mark_imported_non_destructive: None,
-            status: unused,
-            test_connection: unused,
-        };
-
-        let result =
-            bridge_download_client_command(&functions, PluginDownloadClientCommand::ListHistory);
-
-        assert!(matches!(
-            result,
-            PluginDownloadClientCommandResult::ListHistory(sdk::PluginResult::Ok(downloads))
-                if downloads.len() == 1
-                    && downloads[0].client_item_id == "completed-item"
-        ));
-    }
-
-    /// The text a client's own functions exchange with the bridge.
-    #[test]
-    fn the_bridge_keeps_its_wire_text() {
-        fn control(input: String) -> FnResult<String> {
-            assert_eq!(
-                input,
-                r#"{"action":"pause","client_item_id":"a\"b","remove_data":false,"is_history":true}"#
-            );
-            Ok(r#"{"ok":null}"#.to_string())
-        }
-        fn completed(input: String) -> FnResult<String> {
-            assert_eq!(input, "null");
-            Ok(r#"{"ok":[{"client_item_id":"1","name":"caf\u00e9","dest_dir":"/d","size_bytes":5000000000,"added_later":1}]}"#.to_string())
-        }
-        let functions = LegacyDownloadClientFunctions {
-            describe: unused,
-            add: unused,
-            list_queue: unused,
-            list_history: unused,
-            list_completed: completed,
-            list_recent_completed: None,
-            control,
-            mark_imported: unused,
-            mark_imported_non_destructive: None,
-            status: unused,
-            test_connection: unused,
-        };
         assert!(matches!(
             bridge_download_client_command(
-                &functions,
-                PluginDownloadClientCommand::Control(sdk::PluginDownloadClientControlRequest {
-                    action: sdk::DownloadControlAction::Pause,
-                    client_item_id: "a\"b".to_string(),
-                    remove_data: false,
-                    is_history: true,
-                }),
+                &functions(),
+                PluginDownloadClientCommand::MarkImportedNonDestructive(mark_imported_request()),
             ),
-            PluginDownloadClientCommandResult::Control(sdk::PluginResult::Ok(()))
+            PluginDownloadClientCommandResult::MarkImportedNonDestructive(PluginResult::Ok(()))
         ));
-        let PluginDownloadClientCommandResult::ListCompleted(sdk::PluginResult::Ok(items)) =
-            bridge_download_client_command(&functions, PluginDownloadClientCommand::ListCompleted)
-        else {
-            panic!("expected the completed list");
+    }
+
+    /// `list_history` holds queue items and would fail the test if called.
+    #[test]
+    fn list_history_uses_completed_download_shape() {
+        let functions = DownloadClientFunctions {
+            list_completed: two_completed,
+            ..functions()
         };
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].name, "café");
-        assert_eq!(items[0].size_bytes, Some(5_000_000_000));
+        assert!(matches!(
+            bridge_download_client_command(&functions, PluginDownloadClientCommand::ListHistory),
+            PluginDownloadClientCommandResult::ListHistory(PluginResult::Ok(downloads))
+                if downloads.len() == 2
+        ));
     }
 
     #[test]
-    fn a_malformed_answer_is_reported_without_its_text() {
-        fn status(_input: String) -> FnResult<String> {
-            Ok(r#"{"ok":"synthetic-secret"}"#.to_string())
+    fn recent_completed_falls_back_to_the_whole_list() {
+        fn recent(
+            request: PluginDownloadListRecentCompletedRequest,
+        ) -> PluginResult<Vec<PluginCompletedDownload>> {
+            assert_eq!(request.limit, 1);
+            PluginResult::Ok(vec![completed("recent")])
         }
-        let functions = LegacyDownloadClientFunctions {
-            describe: unused,
-            add: unused,
-            list_queue: unused,
-            list_history: unused,
-            list_completed: unused,
-            list_recent_completed: None,
-            control: unused,
-            mark_imported: unused,
-            mark_imported_non_destructive: None,
-            status,
-            test_connection: unused,
+        let command = || {
+            PluginDownloadClientCommand::ListRecentCompleted(
+                PluginDownloadListRecentCompletedRequest { limit: 1 },
+            )
         };
-        let PluginDownloadClientCommandResult::Status(sdk::PluginResult::Err(error)) =
-            bridge_download_client_command(&functions, PluginDownloadClientCommand::Status)
-        else {
-            panic!("expected a bridge error");
+        let whole = DownloadClientFunctions {
+            list_completed: two_completed,
+            ..functions()
         };
-        assert_eq!(error.code, sdk::PluginErrorCode::Temporary);
-        assert!(!error.debug_message.unwrap().contains("synthetic-secret"));
+        assert!(matches!(
+            bridge_download_client_command(&whole, command()),
+            PluginDownloadClientCommandResult::ListRecentCompleted(PluginResult::Ok(downloads))
+                if downloads.len() == 2
+        ));
+        let own = DownloadClientFunctions {
+            list_recent_completed: Some(recent),
+            ..functions()
+        };
+        assert!(matches!(
+            bridge_download_client_command(&own, command()),
+            PluginDownloadClientCommandResult::ListRecentCompleted(PluginResult::Ok(downloads))
+                if downloads.len() == 1 && downloads[0].client_item_id == "recent"
+        ));
     }
 
     #[test]
     fn exact_lookup_returns_only_the_requested_completed_download() {
-        let complete = sdk::PluginCompletedDownload {
-            client_item_id: "retained-item".to_string(),
-            download_id: None,
-            info_hash: None,
-            name: "retained item".to_string(),
-            release_name: None,
-            dest_dir: "/downloads".to_string(),
-            category: None,
-            output_kind: None,
-            content_paths: Vec::new(),
-            size_bytes: None,
-            completed_at: None,
-            parameters: Vec::new(),
-            subtitle_paths: Vec::new(),
+        let functions = DownloadClientFunctions {
+            list_completed: two_completed,
+            ..functions()
         };
-        let output = serde_json::to_string(&sdk::PluginResult::Ok(vec![complete])).unwrap();
-        let result: sdk::PluginResult<Vec<sdk::PluginCompletedDownload>> =
-            serde_json::from_str(&output).unwrap();
-        assert!(matches!(result, sdk::PluginResult::Ok(downloads) if downloads.len() == 1));
+        let lookup = |client_item_id: &str| {
+            let answer = bridge_download_client_command(
+                &functions,
+                PluginDownloadClientCommand::GetCompleted(PluginDownloadGetCompletedRequest {
+                    client_item_id: client_item_id.to_string(),
+                }),
+            );
+            let PluginDownloadClientCommandResult::GetCompleted(PluginResult::Ok(found)) = answer
+            else {
+                panic!("expected a lookup result");
+            };
+            found.map(|download| download.client_item_id)
+        };
+        assert_eq!(lookup("second").as_deref(), Some("second"));
+        assert_eq!(lookup("third"), None);
+    }
+
+    /// The payload the client is handed is the one that was decoded.
+    #[test]
+    fn an_add_request_reaches_the_client_without_a_copy() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static SEEN: AtomicUsize = AtomicUsize::new(0);
+
+        fn add(
+            request: PluginDownloadClientAddRequest,
+        ) -> PluginResult<PluginDownloadClientAddResponse> {
+            let payload = request.source.torrent_bytes_base64.expect("a payload");
+            SEEN.store(payload.as_ptr() as usize, Ordering::SeqCst);
+            scope_unsupported()
+        }
+        let request: PluginDownloadClientAddRequest = crate::json::from_str(
+            r#"{"source":{"kind":"torrent_bytes","torrent_bytes_base64":"ZDQ6aW5mb2Vl"},"release":{"release_title":"Example"},"title":{"title_name":"Example","media_facet":"tv"},"routing":{}}"#,
+        )
+        .unwrap();
+        let payload = request
+            .source
+            .torrent_bytes_base64
+            .as_ref()
+            .unwrap()
+            .as_ptr() as usize;
+        let functions = DownloadClientFunctions { add, ..functions() };
+        bridge_download_client_command(&functions, PluginDownloadClientCommand::Add(request));
+        assert_eq!(SEEN.load(Ordering::SeqCst), payload);
     }
 }

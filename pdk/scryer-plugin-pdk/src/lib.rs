@@ -137,8 +137,8 @@ pub mod runtime;
 mod wire;
 
 pub use download_client_bridge::{
-    LegacyDownloadClientFunctions, bridge_download_client_command,
-    legacy_download_client_descriptor,
+    DownloadClientFunctions, ListRecentCompleted, ScopedDownloadListings, ScopedListResult,
+    bridge_download_client_command,
 };
 pub use error::{
     PluginErrorBuilder, PluginResultExt, check_http_status, codes, plugin_error, to_plugin_result,

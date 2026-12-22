@@ -9,8 +9,7 @@ use serde::de::DeserializeOwned;
 
 use crate::json::{self, JsonError, Limits, MAX_DEPTH};
 
-/// Bounds on a payload Scryer hands a plugin, or one half of a plugin hands
-/// the other.
+/// Bounds on a payload Scryer hands a plugin.
 ///
 /// Larger than the codec's default because an NZB or torrent travels inside an
 /// add request as base64, a third larger than the file. A ceiling, not a
@@ -26,17 +25,8 @@ pub(crate) fn decode<T: DeserializeOwned>(encoded: Vec<u8>) -> Result<T, JsonErr
     json::from_slice_bounded(&encoded, PAYLOAD_LIMITS)
 }
 
-/// [`decode`] for a payload that is already text.
-pub(crate) fn decode_text<T: DeserializeOwned>(encoded: String) -> Result<T, JsonError> {
-    json::from_str_bounded(&encoded, PAYLOAD_LIMITS)
-}
-
 pub(crate) fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, JsonError> {
     json::to_vec(value)
-}
-
-pub(crate) fn encode_text<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
-    json::to_string(value)
 }
 
 #[cfg(test)]
@@ -70,7 +60,7 @@ mod tests {
             f64::NAN,
         ];
         let written = "[0.1,3.0,-0.0,1.5e+300,1e-7,0.000025,1000000000000000.0,1e+16,1e+21,null]";
-        assert_eq!(encode_text(&floats).unwrap(), written);
+        assert_eq!(encode(&floats).unwrap(), written.as_bytes());
 
         let text = "a\"b\\c\n\t\u{1}\u{7f}\u{2028}\u{e9}/<>&\r\u{8}\u{c}";
         let written = "\"a\\\"b\\\\c\\n\\t\\u0001\u{7f}\u{2028}\u{e9}/<>&\\r\\b\\f\"";
@@ -80,9 +70,9 @@ mod tests {
     #[test]
     fn nesting_is_bounded() {
         let nested = |levels: usize| format!("{}{}", "[".repeat(levels), "]".repeat(levels));
-        assert!(decode_text::<serde_json::Value>(nested(127)).is_ok());
+        assert!(decode::<serde_json::Value>(nested(127).into_bytes()).is_ok());
         assert_eq!(
-            decode_text::<serde_json::Value>(nested(128))
+            decode::<serde_json::Value>(nested(128).into_bytes())
                 .unwrap_err()
                 .kind(),
             JsonErrorKind::TooDeep
