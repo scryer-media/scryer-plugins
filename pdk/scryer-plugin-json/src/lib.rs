@@ -19,10 +19,9 @@
 //!
 //! Input order:
 //! 1. size against [`Limits::max_bytes`];
-//! 2. for byte input, one UTF-8 check over the whole input. Input that is
-//!    not valid UTF-8 is decoded by the [`legacy`] path instead, which checks
-//!    only the strings the target type decodes, so a third-party answer with
-//!    a stray byte in a field the plugin skips decodes as it always has;
+//! 2. for byte input, one UTF-8 check over the whole input. In input that is
+//!    not valid UTF-8, a stray byte in a skipped field is ignored and one in
+//!    a string the target type decodes becomes U+FFFD;
 //! 3. the decode, with the depth guard;
 //! 4. trailing characters after the value are [`JsonErrorKind::Syntax`].
 //!
@@ -40,7 +39,7 @@ pub mod legacy;
 pub mod loose;
 pub mod shape;
 
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 
 pub use answer::{Answer, AnswerSummary, content_type, describe_answer, describe_body};
@@ -113,10 +112,13 @@ pub fn from_str<'a, T: Deserialize<'a>>(text: &'a str) -> Result<T, JsonError> {
 /// is the answer read through a `serde_json::Value`; an answer neither reads
 /// reports the first error, which has a position.
 pub fn from_slice_last_wins<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, JsonError> {
+    let limits = Limits::DEFAULT;
     from_slice(bytes).or_else(|error| match error.kind() {
         JsonErrorKind::Data => from_slice::<serde_json::Value>(bytes)
             .ok()
-            .and_then(|value| serde_json::from_value(value).ok())
+            // Read back as text, so that `T` needs one decoder only.
+            .and_then(|value| to_string(&value).ok())
+            .and_then(|text| decode(sonic_rs::Deserializer::from_str(&text), limits).ok())
             .ok_or(error),
         JsonErrorKind::Syntax
         | JsonErrorKind::UnexpectedEnd
@@ -134,10 +136,12 @@ pub fn from_slice_bounded<'a, T: Deserialize<'a>>(
 ) -> Result<T, JsonError> {
     check_size(bytes.len(), limits)?;
     match std::str::from_utf8(bytes) {
-        Ok(text) => decode(text, limits),
-        // Invalid UTF-8 inside a skipped field was accepted before; only the
-        // legacy decoder can keep that.
-        Err(_) => legacy::from_slice_bounded(bytes, limits),
+        Ok(text) => decode_text(text, limits),
+        Err(_) => decode(
+            sonic_rs::Deserializer::from_slice(bytes).utf8_lossy(),
+            limits,
+        )
+        .map_err(|error| cause_beside_stray_bytes(bytes, limits, error)),
     }
 }
 
@@ -147,32 +151,63 @@ pub fn from_str_bounded<'a, T: Deserialize<'a>>(
     limits: Limits,
 ) -> Result<T, JsonError> {
     check_size(text.len(), limits)?;
-    decode(text, limits)
+    decode_text(text, limits)
 }
 
-fn decode<'a, T: Deserialize<'a>>(text: &'a str, limits: Limits) -> Result<T, JsonError> {
+// Every decode of a `T` below goes through the same deserializer type, so a
+// component holds the decoder of each type once.
+
+type Parser<'a> = sonic_rs::Deserializer<sonic_rs::Read<'a>>;
+
+fn decode_text<'a, T: Deserialize<'a>>(text: &'a str, limits: Limits) -> Result<T, JsonError> {
     let depth = Depth::new(depth_limit(limits));
-    let mut de = sonic_rs::Deserializer::from_str(text);
-    let value = match T::deserialize(Guarded::new(&mut de, &depth)) {
+    decode_with(sonic_rs::Deserializer::from_str(text), &depth).or_else(|error| {
+        // The refused value may be one its member replaces further on.
+        if error.kind() == JsonErrorKind::Data && depth.reached_loose_member() {
+            let depth = Depth::delimiting_members(text, depth_limit(limits));
+            decode_with(sonic_rs::Deserializer::from_str(text), &depth).map_err(|_| error)
+        } else {
+            Err(error)
+        }
+    })
+}
+
+/// Past a stray byte `sonic-rs` calls every refusal invalid UTF-8, a value of
+/// the wrong shape included. Only reading the answer again without a type tells
+/// the two apart. Positions in the repaired text are not the answer's, so none
+/// is given.
+fn cause_beside_stray_bytes(bytes: &[u8], limits: Limits, error: JsonError) -> JsonError {
+    if error.kind() != JsonErrorKind::Syntax {
+        return error;
+    }
+    match decode_text::<IgnoredAny>(&String::from_utf8_lossy(bytes), limits) {
+        Ok(IgnoredAny) => JsonError::bare(JsonErrorKind::Data),
+        Err(error) => JsonError::bare(error.kind()),
+    }
+}
+
+fn decode<'a, T: Deserialize<'a>>(parser: Parser<'a>, limits: Limits) -> Result<T, JsonError> {
+    decode_with(parser, &Depth::new(depth_limit(limits)))
+}
+
+fn decode_with<'a, T: Deserialize<'a>>(
+    mut parser: Parser<'a>,
+    depth: &Depth<'a>,
+) -> Result<T, JsonError> {
+    let value = match T::deserialize(Guarded::new(&mut parser, depth)) {
+        Ok(value) if depth.exceeded() => {
+            drop(value);
+            return Err(JsonError::too_deep(depth.limit(), None, None));
+        }
         Ok(value) => value,
         Err(error) if depth.exceeded() => {
             let line = (error.line() != 0).then_some(error.line());
             let column = line.and((error.column() != 0).then_some(error.column()));
             return Err(JsonError::too_deep(depth.limit(), line, column));
         }
-        Err(error) => {
-            let error = JsonError::from_sonic(error);
-            // The refused value may be one its member replaces further on.
-            if error.kind() == JsonErrorKind::Data
-                && depth.reached_loose_member()
-                && let Some(value) = legacy::replacing_unreadable_members(text, limits)
-            {
-                return Ok(value);
-            }
-            return Err(error);
-        }
+        Err(error) => return Err(JsonError::from_sonic(error)),
     };
-    de.end().map_err(JsonError::from_sonic)?;
+    parser.end().map_err(JsonError::from_sonic)?;
     Ok(value)
 }
 

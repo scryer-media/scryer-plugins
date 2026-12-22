@@ -17,36 +17,36 @@
 use std::cell::Cell;
 use std::fmt;
 
-use serde::de::{
-    self, Deserialize, DeserializeSeed, Deserializer, EnumAccess, MapAccess, SeqAccess,
-    VariantAccess, Visitor,
-};
-use serde_json::value::RawValue;
-
 use crate::loose;
+use serde::de::{
+    self, DeserializeSeed, Deserializer, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor,
+};
 
 /// How the members of a [`loose_object!`](crate::loose_object) are decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Members {
+enum Members<'de> {
     /// Straight from the parser. A value that does not fit its member ends
     /// the decode: the parser cannot go on from inside it.
     Direct,
     /// Each value is delimited first and decoded on its own, so that one that
     /// does not fit can still be replaced by a later value of its member.
-    Delimited,
+    Delimited {
+        /// The whole input, which the values are cut out of.
+        text: &'de str,
+    },
 }
 
 /// Shared state of one decode: the depth counter, and how loose members are
 /// decoded.
-pub(crate) struct Depth {
+pub(crate) struct Depth<'de> {
     limit: usize,
     current: Cell<usize>,
     exceeded: Cell<bool>,
-    members: Members,
+    members: Members<'de>,
     loose: Cell<bool>,
 }
 
-impl Depth {
+impl<'de> Depth<'de> {
     pub(crate) fn new(limit: usize) -> Self {
         Self {
             limit,
@@ -57,11 +57,10 @@ impl Depth {
         }
     }
 
-    /// A decode that delimits the members of loose objects. Its input must be
-    /// read by `serde_json`.
-    pub(crate) fn delimiting_members(limit: usize) -> Self {
+    /// A decode of `text` that delimits the members of loose objects.
+    pub(crate) fn delimiting_members(text: &'de str, limit: usize) -> Self {
         Self {
-            members: Members::Delimited,
+            members: Members::Delimited { text },
             ..Self::new(limit)
         }
     }
@@ -80,7 +79,7 @@ impl Depth {
         self.exceeded.get()
     }
 
-    fn enter<E: de::Error>(&self) -> Result<Level<'_>, E> {
+    fn enter<E: de::Error>(&self) -> Result<Level<'_, 'de>, E> {
         let next = self.current.get() + 1;
         if next > self.limit {
             self.exceeded.set(true);
@@ -95,9 +94,9 @@ impl Depth {
 }
 
 /// One open container. Dropping it closes the level, on success and on error.
-struct Level<'s>(&'s Depth);
+struct Level<'s, 'de>(&'s Depth<'de>);
 
-impl Drop for Level<'_> {
+impl Drop for Level<'_, '_> {
     fn drop(&mut self) {
         let depth = self.0;
         depth.current.set(depth.current.get().saturating_sub(1));
@@ -105,45 +104,74 @@ impl Drop for Level<'_> {
 }
 
 /// A deserializer whose containers are depth-counted.
-pub(crate) struct Guarded<'s, D> {
+pub(crate) struct Guarded<'s, 'de, D> {
     inner: D,
-    depth: &'s Depth,
+    depth: &'s Depth<'de>,
 }
 
-impl<'s, D> Guarded<'s, D> {
-    pub(crate) fn new(inner: D, depth: &'s Depth) -> Self {
+impl<'s, 'de, D> Guarded<'s, 'de, D> {
+    pub(crate) fn new(inner: D, depth: &'s Depth<'de>) -> Self {
         Self { inner, depth }
     }
 }
 
-struct GuardedVisitor<'s, V> {
+struct GuardedVisitor<'s, 'de, V> {
     inner: V,
-    depth: &'s Depth,
+    depth: &'s Depth<'de>,
 }
 
-struct GuardedSeed<'s, S> {
+struct GuardedSeed<'s, 'de, S> {
     inner: S,
-    depth: &'s Depth,
+    depth: &'s Depth<'de>,
 }
 
-struct GuardedSeq<'s, A> {
+struct GuardedSeq<'s, 'de, A> {
     inner: A,
-    depth: &'s Depth,
+    depth: &'s Depth<'de>,
 }
 
-struct GuardedMap<'s, A> {
+struct GuardedMap<'s, 'de, A> {
     inner: A,
-    depth: &'s Depth,
+    depth: &'s Depth<'de>,
 }
 
-struct GuardedEnum<'s, A> {
+struct GuardedEnum<'s, 'de, A> {
     inner: A,
-    depth: &'s Depth,
+    depth: &'s Depth<'de>,
 }
 
-struct GuardedVariant<'s, A> {
+struct GuardedVariant<'s, 'de, A> {
     inner: A,
-    depth: &'s Depth,
+    depth: &'s Depth<'de>,
+}
+
+/// The name `sonic-rs` answers with a value's text instead of decoding it. Its
+/// own `LazyValue` asks the same way but copies a string that has escapes.
+const RAW_VALUE: &str = "$sonic_rs::LazyValue";
+
+/// Takes a value's text and finds it in the input it was read from, so that
+/// what is decoded from it may borrow from that input.
+struct Delimit<'de> {
+    text: &'de str,
+}
+
+impl<'de> Visitor<'de> for Delimit<'de> {
+    type Value = &'de str;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("the text of a JSON value")
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<&'de str, E> {
+        (value.as_ptr() as usize)
+            .checked_sub(self.text.as_ptr() as usize)
+            .and_then(|start| self.text.get(start..start.checked_add(value.len())?))
+            .ok_or_else(|| E::custom("a member value could not be delimited"))
+    }
+
+    fn visit_borrowed_str<E: de::Error>(self, value: &'de str) -> Result<&'de str, E> {
+        Ok(value)
+    }
 }
 
 macro_rules! forward_deserialize {
@@ -156,7 +184,7 @@ macro_rules! forward_deserialize {
     };
 }
 
-impl<'de, 's, D: Deserializer<'de>> Deserializer<'de> for Guarded<'s, D> {
+impl<'de, 's, D: Deserializer<'de>> Deserializer<'de> for Guarded<'s, 'de, D> {
     type Error = D::Error;
 
     forward_deserialize!(
@@ -210,9 +238,11 @@ impl<'de, 's, D: Deserializer<'de>> Deserializer<'de> for Guarded<'s, D> {
             self.depth.loose.set(true);
             return match self.depth.members {
                 Members::Direct => visitor.visit_newtype_struct(self),
-                Members::Delimited => {
-                    let raw = <&'de RawValue>::deserialize(self.inner)?;
-                    let mut value = serde_json::Deserializer::from_slice(raw.get().as_bytes());
+                Members::Delimited { text } => {
+                    let value = self
+                        .inner
+                        .deserialize_newtype_struct(RAW_VALUE, Delimit { text })?;
+                    let mut value = sonic_rs::Deserializer::from_str(value);
                     visitor
                         .visit_some(Guarded::new(&mut value, self.depth))
                         .map_err(de::Error::custom)
@@ -305,7 +335,7 @@ macro_rules! forward_visit {
     };
 }
 
-impl<'de, 's, V: Visitor<'de>> Visitor<'de> for GuardedVisitor<'s, V> {
+impl<'de, 's, V: Visitor<'de>> Visitor<'de> for GuardedVisitor<'s, 'de, V> {
     type Value = V::Value;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -384,7 +414,7 @@ impl<'de, 's, V: Visitor<'de>> Visitor<'de> for GuardedVisitor<'s, V> {
     }
 }
 
-impl<'de, 's, S: DeserializeSeed<'de>> DeserializeSeed<'de> for GuardedSeed<'s, S> {
+impl<'de, 's, S: DeserializeSeed<'de>> DeserializeSeed<'de> for GuardedSeed<'s, 'de, S> {
     type Value = S::Value;
 
     fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<S::Value, D::Error> {
@@ -395,7 +425,7 @@ impl<'de, 's, S: DeserializeSeed<'de>> DeserializeSeed<'de> for GuardedSeed<'s, 
     }
 }
 
-impl<'de, 's, A: SeqAccess<'de>> SeqAccess<'de> for GuardedSeq<'s, A> {
+impl<'de, 's, A: SeqAccess<'de>> SeqAccess<'de> for GuardedSeq<'s, 'de, A> {
     type Error = A::Error;
 
     fn next_element_seed<T: DeserializeSeed<'de>>(
@@ -413,7 +443,7 @@ impl<'de, 's, A: SeqAccess<'de>> SeqAccess<'de> for GuardedSeq<'s, A> {
     }
 }
 
-impl<'de, 's, A: MapAccess<'de>> MapAccess<'de> for GuardedMap<'s, A> {
+impl<'de, 's, A: MapAccess<'de>> MapAccess<'de> for GuardedMap<'s, 'de, A> {
     type Error = A::Error;
 
     fn next_key_seed<K: DeserializeSeed<'de>>(
@@ -438,9 +468,9 @@ impl<'de, 's, A: MapAccess<'de>> MapAccess<'de> for GuardedMap<'s, A> {
     }
 }
 
-impl<'de, 's, A: EnumAccess<'de>> EnumAccess<'de> for GuardedEnum<'s, A> {
+impl<'de, 's, A: EnumAccess<'de>> EnumAccess<'de> for GuardedEnum<'s, 'de, A> {
     type Error = A::Error;
-    type Variant = GuardedVariant<'s, A::Variant>;
+    type Variant = GuardedVariant<'s, 'de, A::Variant>;
 
     fn variant_seed<T: DeserializeSeed<'de>>(
         self,
@@ -460,7 +490,7 @@ impl<'de, 's, A: EnumAccess<'de>> EnumAccess<'de> for GuardedEnum<'s, A> {
     }
 }
 
-impl<'de, 's, A: VariantAccess<'de>> VariantAccess<'de> for GuardedVariant<'s, A> {
+impl<'de, 's, A: VariantAccess<'de>> VariantAccess<'de> for GuardedVariant<'s, 'de, A> {
     type Error = A::Error;
 
     fn unit_variant(self) -> Result<(), A::Error> {
