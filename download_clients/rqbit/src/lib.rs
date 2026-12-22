@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_json::Answer;
+use scryer_plugin_json::{Answer, AnswerSummary, content_type};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -487,22 +487,32 @@ fn post_bytes(config: &RqbitConfig, path: &str, body: Vec<u8>) -> Result<Answer,
 }
 
 fn checked_body(method: &str, path: &str, response: &HttpResponse) -> Result<Answer, Error> {
-    let answer = Answer::new(response.status_code(), response.headers(), &response.body());
-    if answer.status >= 400 {
+    let body = response.body();
+    let summary = AnswerSummary::new(
+        response.status_code(),
+        content_type(response.headers()),
+        body.len(),
+    );
+    if summary.status >= 400 {
         let retry_after = response
             .headers()
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case("retry-after"))
             .map(|(_, value)| value.clone());
-        return Err(http_failure(method, path, retry_after.as_deref(), &answer));
+        return Err(http_failure(method, path, retry_after.as_deref(), summary));
     }
-    Ok(answer)
+    Ok(Answer::new(summary.status, response.headers(), body))
 }
 
 /// What an HTTP failure from rqbit's REST API means. rqbit has no credential
 /// of its own, so a 401/403 comes from whatever sits in front of it and cannot
 /// name a setting.
-fn http_failure(method: &str, path: &str, retry_after: Option<&str>, answer: &Answer) -> Error {
+fn http_failure(
+    method: &str,
+    path: &str,
+    retry_after: Option<&str>,
+    answer: AnswerSummary<'_>,
+) -> Error {
     let debug = format!("{method} {path} was refused ({})", answer.describe());
     let on_torrent = path.starts_with("/torrents/");
     let is_add = method == "POST" && path.starts_with("/torrents?");
@@ -995,7 +1005,7 @@ mod tests {
     }
 
     fn answer(status: u16, body: &str) -> Answer {
-        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
     }
 
     /// rqbit has no credential setting, so an unauthorized answer from a
@@ -1003,7 +1013,12 @@ mod tests {
     /// than a retried generic error.
     #[test]
     fn an_unauthorized_answer_is_an_auth_failure() {
-        let error = classified(http_failure("GET", "", None, &answer(401, "Unauthorized")));
+        let error = classified(http_failure(
+            "GET",
+            "",
+            None,
+            answer(401, "Unauthorized").summary(),
+        ));
         assert_eq!(error.code, PluginErrorCode::AuthFailed);
         assert!(!error.public_message.contains("Unauthorized"));
     }
@@ -1011,7 +1026,7 @@ mod tests {
     #[test]
     fn http_failures_carry_the_code_the_operator_can_act_on() {
         assert_eq!(
-            classified(http_failure("GET", "", None, &answer(404, ""))).code,
+            classified(http_failure("GET", "", None, answer(404, "").summary())).code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
         assert_eq!(
@@ -1019,7 +1034,7 @@ mod tests {
                 "POST",
                 "/torrents/abc/delete",
                 None,
-                &answer(404, "")
+                answer(404, "").summary()
             ))
             .code,
             PluginErrorCode::from(codes::ITEM_NOT_FOUND)
@@ -1029,7 +1044,7 @@ mod tests {
                 "POST",
                 "/torrents?overwrite=true",
                 None,
-                &answer(400, "bad torrent")
+                answer(400, "bad torrent").summary()
             ))
             .code,
             PluginErrorCode::from(codes::DOWNLOAD_REJECTED)
@@ -1038,12 +1053,18 @@ mod tests {
             "GET",
             "/torrents",
             Some("30"),
-            &answer(429, ""),
+            answer(429, "").summary(),
         ));
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
         assert_eq!(limited.retry_after_seconds, Some(30));
         assert_eq!(
-            classified(http_failure("GET", "/torrents", None, &answer(503, ""))).code,
+            classified(http_failure(
+                "GET",
+                "/torrents",
+                None,
+                answer(503, "").summary()
+            ))
+            .code,
             PluginErrorCode::UpstreamUnavailable
         );
     }
@@ -1281,7 +1302,7 @@ mod tests {
             "content-type".to_string(),
             "text/html; charset=utf-8".to_string(),
         )]);
-        let page = |status| Answer::new(status, &headers, b"[\"synthetic-secret");
+        let page = |status| Answer::new(status, &headers, b"[\"synthetic-secret".to_vec());
 
         let error = parse_json::<ListTorrentsResponse>(&page(200))
             .err()
@@ -1297,7 +1318,7 @@ mod tests {
             "{text}"
         );
 
-        let text = debug(http_failure("GET", "/torrents", None, &page(500)));
+        let text = debug(http_failure("GET", "/torrents", None, page(500).summary()));
         assert!(!text.contains("synthetic-secret"), "{text}");
         assert!(
             text.contains("GET /torrents was refused (HTTP 500, content type text/html, 18 bytes)"),

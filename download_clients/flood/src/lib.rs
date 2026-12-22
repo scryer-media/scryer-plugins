@@ -1026,7 +1026,7 @@ fn send(
     let response = http::request::<Vec<u8>>(&request, body.map(<[u8]>::to_vec))
         .map_err(|error| classify_transport_error(&error))?;
     Ok(FloodResponse {
-        answer: Answer::new(response.status_code(), response.headers(), &response.body()),
+        answer: Answer::new(response.status_code(), response.headers(), response.body()),
         headers: response
             .headers()
             .iter()
@@ -2117,7 +2117,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn answer(status: u16, body: &str) -> Answer {
-        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
     }
 
     #[test]

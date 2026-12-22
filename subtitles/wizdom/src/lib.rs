@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::Answer;
+use scryer_plugin_json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::host::{HostCallError, archive_extract};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
@@ -844,7 +844,7 @@ fn map_download_status(response: &HttpResponse) -> Result<(), Failure> {
 /// it. Every other status, 410 included, maps exactly as any other Wizdom
 /// request does; search keeps its own 404 handling.
 fn map_download_status_details(
-    answer: &Answer,
+    answer: AnswerSummary<'_>,
     retry_after_seconds: Option<i64>,
 ) -> Result<(), Failure> {
     if answer.status == 404 {
@@ -859,7 +859,7 @@ fn map_download_status_details(
 
 fn map_response_status(
     response: &HttpResponse,
-    map: impl FnOnce(&Answer, Option<i64>) -> Result<(), Failure>,
+    map: impl FnOnce(AnswerSummary<'_>, Option<i64>) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
     let status = response.status_code();
     // Only read the body on the error paths; a successful download body is a
@@ -871,14 +871,18 @@ fn map_response_status(
         .and_then(|value| value.parse::<i64>().ok())
         .filter(|seconds| *seconds >= 0);
     map(
-        &Answer::new(status, response.headers(), &response.body()),
+        AnswerSummary::new(
+            status,
+            content_type(response.headers()),
+            response.body().len(),
+        ),
         retry_after_seconds,
     )
 }
 
 fn map_http_status_details(
     label: &str,
-    answer: &Answer,
+    answer: AnswerSummary<'_>,
     retry_after_seconds: Option<i64>,
 ) -> Result<(), Failure> {
     match answer.status {
@@ -1044,12 +1048,28 @@ mod tests {
         serde_json::from_value(value).expect("search request fixture")
     }
 
-    fn answer(status: u16, body: &str) -> Answer {
-        let headers = std::collections::BTreeMap::from([(
-            "Content-Type".to_string(),
-            "text/html".to_string(),
-        )]);
-        Answer::new(status, &headers, body.as_bytes())
+    fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
+        AnswerSummary::new(status, Some("text/html"), body.len())
+    }
+
+    #[test]
+    fn a_refused_answer_is_described_without_a_copy_of_its_body() {
+        for bytes in [4 * 1024, 4 * 1024 * 1024] {
+            let page = vec![b'x'; bytes];
+            let (failure, peak, _) = scryer_plugin_json::measure::measure(1, || {
+                map_download_status_details(
+                    AnswerSummary::new(502, Some("text/html"), page.len()),
+                    None,
+                )
+                .unwrap_err()
+            });
+            let debug = failure.into_plugin_error().debug_message.unwrap();
+            assert!(
+                debug.contains(&format!("HTTP 502, content type text/html, {bytes} bytes")),
+                "{debug}"
+            );
+            assert!(peak < 1024, "{peak} bytes");
+        }
     }
 
     #[test]
@@ -1239,11 +1259,11 @@ mod tests {
 
     #[test]
     fn failures_carry_their_codes_without_upstream_text() {
-        let refused = map_http_status_details("probe", &answer(403, "fixture upstream text"), None)
+        let refused = map_http_status_details("probe", answer(403, "fixture upstream text"), None)
             .unwrap_err()
             .into_plugin_error();
         assert_eq!(refused.code, PluginErrorCode::AuthFailed);
-        let server = map_http_status_details("probe", &answer(502, "fixture upstream text"), None)
+        let server = map_http_status_details("probe", answer(502, "fixture upstream text"), None)
             .unwrap_err()
             .into_plugin_error();
         assert_eq!(server.code, PluginErrorCode::UpstreamUnavailable);
@@ -1255,7 +1275,7 @@ mod tests {
                 .unwrap()
                 .contains("fixture upstream text")
         );
-        let limited = map_http_status_details("probe", &answer(429, ""), Some(9))
+        let limited = map_http_status_details("probe", answer(429, ""), Some(9))
             .unwrap_err()
             .into_plugin_error();
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
@@ -1271,18 +1291,18 @@ mod tests {
 
     #[test]
     fn http_status_mapping_matches_provider_semantics() {
-        assert!(map_http_status_details("probe", &answer(200, ""), None).is_ok());
+        assert!(map_http_status_details("probe", answer(200, ""), None).is_ok());
         assert_eq!(
-            map_http_status_details("probe", &answer(403, ""), None)
+            map_http_status_details("probe", answer(403, ""), None)
                 .unwrap_err()
                 .kind,
             FailureKind::AuthFailed
         );
-        let rate_limited = map_http_status_details("probe", &answer(429, ""), Some(5)).unwrap_err();
+        let rate_limited = map_http_status_details("probe", answer(429, ""), Some(5)).unwrap_err();
         assert_eq!(rate_limited.kind, FailureKind::RateLimited);
         assert_eq!(rate_limited.retry_after_seconds, Some(5));
         assert_eq!(
-            map_http_status_details("probe", &answer(404, "missing"), None)
+            map_http_status_details("probe", answer(404, "missing"), None)
                 .unwrap_err()
                 .kind,
             FailureKind::Unsupported
@@ -1292,7 +1312,7 @@ mod tests {
     #[test]
     fn a_download_wizdom_no_longer_has_is_item_not_found() {
         let status = 404;
-        let error = map_download_status_details(&answer(status, "fixture upstream text"), None)
+        let error = map_download_status_details(answer(status, "fixture upstream text"), None)
             .unwrap_err()
             .into_plugin_error();
         assert_eq!(error.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
@@ -1302,7 +1322,7 @@ mod tests {
         assert!(!debug.contains("fixture upstream text"), "{debug}");
         // Search keeps its own 404 handling.
         assert_ne!(
-            map_http_status_details("Wizdom releases", &answer(404, "missing"), None)
+            map_http_status_details("Wizdom releases", answer(404, "missing"), None)
                 .unwrap_err()
                 .into_plugin_error()
                 .code,
@@ -1313,7 +1333,7 @@ mod tests {
     #[test]
     fn other_download_failures_are_not_item_not_found() {
         for status in [401, 403, 410, 429, 500, 503] {
-            let error = map_download_status_details(&answer(status, "busy"), None)
+            let error = map_download_status_details(answer(status, "busy"), None)
                 .unwrap_err()
                 .into_plugin_error();
             assert_ne!(
@@ -1323,20 +1343,20 @@ mod tests {
             );
         }
         assert_eq!(
-            map_download_status_details(&answer(500, "busy"), None)
+            map_download_status_details(answer(500, "busy"), None)
                 .unwrap_err()
                 .into_plugin_error()
                 .code,
             PluginErrorCode::UpstreamUnavailable
         );
         assert_eq!(
-            map_download_status_details(&answer(410, "busy"), None)
+            map_download_status_details(answer(410, "busy"), None)
                 .unwrap_err()
                 .into_plugin_error()
                 .code,
             PluginErrorCode::Temporary
         );
-        assert!(map_download_status_details(&answer(200, ""), None).is_ok());
+        assert!(map_download_status_details(answer(200, ""), None).is_ok());
     }
 
     #[test]
@@ -1532,7 +1552,7 @@ mod tests {
 
     #[test]
     fn long_rate_limit_hints_are_preserved() {
-        let failure = map_http_status_details("probe", &answer(429, ""), Some(3600)).unwrap_err();
+        let failure = map_http_status_details("probe", answer(429, ""), Some(3600)).unwrap_err();
         assert_eq!(failure.retry_after_seconds, Some(3600));
         let PluginResult::<()>::Err(error) = to_plugin_result(Err(failure)) else {
             panic!("expected failure")

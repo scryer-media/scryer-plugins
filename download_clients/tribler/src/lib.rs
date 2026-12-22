@@ -1438,7 +1438,7 @@ fn send(
     let response = http::request::<Vec<u8>>(&request, body)
         .map_err(|error| classify_transport_error(&error))?;
     Ok(TriblerHttpResponse {
-        answer: Answer::new(response.status_code(), response.headers(), &response.body()),
+        answer: Answer::new(response.status_code(), response.headers(), response.body()),
         location: response.header("Location").map(str::to_string),
         retry_after: response.header("Retry-After").map(str::to_string),
     })
@@ -1777,7 +1777,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn answer(status: u16, body: &str) -> Answer {
-        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
     }
 
     #[test]

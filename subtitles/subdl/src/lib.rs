@@ -46,7 +46,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::Answer;
+use scryer_plugin_json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -852,8 +852,14 @@ fn http_get_download(url: &str) -> Result<DownloadArtifact, Failure> {
         .map_err(|error| transport_failure("Subdl download request failed", &error))?;
 
     if response.status_code() != 200 {
+        let body = response.body();
         download_status_failure(
-            &Answer::new(response.status_code(), response.headers(), &response.body()),
+            AnswerSummary::new(
+                response.status_code(),
+                content_type(response.headers()),
+                body.len(),
+            ),
+            &body,
             retry_after_seconds(&response),
         )?;
     }
@@ -872,11 +878,12 @@ fn http_get_download(url: &str) -> Result<DownloadArtifact, Failure> {
 /// is `item_not_found` and the host stops asking for it. The daily limit and
 /// every other error status keep the classification they always had.
 fn download_status_failure(
-    answer: &Answer,
+    answer: AnswerSummary<'_>,
+    body: &[u8],
     retry_after_seconds: Option<i64>,
 ) -> Result<(), Failure> {
     let status = answer.status;
-    if is_download_rate_limited(status, &answer.text) {
+    if is_download_rate_limited(status, body) {
         return Err(download_failure(status, retry_after_seconds));
     }
     if matches!(status, 404 | 410) {
@@ -901,16 +908,24 @@ fn transport_failure(label: &str, error: &scryer_plugin_pdk::Error) -> Failure {
 }
 
 fn map_http_status(label: &str, response: &HttpResponse) -> Result<(), Failure> {
+    // Only a refused answer is described.
+    if response.status_code() == 200 {
+        return Ok(());
+    }
     map_http_status_details(
         label,
-        &Answer::new(response.status_code(), response.headers(), &response.body()),
+        AnswerSummary::new(
+            response.status_code(),
+            content_type(response.headers()),
+            response.body().len(),
+        ),
         retry_after_seconds(response),
     )
 }
 
 fn map_http_status_details(
     label: &str,
-    answer: &Answer,
+    answer: AnswerSummary<'_>,
     retry_after_seconds: Option<i64>,
 ) -> Result<(), Failure> {
     match answer.status {
@@ -1018,8 +1033,8 @@ fn retry_after_seconds(response: &HttpResponse) -> Option<i64> {
         .filter(|seconds| *seconds > 0 && *seconds <= MAX_RATE_LIMIT_WAIT_SECONDS)
 }
 
-fn is_download_rate_limited(status: u16, body_text: &str) -> bool {
-    status == 429 || (status == 500 && body_text.trim() == "Download limit exceeded")
+fn is_download_rate_limited(status: u16, body: &[u8]) -> bool {
+    status == 429 || (status == 500 && body.trim_ascii() == b"Download limit exceeded")
 }
 
 fn download_rate_limited_failure(retry_after_seconds: Option<i64>) -> Failure {
@@ -1684,12 +1699,8 @@ mod tests {
         }
     }
 
-    fn answer(status: u16, body: &str) -> Answer {
-        let headers = std::collections::BTreeMap::from([(
-            "Content-Type".to_string(),
-            "text/html".to_string(),
-        )]);
-        Answer::new(status, &headers, body.as_bytes())
+    fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
+        AnswerSummary::new(status, Some("text/html"), body.len())
     }
 
     #[test]
@@ -2092,7 +2103,7 @@ mod tests {
 
     #[test]
     fn download_limit_and_auth_errors_map_cleanly() {
-        let auth = map_http_status_details("Subdl download", &answer(403, "forbidden"), None)
+        let auth = map_http_status_details("Subdl download", answer(403, "forbidden"), None)
             .expect_err("auth error");
         assert_eq!(auth.kind, FailureKind::AuthFailed);
 
@@ -2107,7 +2118,7 @@ mod tests {
     #[test]
     fn a_rejected_api_key_reports_invalid_api_key_without_subdls_text() {
         let failure =
-            map_http_status_details("Subdl search", &answer(403, "fixture upstream text"), None)
+            map_http_status_details("Subdl search", answer(403, "fixture upstream text"), None)
                 .expect_err("auth error")
                 .into_plugin_error();
         assert_eq!(
@@ -2139,7 +2150,7 @@ mod tests {
         assert_eq!(throttled.code, PluginErrorCode::RateLimited);
         assert_eq!(throttled.retry_after_seconds, Some(30));
         assert_eq!(
-            map_http_status_details("Subdl search", &answer(502, "bad gateway"), None)
+            map_http_status_details("Subdl search", answer(502, "bad gateway"), None)
                 .expect_err("server error")
                 .into_plugin_error()
                 .code,
@@ -2161,8 +2172,12 @@ mod tests {
         body_text: &str,
         retry_after_seconds: Option<i64>,
     ) -> Failure {
-        download_status_failure(&answer(status, body_text), retry_after_seconds)
-            .expect_err("failure")
+        download_status_failure(
+            answer(status, body_text),
+            body_text.as_bytes(),
+            retry_after_seconds,
+        )
+        .expect_err("failure")
     }
 
     #[test]
@@ -2197,6 +2212,6 @@ mod tests {
                 .code,
             PluginErrorCode::UpstreamUnavailable
         );
-        assert!(download_status_failure(&answer(200, ""), None).is_ok());
+        assert!(download_status_failure(answer(200, ""), b"", None).is_ok());
     }
 }

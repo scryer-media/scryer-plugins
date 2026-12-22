@@ -9,7 +9,7 @@
 //! the core routes to it.
 
 use scryer_plugin_json::shape::ObjectOr;
-use scryer_plugin_json::{Answer, JsonError};
+use scryer_plugin_json::{Answer, AnswerSummary, JsonError, content_type};
 use std::fmt;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -1117,15 +1117,20 @@ fn rpc_answer(
         response = rpc_once(config, &encoded, Some(session_id))?;
     }
 
-    let answer = Answer::new(response.status_code(), response.headers(), &response.body());
+    let body = response.body();
+    let summary = AnswerSummary::new(
+        response.status_code(),
+        content_type(response.headers()),
+        body.len(),
+    );
     if let Some(error) = classify_http_status(
         header_value(&response, "location").as_deref(),
         header_value(&response, "retry-after").as_deref(),
-        &answer,
+        summary,
     ) {
         return Err(error);
     }
-    Ok(answer)
+    Ok(Answer::new(summary.status, response.headers(), body))
 }
 
 fn parse_rpc(method: &str, answer: &Answer) -> Result<RpcResponse, PluginError> {
@@ -1189,7 +1194,7 @@ fn looks_like_html(body: &str) -> bool {
 fn classify_http_status(
     location: Option<&str>,
     retry_after: Option<&str>,
-    answer: &Answer,
+    answer: AnswerSummary<'_>,
 ) -> Option<PluginError> {
     let status = answer.status;
     match status {
@@ -2165,7 +2170,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     pub(super) fn answer(status: u16, body: &str) -> Answer {
-        Answer::new(status, &BTreeMap::new(), body.as_bytes())
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
     }
 
     #[test]
@@ -3142,7 +3147,7 @@ mod tests {
 
     #[test]
     fn http_statuses_carry_sonarrs_distinctions_as_typed_codes() {
-        let classify = |status| classify_http_status(None, None, &answer(status, ""));
+        let classify = |status| classify_http_status(None, None, answer(status, "").summary());
         for (status, code) in [
             (
                 401_u16,
@@ -3164,13 +3169,13 @@ mod tests {
 
         assert_eq!(classify(429).unwrap().retry_after_seconds, Some(60));
         assert_eq!(
-            classify_http_status(None, Some("15"), &answer(429, ""))
+            classify_http_status(None, Some("15"), answer(429, "").summary())
                 .unwrap()
                 .retry_after_seconds,
             Some(15)
         );
         assert_eq!(
-            classify_http_status(None, Some("-1"), &answer(429, ""))
+            classify_http_status(None, Some("-1"), answer(429, "").summary())
                 .unwrap()
                 .retry_after_seconds,
             Some(60),
@@ -3213,7 +3218,7 @@ mod tests {
         let redirected = classify_http_status(
             Some("http://downloader.example/login"),
             None,
-            &answer(301, ""),
+            answer(301, "").summary(),
         )
         .unwrap();
         assert_eq!(
@@ -3229,7 +3234,7 @@ mod tests {
                 .contains("http://downloader.example/login")
         );
         assert_eq!(
-            classify_http_status(None, None, &answer(302, ""))
+            classify_http_status(None, None, answer(302, "").summary())
                 .unwrap()
                 .code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
