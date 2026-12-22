@@ -13,6 +13,7 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::marker::PhantomData;
+use std::ops::Deref;
 
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
@@ -69,6 +70,45 @@ impl<'a> Loose<'a> {
     /// Whether the value was `null`.
     pub fn is_null(&self) -> bool {
         matches!(self, Self::Null)
+    }
+}
+
+impl Loose<'_> {
+    /// The value without a borrow from the input.
+    pub fn into_owned(self) -> Loose<'static> {
+        match self {
+            Self::Null => Loose::Null,
+            Self::Bool(flag) => Loose::Bool(flag),
+            Self::Number(number) => Loose::Number(number),
+            Self::Str(text) => Loose::Str(Cow::Owned(text.into_owned())),
+            Self::Array { empty } => Loose::Array { empty },
+            Self::Object => Loose::Object,
+        }
+    }
+}
+
+/// [`Loose`] for a value that outlives the answer it was read from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LooseOwned(pub Loose<'static>);
+
+impl Default for LooseOwned {
+    /// `null`, for an absent member.
+    fn default() -> Self {
+        Self(Loose::Null)
+    }
+}
+
+impl Deref for LooseOwned {
+    type Target = Loose<'static>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for LooseOwned {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Loose::deserialize(deserializer).map(|value| Self(value.into_owned()))
     }
 }
 

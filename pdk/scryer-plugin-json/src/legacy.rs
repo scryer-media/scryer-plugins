@@ -18,7 +18,7 @@
 //! nested past 127 levels is refused by `serde_json` itself, reported as
 //! [`JsonErrorKind::Syntax`](crate::JsonErrorKind::Syntax).
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::depth::{Depth, Guarded};
 use crate::{JsonError, Limits, check_size, depth_limit};
@@ -65,6 +65,16 @@ pub(crate) fn replacing_unreadable_members<'a, T: Deserialize<'a>>(
     let mut de = serde_json::Deserializer::from_slice(text.as_bytes());
     let value = T::deserialize(Guarded::new(&mut de, &depth)).ok()?;
     (!depth.exceeded() && de.end().is_ok()).then_some(value)
+}
+
+/// Serialize `value` to JSON bytes with `serde_json`.
+pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, JsonError> {
+    serde_json::to_vec(value).map_err(JsonError::from_serde_json)
+}
+
+/// Serialize `value` to a JSON string with `serde_json`.
+pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
+    serde_json::to_string(value).map_err(JsonError::from_serde_json)
 }
 
 fn decode<'a, R: serde_json::de::Read<'a>, T: Deserialize<'a>>(
