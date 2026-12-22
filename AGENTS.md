@@ -132,7 +132,7 @@ A plugin spends the operator's account standing. A ban costs them more than a mi
 
 ## Shared crates
 
-- Shared crates (`pdk/scryer-plugin-json`, `pdk/scryer-plugin-conformance`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. The PDK and SDK come from crates.io.
+- Shared crates (`pdk/scryer-plugin-conformance`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. `pdk/scryer-plugin-json` is a crates.io package, because the PDK depends on it; plugins here use it by path. The PDK and SDK come from crates.io.
 - **No path dependency outside this repository.** The local SDK override (`SCRYER_PLUGIN_SDK_LOCAL_PATH`) is for development only. `xtask` refuses it for a PDK release and nowhere else, so unset it before building anything that ships.
 - **A shared change is a change to every dependent.** List them, run their tests, bump each one whose artifact changes.
 - Behaviour that differs by provider is a parameter or a trait implementation, not a branch on a plugin id in the shared crate.
