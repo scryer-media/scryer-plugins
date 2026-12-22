@@ -361,6 +361,454 @@
           ]
         }
       ]
+    },
+    {
+      "id": "r",
+      "anilist_id": 107201,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "notes": "fixture",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "r1",
+          "release_group": "uba",
+          "is_best": true,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "info_hash": "1111111111111111111111111111111111111111",
+          "files": [
+            {
+              "name": "InSpectre - S01E01 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E02 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E03 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E04 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E05 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E06 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E07 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E08 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E09 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E10 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E11 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E12 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            }
+          ]
+        },
+        {
+          "id": "r2",
+          "release_group": "uba",
+          "is_best": true,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "InSpectre - S01E01 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E02 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E03 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E04 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E05 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E06 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E07 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E08 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E09 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E10 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E11 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            },
+            {
+              "name": "InSpectre - S01E12 [BD 1080p HEVC Opus] [Dual Audio] [uba].mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s",
+      "anilist_id": 14,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "notes": "fixture",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "s1",
+          "release_group": "Hash",
+          "is_best": true,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "info_hash": "2222222222222222222222222222222222222222",
+          "files": [
+            {
+              "name": "[Hash] Split Level - 01.mkv",
+              "size": 100
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "release_group": "Hash",
+          "is_best": false,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "info_hash": "2222222222222222222222222222222222222222",
+          "files": [
+            {
+              "name": "[Hash] Split Level - 02.mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t",
+      "anilist_id": 15,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "notes": "fixture",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "t1",
+          "release_group": "Pair",
+          "is_best": false,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "[Pair] Paired Story - 01.mkv",
+              "size": 100
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "release_group": "Pair",
+          "is_best": false,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "info_hash": "3333333333333333333333333333333333333333",
+          "files": [
+            {
+              "name": "[Pair] Paired Story - 02.mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "u",
+      "anilist_id": 16,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "notes": "fixture",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "u1",
+          "release_group": "Range",
+          "is_best": false,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "[Range] Plain Story - 01 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 02 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 03 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 04 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 05 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 06 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 07 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 08 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 09 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 10 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 11 (1080p).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Range] Plain Story - 12 (1080p).mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v",
+      "anilist_id": 17,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "notes": "fixture",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "v1",
+          "release_group": "Lv",
+          "is_best": true,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "Rival.Story.S01E01.1080p.BluRay.x265-Lv.mkv",
+              "size": 100
+            },
+            {
+              "name": "Rival.Story.S01E02.1080p.BluRay.x265-Lv.mkv",
+              "size": 100
+            },
+            {
+              "name": "Rival.Story.S01E03.1080p.BluRay.x265-Lv.mkv",
+              "size": 100
+            }
+          ]
+        },
+        {
+          "id": "v2",
+          "release_group": "Lv",
+          "is_best": false,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "Rival.Story.S01E01.1080p.BluRay.x265-Lv.mkv",
+              "size": 101
+            },
+            {
+              "name": "Rival.Story.S01E02.1080p.BluRay.x265-Lv.mkv",
+              "size": 101
+            },
+            {
+              "name": "Rival.Story.S01E03.1080p.BluRay.x265-Lv.mkv",
+              "size": 101
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "w",
+      "anilist_id": 18,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "notes": "fixture",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "w1",
+          "release_group": "Mx",
+          "is_best": true,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "Mixed.Story.S01E01.1080p.BluRay.x265-Mx.mkv",
+              "size": 100
+            },
+            {
+              "name": "Mixed.Story.S01E02.1080p.BluRay.x265-Mx.mkv",
+              "size": 100
+            },
+            {
+              "name": "Mixed.Story.S01E03.1080p.BluRay.x265-Mx.mkv",
+              "size": 100
+            }
+          ]
+        },
+        {
+          "id": "w2",
+          "release_group": "Mx",
+          "is_best": true,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "Mixed.Story.S01E01.1080p.BluRay.x265-Mx.mkv",
+              "size": 100
+            },
+            {
+              "name": "Mixed.Story.S01E02.1080p.BluRay.x265-Mx.mkv",
+              "size": 100
+            },
+            {
+              "name": "Mixed.Story.S01E03.1080p.BluRay.x265-Mx.mkv",
+              "size": 100
+            },
+            {
+              "name": "Mixed.Story.S01.NCED.1080p.BluRay.x265-Mx.mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "x",
+      "anilist_id": 19,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "notes": "fixture",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "x1",
+          "release_group": "Late",
+          "is_best": true,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "Late.Story.S01E13.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E14.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E15.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E16.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E17.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E18.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E19.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E20.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E21.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E22.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E23.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            },
+            {
+              "name": "Late.Story.S01E24.1080p.BluRay.x265-Late.mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "y",
+      "anilist_id": 20,
+      "updated_at": "2026-01-01T00:00:00Z",
+      "notes": "fixture",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "y1",
+          "release_group": "Named",
+          "is_best": true,
+          "updated_at": "2026-01-01T00:00:00Z",
+          "files": [
+            {
+              "name": "Named.Story.S01E01.First.1080p.BluRay.x265-Named.mkv",
+              "size": 100
+            },
+            {
+              "name": "Named.Story.S01E02.Second.1080p.BluRay.x265-Named.mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
     }
   ]
 }
