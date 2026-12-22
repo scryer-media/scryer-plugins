@@ -180,23 +180,45 @@ pub mod var {
 
 pub mod http {
     use super::{FnResult, HttpRequest, HttpResponse, PluginHttpRequest, host};
+    use crate::PluginHttpResponse;
 
     /// Execute an HTTP request through Scryer's descriptor-scoped egress host.
+    ///
+    /// A `Vec<u8>` or `String` body is moved, not copied, and is released
+    /// before the host runs the request. Use [`request_with_body`] for a body
+    /// that may be sent again.
     pub fn request<T: Into<Vec<u8>>>(
         request: &HttpRequest,
         body: Option<T>,
     ) -> FnResult<HttpResponse> {
-        let response = host::http(PluginHttpRequest {
+        let mut sent = head(request);
+        sent.body = body.map(Into::into).unwrap_or_default();
+        Ok(host::http(sent)?.into())
+    }
+
+    /// [`request`] with a body the caller keeps, for a request that may be
+    /// sent again. The body is not cloned.
+    pub fn request_with_body(request: &HttpRequest, body: &[u8]) -> FnResult<HttpResponse> {
+        Ok(host::http_with_body(head(request), body)?.into())
+    }
+
+    fn head(request: &HttpRequest) -> PluginHttpRequest {
+        PluginHttpRequest {
             url: request.url.clone(),
             method: request.method.clone(),
             headers: request.headers.clone(),
-            body: body.map(Into::into).unwrap_or_default(),
-        })?;
-        Ok(HttpResponse {
-            status: response.status,
-            headers: response.headers,
-            body: response.body,
-        })
+            body: Vec::new(),
+        }
+    }
+
+    impl From<PluginHttpResponse> for HttpResponse {
+        fn from(response: PluginHttpResponse) -> Self {
+            Self {
+                status: response.status,
+                headers: response.headers,
+                body: response.body,
+            }
+        }
     }
 }
 
