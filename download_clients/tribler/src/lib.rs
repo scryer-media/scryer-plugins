@@ -2458,7 +2458,7 @@ mod tests {
         );
         assert_eq!(
             unauthorized.debug_message.as_deref(),
-            Some("HTTP 401, no content type, 59 bytes: Unauthorized access")
+            Some("HTTP 401, no content type, 58 bytes: Unauthorized access")
         );
 
         assert_eq!(

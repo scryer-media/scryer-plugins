@@ -1313,7 +1313,7 @@ mod tests {
     #[test]
     fn other_download_failures_are_not_item_not_found() {
         for status in [401, 403, 410, 429, 500, 503] {
-            let error = map_download_status_details(status, "busy", None)
+            let error = map_download_status_details(&answer(status, "busy"), None)
                 .unwrap_err()
                 .into_plugin_error();
             assert_ne!(
@@ -1323,20 +1323,20 @@ mod tests {
             );
         }
         assert_eq!(
-            map_download_status_details(500, "busy", None)
+            map_download_status_details(&answer(500, "busy"), None)
                 .unwrap_err()
                 .into_plugin_error()
                 .code,
             PluginErrorCode::UpstreamUnavailable
         );
         assert_eq!(
-            map_download_status_details(410, "busy", None)
+            map_download_status_details(&answer(410, "busy"), None)
                 .unwrap_err()
                 .into_plugin_error()
                 .code,
             PluginErrorCode::Temporary
         );
-        assert!(map_download_status_details(200, "", None).is_ok());
+        assert!(map_download_status_details(&answer(200, ""), None).is_ok());
     }
 
     #[test]
