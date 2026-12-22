@@ -1,5 +1,4 @@
-# Host conformance for `scryer:subtitle/subtitle-provider` components: the
-# providers that download on world 1.2.0, the sync and OCR plugins on 1.1.0.
+# Host conformance for `scryer:subtitle/subtitle-provider@1.2.0` components.
 #
 # The sibling of archive-extraction-conformance.yml, one level up: that world
 # has a single implementation, this one will have several, so the plugin is a
