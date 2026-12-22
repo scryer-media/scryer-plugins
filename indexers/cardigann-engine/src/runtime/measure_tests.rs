@@ -1,70 +1,18 @@
 //! Peak live heap and wall time of one search over a large synthetic HTML,
 //! JSON and XML answer, plus the exact results each answer must produce.
 //!
-//! The counting allocator below wraps the system allocator for the whole test
-//! binary; nextest runs every test in its own process, so the counters of one
-//! test never see another's allocations. The measurement tests are ignored by
-//! default and printed with
+//! The measurement tests are ignored by default and printed with
 //! `cargo nextest run --locked --cargo-profile release --run-ignored only measure_`.
 
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use scryer_plugin_measure::{held, measure, measure_once};
 use scryer_plugin_sdk::{PluginSearchRequest, PluginSearchResult};
 
 use scryer_plugin_sdk::host::PluginHttpRequest;
 
 use super::{EngineError, EngineHost, PluginHttpResponse, parse_definition, search_with_host};
-
-struct CountingAllocator;
-
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-// SAFETY: every call forwards to `System` with the caller's layout unchanged;
-// the counters only observe sizes and never touch the returned memory.
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: forwarded unchanged.
-        let pointer = unsafe { System.alloc(layout) };
-        if !pointer.is_null() {
-            let live = LIVE.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
-            PEAK.fetch_max(live, Ordering::Relaxed);
-        }
-        pointer
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        // SAFETY: forwarded unchanged.
-        unsafe { System.dealloc(pointer, layout) };
-        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
-    }
-
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        let address = pointer.addr();
-        // SAFETY: forwarded unchanged.
-        let moved = unsafe { System.realloc(pointer, layout, new_size) };
-        if !moved.is_null() {
-            // A block that moves lives twice until its content is copied.
-            if moved.addr() != address {
-                PEAK.fetch_max(LIVE.load(Ordering::Relaxed) + new_size, Ordering::Relaxed);
-            }
-            if new_size >= layout.size() {
-                let grown = new_size - layout.size();
-                let live = LIVE.fetch_add(grown, Ordering::Relaxed) + grown;
-                PEAK.fetch_max(live, Ordering::Relaxed);
-            } else {
-                LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
-            }
-        }
-        moved
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 /// A host that answers each request with the next prepared response.
 struct FixedHost {
@@ -318,17 +266,14 @@ fn run_pages(definition: &str, bodies: Vec<String>) -> Measured {
             .collect(),
         requests: Vec::new(),
     };
-    let baseline = LIVE.load(Ordering::Relaxed);
-    PEAK.store(baseline, Ordering::Relaxed);
-    let started = Instant::now();
-    let response = block_on(search_with_host(
-        &mut host,
-        definition,
-        request,
-        BTreeMap::new(),
-    ));
-    let elapsed = started.elapsed();
-    let peak_bytes = PEAK.load(Ordering::Relaxed).saturating_sub(baseline);
+    let (response, peak_bytes, elapsed) = measure_once(|| {
+        block_on(search_with_host(
+            &mut host,
+            definition,
+            request,
+            BTreeMap::new(),
+        ))
+    });
     let response = match response {
         Ok(response) => response,
         Err(error) => panic!("search failed: {error}"),
@@ -687,16 +632,8 @@ fn measure_definition_load() {
         yaml = crate::baked::definition_yaml(&largest).unwrap().unwrap();
     }
     let lookup = started.elapsed() / rounds;
-    let baseline = LIVE.load(Ordering::Relaxed);
-    PEAK.store(baseline, Ordering::Relaxed);
-    let started = Instant::now();
-    let mut definition = None;
-    for _ in 0..rounds {
-        definition = Some(parse_definition(&yaml).unwrap());
-    }
-    let parse = started.elapsed() / rounds;
-    let parse_peak = PEAK.load(Ordering::Relaxed).saturating_sub(baseline);
-    let definition = definition.unwrap();
+    let (definition, parse_peak, parse) =
+        measure(rounds as usize, || parse_definition(&yaml).unwrap());
     let started = Instant::now();
     for _ in 0..rounds {
         let compiled = serde_json::to_string(&crate::definition::CompiledIr {
@@ -856,9 +793,7 @@ fn census(document: &scraper::Html) -> NodeCensus {
 
 /// Heap the parsed tree of `page` holds while alive.
 fn tree_heap(page: &str) -> (usize, NodeCensus) {
-    let before = LIVE.load(Ordering::Relaxed);
-    let document = scraper::Html::parse_document(page);
-    let held = LIVE.load(Ordering::Relaxed).saturating_sub(before);
+    let (document, held) = held(|| scraper::Html::parse_document(page));
     let counted = census(&document);
     drop(document);
     (held, counted)
