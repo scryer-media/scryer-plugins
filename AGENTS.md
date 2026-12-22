@@ -83,7 +83,7 @@ Many plugins run at once on small machines. Linear memory never shrinks, so one 
 ## JSON and XML
 
 - **One JSON module:** `pdk/scryer-plugin-json`. Provider JSON goes through it, bounded. No direct `sonic-rs`, no second wrapper. Two exceptions stand: `cardigann-engine` walks arbitrary documents with `sonic-rs` itself, and `qbittorrent` still decodes with `serde_json`.
-- **Newznab and Torznab go through `indexers/newznab-common`.** No plugin parses a Nab feed itself. Other XML uses `quick-xml`, as events or typed.
+- **Newznab and Torznab go through the shared engine** behind `indexers/newznab-common`. No plugin parses a Nab feed itself. Other XML uses `quick-xml`, as events or typed.
 - **Typed direct.** Body to struct. No `Value` stop, no `from_value`, no `Value` indexed by string keys.
 - **What stays on `serde_json`:** SDK types that hold a `serde_json::Value`, a value the host compares byte for byte, the plugin's own stored state and download references, and the shared module's own fallbacks. A new call site states its reason. Encoding and decoding the SDK envelope follows the PDK.
 - **Shared lenient types.** Number-or-string, one-or-many, empty-array-for-object, any-kind members: use the module's types. A missing shape is added there, with tests, not in the plugin.
@@ -130,7 +130,7 @@ A plugin spends the operator's account standing. A ban costs them more than a mi
 - **Never contact a real provider** from a test, a build script or an agent run. A live check needs the operator to name the provider for that task.
 - **Fixtures are synthetic.** Invented titles, groups, hashes and ids; hosts under `.invalid` or `.example`; keys that are plainly fake. No captured response, even trimmed: write one of the same shape.
 
-## Shared crates
+## Shared crates and the Nab engine
 
 - Shared crates (`pdk/scryer-plugin-json`, `pdk/scryer-plugin-conformance`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. The PDK and SDK come from crates.io.
 - **No path dependency outside this repository.** The local SDK override (`SCRYER_PLUGIN_SDK_LOCAL_PATH`) is for development only. `xtask` refuses it for a PDK release and nowhere else, so unset it before building anything that ships.
@@ -138,6 +138,13 @@ A plugin spends the operator's account standing. A ban costs them more than a mi
 - Behaviour that differs by provider is a parameter or a trait implementation, not a branch on a plugin id in the shared crate.
 - **Two copies of one job:** extend the shared path, do not add a third. Report the duplicates.
 - The conformance crate and the `measure` feature are dev-dependencies only. Neither may enter a component's build graph.
+
+The engine is a git dependency on the Scryer repository.
+
+- **Pin to a durable commit:** a release tag, or an exact `rev` reachable from the engine repository's `main` or a tag. Never a commit that lives only on an unmerged branch: once the branch goes, the build is gone. Such a pin may exist while both sides are developed; it does not merge.
+- **Exactly one `scryer-plugin-sdk` in each plugin's graph.** `newznab-common` and every crate that depends on it carry the exact-version `[patch]` for the engine repository. `cargo xtask ci strict` and `cargo xtask plugin validate-all` check those crates.
+- **Moving the pin:** every manifest naming the engine and every dependent `Cargo.lock` in the same change; the wire tests of every Nab plugin; a bump for each plugin whose artifact changes. State what the engine changed between the two commits.
+- An engine fix is made in the engine, not worked around here.
 
 ## Versions
 
