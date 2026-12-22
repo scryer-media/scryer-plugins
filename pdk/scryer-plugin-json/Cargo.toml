@@ -2,9 +2,13 @@
 name = "scryer-plugin-json"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.99.1"
 license = "GPL-3.0-only"
-description = "The one JSON decoder and encoder for Scryer plugins"
-publish = false
+description = "The one JSON decoder and encoder for Scryer plugins."
+repository = "https://github.com/scryer-media/scryer-plugins"
+keywords = ["scryer", "plugin", "json", "wasm"]
+categories = ["encoding", "wasm"]
+include = ["/src", "/LICENSE"]
 
 [features]
 # Counting global allocator for measurement tests; dev-dependencies only.
