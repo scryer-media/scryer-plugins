@@ -651,6 +651,7 @@ fn skipped_reason_for_sync_error(error: &subtitle_sync::SyncError) -> SubtitleSy
         }
         subtitle_sync::SyncError::WeakAlignment { .. }
         | subtitle_sync::SyncError::Parse(_)
+        | subtitle_sync::SyncError::TimeTooLate { .. }
         | subtitle_sync::SyncError::NotEnoughSubtitleSpans { .. } => {
             SubtitleSyncAlignSkipReason::WeakAlignment
         }
