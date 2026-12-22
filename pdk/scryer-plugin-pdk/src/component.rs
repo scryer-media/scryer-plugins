@@ -51,9 +51,10 @@ pub use futures_util::stream::{self, StreamExt};
 /// `scryer:runtime/host` from a family component.
 pub use crate::runtime::{
     CooldownGate, DeadlineExceeded, HostError, PluginHttpFieldsResponse, QuotaExhausted,
-    StartRateGate, WindowQuota, config_get, deadline_deferred_error, http, http_fields,
-    monotonic_now_ms, operation_deadline_monotonic_ms, provider_profile, provider_profile_bytes,
-    sleep, sleep_until_deadline, state_cas, state_get, wall_now_ms,
+    START_RATE_WRITE_ATTEMPTS, StartRateError, StartRateGate, WindowQuota, config_get,
+    deadline_deferred_error, http, http_fields, monotonic_now_ms, operation_deadline_monotonic_ms,
+    provider_profile, provider_profile_bytes, sleep, sleep_until_deadline, state_cas, state_get,
+    wall_now_ms,
 };
 
 impl From<component_host::TransportError> for HostError {

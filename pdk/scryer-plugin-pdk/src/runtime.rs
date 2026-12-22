@@ -537,8 +537,26 @@ impl StartRateGate {
     }
 
     /// Wait until this request may begin according to the plugin's policy.
+    ///
+    /// A host that keeps refusing to record the start is reported as a delay
+    /// of one interval, with a warning in the log.
+    /// [`wait_for_start`](Self::wait_for_start) tells the two apart.
     pub async fn acquire(&self) -> Result<(), DeadlineExceeded> {
-        loop {
+        self.wait_for_start().await.map_err(|error| match error {
+            StartRateError::DeadlineExceeded(wait) => wait,
+            StartRateError::StateWriteRefused { .. } => {
+                crate::log::log(crate::log::LogLevel::Warn, &error.to_string());
+                DeadlineExceeded {
+                    retry_after_ms: self.interval_ms,
+                }
+            }
+        })
+    }
+
+    /// Wait until this request may begin, naming the reason when it may not.
+    pub async fn wait_for_start(&self) -> Result<(), StartRateError> {
+        let mut refused = 0;
+        while refused < START_RATE_WRITE_ATTEMPTS {
             let expected = state_get(&self.state_key);
             let previous = expected
                 .as_deref()
@@ -554,9 +572,49 @@ impl StartRateGate {
             if state_cas(&self.state_key, expected, Some(now.to_le_bytes().to_vec())) {
                 return Ok(());
             }
+            refused += 1;
+        }
+        Err(StartRateError::StateWriteRefused { attempts: refused })
+    }
+}
+
+/// How often [`StartRateGate`] offers its start to the host before it gives
+/// up. A write is refused when another request recorded a start in between, so
+/// a refusal that lasts this long is not contention.
+pub const START_RATE_WRITE_ATTEMPTS: u32 = 64;
+
+/// Why [`StartRateGate::wait_for_start`] did not admit a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartRateError {
+    /// The next start lies past the operation's deadline.
+    DeadlineExceeded(DeadlineExceeded),
+    /// The host refused to record the start every time.
+    StateWriteRefused { attempts: u32 },
+}
+
+impl From<DeadlineExceeded> for StartRateError {
+    fn from(wait: DeadlineExceeded) -> Self {
+        Self::DeadlineExceeded(wait)
+    }
+}
+
+impl fmt::Display for StartRateError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DeadlineExceeded(wait) => write!(
+                formatter,
+                "the next request may start in {} ms, past the operation deadline",
+                wait.retry_after_ms
+            ),
+            Self::StateWriteRefused { attempts } => write!(
+                formatter,
+                "the host refused to record the request start {attempts} times"
+            ),
         }
     }
 }
+
+impl std::error::Error for StartRateError {}
 
 /// The result when a plugin-owned fixed-window quota cannot admit work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -685,6 +743,9 @@ mod tests {
         deadline: u64,
         state: Mutex<Option<Vec<u8>>>,
         sleeps: Mutex<Vec<u64>>,
+        /// How many writes to refuse before accepting one.
+        refusals: Mutex<u32>,
+        writes: Mutex<u32>,
     }
 
     impl HostRuntime for FakeHost {
@@ -726,6 +787,12 @@ mod tests {
         }
 
         fn state_cas(&self, _: &str, expected: Option<&[u8]>, replacement: Option<&[u8]>) -> bool {
+            *self.writes.lock().unwrap() += 1;
+            let mut refusals = self.refusals.lock().unwrap();
+            if *refusals > 0 {
+                *refusals -= 1;
+                return false;
+            }
             let mut state = self.state.lock().unwrap();
             if state.as_deref() != expected {
                 return false;
@@ -751,6 +818,8 @@ mod tests {
             deadline,
             state: Mutex::new(state),
             sleeps: Mutex::new(Vec::new()),
+            refusals: Mutex::new(0),
+            writes: Mutex::new(0),
         }));
         install_host_runtime(host);
         (host, guard)
@@ -803,6 +872,40 @@ mod tests {
             Ok(())
         );
         assert_eq!(*host.sleeps.lock().unwrap(), []);
+        assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
+    }
+
+    #[test]
+    fn a_start_the_host_keeps_refusing_ends_after_64_writes() {
+        let gate = StartRateGate::new("gate", 1, 2_000);
+        let (host, _guard) = install(100, 60_000, None);
+
+        *host.refusals.lock().unwrap() = u32::MAX;
+        assert_eq!(
+            ready(gate.wait_for_start()),
+            Err(StartRateError::StateWriteRefused { attempts: 64 })
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 64);
+        assert_eq!(host.monotonic_now_ms(), 100);
+
+        assert_eq!(
+            ready(gate.acquire()),
+            Err(DeadlineExceeded {
+                retry_after_ms: 2_000
+            })
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 128);
+    }
+
+    #[test]
+    fn a_start_refused_63_times_is_still_admitted() {
+        let (host, _guard) = install(100, 60_000, None);
+        *host.refusals.lock().unwrap() = 63;
+        assert_eq!(
+            ready(StartRateGate::new("gate", 1, 2_000).wait_for_start()),
+            Ok(())
+        );
+        assert_eq!(*host.writes.lock().unwrap(), 64);
         assert_eq!(host.state_get("gate"), Some(100_u64.to_le_bytes().to_vec()));
     }
 

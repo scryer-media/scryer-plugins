@@ -60,6 +60,9 @@
 //! body through [`HttpResponse::body_bytes`] and hands it over through
 //! [`HttpResponse::into_body`], so neither needs a copy.
 //!
+//! [`runtime::StartRateGate`] admits the first request at once, and stops
+//! after [`runtime::START_RATE_WRITE_ATTEMPTS`] refused state writes.
+//!
 //! ## What this crate is (and is not)
 //!
 //! This crate serves **Scryer's plugin contract**. It is intentionally *not* a
