@@ -1134,7 +1134,7 @@ fn parse_rpc(method: &str, body_text: &str) -> Result<RpcResponse, PluginError> 
     let parsed: RpcResponse = serde_json::from_str(body_text).map_err(|error| {
         // A web page where the RPC endpoint should be is the wrong URL base;
         // anything else is Transmission answering with something unreadable.
-        let code = if looks_like_html(&body_text) {
+        let code = if looks_like_html(body_text) {
             codes::ENDPOINT_NOT_FOUND
         } else {
             codes::INVALID_RESPONSE
