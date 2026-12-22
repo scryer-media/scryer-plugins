@@ -26,9 +26,14 @@
 //! 3. the decode, with the depth guard;
 //! 4. trailing characters after the value are [`JsonErrorKind::Syntax`].
 //!
+//! A [`JsonError`] prints no input. An error that also describes the answer
+//! uses [`describe_answer`] or an [`Answer`], which name its status, content
+//! type and length only.
+//!
 //! Encoding ([`to_vec`], [`to_string`]) serializes from the caller's type
 //! directly.
 
+mod answer;
 mod depth;
 mod error;
 pub mod legacy;
@@ -40,6 +45,7 @@ pub mod shape;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+pub use answer::{Answer, content_type, describe_answer, describe_body};
 pub use error::{JsonError, JsonErrorKind};
 
 use depth::{Depth, Guarded};

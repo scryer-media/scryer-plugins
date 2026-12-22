@@ -317,3 +317,10 @@ impl fmt::Debug for JsonError {
 }
 
 impl StdError for JsonError {}
+
+/// For a value already decoded by `serde_json`, whose own errors quote it.
+impl From<serde_json::Error> for JsonError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::from_serde_json(error)
+    }
+}
