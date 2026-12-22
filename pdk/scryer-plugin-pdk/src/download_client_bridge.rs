@@ -203,13 +203,16 @@ where
     Request: serde::Serialize,
     Response: serde::de::DeserializeOwned,
 {
-    let request = match crate::wire::encode_text(&request) {
-        Ok(request) => request,
+    let encoded = match crate::wire::encode_text(&request) {
+        Ok(encoded) => encoded,
         Err(error) => {
             return bridge_error(format!("failed to encode command request: {error}"));
         }
     };
-    let raw = match function(request) {
+    // An add request holds a whole torrent or NZB, which the encoded form
+    // holds too.
+    drop(request);
+    let raw = match function(encoded) {
         Ok(raw) => raw,
         // The plugin's own error: a `plugin_error(..)` arrives unchanged and
         // a bare one is classified like every other dispatch path's.

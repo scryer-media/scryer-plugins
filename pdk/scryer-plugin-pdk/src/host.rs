@@ -169,12 +169,25 @@ impl fmt::Display for HostCallError {
 
 impl std::error::Error for HostCallError {}
 
+/// Encode a request and release it, so that a large HTTP body is not held
+/// twice while the host runs the call.
+fn encode_request(request: PluginHostRequest) -> Result<Vec<u8>, HostCallError> {
+    // The encoder writes byte by byte. Without room for the body the buffer
+    // would double its way up to it, holding the old and the new one each time.
+    let capacity = match &request {
+        PluginHostRequest::Http(http) => http.body.len() + http.url.len() + 1024,
+        _ => 0,
+    };
+    postcard::to_extend(&request, Vec::with_capacity(capacity)).map_err(HostCallError::Encode)
+}
+
 /// Invoke a typed host service. Most plugins should prefer the specific
 /// convenience functions below, which also verify the response operation.
 pub fn call(request: PluginHostRequest) -> Result<PluginHostResponse, HostCallError> {
     let host_call = installed_host_call().ok_or(HostCallError::Unavailable)?;
-    let encoded = postcard::to_allocvec(&request).map_err(HostCallError::Encode)?;
+    let encoded = encode_request(request)?;
     let response = host_call(&encoded).map_err(HostCallError::Transport)?;
+    drop(encoded);
     if response.len() > MAX_RESPONSE_BYTES {
         return Err(HostCallError::ResponseTooLarge(response.len()));
     }
@@ -323,6 +336,26 @@ mod tests {
 
     fn clear_host_call() {
         *HOST_CALL.write().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    #[test]
+    fn a_large_body_is_encoded_into_one_buffer() {
+        let body = vec![7_u8; 1024 * 1024];
+        let encoded = encode_request(PluginHostRequest::Http(PluginHttpRequest {
+            url: "https://example.invalid".to_string(),
+            method: Some("POST".to_string()),
+            headers: Default::default(),
+            body: body.clone(),
+        }))
+        .expect("the request encodes");
+        assert!(encoded.capacity() <= body.len() + 2 * 1024);
+        assert!(encoded.ends_with(&body));
+        let decoded: PluginHostRequest = postcard::from_bytes(&encoded).expect("it decodes");
+        let PluginHostRequest::Http(decoded) = decoded else {
+            panic!("another operation was decoded");
+        };
+        assert_eq!(decoded.url, "https://example.invalid");
+        assert_eq!(decoded.body, body);
     }
 
     #[test]
