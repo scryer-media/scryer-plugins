@@ -386,7 +386,6 @@ mod tests {
 
     /// The SDK declaration the scaffold has to mirror, read from the real
     /// `xtask/Cargo.toml` so the test tracks the fleet instead of restating it.
-
     fn test_sdk_dependency() -> SdkDependency {
         crate::sdk_dependency_from_manifest(
             &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"),
