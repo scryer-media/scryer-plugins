@@ -615,8 +615,9 @@ impl SearchTransport for ApiTransport<'_> {
         if response.status_code() >= 400 {
             return Err(http_error(self.config, "feature lookup", &response));
         }
-        let body: FeatureLookupResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
-            .map_err(|error| format!("OpenSubtitles feature lookup parse error: {error}"))?;
+        let body: FeatureLookupResponse =
+            scryer_plugin_pdk::json::from_slice(response.body_bytes())
+                .map_err(|error| format!("OpenSubtitles feature lookup parse error: {error}"))?;
         Ok(body.data)
     }
 }

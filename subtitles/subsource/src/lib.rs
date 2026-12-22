@@ -1133,7 +1133,8 @@ impl RateWindow {
 
 /// The `retryAfter` seconds a `429` body carries.
 fn body_retry_after(response: &HttpResponse) -> Option<i64> {
-    let value: serde_json::Value = scryer_plugin_pdk::json::from_slice(response.body_bytes()).ok()?;
+    let value: serde_json::Value =
+        scryer_plugin_pdk::json::from_slice(response.body_bytes()).ok()?;
     let seconds = value.get("retryAfter")?.as_f64()?;
     (seconds.is_finite() && seconds > 0.0).then(|| seconds.ceil() as i64)
 }
