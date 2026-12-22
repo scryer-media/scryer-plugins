@@ -2149,7 +2149,7 @@ mod tests {
         );
         assert_eq!(
             error.error.debug_message.as_deref(),
-            Some("invalid type: map, expected a sequence")
+            Some("JSON does not match the expected shape: invalid type: map, expected a sequence")
         );
         let error = read(200, r#"{"success":true,"msg":5,"result":[]}"#).unwrap_err();
         assert_eq!(
