@@ -51,16 +51,6 @@ pub fn from_str_bounded<'a, T: Deserialize<'a>>(
     decode(serde_json::Deserializer::from_str(text), limits)
 }
 
-/// Serialize `value` to JSON bytes with `serde_json`.
-pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, JsonError> {
-    serde_json::to_vec(value).map_err(JsonError::from_serde_json)
-}
-
-/// Serialize `value` to a JSON string with `serde_json`.
-pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
-    serde_json::to_string(value).map_err(JsonError::from_serde_json)
-}
-
 /// Decode `T` from `text`, letting a later value of a loose object's member
 /// replace one that does not fit. `None` when that does not read it either.
 ///
@@ -75,6 +65,16 @@ pub(crate) fn replacing_unreadable_members<'a, T: Deserialize<'a>>(
     let mut de = serde_json::Deserializer::from_slice(text.as_bytes());
     let value = T::deserialize(Guarded::new(&mut de, &depth)).ok()?;
     (!depth.exceeded() && de.end().is_ok()).then_some(value)
+}
+
+/// Serialize `value` to JSON bytes with `serde_json`.
+pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, JsonError> {
+    serde_json::to_vec(value).map_err(JsonError::from_serde_json)
+}
+
+/// Serialize `value` to a JSON string with `serde_json`.
+pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
+    serde_json::to_string(value).map_err(JsonError::from_serde_json)
 }
 
 fn decode<'a, R: serde_json::de::Read<'a>, T: Deserialize<'a>>(

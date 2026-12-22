@@ -55,6 +55,14 @@ impl<T> ObjectOr<T> {
             Self::Other => None,
         }
     }
+
+    /// The decoded object, when the value was one.
+    pub fn as_object(&self) -> Option<&T> {
+        match self {
+            Self::Object(value) => Some(value),
+            Self::Other => None,
+        }
+    }
 }
 
 macro_rules! skip_scalars {

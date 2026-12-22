@@ -305,14 +305,110 @@ fn encoding_writes_the_same_bytes() {
         none: None,
         list: vec![true, false],
     };
+    for written in [to_string(&body), crate::json::legacy::to_string(&body)] {
+        assert_eq!(
+            written.unwrap(),
+            "{\"text\":\"a\\\"b\\\\c\\n\\t\\u0001\u{7f}\u{2028}é😀/<>&\\r\\b\\f\",\"int\":-42,\"float\":0.1,\"whole\":3.0,\"none\":null,\"list\":[true,false]}"
+        );
+    }
+    let numbers = [1.5e300, 1e-7, 123456789.0, 1e21, 1e15, 2.5e-5, f64::NAN];
+    for written in [to_vec(&numbers), crate::json::legacy::to_vec(&numbers)] {
+        assert_eq!(
+            written.unwrap(),
+            b"[1.5e+300,1e-7,123456789.0,1e+21,1000000000000000.0,0.000025,null]"
+        );
+    }
+}
+
+/// A body built as a tree keeps its member order and number forms.
+#[test]
+fn encoding_a_tree_writes_the_same_bytes() {
+    let body = serde_json::json!({
+        "z": 1, "a": {"text": "a\"b\\é/", "none": null}, "m": [true, 2.0, u64::MAX, i64::MIN, 0.1]
+    });
+    for written in [to_string(&body), crate::json::legacy::to_string(&body)] {
+        assert_eq!(
+            written.unwrap(),
+            "{\"z\":1,\"a\":{\"text\":\"a\\\"b\\\\é/\",\"none\":null},\"m\":[true,2.0,18446744073709551615,-9223372036854775808,0.1]}"
+        );
+    }
+}
+
+/// A value a plugin stored with `serde_json` before it used this module, or
+/// stores with this module now, is read back unchanged.
+#[test]
+fn stored_values_are_read_whichever_side_wrote_them() {
+    #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+    struct Stored {
+        url: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_url: Option<String>,
+        episode: Option<i32>,
+        torrent_id: i64,
+        window: u64,
+        ratio: Option<f64>,
+        cursor: (u32, String),
+    }
+    let texts = [
+        String::new(),
+        "https://fixture.invalid/a?b=1&c=%20d/é日本😀".to_string(),
+        (0..=0x7f_u8).map(char::from).collect::<String>(),
+        "\u{2028}\u{2029}\u{feff}\u{10ffff}\\\"/".to_string(),
+        r#"{"nested":"{\"q\":\"a\\nb\"}"}"#.to_string(),
+    ];
+    let ratios = [
+        None,
+        Some(0.0),
+        Some(-0.0),
+        Some(0.1),
+        Some(1.5),
+        Some(2.0),
+        Some(1.0 / 3.0),
+        Some(f64::MIN_POSITIVE),
+        Some(f64::MAX),
+        Some(9_007_199_254_740_993.0),
+    ];
+    for text in &texts {
+        for ratio in ratios {
+            for (episode, torrent_id, window) in
+                [(None, i64::MIN, 0), (Some(i32::MIN), i64::MAX, u64::MAX)]
+            {
+                let stored = Stored {
+                    url: text.clone(),
+                    page_url: episode.map(|_| text.clone()),
+                    episode,
+                    torrent_id,
+                    window,
+                    ratio,
+                    cursor: (7, text.clone()),
+                };
+                let before = serde_json::to_string(&stored).unwrap();
+                assert_eq!(from_str::<Stored>(&before).unwrap(), stored);
+                assert_eq!(to_string(&stored).unwrap(), before);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_owned_loose_value_keeps_its_kind() {
+    use crate::json::loose::{Loose, LooseOwned};
+    let rows: Vec<LooseOwned> =
+        from_str(r#"["a\n", 7, -1.5, true, null, [], [1], {"k": 1}]"#).unwrap();
     assert_eq!(
-        to_string(&body).unwrap(),
-        "{\"text\":\"a\\\"b\\\\c\\n\\t\\u0001\u{7f}\u{2028}é😀/<>&\\r\\b\\f\",\"int\":-42,\"float\":0.1,\"whole\":3.0,\"none\":null,\"list\":[true,false]}"
+        rows.into_iter().map(|row| row.0).collect::<Vec<_>>(),
+        [
+            Loose::Str("a\n".into()),
+            Loose::Number(7.into()),
+            Loose::Number(serde_json::Number::from_f64(-1.5).unwrap()),
+            Loose::Bool(true),
+            Loose::Null,
+            Loose::Array { empty: true },
+            Loose::Array { empty: false },
+            Loose::Object,
+        ]
     );
-    assert_eq!(
-        to_vec(&[1.5e300, 1e-7, 123456789.0, 1e21, 1e15, 2.5e-5, f64::NAN]).unwrap(),
-        b"[1.5e+300,1e-7,123456789.0,1e+21,1000000000000000.0,0.000025,null]"
-    );
+    assert_eq!(LooseOwned::default().0, Loose::Null);
 }
 
 #[test]
