@@ -478,18 +478,35 @@ fn array_or_object_reads_either_and_skips_the_rest() {
 /// Only a member's last value has to fit its type, at any depth.
 #[test]
 fn loose_objects_let_a_later_value_replace_one_that_does_not_fit() {
-    let read = |input: &str| from_str::<Vec<Positional<'_>>>(input);
+    fn read(input: &str) -> Result<Vec<Positional<'_>>, crate::JsonError> {
+        from_str(input)
+    }
     let ids = |input: &str| -> Vec<Option<u8>> {
         read(input).unwrap().iter().map(|row| row.id).collect()
     };
     // `id` may be null, `tags` may not.
-    for bad in [r#""x""#, "{}", "[]", "true", "300", "-1", "1.5", r#"{"id":[{}]}"#] {
+    for bad in [
+        r#""x""#,
+        "{}",
+        "[]",
+        "true",
+        "300",
+        "-1",
+        "1.5",
+        r#"{"id":[{}]}"#,
+    ] {
         assert_eq!(
-            ids(&format!(r#"[{{"id":{bad},"name":"a","id":41}},{{"id":2}}]"#)),
+            ids(&format!(
+                r#"[{{"id":{bad},"name":"a","id":41}},{{"id":2}}]"#
+            )),
             [Some(41), Some(2)],
             "{bad}"
         );
-        assert_eq!(ids(&format!(r#"[{{"id":{bad},"id":null}}]"#)), [None], "{bad}");
+        assert_eq!(
+            ids(&format!(r#"[{{"id":{bad},"id":null}}]"#)),
+            [None],
+            "{bad}"
+        );
         for refused in [
             format!(r#"[{{"id":41,"id":{bad}}}]"#),
             format!(r#"[{{"id":{bad},"id":{bad}}}]"#),
@@ -519,7 +536,10 @@ fn loose_objects_let_a_later_value_replace_one_that_does_not_fit() {
     }
     // Two members refused at once, each replaced.
     let rows = read(r#"[{"id":"x","tags":7,"tags":[3],"\u0069d":5}]"#).unwrap();
-    assert_eq!((rows[0].id, rows[0].tags.as_deref()), (Some(5), Some(&[3][..])));
+    assert_eq!(
+        (rows[0].id, rows[0].tags.as_deref()),
+        (Some(5), Some(&[3][..]))
+    );
     // The error keeps the position of the value first refused.
     let error = read("[{\"id\":1},\n{\"id\":\"x\",\"id\":true}]").unwrap_err();
     assert_eq!(error.line(), Some(2));
