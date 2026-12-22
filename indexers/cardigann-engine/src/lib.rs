@@ -22,9 +22,11 @@ mod filters;
 #[cfg(test)]
 mod gate;
 mod info_text;
+mod json_doc;
 #[cfg(test)]
 mod risk;
 mod runtime;
+mod step_cache;
 mod template;
 
 use baked::CUSTOM_DEFINITION_ID;
@@ -291,7 +293,7 @@ fn engine_error(error: runtime::EngineError) -> Error {
 /// obtains an artifact a tracker will not serve to an unauthenticated fetch.
 /// Anything else is reported as unsupported so the host can keep its own
 /// fallbacks.
-async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> {
+async fn action(request: PluginActionRequest) -> FnResult<component::ActionReply> {
     if request.action == CONFIG_FIELDS_ACTION {
         let request: ConfigFieldsRequest =
             serde_json::from_value(request.payload).map_err(|error| {
@@ -305,7 +307,8 @@ async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> 
         let response = dynamic_config_fields(&request)?;
         return Ok(PluginActionResponse {
             payload: serde_json::to_value(response)?,
-        });
+        }
+        .into());
     }
     if request.action == "resolve_network_endpoints" {
         let (definition, config) = load_definition_and_config()?;
@@ -313,7 +316,8 @@ async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> 
             runtime::resolve_network_endpoints(&definition, &config).map_err(endpoint_error)?;
         return Ok(PluginActionResponse {
             payload: serde_json::json!({ "origins": origins }),
-        });
+        }
+        .into());
     }
     let action = match request.action.as_str() {
         "checkCaptcha" | "check_captcha" => EngineAction::CheckCaptcha,
@@ -332,11 +336,9 @@ async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> 
         }
     };
     let (definition, config) = load_definition_and_config()?;
-    Ok(PluginActionResponse {
-        payload: runtime::action(definition, action, config)
-            .await
-            .map_err(engine_error)?,
-    })
+    runtime::action(definition, action, config)
+        .await
+        .map_err(engine_error)
 }
 
 /// Static setting keys a definition setting can never reuse as a dynamic

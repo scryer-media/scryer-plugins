@@ -104,6 +104,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationTargetResult, current_sdk_constraint,
@@ -1266,7 +1267,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let payload = build_payload(req, &settings, &mut warnings);
-    let body = match serde_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -1311,7 +1312,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             &settings.route,
             warnings,
         ),
@@ -1334,12 +1335,13 @@ struct AppriseBody {
     /// application/json` the API answers JSON on every documented status, so
     /// anything else means something that is not the Apprise API answered.
     is_json: bool,
-    raw: String,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl AppriseBody {
-    /// The one line of upstream text quoted back to the operator, bounded.
-    fn detail(&self, status: u16) -> String {
+    /// The API's own error text, bounded, or what kind of body came instead.
+    fn detail(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         if let Some(error) = self
             .error
@@ -1353,20 +1355,17 @@ impl AppriseBody {
             parts.push(self.problems.join("; "));
         }
         if parts.is_empty() {
-            return match self.raw.trim() {
-                "" => format!("HTTP {status}"),
-                raw => ellipsize(raw, MAX_QUOTED_ERROR),
-            };
+            return self.described.clone();
         }
         ellipsize(&parts.join(" — "), MAX_QUOTED_ERROR)
     }
 }
 
-fn parse_apprise_body(body: &[u8]) -> AppriseBody {
-    let raw = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+fn parse_apprise_body(headers: &BTreeMap<String, String>, body: &[u8]) -> AppriseBody {
+    let described = describe_body(content_type(headers), body.len());
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return AppriseBody {
-            raw,
+            described,
             ..AppriseBody::default()
         };
     };
@@ -1379,7 +1378,7 @@ fn parse_apprise_body(body: &[u8]) -> AppriseBody {
             .map(str::to_string),
         problems: parse_details(map.get("details")),
         is_json: true,
-        raw,
+        described,
     }
 }
 
@@ -1434,8 +1433,8 @@ fn classify_response(
     route: &Route,
     mut warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_apprise_body(body);
-    let detail = answer.detail(status);
+    let answer = parse_apprise_body(headers, body);
+    let detail = answer.detail();
     let debug = format!("HTTP {status}: {detail}");
 
     // `204 No Content` is a 2xx that notified nobody: either `/notify/{key}`
@@ -1579,14 +1578,14 @@ fn probe_server(settings: &Settings) -> Vec<String> {
     let Ok(response) = http::request::<Vec<u8>>(&request, None) else {
         return Vec::new();
     };
-    status_warnings(response.status_code(), &response.body(), settings)
+    status_warnings(response.status_code(), response.body_bytes(), settings)
 }
 
 /// `HealthCheckView`: `{config_lock, attach_lock, stateful_enabled,
 /// max_attachments, attach_size, status}`, `200` healthy and `417` not.
 fn status_warnings(status: u16, body: &[u8], settings: &Settings) -> Vec<String> {
     let mut warnings = Vec::new();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return vec![format!(
             "GET {}/status did not answer with Apprise API health information (HTTP {status}): check that server_url points at apprise-api",
             settings.server
@@ -1648,7 +1647,11 @@ fn probe_tags(settings: &Settings) -> Vec<String> {
     let Ok(response) = http::request::<Vec<u8>>(&request, None) else {
         return Vec::new();
     };
-    tag_warnings(response.status_code(), &response.body(), &settings.tags)
+    tag_warnings(
+        response.status_code(),
+        response.body_bytes(),
+        &settings.tags,
+    )
 }
 
 fn tag_warnings(status: u16, body: &[u8], tags: &[String]) -> Vec<String> {
@@ -1660,7 +1663,7 @@ fn tag_warnings(status: u16, body: &[u8], tags: &[String]) -> Vec<String> {
     if status != 200 {
         return Vec::new();
     }
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return Vec::new();
     };
     let Some(known) = map.get("tags").and_then(Value::as_array) else {
@@ -2780,6 +2783,27 @@ mod tests {
                 .options
                 .iter()
                 .any(|option| option.value == NOTIFICATION_TYPE_AUTO)
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&build_payload(
+                &req,
+                &stateful_settings(),
+                &mut Vec::new()
+            ))
+            .unwrap(),
+            r#"{"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","body":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","type":"info","format":"text"}"#
         );
     }
 }

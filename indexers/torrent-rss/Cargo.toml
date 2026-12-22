@@ -1,6 +1,6 @@
 [package]
 name = "torrent-rss-indexer"
-version = "2.3.2"
+version = "2.3.3"
 edition = "2024"
 autolib = false
 license = "GPL-3.0-only"
@@ -21,7 +21,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 base64 = "0.23"
-scryer-plugin-pdk = "0.8.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
 quick-xml = "0.42"
 scryer-plugin-sdk = "3.18.0"
 serde = { version = "1", features = ["derive"] }

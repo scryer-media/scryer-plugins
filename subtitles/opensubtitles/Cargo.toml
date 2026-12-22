@@ -1,6 +1,6 @@
 [package]
 name = "opensubtitles-subtitle-provider"
-version = "1.1.3"
+version = "1.1.4"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "OpenSubtitles subtitle provider with provider-managed auth, search, and download"
@@ -26,13 +26,14 @@ crate-type = ["cdylib"]
 base64 = "0.23"
 # Needs no host archive extraction: OpenSubtitles hands
 # back a plain `srt` document, so nothing here opens a container.
-scryer-plugin-pdk = "0.8.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
 scryer-plugin-sdk = "3.18.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wit-bindgen = { version = "0.61", features = ["async"] }
 
 [dev-dependencies]
+scryer-plugin-measure = { path = "../../pdk/scryer-plugin-measure" }
 # The whole host-conformance suite: it links wasmtime and drives the release
 # artifact. Dev-dependency only — see the crate's own manifest for why.
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [

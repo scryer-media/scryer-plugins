@@ -41,6 +41,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, current_sdk_constraint,
@@ -1543,7 +1544,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     );
 
     let url = with_wait_parameter(&webhook_url);
-    let body = match serde_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -1564,7 +1565,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             warnings,
         ),
         // A refused egress, DNS, connection or TLS failure, or a timeout: the
@@ -1605,7 +1606,7 @@ fn classify_response(
     body: &[u8],
     warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let detail = discord_detail(body);
+    let detail = discord_detail(headers, body);
     match status {
         200..=299 => {
             let mut response = ok_response();
@@ -1634,7 +1635,7 @@ fn classify_response(
 }
 
 fn delivery_id(body: &[u8]) -> Option<String> {
-    serde_json::from_slice::<Value>(body)
+    scryer_plugin_pdk::json::from_slice::<Value>(body)
         .ok()?
         .get("id")?
         .as_str()
@@ -1644,7 +1645,7 @@ fn delivery_id(body: &[u8]) -> Option<String> {
 /// Discord's 429 body carries `retry_after` in **seconds** (a float); the
 /// `Retry-After` and `X-RateLimit-Reset-After` headers say the same thing.
 fn retry_after_seconds(headers: &BTreeMap<String, String>, body: &[u8]) -> Option<i64> {
-    let from_body = serde_json::from_slice::<Value>(body)
+    let from_body = scryer_plugin_pdk::json::from_slice::<Value>(body)
         .ok()
         .and_then(|value| value.get("retry_after").and_then(Value::as_f64));
     let seconds = from_body
@@ -1667,10 +1668,8 @@ fn header<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option<&'a s
 
 /// Discord's JSON error shape is `{ "message": …, "code": … }`
 /// (docs.discord.com, "Opcodes and Status Codes").
-fn discord_detail(body: &[u8]) -> String {
-    let text = String::from_utf8_lossy(body);
-    let text = text.trim();
-    if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text) {
+fn discord_detail(headers: &BTreeMap<String, String>, body: &[u8]) -> String {
+    if let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) {
         let message = map
             .get("message")
             .and_then(Value::as_str)
@@ -1683,11 +1682,7 @@ fn discord_detail(body: &[u8]) -> String {
             };
         }
     }
-    if text.is_empty() {
-        "no response body".to_string()
-    } else {
-        clamp(text, 500).0
-    }
+    describe_body(content_type(headers), body.len())
 }
 
 fn plugin_error(
@@ -2738,14 +2733,17 @@ mod tests {
     }
 
     #[test]
-    fn a_5xx_is_upstream_unavailable_with_the_body_in_debug_only() {
+    fn a_5xx_is_upstream_unavailable_and_its_body_is_only_described() {
         let result = classify_response(503, &BTreeMap::new(), b"upstream exploded", Vec::new());
         let PluginResult::Err(error) = result else {
             panic!("a 5xx must be a typed error");
         };
         assert_eq!(error.code, PluginErrorCode::UpstreamUnavailable);
         assert!(!error.public_message.contains("upstream exploded"));
-        assert!(error.debug_message.unwrap().contains("upstream exploded"));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HTTP 503: no content type, 17 bytes")
+        );
     }
 
     #[test]
@@ -2796,5 +2794,21 @@ mod tests {
                 "{event_type:?} produced an empty payload"
             );
         }
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::HealthIssue);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&render(&req).0).unwrap(),
+            r#"{"embeds":[{"author":{"name":"Scryer"},"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","description":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","color":16753920}]}"#
+        );
     }
 }

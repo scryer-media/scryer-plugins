@@ -1,5 +1,6 @@
 use notify_common::*;
 use scryer_plugin_pdk::error::structured_plugin_error;
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
@@ -308,16 +309,21 @@ fn servers() -> Result<serde_json::Value, Error> {
     let response = http::request::<Vec<u8>>(&request, None)?;
     let status = response.status_code();
     if !(200..300).contains(&status) {
-        let body = String::from_utf8_lossy(&response.body()).to_string();
+        let described = describe_answer(
+            status,
+            content_type(response.headers()),
+            response.body_len(),
+        );
         return Err(structured_plugin_error(http_failure(
             status,
             retry_after_header(response.headers()),
             Credential::ApiKey,
-            format!("Plex server discovery failed: HTTP {status}: {body}"),
+            format!("Plex server discovery failed: {described}"),
         )));
     }
 
-    let resources: serde_json::Value = serde_json::from_slice(&response.body()).or_plugin_error(
+    let resources: serde_json::Value = scryer_plugin_pdk::json::from_slice(response.body_bytes())
+        .or_plugin_error(
         codes::INVALID_RESPONSE,
         "plex.tv answered the server discovery with something unreadable",
     )?;
@@ -351,8 +357,12 @@ fn plex_auth_token(pin_id: i64) -> Result<String, Error> {
     let response = http::request::<Vec<u8>>(&request, None)?;
     let status = response.status_code();
     if !(200..300).contains(&status) {
-        let body = String::from_utf8_lossy(&response.body()).to_string();
-        let debug = format!("Plex pin lookup failed: HTTP {status}: {body}");
+        let described = describe_answer(
+            status,
+            content_type(response.headers()),
+            response.body_len(),
+        );
+        let debug = format!("Plex pin lookup failed: {described}");
         // plex.tv answers 404 for a sign-in PIN it no longer knows.
         let error = if status == 404 {
             scryer_plugin_pdk::plugin_error(
@@ -372,10 +382,11 @@ fn plex_auth_token(pin_id: i64) -> Result<String, Error> {
         return Err(structured_plugin_error(error));
     }
 
-    let value: serde_json::Value = serde_json::from_slice(&response.body()).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "plex.tv answered the sign-in lookup with something unreadable",
-    )?;
+    let value: serde_json::Value = scryer_plugin_pdk::json::from_slice(response.body_bytes())
+        .or_plugin_error(
+            codes::INVALID_RESPONSE,
+            "plex.tv answered the sign-in lookup with something unreadable",
+        )?;
     Ok(string_member(&value, &["authToken", "auth_token"]).unwrap_or_default())
 }
 
@@ -423,18 +434,19 @@ fn refresh_section(section_id: &str, path: Option<&str>) -> Result<(), Box<Refre
             if (200..300).contains(&status) {
                 return Ok(());
             }
-            let body_text = String::from_utf8_lossy(&response.body()).to_string();
+            let described = describe_answer(
+                status,
+                content_type(response.headers()),
+                response.body_len(),
+            );
             Err(Box::new(RefreshFailure {
                 error: http_failure(
                     status,
                     retry_after_header(response.headers()),
                     plex_credential(),
-                    format!("Plex library refresh failed: HTTP {status}: {body_text}"),
+                    format!("Plex library refresh failed: {described}"),
                 ),
-                response: error_response(
-                    format!("HTTP {}: {}", status, body_text),
-                    Some(format!("http_{status}")),
-                ),
+                response: error_response(described, Some(format!("http_{status}"))),
             }))
         }
         Err(error) => Err(Box::new(RefreshFailure {
@@ -514,7 +526,8 @@ fn supports_partial_refresh() -> bool {
     if !(200..300).contains(&response.status_code()) {
         return false;
     }
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&response.body()) else {
+    let Ok(value) = scryer_plugin_pdk::json::from_slice::<serde_json::Value>(response.body_bytes())
+    else {
         return false;
     };
     value
@@ -604,19 +617,24 @@ fn plex_sections(section_types: &[&str]) -> Result<Vec<PlexSection>, Error> {
     let response = http::request::<Vec<u8>>(&request, None)?;
     let status = response.status_code();
     if !(200..300).contains(&status) {
-        let body = String::from_utf8_lossy(&response.body()).to_string();
+        let described = describe_answer(
+            status,
+            content_type(response.headers()),
+            response.body_len(),
+        );
         return Err(structured_plugin_error(http_failure(
             status,
             retry_after_header(response.headers()),
             plex_credential(),
-            format!("Plex library section lookup failed: HTTP {status}: {body}"),
+            format!("Plex library section lookup failed: {described}"),
         )));
     }
 
-    let value: serde_json::Value = serde_json::from_slice(&response.body()).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "Plex answered the library section lookup with something unreadable",
-    )?;
+    let value: serde_json::Value = scryer_plugin_pdk::json::from_slice(response.body_bytes())
+        .or_plugin_error(
+            codes::INVALID_RESPONSE,
+            "Plex answered the library section lookup with something unreadable",
+        )?;
     Ok(parse_plex_sections(&value, section_types))
 }
 

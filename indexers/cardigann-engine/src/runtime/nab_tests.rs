@@ -183,11 +183,11 @@ fn unsupported_mode_or_selector_never_becomes_an_unfiltered_tracker_query() {
         vec![("artist", "wrong operation")],
     ] {
         let def = parse_definition(DEFINITION).unwrap();
-        let Step::Complete { output } = begin_search(def, request(Op::Book, &selectors)).unwrap()
+        let Step::SearchComplete { response } =
+            begin_search(def, request(Op::Book, &selectors)).unwrap()
         else {
             panic!("unsupported selector issued HTTP")
         };
-        let response: PluginSearchResponse = serde_json::from_value(output).unwrap();
         assert!(response.results.is_empty());
     }
     let mut def = parse_definition(DEFINITION).unwrap();
@@ -197,13 +197,13 @@ fn unsupported_mode_or_selector_never_becomes_an_unfiltered_tracker_query() {
         .remove(serde_yaml::Value::String("book-search".into()));
     assert!(matches!(
         begin_search(def, request(Op::Book, &[("author", "Author")])).unwrap(),
-        Step::Complete { .. }
+        Step::SearchComplete { .. }
     ));
     let mut def = parse_definition(DEFINITION).unwrap();
     def.caps["modes"]["book-search"] = serde_yaml::from_str("[q]").unwrap();
     assert!(matches!(
         begin_search(def, request(Op::Book, &[("author", "Author")])).unwrap(),
-        Step::Complete { .. }
+        Step::SearchComplete { .. }
     ));
 }
 
@@ -240,15 +240,14 @@ fn exact_search_keeps_all_configured_paths_and_host_buffer_pagination() {
         };
         assert_eq!(Url::parse(&request.url).unwrap().path(), path);
         assert_eq!(params(&request)["author"], "Author");
-        step = resume(&continuation, ResumeInput::Http(PluginHttpResponse {
+        step = resume(continuation, ResumeInput::Http(PluginHttpResponse {
             status: 200, headers: BTreeMap::new(), set_cookie_headers: vec![],
             body: format!("<div class=release><a href='magnet:?xt=urn:btih:0123456789012345678901234567890123456789'>{path}</a></div>").into_bytes(),
         })).unwrap();
     }
-    let Step::Complete { output } = step else {
+    let Step::SearchComplete { response } = step else {
         panic!("search chain did not finish")
     };
-    let response: PluginSearchResponse = serde_json::from_value(output).unwrap();
     assert_eq!(response.results.len(), 2);
     assert!(response.next_cursor.is_none());
 }

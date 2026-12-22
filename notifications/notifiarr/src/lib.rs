@@ -53,6 +53,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationRelease, PluginNotificationTargetResult,
@@ -2020,7 +2021,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         warnings.extend(probe_api_key(&settings.api_key));
     }
 
-    let body = match serde_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -2054,7 +2055,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             &settings,
             warnings,
         ),
@@ -2099,6 +2100,8 @@ struct NotifiarrBody {
     /// `details.response`, `details.help`, `message` or `error`, whichever the
     /// answer carried.
     detail: Option<String>,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl NotifiarrBody {
@@ -2111,26 +2114,26 @@ impl NotifiarrBody {
         }
     }
 
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         self.detail
             .clone()
-            .unwrap_or_else(|| format!("HTTP {status} with no message from Notifiarr"))
+            .unwrap_or_else(|| format!("no message from Notifiarr, {}", self.described))
     }
 }
 
 /// `{"result": "...", "details": {"response": ..., "help": ...}}`
 /// (`pkg/website` `Response`, and the wiki's `response.result === 'success'`).
 /// Older and proxied answers use `message`/`error`, so both are read.
-fn parse_notifiarr_body(body: &[u8]) -> NotifiarrBody {
-    let text = String::from_utf8_lossy(body);
-    let text = text.trim();
+fn parse_notifiarr_body(headers: &BTreeMap<String, String>, body: &[u8]) -> NotifiarrBody {
+    let described = describe_body(content_type(headers), body.len());
     let non_json = || NotifiarrBody {
         is_json: false,
         result: None,
-        detail: (!text.is_empty()).then(|| clamp(text, 500).0),
+        detail: None,
+        described: described.clone(),
     };
 
-    let Ok(value) = serde_json::from_str::<Value>(text) else {
+    let Ok(value) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return non_json();
     };
     if !value.is_object() {
@@ -2155,6 +2158,7 @@ fn parse_notifiarr_body(body: &[u8]) -> NotifiarrBody {
         is_json: true,
         result,
         detail,
+        described,
     }
 }
 
@@ -2167,8 +2171,7 @@ fn render_detail(value: &Value) -> String {
             .filter(|item| !item.is_empty())
             .collect::<Vec<_>>()
             .join("; "),
-        Value::Null => String::new(),
-        other => other.to_string(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => String::new(),
     }
 }
 
@@ -2179,8 +2182,8 @@ fn classify_response(
     settings: &Settings,
     warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_notifiarr_body(body);
-    let detail = answer.detail(status);
+    let answer = parse_notifiarr_body(headers, body);
+    let detail = answer.detail();
     let debug = format!("HTTP {status}: {detail}");
     let retry_after = retry_after_seconds(headers);
 
@@ -3448,26 +3451,64 @@ mod tests {
 
     #[test]
     fn notifiarr_bodies_are_parsed_from_every_documented_shape() {
-        assert!(parse_notifiarr_body(br#"{"result":"success"}"#).succeeded());
+        assert!(parse_notifiarr_body(&BTreeMap::new(), br#"{"result":"success"}"#).succeeded());
         assert_eq!(
-            parse_notifiarr_body(br#"{"result":"error","details":{"help":"try again"}}"#)
-                .detail(400),
+            parse_notifiarr_body(
+                &BTreeMap::new(),
+                br#"{"result":"error","details":{"help":"try again"}}"#
+            )
+            .detail(),
             "try again"
         );
         assert_eq!(
-            parse_notifiarr_body(br#"{"message":"bad request"}"#).detail(400),
+            parse_notifiarr_body(&BTreeMap::new(), br#"{"message":"bad request"}"#).detail(),
             "bad request"
         );
         assert_eq!(
-            parse_notifiarr_body(br#"{"result":"error","details":{"response":["a","b"]}}"#)
-                .detail(400),
+            parse_notifiarr_body(
+                &BTreeMap::new(),
+                br#"{"result":"error","details":{"response":["a","b"]}}"#
+            )
+            .detail(),
             "a; b"
         );
-        let html = parse_notifiarr_body(b"<html>nope</html>");
+        let html = parse_notifiarr_body(&BTreeMap::new(), b"<html>nope</html>");
         assert!(!html.is_json);
+        assert_eq!(
+            html.detail(),
+            "no message from Notifiarr, no content type, 17 bytes"
+        );
+        assert_eq!(
+            parse_notifiarr_body(
+                &BTreeMap::new(),
+                br#"{"details":{"response":{"token":"synthetic-secret"}}}"#
+            )
+            .detail(),
+            "no message from Notifiarr, no content type, 53 bytes"
+        );
         assert!(
             html.succeeded(),
             "a non-JSON body says nothing about the result"
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&passthrough(&req).0).unwrap(),
+            r#"{"notification":{"update":false,"name":"Scryer","event":"evt-1"},"discord":{"color":"FFC230","ids":{"channel":910000000000000001},"text":{"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","description":"Test\nCafé \"Quote\" \\ a/b <i>&\t\u0001\n😀","content":"Test message from Scryer posted at 2026-09-01T10:00:00Z","footer":"Scryer 0.19.8"}}}"#
+        );
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&sonarr(&req).0).unwrap(),
+            r#"{"eventType":"Test","instanceName":"Scryer"}"#
         );
     }
 }

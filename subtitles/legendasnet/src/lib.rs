@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
     HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var,
@@ -67,7 +68,6 @@ const DOWNLOAD_LIMIT_SECONDS: i64 = 3_600;
 const MAX_RATE_LIMIT_SECONDS: i64 = 86_400;
 const RESULTS_PER_PAGE: u32 = 25;
 const MAX_PATH_CHARS: usize = 300;
-const MAX_DEBUG_BODY_CHARS: usize = 240;
 
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
     match command {
@@ -187,6 +187,7 @@ enum Failure {
     UnexpectedStatus { status: u16, detail: String },
     InvalidResponse { detail: String },
     InvalidReference,
+    Unencodable { detail: String },
 }
 
 impl Failure {
@@ -259,6 +260,12 @@ impl Failure {
                 "The Legendas.net subtitle reference is not valid.",
             )
             .build(),
+            Self::Unencodable { detail } => plugin_error(
+                PluginErrorCode::Permanent,
+                "The Legendas.net request could not be encoded.",
+            )
+            .debug(detail)
+            .build(),
         }
     }
 
@@ -275,7 +282,8 @@ impl Failure {
             Self::NotFound { .. }
             | Self::UnexpectedStatus { .. }
             | Self::InvalidResponse { .. }
-            | Self::InvalidReference => SubtitleValidateConfigStatus::Unsupported,
+            | Self::InvalidReference
+            | Self::Unencodable { .. } => SubtitleValidateConfigStatus::Unsupported,
         }
     }
 
@@ -320,6 +328,13 @@ struct Session {
     token: String,
 }
 
+fn login_body(credentials: &Credentials) -> serde_json::Value {
+    serde_json::json!({
+        "email": credentials.email,
+        "password": credentials.password,
+    })
+}
+
 async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure> {
     if !renew
         && let Ok(Some(saved)) = var::get::<Session>(TOKEN_STATE_KEY)
@@ -328,12 +343,11 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
     {
         return Ok(saved.token);
     }
-    let body = serde_json::json!({
-        "email": credentials.email,
-        "password": credentials.password,
-    })
-    .to_string()
-    .into_bytes();
+    let body = scryer_plugin_pdk::json::to_vec(&login_body(credentials)).map_err(|error| {
+        Failure::Unencodable {
+            detail: error.to_string(),
+        }
+    })?;
     let response = send(
         &format!("{API_BASE}/login"),
         "POST",
@@ -342,15 +356,19 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
         Limit::Search,
     )
     .await?;
-    let response_body = response.body();
+    let response_body = response.body_bytes();
     if matches!(response.status_code(), 401 | 403) {
         let _ = var::remove(TOKEN_STATE_KEY);
         return Err(Failure::AuthFailed);
     }
-    if let Some(failure) = http_failure(response.status_code(), &response_body) {
+    if let Some(failure) = http_failure(
+        response.status_code(),
+        content_type(response.headers()),
+        response_body,
+    ) {
         return Err(failure);
     }
-    let token = parse_login(&response_body)?;
+    let token = parse_login(response_body)?;
     let _ = var::set(
         TOKEN_STATE_KEY,
         Session {
@@ -367,9 +385,10 @@ fn parse_login(body: &[u8]) -> Result<String, Failure> {
         #[serde(default)]
         access_token: Option<String>,
     }
-    let dto: LoginDto = serde_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
-        detail: error.to_string(),
-    })?;
+    let dto: LoginDto =
+        scryer_plugin_pdk::json::from_slice(body).map_err(|error| Failure::InvalidResponse {
+            detail: error.to_string(),
+        })?;
     dto.access_token
         .map(|token| token.trim().to_string())
         .filter(|token| !token.is_empty())
@@ -483,15 +502,19 @@ async fn search(
         return Ok(Vec::new());
     };
     let response = authorized_get(&credentials, &url, Limit::Search).await?;
-    let body = response.body();
+    let body = response.body_bytes();
     if response.status_code() == 404 {
         return Ok(Vec::new());
     }
-    if let Some(failure) = http_failure(response.status_code(), &body) {
+    if let Some(failure) = http_failure(
+        response.status_code(),
+        content_type(response.headers()),
+        body,
+    ) {
         return Err(failure);
     }
     let dto: SearchDto =
-        serde_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
+        scryer_plugin_pdk::json::from_slice(body).map_err(|error| Failure::InvalidResponse {
             detail: error.to_string(),
         })?;
     Ok(to_candidates(
@@ -671,8 +694,12 @@ async fn download(
         Limit::Download,
     )
     .await?;
-    let body = response.body();
-    if let Some(failure) = http_failure(response.status_code(), &body) {
+    let body = response.body_bytes();
+    if let Some(failure) = http_failure(
+        response.status_code(),
+        content_type(response.headers()),
+        body,
+    ) {
         return Err(failure);
     }
     if body.is_empty() {
@@ -695,10 +722,10 @@ async fn download(
         .header("content-disposition")
         .and_then(content_disposition_filename)
         .or_else(|| path_filename(reference));
-    let format = file_format(&body, filename.as_deref());
+    let format = file_format(body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("legendasnet.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(&body),
+        content_base64: BASE64.encode(body),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -824,8 +851,8 @@ async fn pace() -> Result<(), Failure> {
         .map_err(deferred)
 }
 
-fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
-    let detail = || debug_text(body);
+fn http_failure(status: u16, media_type: Option<&str>, body: &[u8]) -> Option<Failure> {
+    let detail = || describe_body(media_type, body.len());
     match status {
         200..=299 => None,
         401 | 403 => Some(Failure::AuthFailed),
@@ -842,14 +869,6 @@ fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
             detail: detail(),
         }),
     }
-}
-
-fn debug_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body)
-        .trim()
-        .chars()
-        .take(MAX_DEBUG_BODY_CHARS)
-        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1091,5 +1110,30 @@ mod tests {
         assert_eq!(file_format(b"PK\x03\x04", Some("x.srt")), "zip");
         assert_eq!(file_format(b"1\n00:00", Some("x.ass")), "ass");
         assert_eq!(file_format(b"1\n00:00", None), "srt");
+    }
+
+    #[test]
+    fn a_refused_answer_is_described_and_not_quoted() {
+        assert_eq!(
+            http_failure(502, Some("text/html"), b"<html>synthetic page</html>"),
+            Some(Failure::Upstream {
+                status: 502,
+                detail: "content type text/html, 27 bytes".to_string()
+            })
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let credentials = Credentials {
+            email: "user@example.invalid".to_string(),
+            password: TEXT.to_string(),
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&login_body(&credentials)).unwrap(),
+            r#"{"email":"user@example.invalid","password":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"}"#
+        );
     }
 }

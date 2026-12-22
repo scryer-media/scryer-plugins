@@ -46,6 +46,8 @@ use list_provider_common::ids::{
     Ids, build_item, dedupe_and_rank, json_id, json_text, kind_str, year_from_date,
 };
 use list_provider_common::page::{numeric_cursor, single_page};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
 use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
 use scryer_plugin_sdk::{
@@ -960,9 +962,17 @@ impl<H: ListHttp> Client<'_, H> {
 
 /// TMDb's own `status_code`, carried in an error body.
 fn tmdb_status_code(response: &PluginHttpResponse) -> Option<i64> {
-    serde_json::from_slice::<Value>(&response.body)
-        .ok()
-        .and_then(|body| body.get("status_code").and_then(Value::as_i64))
+    scryer_plugin_pdk::json::loose_object! {
+        struct Refusal<'a> {
+            status_code: Loose<'a> = "status_code",
+        }
+    }
+    scryer_plugin_pdk::json::from_slice::<ObjectOr<Refusal<'_>>>(&response.body)
+        .ok()?
+        .into_object()?
+        .status_code?
+        .as_number()?
+        .as_i64()
 }
 
 /// A 401 on a member's call means TMDb no longer accepts the linked account,

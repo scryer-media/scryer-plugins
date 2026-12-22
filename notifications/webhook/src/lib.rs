@@ -299,7 +299,7 @@ fn send_notification(
             req.summary_message
         )
     } else {
-        serde_json::to_string(&to_webhook_json(req)).map_err(|error| {
+        scryer_plugin_pdk::json::to_string(&to_webhook_json(req)).map_err(|error| {
             plugin_error(
                 PluginErrorCode::InvalidConfig,
                 "the webhook payload could not be built",
@@ -330,7 +330,7 @@ fn send_notification(
                 };
                 Ok(resp)
             } else {
-                let body_text = String::from_utf8_lossy(&res.body()).to_string();
+                let body_text = String::from_utf8_lossy(res.body_bytes()).into_owned();
                 Err(http_failure(status, res.header("Retry-After"), &body_text))
             }
         }
@@ -467,6 +467,10 @@ mod tests {
         assert_eq!(parsed["title_move"]["source_path"], "/media/a/Cinder Line");
     }
 
+    /// Receivers may read the body as text, so its start is fixed as well.
+    const WEBHOOK_BODY_START: &str =
+        r#"{"schema_version":1,"event_type":"test","event_id":"evt-1""#;
+
     #[test]
     fn webhook_payload_serialization() {
         let payload = PluginNotificationRequest {
@@ -514,11 +518,31 @@ mod tests {
             media_request: None,
             title_move: None,
         };
-        let json = serde_json::to_string(&payload).unwrap();
+        let json = scryer_plugin_pdk::json::to_string(&to_webhook_json(&payload)).unwrap();
+        assert!(json.starts_with(WEBHOOK_BODY_START), "{json}");
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed["schema_version"], 1);
         assert_eq!(parsed["event_type"], "test");
         assert_eq!(parsed["title"]["name"], "Cinder Line");
         assert!(parsed.get("provider_extra").is_none());
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req: PluginNotificationRequest = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "event_type": "test",
+            "is_test": true,
+            "summary_title": TEXT,
+            "summary_message": TEXT,
+            "app": { "name": "Scryer", "version": "test" }
+        }))
+        .unwrap();
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&to_webhook_json(&req)).unwrap(),
+            r#"{"schema_version":1,"event_type":"test","is_test":true,"summary_title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","summary_message":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","app":{"name":"Scryer","version":"test"}}"#
+        );
     }
 }

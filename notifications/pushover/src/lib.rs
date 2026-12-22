@@ -79,6 +79,7 @@ use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
 use flate2::{Compression, write::GzEncoder};
 use hmac::{Hmac, KeyInit, Mac};
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     current_sdk_constraint,
@@ -1597,7 +1598,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             warnings,
         ),
         // The send is one request, so a request that got no answer at all is
@@ -1618,18 +1619,16 @@ struct PushoverBody {
     /// The per-parameter keys Pushover adds alongside `errors`, e.g.
     /// `{"user":"invalid"}` or `{"token":"invalid"}`.
     invalid_parameters: Vec<String>,
-    raw: Option<String>,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl PushoverBody {
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         if !self.errors.is_empty() {
             return self.errors.join("; ");
         }
-        match self.raw.as_deref().map(str::trim) {
-            Some(raw) if !raw.is_empty() => ellipsize(raw, 300),
-            _ => format!("HTTP {status}"),
-        }
+        self.described.clone()
     }
 
     fn parameter_is_invalid(&self, name: &str) -> bool {
@@ -1645,11 +1644,11 @@ impl PushoverBody {
     }
 }
 
-fn parse_pushover_body(body: &[u8]) -> PushoverBody {
-    let text = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+fn parse_pushover_body(headers: &BTreeMap<String, String>, body: &[u8]) -> PushoverBody {
+    let described = describe_body(content_type(headers), body.len());
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return PushoverBody {
-            raw: Some(text),
+            described,
             ..PushoverBody::default()
         };
     };
@@ -1688,7 +1687,7 @@ fn parse_pushover_body(body: &[u8]) -> PushoverBody {
             .map(str::to_string),
         errors,
         invalid_parameters,
-        raw: Some(text),
+        described,
     }
 }
 
@@ -1702,8 +1701,8 @@ fn classify_response(
     body: &[u8],
     mut warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_pushover_body(body);
-    let detail = answer.detail(status);
+    let answer = parse_pushover_body(headers, body);
+    let detail = answer.detail();
 
     if (200..300).contains(&status) && answer.status != Some(0) {
         let mut response = ok_response();
@@ -2857,7 +2856,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unattributed_4xx_keeps_pushovers_own_words_in_the_debug_detail() {
+    fn an_unattributed_4xx_keeps_only_pushovers_own_errors_in_the_debug_detail() {
         let PluginResult::Err(error) = classify(403, &[], "you are blocked") else {
             panic!("a 4xx is permanent");
         };
@@ -2866,6 +2865,15 @@ mod tests {
             !error.public_message.contains("you are blocked"),
             "{error:?}"
         );
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HTTP 403: no content type, 15 bytes")
+        );
+
+        let PluginResult::Err(error) = classify(403, &[], r#"{"errors":["you are blocked"]}"#)
+        else {
+            panic!("a 4xx is permanent");
+        };
         assert_eq!(
             error.debug_message.as_deref(),
             Some("HTTP 403: you are blocked")

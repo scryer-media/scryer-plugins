@@ -713,7 +713,7 @@ fn is_api_error_body(body: &[u8]) -> bool {
         error: String,
     }
     body.len() <= MAX_API_ERROR_BODY_BYTES
-        && serde_json::from_slice::<ApiErrorBody>(body)
+        && scryer_plugin_pdk::json::from_slice::<ApiErrorBody>(body)
             .is_ok_and(|body| !body.error.trim().is_empty())
 }
 
@@ -765,7 +765,7 @@ fn incomplete_search_error(
 
 fn parse_api_response(body: &str) -> Result<AniNzbApiResponse, Error> {
     validate_api_response_size(body.len())?;
-    serde_json::from_str(body).or_plugin_error(
+    scryer_plugin_pdk::json::from_str(body).or_plugin_error(
         codes::INVALID_RESPONSE,
         "AniNZB returned a response that could not be read",
     )

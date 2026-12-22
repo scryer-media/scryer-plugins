@@ -28,11 +28,15 @@
 //!   files directly with `ApiUser`/`ApiKey` headers as Prowlarr's
 //!   `PassThePopcorn.GetDownloadRequest` does.
 
+use scryer_plugin_pdk::json::{JsonError, content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
 use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::loose_object;
+use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_pdk::*;
-use scryer_plugin_sdk::command::{PluginActionRequest, PluginActionResponse};
+use scryer_plugin_sdk::command::PluginActionRequest;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldRole, ConfigFieldType, IndexerCapabilities as Capabilities,
@@ -46,7 +50,7 @@ use scryer_plugin_sdk::{
     SDK_VERSION, derive_indexer_flags, torrent_result,
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 const DEFAULT_BASE_URL: &str = "https://passthepopcorn.me";
 /// Prowlarr `PassThePopcorn.PageSize => 50`.
@@ -360,11 +364,12 @@ struct GrabPayload {
 }
 
 impl GrabPayload {
-    fn from_value(value: Value) -> Result<Self, serde_json::Error> {
+    /// From the payload the SDK already decoded.
+    fn read(value: Value) -> Result<Self, JsonError> {
         if let Value::String(download_url) = value {
             return Ok(Self { download_url });
         }
-        serde_json::from_value(value)
+        Self::deserialize(value).map_err(JsonError::from)
     }
 }
 
@@ -400,7 +405,7 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
     Ok(SearchResponse::default())
 }
 
-async fn handle_action(req: PluginActionRequest) -> FnResult<PluginActionResponse> {
+async fn handle_action(req: PluginActionRequest) -> FnResult<component::GrabReply> {
     let action = req.action.trim();
     if action != "grab" {
         return Err(component::structured_plugin_error(
@@ -408,7 +413,7 @@ async fn handle_action(req: PluginActionRequest) -> FnResult<PluginActionRespons
         ));
     }
 
-    let payload = GrabPayload::from_value(req.payload).map_err(|error| {
+    let payload = GrabPayload::read(req.payload).map_err(|error| {
         typed_error(
             PluginErrorCode::Permanent,
             "PassThePopcorn grab action received an invalid payload".to_string(),
@@ -420,14 +425,15 @@ async fn handle_action(req: PluginActionRequest) -> FnResult<PluginActionRespons
 
     let config = PassThePopcornConfig::from_host()?;
     let grab = download_torrent_bytes(&config, &payload.download_url).await?;
-    let payload = json!({
-        "url": grab.resolved_url,
-        "body": grab.bytes,
-        "file_name": grab.filename,
-        "content_type": TORRENT_MIME_TYPE,
-    });
-
-    Ok(PluginActionResponse { payload })
+    Ok(component::GrabReply {
+        url: grab.resolved_url,
+        body: grab.bytes,
+        file: Some(component::GrabFile {
+            file_name: grab.filename,
+            content_type: TORRENT_MIME_TYPE.to_string(),
+        }),
+        ..component::GrabReply::default()
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -1185,16 +1191,17 @@ fn classify_download_response(
     }
 
     if body.first() != Some(&b'd') || !body.ends_with(b"e") {
-        let excerpt = body_excerpt(&body);
-        if looks_like_login_or_auth_failure(&excerpt) {
+        let text = opening_text(&body);
+        if looks_like_login_or_auth_failure(&text) {
             return Err(invalid_passkey_error(format!(
-                "PassThePopcorn rejected the download credentials: {excerpt}"
+                "PassThePopcorn rejected the download credentials ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         return Err(typed_error(
             PluginErrorCode::UpstreamUnavailable,
             "PassThePopcorn returned a non-torrent payload for the download request".to_string(),
-            excerpt,
+            describe_answer(status, content_type(headers), body.len()),
             None,
             None,
         ));
@@ -1230,10 +1237,11 @@ fn classify_response(
     })?;
 
     if !is_json_delivery(headers, text) {
-        let excerpt = body_excerpt(body);
-        if looks_like_login_or_auth_failure(&excerpt) {
+        let opening = opening_text(body);
+        if looks_like_login_or_auth_failure(&opening) {
             return Err(invalid_passkey_error(format!(
-                "PassThePopcorn rejected the configured ApiUser/ApiKey and served a login page: {excerpt}"
+                "PassThePopcorn rejected the configured ApiUser/ApiKey and served a login page ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         return Err(invalid_response_error(
@@ -1267,30 +1275,36 @@ fn classify_non_200_status(status: u16, headers: &BTreeMap<String, String>, body
             )
         }
         401 => invalid_passkey_error(format!(
-            "PassThePopcorn rejected the account credentials with HTTP 401: {}",
-            body_excerpt(body)
+            "PassThePopcorn rejected the account credentials ({})",
+            describe_answer(status, content_type(headers), body.len())
         )),
         // Prowlarr `PassThePopcornParser.ParseResponse` treats every 403 from PTP
         // as "query limit reached".
         403 => {
-            let excerpt = body_excerpt(body);
+            let text = opening_text(body);
             rate_limited_error(
                 retry_after_seconds(headers)
-                    .or_else(|| retry_minutes_from_body(&excerpt).map(|value| value * 60))
+                    .or_else(|| retry_minutes_from_body(&text).map(|value| value * 60))
                     .unwrap_or(RATE_LIMITED_FALLBACK_SECONDS),
-                format!("PassThePopcorn returned HTTP 403: {excerpt}"),
+                format!(
+                    "PassThePopcorn returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             )
         }
         404 => typed_error(
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND),
             "the PassThePopcorn API endpoint was not found".to_string(),
-            format!("PassThePopcorn returned HTTP 404: {}", body_excerpt(body)),
+            format!(
+                "PassThePopcorn returned {}",
+                describe_answer(status, content_type(headers), body.len())
+            ),
             None,
             None,
         ),
         429 => {
-            let excerpt = body_excerpt(body);
-            if excerpt
+            let text = opening_text(body);
+            if text
                 .to_ascii_lowercase()
                 .contains("we are not a tv indexer")
             {
@@ -1298,16 +1312,22 @@ fn classify_non_200_status(status: u16, headers: &BTreeMap<String, String>, body
                     PluginErrorCode::Permanent,
                     "PassThePopcorn rejected a TV search query ('We are not a TV indexer.')"
                         .to_string(),
-                    format!("PassThePopcorn returned HTTP 429: {excerpt}"),
+                    format!(
+                        "PassThePopcorn returned {}",
+                        describe_answer(status, content_type(headers), body.len())
+                    ),
                     None,
                     None,
                 );
             }
             rate_limited_error(
                 retry_after_seconds(headers)
-                    .or_else(|| retry_minutes_from_body(&excerpt).map(|value| value * 60))
+                    .or_else(|| retry_minutes_from_body(&text).map(|value| value * 60))
                     .unwrap_or(RATE_LIMITED_FALLBACK_SECONDS),
-                format!("PassThePopcorn returned HTTP 429: {excerpt}"),
+                format!(
+                    "PassThePopcorn returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             )
         }
         _ => deferred_error(
@@ -1315,8 +1335,8 @@ fn classify_non_200_status(status: u16, headers: &BTreeMap<String, String>, body
             None,
             format!("PassThePopcorn returned HTTP {status}"),
             format!(
-                "PassThePopcorn returned HTTP {status}: {}",
-                body_excerpt(body)
+                "PassThePopcorn returned {}",
+                describe_answer(status, content_type(headers), body.len())
             ),
         ),
     }
@@ -1386,7 +1406,9 @@ fn header_value<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option
         .map(|(_, value)| value.as_str())
 }
 
-fn body_excerpt(body: &[u8]) -> String {
+/// The start of a body, only to decide what a refusal means. It is never
+/// repeated in an error.
+fn opening_text(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
     let trimmed = text.trim();
     if trimmed.chars().count() <= 400 {
@@ -1501,14 +1523,14 @@ fn parse_response_rows(
     config: &PassThePopcornConfig,
     body: &str,
 ) -> Result<(Vec<SearchResult>, usize), Error> {
-    let root: Value = serde_json::from_str(body).map_err(|err| {
+    let root: ObjectOr<PtpRoot<'_>> = scryer_plugin_pdk::json::from_str(body).map_err(|err| {
         invalid_response_error(
             IndexerSearchInvalidResponseKind::MalformedBody,
             format!("PassThePopcorn JSON parse failed: {err}"),
         )
     })?;
 
-    let Some(obj) = root.as_object() else {
+    let Some(mut obj) = root.into_object() else {
         return Err(invalid_response_error(
             IndexerSearchInvalidResponseKind::InvalidRoot,
             "PassThePopcorn response root is not a JSON object".to_string(),
@@ -1516,34 +1538,21 @@ fn parse_response_rows(
     };
 
     // Check for explicit error responses (`{"Result": "ERROR", "Message": "..."}`).
-    if let Some(result_status) = obj
-        .get("Result")
-        .or_else(|| obj.get("result"))
-        .and_then(as_string)
+    if let Some(result_status) = first_present([&obj.result, &obj.result_lower]).and_then(as_string)
         && result_status.eq_ignore_ascii_case("error")
     {
         let message = obj
-            .get("Message")
-            .or_else(|| obj.get("message"))
-            .or_else(|| obj.get("Error"))
-            .or_else(|| obj.get("error"))
-            .and_then(as_string)
+            .message()
             .unwrap_or_else(|| "PassThePopcorn API returned Result=ERROR".to_string());
         return Err(classify_api_error(&message));
     }
 
-    let Some(movies) = obj
-        .get("Movies")
-        .or_else(|| obj.get("movies"))
-        .and_then(Value::as_array)
-    else {
-        if let Some(message) = obj
-            .get("Message")
-            .or_else(|| obj.get("message"))
-            .or_else(|| obj.get("Error"))
-            .or_else(|| obj.get("error"))
-            .and_then(as_string)
-        {
+    let movies = match (obj.movies.take(), obj.movies_lower.take()) {
+        (Some(movies), _) | (None, Some(movies)) => movies.into_array(),
+        (None, None) => None,
+    };
+    let Some(movies) = movies else {
+        if let Some(message) = obj.message() {
             return Err(classify_api_error(&message));
         }
         // Prowlarr returns no results when `Movies` is absent or null
@@ -1551,36 +1560,33 @@ fn parse_response_rows(
         return Ok((Vec::new(), 0));
     };
 
-    let auth_key = obj
-        .get("AuthKey")
-        .or_else(|| obj.get("auth_key"))
-        .and_then(as_string);
-    let pass_key = obj
-        .get("PassKey")
-        .or_else(|| obj.get("pass_key"))
-        .and_then(as_string);
+    let auth_key = first_present([&obj.auth_key, &obj.auth_key_lower]).and_then(as_string);
+    let pass_key = first_present([&obj.pass_key, &obj.pass_key_lower]).and_then(as_string);
 
     let mut raw_rows = 0usize;
     let mut results = Vec::new();
 
     for movie in movies {
-        let Some(movie_obj) = movie.as_object() else {
+        let Some(mut movie) = movie.into_object() else {
             continue;
         };
-        let Some(torrents) = movie_obj
-            .get("Torrents")
-            .or_else(|| movie_obj.get("torrents"))
-            .and_then(Value::as_array)
-        else {
+        let torrents = match (movie.torrents.take(), movie.torrents_lower.take()) {
+            (Some(torrents), _) | (None, Some(torrents)) => torrents.into_array(),
+            (None, None) => None,
+        };
+        let Some(torrents) = torrents else {
             continue;
         };
 
         for torrent in torrents {
             raw_rows += 1;
+            let Some(torrent) = torrent.into_object() else {
+                continue;
+            };
             if let Some(result) = parse_row(
                 config,
-                movie_obj,
-                torrent,
+                &movie,
+                &torrent,
                 auth_key.as_deref(),
                 pass_key.as_deref(),
             ) {
@@ -1627,22 +1633,22 @@ fn classify_api_error(message: &str) -> Error {
 
 fn parse_row(
     config: &PassThePopcornConfig,
-    movie: &serde_json::Map<String, Value>,
-    row: &Value,
+    movie: &PtpMovie<'_>,
+    row: &PtpTorrent<'_>,
     auth_key: Option<&str>,
     pass_key: Option<&str>,
 ) -> Option<SearchResult> {
-    let golden_popcorn = field_bool(row, "GoldenPopcorn")
-        .or_else(|| field_bool(row, "golden_popcorn"))
+    let golden_popcorn = field_bool(&row.golden_popcorn)
+        .or_else(|| field_bool(&row.golden_popcorn_lower))
         .unwrap_or(false);
-    let checked = field_bool(row, "Checked")
-        .or_else(|| field_bool(row, "checked"))
+    let checked = field_bool(&row.checked)
+        .or_else(|| field_bool(&row.checked_lower))
         .unwrap_or(false);
-    let scene = field_bool(row, "Scene")
-        .or_else(|| field_bool(row, "scene"))
+    let scene = field_bool(&row.scene)
+        .or_else(|| field_bool(&row.scene_lower))
         .unwrap_or(false);
     let freeleech_type =
-        field_str(row, "FreeleechType").or_else(|| field_str(row, "freeleech_type"));
+        field_str(&row.freeleech_type).or_else(|| field_str(&row.freeleech_type_lower));
 
     let (download_factor, upload_factor) = volume_factors(freeleech_type.as_deref());
 
@@ -1656,21 +1662,20 @@ fn parse_row(
         return None;
     }
 
-    let id_num = field_i64(row, "Id").or_else(|| field_i64(row, "id"))?;
+    let id_num = field_i64(&row.id).or_else(|| field_i64(&row.id_lower))?;
     if id_num <= 0 {
         return None;
     }
     let id = id_num.to_string();
 
-    let release_name = field_str(row, "ReleaseName").or_else(|| field_str(row, "release_name"))?;
+    let release_name =
+        field_str(&row.release_name).or_else(|| field_str(&row.release_name_lower))?;
     let title = release_name.trim().to_string();
     if title.is_empty() {
         return None;
     }
 
-    let group_id_num = movie
-        .get("GroupId")
-        .or_else(|| movie.get("group_id"))
+    let group_id_num = first_present([&movie.group_id, &movie.group_id_lower])
         .and_then(as_i64)
         .filter(|gid| *gid > 0);
     let group_id_str = group_id_num.map(|gid| gid.to_string());
@@ -1678,17 +1683,17 @@ fn parse_row(
     let details = info_url(config, group_id_str.as_deref(), &id);
     let dl_url = download_url(config, &id, auth_key, pass_key);
 
-    let upload_time = field_str(row, "UploadTime").or_else(|| field_str(row, "upload_time"));
+    let upload_time = field_str(&row.upload_time).or_else(|| field_str(&row.upload_time_lower));
     let published_at = upload_time.as_deref().and_then(normalize_published_at);
 
-    let size_bytes = field_i64(row, "Size")
-        .or_else(|| field_i64(row, "size"))
+    let size_bytes = field_i64(&row.size)
+        .or_else(|| field_i64(&row.size_lower))
         .filter(|n| *n >= 0);
-    let seeders = field_i64(row, "Seeders")
-        .or_else(|| field_i64(row, "seeders"))
+    let seeders = field_i64(&row.seeders)
+        .or_else(|| field_i64(&row.seeders_lower))
         .map(|n| n.max(0));
-    let leechers = field_i64(row, "Leechers")
-        .or_else(|| field_i64(row, "leechers"))
+    let leechers = field_i64(&row.leechers)
+        .or_else(|| field_i64(&row.leechers_lower))
         .map(|n| n.max(0));
     // Prowlarr `TorrentInfo.Peers = Leechers + Seeders`.
     let peers = match (seeders, leechers) {
@@ -1697,12 +1702,12 @@ fn parse_row(
         (None, Some(l)) => Some(l),
         (None, None) => None,
     };
-    let grabs = field_i64(row, "Snatched")
-        .or_else(|| field_i64(row, "snatched"))
+    let grabs = field_i64(&row.snatched)
+        .or_else(|| field_i64(&row.snatched_lower))
         .map(|n| n.max(0));
 
-    let info_hash_v1 = field_str(row, "InfoHash")
-        .or_else(|| field_str(row, "info_hash"))
+    let info_hash_v1 = field_str(&row.info_hash)
+        .or_else(|| field_str(&row.info_hash_lower))
         .and_then(|hash| normalize_info_hash(&hash));
 
     let is_freeleech = download_factor.abs() < f64::EPSILON && upload_factor > f64::EPSILON;
@@ -1729,31 +1734,29 @@ fn parse_row(
     );
 
     let mut external_ids = HashMap::new();
-    if let Some(imdb_raw) = movie
-        .get("ImdbId")
-        .or_else(|| movie.get("imdb_id"))
-        .and_then(as_string)
+    if let Some(imdb_raw) =
+        first_present([&movie.imdb_id, &movie.imdb_id_lower]).and_then(as_string)
         && let Some(full_imdb) = normalize_full_imdb_id(&imdb_raw)
     {
         external_ids.insert("imdb_id".to_string(), full_imdb);
     }
 
-    let quality = field_str(row, "Quality").or_else(|| field_str(row, "quality"));
-    let source = field_str(row, "Source").or_else(|| field_str(row, "source"));
-    let container = field_str(row, "Container").or_else(|| field_str(row, "container"));
-    let codec = field_str(row, "Codec").or_else(|| field_str(row, "codec"));
-    let resolution = field_str(row, "Resolution").or_else(|| field_str(row, "resolution"));
-    let release_group = field_str(row, "ReleaseGroup").or_else(|| field_str(row, "release_group"));
+    let quality = field_str(&row.quality).or_else(|| field_str(&row.quality_lower));
+    let source = field_str(&row.source).or_else(|| field_str(&row.source_lower));
+    let container = field_str(&row.container).or_else(|| field_str(&row.container_lower));
+    let codec = field_str(&row.codec).or_else(|| field_str(&row.codec_lower));
+    let resolution = field_str(&row.resolution).or_else(|| field_str(&row.resolution_lower));
+    let release_group =
+        field_str(&row.release_group).or_else(|| field_str(&row.release_group_lower));
     let remaster_title =
-        field_str(row, "RemasterTitle").or_else(|| field_str(row, "remaster_title"));
-    let remaster_year = field_str(row, "RemasterYear").or_else(|| field_str(row, "remaster_year"));
+        field_str(&row.remaster_title).or_else(|| field_str(&row.remaster_title_lower));
+    let remaster_year =
+        field_str(&row.remaster_year).or_else(|| field_str(&row.remaster_year_lower));
 
     // Optional per-movie category ID when present on the movie group (`"1"`..`"6"`);
     // defaults to Movies (`2000`), matching Prowlarr's
     // `Categories = new List<IndexerCategory> { NewznabStandardCategory.Movies }`.
-    let category_id = movie
-        .get("CategoryId")
-        .or_else(|| movie.get("category_id"))
+    let category_id = first_present([&movie.category_id, &movie.category_id_lower])
         .and_then(as_i64)
         .filter(|cat| (1..=6).contains(cat));
     let mut provider_categories = vec!["2000".to_string()];
@@ -1788,16 +1791,11 @@ fn parse_row(
     if let Some(gid) = group_id_num {
         provider_extra.insert("group_id".to_string(), Value::from(gid));
     }
-    if let Some(movie_title) = movie
-        .get("Title")
-        .or_else(|| movie.get("title"))
-        .and_then(as_string)
+    if let Some(movie_title) = first_present([&movie.title, &movie.title_lower]).and_then(as_string)
     {
         provider_extra.insert("movie_title".to_string(), Value::String(movie_title));
     }
-    if let Some(movie_year) = movie
-        .get("Year")
-        .or_else(|| movie.get("year"))
+    if let Some(movie_year) = first_present([&movie.year, &movie.year_lower])
         .and_then(as_i64)
         .filter(|y| *y > 0)
     {
@@ -1895,54 +1893,157 @@ fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
 // Lenient scalar extraction (handles number-or-string JSON fields)
 // ---------------------------------------------------------------------------
 
-fn field_i64(row: &Value, key: &str) -> Option<i64> {
-    row.get(key).and_then(as_i64)
+loose_object! {
+    /// The answer's root object. PassThePopcorn spells members in Pascal case;
+    /// the snake-case spellings are read too.
+    struct PtpRoot<'a> {
+        result: Loose<'a> = "Result",
+        result_lower: Loose<'a> = "result",
+        message: Loose<'a> = "Message",
+        message_lower: Loose<'a> = "message",
+        error: Loose<'a> = "Error",
+        error_lower: Loose<'a> = "error",
+        movies: ArrayOr<ObjectOr<PtpMovie<'a>>> = "Movies",
+        movies_lower: ArrayOr<ObjectOr<PtpMovie<'a>>> = "movies",
+        auth_key: Loose<'a> = "AuthKey",
+        auth_key_lower: Loose<'a> = "auth_key",
+        pass_key: Loose<'a> = "PassKey",
+        pass_key_lower: Loose<'a> = "pass_key",
+    }
 }
 
-fn field_str(row: &Value, key: &str) -> Option<String> {
-    row.get(key).and_then(as_string)
+impl PtpRoot<'_> {
+    /// The first message member present, as text.
+    fn message(&self) -> Option<String> {
+        first_present([
+            &self.message,
+            &self.message_lower,
+            &self.error,
+            &self.error_lower,
+        ])
+        .and_then(as_string)
+    }
 }
 
-fn field_bool(row: &Value, key: &str) -> Option<bool> {
-    row.get(key).and_then(as_bool)
+loose_object! {
+    /// One movie group.
+    struct PtpMovie<'a> {
+        group_id: Loose<'a> = "GroupId",
+        group_id_lower: Loose<'a> = "group_id",
+        imdb_id: Loose<'a> = "ImdbId",
+        imdb_id_lower: Loose<'a> = "imdb_id",
+        category_id: Loose<'a> = "CategoryId",
+        category_id_lower: Loose<'a> = "category_id",
+        title: Loose<'a> = "Title",
+        title_lower: Loose<'a> = "title",
+        year: Loose<'a> = "Year",
+        year_lower: Loose<'a> = "year",
+        torrents: ArrayOr<ObjectOr<PtpTorrent<'a>>> = "Torrents",
+        torrents_lower: ArrayOr<ObjectOr<PtpTorrent<'a>>> = "torrents",
+    }
 }
 
-fn as_i64(value: &Value) -> Option<i64> {
+loose_object! {
+    /// One torrent of a movie group.
+    struct PtpTorrent<'a> {
+        golden_popcorn: Loose<'a> = "GoldenPopcorn",
+        golden_popcorn_lower: Loose<'a> = "golden_popcorn",
+        checked: Loose<'a> = "Checked",
+        checked_lower: Loose<'a> = "checked",
+        scene: Loose<'a> = "Scene",
+        scene_lower: Loose<'a> = "scene",
+        freeleech_type: Loose<'a> = "FreeleechType",
+        freeleech_type_lower: Loose<'a> = "freeleech_type",
+        id: Loose<'a> = "Id",
+        id_lower: Loose<'a> = "id",
+        release_name: Loose<'a> = "ReleaseName",
+        release_name_lower: Loose<'a> = "release_name",
+        upload_time: Loose<'a> = "UploadTime",
+        upload_time_lower: Loose<'a> = "upload_time",
+        size: Loose<'a> = "Size",
+        size_lower: Loose<'a> = "size",
+        seeders: Loose<'a> = "Seeders",
+        seeders_lower: Loose<'a> = "seeders",
+        leechers: Loose<'a> = "Leechers",
+        leechers_lower: Loose<'a> = "leechers",
+        snatched: Loose<'a> = "Snatched",
+        snatched_lower: Loose<'a> = "snatched",
+        info_hash: Loose<'a> = "InfoHash",
+        info_hash_lower: Loose<'a> = "info_hash",
+        quality: Loose<'a> = "Quality",
+        quality_lower: Loose<'a> = "quality",
+        source: Loose<'a> = "Source",
+        source_lower: Loose<'a> = "source",
+        container: Loose<'a> = "Container",
+        container_lower: Loose<'a> = "container",
+        codec: Loose<'a> = "Codec",
+        codec_lower: Loose<'a> = "codec",
+        resolution: Loose<'a> = "Resolution",
+        resolution_lower: Loose<'a> = "resolution",
+        release_group: Loose<'a> = "ReleaseGroup",
+        release_group_lower: Loose<'a> = "release_group",
+        remaster_title: Loose<'a> = "RemasterTitle",
+        remaster_title_lower: Loose<'a> = "remaster_title",
+        remaster_year: Loose<'a> = "RemasterYear",
+        remaster_year_lower: Loose<'a> = "remaster_year",
+    }
+}
+
+/// The first of `members` that is present, whatever its value.
+fn first_present<'v, 'a, const N: usize>(
+    members: [&'v Option<Loose<'a>>; N],
+) -> Option<&'v Loose<'a>> {
+    members.into_iter().find_map(Option::as_ref)
+}
+
+fn field_i64(member: &Option<Loose<'_>>) -> Option<i64> {
+    member.as_ref().and_then(as_i64)
+}
+
+fn field_str(member: &Option<Loose<'_>>) -> Option<String> {
+    member.as_ref().and_then(as_string)
+}
+
+fn field_bool(member: &Option<Loose<'_>>) -> Option<bool> {
+    member.as_ref().and_then(as_bool)
+}
+
+fn as_i64(value: &Loose<'_>) -> Option<i64> {
     match value {
-        Value::Number(number) => number
+        Loose::Number(number) => number
             .as_i64()
             .or_else(|| number.as_u64().and_then(|u| i64::try_from(u).ok()))
             .or_else(|| number.as_f64().map(|f| f as i64)),
-        Value::String(text) => {
+        Loose::Str(text) => {
             let trimmed = text.trim();
             trimmed
                 .parse::<i64>()
                 .ok()
                 .or_else(|| trimmed.parse::<f64>().ok().map(|f| f as i64))
         }
-        _ => None,
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => None,
     }
 }
 
-fn as_string(value: &Value) -> Option<String> {
+fn as_string(value: &Loose<'_>) -> Option<String> {
     match value {
-        Value::String(text) => {
+        Loose::Str(text) => {
             let trimmed = text.trim();
             (!trimmed.is_empty()).then(|| trimmed.to_string())
         }
-        Value::Number(number) => Some(number.to_string()),
-        _ => None,
+        Loose::Number(number) => Some(number.to_string()),
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => None,
     }
 }
 
-fn as_bool(value: &Value) -> Option<bool> {
+fn as_bool(value: &Loose<'_>) -> Option<bool> {
     match value {
-        Value::Bool(flag) => Some(*flag),
-        Value::Number(number) => number.as_i64().map(|n| n != 0),
-        Value::String(text) => parse_bool(Some(text)),
+        Loose::Bool(flag) => Some(*flag),
+        Loose::Number(number) => number.as_i64().map(|n| n != 0),
+        Loose::Str(text) => parse_bool(Some(text)),
         // PTP occasionally serialises falsy/empty arrays on boolean-like flags in older payloads.
-        Value::Array(items) if items.is_empty() => Some(false),
-        _ => None,
+        Loose::Array { empty: true } => Some(false),
+        Loose::Null | Loose::Array { empty: false } | Loose::Object => None,
     }
 }
 
@@ -2351,7 +2452,12 @@ scryer_indexer_component_main!(
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
+mod measure_tests;
+
+#[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
     use scryer_plugin_pdk::component::StructuredPluginError;
     use scryer_plugin_sdk::PluginError;
@@ -2495,7 +2601,7 @@ mod tests {
   "PassKey": "d1a0b752a2b4c6d8e0f2a4b6c8d0e2f4"
 }"#;
 
-    fn config() -> PassThePopcornConfig {
+    pub(crate) fn config() -> PassThePopcornConfig {
         PassThePopcornConfig {
             base_url: DEFAULT_BASE_URL.to_string(),
             api_user: "myuser".to_string(),
@@ -3346,19 +3452,19 @@ mod tests {
         };
         let action_resp = canned_host::run(handle_action(action_req)).expect("grab succeeds");
         assert_eq!(
-            action_resp.payload["url"],
+            action_resp.url,
             "https://passthepopcorn.me/torrents.php?action=download&id=506669"
         );
-        assert!(action_resp.payload.get("method").is_none());
-        assert!(action_resp.payload.get("headers").is_none());
+        assert_eq!(action_resp.method, None);
+        assert_eq!(action_resp.headers, None);
         assert_eq!(
-            action_resp.payload["file_name"],
-            "20th.Century.Women.torrent"
+            action_resp.file,
+            Some(component::GrabFile {
+                file_name: Some("20th.Century.Women.torrent".to_string()),
+                content_type: TORRENT_MIME_TYPE.to_string(),
+            })
         );
-        assert_eq!(action_resp.payload["content_type"], TORRENT_MIME_TYPE);
-        let body_bytes: Vec<u8> =
-            serde_json::from_value(action_resp.payload["body"].clone()).expect("byte array body");
-        assert_eq!(body_bytes, fake_torrent);
+        assert_eq!(action_resp.body, fake_torrent);
 
         // Also supports bare string URL payload
         let bare_req = PluginActionRequest {
@@ -3369,8 +3475,8 @@ mod tests {
         };
         let bare_resp = canned_host::run(handle_action(bare_req)).expect("bare string grab");
         assert_eq!(
-            bare_resp.payload["file_name"],
-            "passthepopcorn-506669.torrent"
+            bare_resp.file.and_then(|file| file.file_name).as_deref(),
+            Some("passthepopcorn-506669.torrent")
         );
 
         // Relative URLs resolve against base_url.
@@ -3381,7 +3487,7 @@ mod tests {
         let relative_resp =
             canned_host::run(handle_action(relative_req)).expect("relative url grab");
         assert_eq!(
-            relative_resp.payload["url"],
+            relative_resp.url,
             "https://passthepopcorn.me/torrents.php?action=download&id=506669"
         );
 
@@ -3394,6 +3500,60 @@ mod tests {
         assert_eq!(
             requests[0].headers.get("ApiKey").map(String::as_str),
             Some("secret123")
+        );
+    }
+
+    /// The bytes released Scryer versions read.
+    #[test]
+    fn a_grab_keeps_its_wire_bytes() {
+        canned_host::setup(
+            &[("api_user", "alice"), ("api_key", "secret123")],
+            vec![canned_host::CannedReply {
+                status: 200,
+                headers: vec![],
+                body: b"d4:infod4:name1:\xffee".to_vec(),
+            }],
+        );
+        let encoded = canned_host::run(component::dispatch_action(
+            br#"{"action":"grab","payload":{"url":"torrents.php?action=download&id=506669"}}"#
+                .to_vec(),
+            handle_action,
+        ))
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(encoded).unwrap(),
+            r#"{"ok":{"payload":{"url":"https://passthepopcorn.me/torrents.php?action=download&id=506669","body":[100,52,58,105,110,102,111,100,52,58,110,97,109,101,49,58,255,101,101],"file_name":"passthepopcorn-506669.torrent","content_type":"application/x-bittorrent"}}}"#
+        );
+    }
+
+    /// A body of the size a grab reply is measured at.
+    #[test]
+    #[ignore = "measurement; run explicitly in release"]
+    fn measure_passthepopcorn_grab() {
+        const FILE: usize = 15_000_000;
+        let mut body = b"d4:infod4:name1:a6:pieces".to_vec();
+        body.extend((body.len()..FILE - 1).map(|index| (index * 167) as u8));
+        body.push(b'e');
+        canned_host::setup(
+            &[("api_user", "alice"), ("api_key", "secret123")],
+            vec![canned_host::CannedReply {
+                status: 200,
+                headers: vec![],
+                body,
+            }],
+        );
+        let (reply, peak, time) = scryer_plugin_measure::measure_once(|| {
+            canned_host::run(component::dispatch_action(
+                br#"{"action":"grab","payload":{"url":"torrents.php?action=download&id=1"}}"#
+                    .to_vec(),
+                handle_action,
+            ))
+            .unwrap()
+        });
+        eprintln!(
+            "measure passthepopcorn grab torrent={FILE} B reply={} B peak_heap={peak} B time={:.2} ms",
+            reply.len(),
+            time.as_secs_f64() * 1000.0
         );
     }
 
@@ -3564,5 +3724,141 @@ mod tests {
             parse_response_rows(&gp_config, PROWLARR_IMDB_SEARCH_FIXTURE).expect("parses");
         assert_eq!(results.len(), 1);
         assert_eq!(raw_rows, 4);
+    }
+
+    #[test]
+    fn loose_answers_read_as_before() {
+        // Snake-case members, numbers as strings, string flags, an empty array
+        // as a flag, a repeated member (last wins), a null and unknown members.
+        let body = r#"{
+            "auth_key": "ak", "pass_key": 77,
+            "movies": [
+                7,
+                {"title": "Ignored", "torrents": {"not": "an array"}},
+                {
+                    "group_id": 12.0, "imdb_id": 816692, "category_id": "1",
+                    "title": "  Spaced Title  ", "year": "2014", "Extra": {"deep": [[1]]},
+                    "torrents": [
+                        "not an object",
+                        {
+                            "id": "506670", "id": "506671",
+                            "release_name": " Some.Release.2014-GRP ",
+                            "size": 1.5e3, "seeders": "-4", "leechers": null,
+                            "snatched": "12", "golden_popcorn": "yes",
+                            "checked": 1, "scene": [], "freeleech_type": "Half Leech",
+                            "upload_time": "2017-01-22 02:27:47",
+                            "info_hash": "ABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD",
+                            "quality": 5, "Codec": "", "codec": "x265"
+                        },
+                        {"Id": 0, "ReleaseName": "Zero.Id"},
+                        {"Id": 9, "ReleaseName": "   "}
+                    ]
+                }
+            ]
+        }"#;
+        let (results, raw_rows) = parse_response_rows(&config(), body).expect("parses");
+        assert_eq!(raw_rows, 4);
+        assert_eq!(results.len(), 1);
+        let row = &results[0];
+        assert_eq!(row.title, "Some.Release.2014-GRP");
+        assert_eq!(
+            row.guid.as_deref(),
+            Some("https://passthepopcorn.me/torrents.php?id=12&torrentid=506671")
+        );
+        assert_eq!(
+            row.download_url.as_deref(),
+            Some(
+                "https://passthepopcorn.me/torrents.php?action=download&id=506671&authkey=ak&torrent_pass=77"
+            )
+        );
+        assert_eq!(row.size_bytes, Some(1500));
+        assert_eq!(row.seeders, Some(0));
+        assert_eq!(row.leechers, None);
+        assert_eq!(row.peers, Some(0));
+        assert_eq!(row.grabs, Some(12));
+        assert_eq!(row.download_volume_factor, Some(0.5));
+        assert_eq!(row.upload_volume_factor, Some(1.0));
+        assert_eq!(row.codec.as_deref(), Some("x265"));
+        assert_eq!(row.published_at.as_deref(), Some("2017-01-22T02:27:47Z"));
+        assert_eq!(
+            row.info_hash_v1.as_deref(),
+            Some("abcdefabcdefabcdefabcdefabcdefabcdefabcd")
+        );
+        assert_eq!(
+            row.external_ids.get("imdb_id").map(String::as_str),
+            Some("tt0816692")
+        );
+        assert_eq!(row.provider_categories, ["1", "2000"]);
+        assert_eq!(row.origin, None);
+        let extra = &row.provider_extra;
+        assert_eq!(extra.get("quality"), Some(&json!("5")));
+        assert_eq!(extra.get("movie_title"), Some(&json!("Spaced Title")));
+        assert_eq!(extra.get("movie_year"), Some(&json!(2014)));
+        assert_eq!(extra.get("group_id"), Some(&json!(12)));
+        assert_eq!(extra.get("golden_popcorn"), Some(&json!(true)));
+        assert_eq!(extra.get("checked"), Some(&json!(true)));
+        assert_eq!(extra.get("scene"), Some(&json!(false)));
+        assert_eq!(
+            extra.get("tags"),
+            Some(&json!(["golden", "approved", "halfleech"]))
+        );
+
+        // A Pascal-case member wins over its snake-case spelling, even when
+        // its value is unusable.
+        let (results, raw_rows) = parse_response_rows(
+            &config(),
+            r#"{"Movies": {"x": 1}, "movies": [{"Torrents": [{"Id": 1, "ReleaseName": "A"}]}]}"#,
+        )
+        .expect("parses");
+        assert_eq!((results.len(), raw_rows), (0, 0));
+
+        // Error answers, in the order they are checked.
+        let err = parse_response(
+            &config(),
+            r#"{"result":"error","error":"Too many requests. Try again in 3 minutes."}"#,
+        )
+        .unwrap_err();
+        assert_eq!(error_code(&err), PluginErrorCode::RateLimited);
+        assert_eq!(plugin_error(&err).retry_after_seconds, Some(180));
+        let err = parse_response(&config(), r#"{"Result":"Error"}"#).unwrap_err();
+        assert_eq!(
+            plugin_error(&err).debug_message.as_deref(),
+            Some("PassThePopcorn API error: PassThePopcorn API returned Result=ERROR")
+        );
+        let err = parse_response(&config(), r#"{"Movies":"none","message":42}"#).unwrap_err();
+        assert_eq!(
+            plugin_error(&err).debug_message.as_deref(),
+            Some("PassThePopcorn API error: 42")
+        );
+
+        // Roots that are not objects, and bodies that are not JSON.
+        for body in ["[]", "\"x\"", "12", "null"] {
+            let err = parse_response(&config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    plugin_error(&err).details,
+                    Some(PluginErrorDetails::IndexerSearch(
+                        IndexerSearchPluginError::InvalidResponse {
+                            kind: IndexerSearchInvalidResponseKind::InvalidRoot
+                        }
+                    ))
+                ),
+                "{body}"
+            );
+        }
+        for body in ["", "{", "{\"Movies\":[}", "<html>"] {
+            let err = parse_response(&config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    plugin_error(&err).details,
+                    Some(PluginErrorDetails::IndexerSearch(
+                        IndexerSearchPluginError::InvalidResponse {
+                            kind: IndexerSearchInvalidResponseKind::MalformedBody
+                        }
+                    ))
+                ),
+                "{body}"
+            );
+        }
     }
 }

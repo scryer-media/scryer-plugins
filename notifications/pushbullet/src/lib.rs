@@ -46,6 +46,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -1012,7 +1013,7 @@ impl Outbound {
     fn json(mut self, payload: &Value) -> Self {
         self.headers
             .push(("Content-Type", "application/json".to_string()));
-        self.body = Some(serde_json::to_vec(payload).unwrap_or_default());
+        self.body = Some(scryer_plugin_pdk::json::to_vec(payload).unwrap_or_default());
         self
     }
 }
@@ -1037,7 +1038,7 @@ fn host_transport(outbound: &Outbound) -> Result<Reply, PluginError> {
         Ok(response) => Ok(Reply {
             status: response.status_code(),
             headers: response.headers().clone(),
-            body: response.body(),
+            body: response.into_body(),
         }),
         Err(error) => Err(request_failure(&error)),
     }
@@ -1072,15 +1073,16 @@ struct ApiError {
     code: Option<String>,
     message: Option<String>,
     param: Option<String>,
-    raw: String,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl ApiError {
-    fn parse(body: &[u8]) -> Self {
-        let raw = String::from_utf8_lossy(body).trim().to_string();
-        let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    fn parse(headers: &BTreeMap<String, String>, body: &[u8]) -> Self {
+        let described = describe_body(content_type(headers), body.len());
+        let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
             return Self {
-                raw,
+                described,
                 ..Self::default()
             };
         };
@@ -1097,22 +1099,15 @@ impl ApiError {
                 .or_else(|| text(map.get("error_code"))),
             message: text(error.and_then(|error| error.get("message"))),
             param: text(error.and_then(|error| error.get("param"))),
-            raw,
+            described,
         }
     }
 
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         if let Some(message) = &self.message {
             return message.clone();
         }
-        if self.raw.is_empty() {
-            return format!("HTTP {status}");
-        }
-        let mut raw: String = self.raw.chars().take(300).collect();
-        if raw.len() < self.raw.len() {
-            raw.push('…');
-        }
-        raw
+        self.described.clone()
     }
 
     fn is_monthly_quota(&self) -> bool {
@@ -1202,7 +1197,7 @@ fn with_retry_after(error: PluginError, retry_after: Option<i64>) -> PluginError
 fn classify_push(target: &Target, reply: &Reply, now: Option<i64>) -> Outcome {
     let status = reply.status;
     if (200..300).contains(&status) {
-        let iden = serde_json::from_slice::<Value>(&reply.body)
+        let iden = scryer_plugin_pdk::json::from_slice::<Value>(&reply.body)
             .ok()
             .and_then(|body| body.get("iden").and_then(Value::as_str).map(str::to_string));
         return Outcome::Delivered {
@@ -1211,8 +1206,8 @@ fn classify_push(target: &Target, reply: &Reply, now: Option<i64>) -> Outcome {
         };
     }
 
-    let answer = ApiError::parse(&reply.body);
-    let detail = answer.detail(status);
+    let answer = ApiError::parse(&reply.headers, &reply.body);
+    let detail = answer.detail();
 
     // Checked before the status: the docs do not say which status the quota
     // error carries, only that "going over will result in an error".
@@ -1625,8 +1620,8 @@ fn list_devices(
         let outbound = Outbound::new("GET", append_query(DEVICES_URL, &query), token);
         let reply = transport(&outbound).map_err(DeviceListError::Unreachable)?;
         if !(200..300).contains(&reply.status) {
-            let answer = ApiError::parse(&reply.body);
-            let detail = answer.detail(reply.status);
+            let answer = ApiError::parse(&reply.headers, &reply.body);
+            let detail = answer.detail();
             return Err(if answer.is_monthly_quota() {
                 DeviceListError::Quota(detail)
             } else if matches!(reply.status, 401 | 403) {
@@ -1635,7 +1630,7 @@ fn list_devices(
                 DeviceListError::Rejected(reply.status, retry_after_header(&reply.headers), detail)
             });
         }
-        let body: Value = serde_json::from_slice(&reply.body).map_err(|error| {
+        let body: Value = scryer_plugin_pdk::json::from_slice(&reply.body).map_err(|error| {
             DeviceListError::Unreadable(format!("unreadable device list: {error}"))
         })?;
         for device in body

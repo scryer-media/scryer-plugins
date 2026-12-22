@@ -83,7 +83,7 @@ impl Guest for ArchiveExtractorComponent {
     /// reports it as invalid descriptor JSON. The descriptor is a fixed literal,
     /// so that path is unreachable in practice.
     fn describe() -> Vec<u8> {
-        serde_json::to_vec(&build_descriptor()).unwrap_or_default()
+        scryer_plugin_pdk::json::to_vec(&build_descriptor()).unwrap_or_default()
     }
 
     /// One request, one response.
@@ -95,10 +95,10 @@ impl Guest for ArchiveExtractorComponent {
     /// this plugin's own diagnosis instead of a generic ABI failure.
     fn process(request: Vec<u8>) -> Result<Vec<u8>, InvocationError> {
         install_crypto_hooks();
-        let request = serde_json::from_slice::<ArchivePluginProcessRequest>(&request)
+        let request = scryer_plugin_pdk::json::from_slice::<ArchivePluginProcessRequest>(&request)
             .map_err(|_| InvocationError::InvalidResponse)?;
         let response = handle_request(request);
-        serde_json::to_vec(&response).map_err(|_| InvocationError::Failed)
+        scryer_plugin_pdk::json::to_vec(&response).map_err(|_| InvocationError::Failed)
     }
 }
 

@@ -76,6 +76,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, current_sdk_constraint,
@@ -1423,7 +1424,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let (payload, warnings) = build_payload(req, &settings);
-    let body = match serde_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -1444,7 +1445,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             warnings,
         ),
         // The send is one request, so a request that got no answer at all is
@@ -1470,7 +1471,7 @@ fn classify_response(
     body: &[u8],
     warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let detail = slack_detail(body);
+    let detail = slack_detail(headers, body);
 
     if (200..300).contains(&status) {
         let mut response = ok_response();
@@ -1568,27 +1569,49 @@ fn classify_response(
     }
 }
 
+/// The plain-text errors Slack documents for incoming webhooks.
+const WEBHOOK_ERRORS: [&str; 16] = [
+    "action_prohibited",
+    "channel_is_archived",
+    "channel_not_found",
+    "invalid_payload",
+    "invalid_token",
+    "no_active_hooks",
+    "no_service",
+    "no_service_id",
+    "no_team",
+    "no_text",
+    "posting_to_general_channel_denied",
+    "rate_limited",
+    "rollup_error",
+    "team_disabled",
+    "too_many_attachments",
+    "user_not_found",
+];
+
 /// Slack's webhook error body is a plain-text string ("in most cases you'll
 /// receive a `HTTP 200` response with a plain text `ok`"), but a Slack-compatible
 /// endpoint may answer with the Web API's JSON `{"ok":false,"error":"…"}`
-/// instead, so both are read.
-fn slack_detail(body: &[u8]) -> String {
-    let text = String::from_utf8_lossy(body);
-    let text = text.trim();
-    if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text)
+/// instead, so both are read. Plain text that is none of Slack's own errors is
+/// described and not repeated.
+fn slack_detail(headers: &BTreeMap<String, String>, body: &[u8]) -> String {
+    if let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body)
         && let Some(error) = map
             .get("error")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|error| !error.is_empty())
     {
-        return error.to_string();
+        return ellipsize(error, 500);
     }
-    if text.is_empty() {
-        "no response body".to_string()
-    } else {
-        ellipsize(text, 500)
-    }
+    let text = body.trim_ascii();
+    WEBHOOK_ERRORS
+        .iter()
+        .find(|error| text.eq_ignore_ascii_case(error.as_bytes()))
+        .map_or_else(
+            || describe_body(content_type(headers), body.len()),
+            |error| (*error).to_string(),
+        )
 }
 
 /// "you'll receive a HTTP 429 Too Many Requests error, and a `Retry-After` HTTP
@@ -2512,8 +2535,32 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_body_still_produces_a_readable_detail() {
-        assert_eq!(slack_detail(b""), "no response body");
-        assert_eq!(slack_detail(b"  ok  "), "ok");
+    fn a_body_that_is_no_slack_error_is_described() {
+        let headers = BTreeMap::from([("Content-Type".to_string(), "text/html".to_string())]);
+        assert_eq!(
+            slack_detail(&headers, b""),
+            "content type text/html, 0 bytes"
+        );
+        assert_eq!(slack_detail(&headers, b" No_Text\n"), "no_text");
+        assert_eq!(
+            slack_detail(&headers, b"<html>synthetic page</html>"),
+            "content type text/html, 27 bytes"
+        );
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::HealthIssue);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&render(&req).0).unwrap(),
+            r#"{"text":"Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀","attachments":[{"color":"warning","fallback":"Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀 - Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀","blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*Café \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀*\nCafé \"Quote\" \\ a/b &lt;i&gt;&amp;\t\u0001\n😀"}},{"type":"context","elements":[{"type":"mrkdwn","text":"Scryer"}]}]}],"username":"Scryer"}"#
+        );
     }
 }

@@ -88,6 +88,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, current_sdk_constraint,
@@ -1446,7 +1447,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let (payload, mut warnings) = build_payload(req, &settings);
-    let body = match serde_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -1483,7 +1484,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             warnings,
         ),
         // A refused egress, DNS, connection or TLS failure, or a timeout: the
@@ -1520,7 +1521,7 @@ fn probe_server(server: &str, markdown: bool) -> Vec<String> {
         )];
     }
 
-    let Some(version) = parse_version(&response.body()) else {
+    let Some(version) = parse_version(response.body_bytes()) else {
         return vec![format!(
             "GET {server}/version did not answer with Gotify version information: check that server points at a Gotify server"
         )];
@@ -1539,7 +1540,7 @@ fn probe_server(server: &str, markdown: bool) -> Vec<String> {
 
 /// `VersionInfo.version` from `GET /version`.
 fn parse_version(body: &[u8]) -> Option<String> {
-    serde_json::from_slice::<Value>(body)
+    scryer_plugin_pdk::json::from_slice::<Value>(body)
         .ok()?
         .get("version")?
         .as_str()
@@ -1579,13 +1580,12 @@ struct GotifyBody {
     /// documented status, so anything else means something that is not Gotify
     /// answered.
     is_json: bool,
-    raw: String,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl GotifyBody {
-    /// The one line of upstream text quoted back to the operator, bounded: this
-    /// ends up in `public_message`, and a server that answers with a whole HTML
-    /// page must not turn a notification failure into a wall of markup.
+    /// Gotify's own error text, bounded, or what kind of body came instead.
     fn detail(&self, status: u16) -> String {
         for candidate in [self.error_description.as_deref(), self.error.as_deref()] {
             if let Some(text) = candidate.map(str::trim).filter(|text| !text.is_empty()) {
@@ -1596,18 +1596,15 @@ impl GotifyBody {
                 };
             }
         }
-        match self.raw.trim() {
-            "" => format!("HTTP {status}"),
-            raw => ellipsize(raw, MAX_QUOTED_ERROR),
-        }
+        self.described.clone()
     }
 }
 
-fn parse_gotify_body(body: &[u8]) -> GotifyBody {
-    let raw = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+fn parse_gotify_body(headers: &BTreeMap<String, String>, body: &[u8]) -> GotifyBody {
+    let described = describe_body(content_type(headers), body.len());
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return GotifyBody {
-            raw,
+            described,
             ..GotifyBody::default()
         };
     };
@@ -1620,7 +1617,7 @@ fn parse_gotify_body(body: &[u8]) -> GotifyBody {
             .map(str::to_string),
         message_id: map.get("id").and_then(Value::as_i64),
         is_json: true,
-        raw,
+        described,
     }
 }
 
@@ -1644,7 +1641,7 @@ fn classify_response(
     body: &[u8],
     mut warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_gotify_body(body);
+    let answer = parse_gotify_body(headers, body);
     let detail = answer.detail(status);
     let debug = format!("HTTP {status}: {detail}");
 
@@ -2778,5 +2775,21 @@ mod tests {
 
         let (plain_payload, _) = build_payload(&request(NotificationEventType::Grab), &settings());
         assert!(!payload_is_markdown(&plain_payload));
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&build_payload(&req, &settings()).0).unwrap(),
+            r#"{"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","message":"Café \"Quote\" \\\\ a/b \\<i\\>&\t\u0001\n😀\n[Scryer](https://github.com/scryer-media/scryer)","extras":{"client::display":{"contentType":"text/markdown"},"client::notification":{"click":{"url":"https://github.com/scryer-media/scryer"}}},"priority":5}"#
+        );
     }
 }

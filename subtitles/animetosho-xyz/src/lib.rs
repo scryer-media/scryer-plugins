@@ -39,6 +39,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -223,14 +224,15 @@ fn download(
         Ok(config) => config,
         Err(error) => return PluginResult::Err(classify_error(error)),
     };
-    let reference: AnimeToshoDownloadRef = match serde_json::from_str(&request.provider_file_id) {
-        Ok(reference) => reference,
-        Err(error) => {
-            return PluginResult::Err(classify_error(format!(
-                "AnimeTosho subtitle reference is not valid: {error}"
-            )));
-        }
-    };
+    let reference: AnimeToshoDownloadRef =
+        match scryer_plugin_pdk::json::from_str(&request.provider_file_id) {
+            Ok(reference) => reference,
+            Err(error) => {
+                return PluginResult::Err(classify_error(format!(
+                    "AnimeTosho subtitle reference is not valid: {error}"
+                )));
+            }
+        };
     match download_subtitle_impl(&config, &reference) {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(error),
@@ -508,7 +510,7 @@ fn release_subtitle_links(
     if response.status_code() >= 400 {
         return Err(http_error("AnimeTosho page", &response));
     }
-    let html = String::from_utf8_lossy(&response.body()).to_string();
+    let html = String::from_utf8_lossy(response.body_bytes()).into_owned();
     Ok(parse_subtitle_links(
         &html,
         release_id,
@@ -522,7 +524,7 @@ fn candidate_for_link(
     link: SubtitleLink,
 ) -> Result<SubtitlePluginCandidate, String> {
     let filename = subtitle_filename(release.id, &link);
-    let provider_file_id = serde_json::to_string(&AnimeToshoDownloadRef {
+    let provider_file_id = scryer_plugin_pdk::json::to_string(&AnimeToshoDownloadRef {
         url: link.url.clone(),
         filename,
         language: link.language.clone(),
@@ -584,12 +586,15 @@ fn download_subtitle_impl(
 
     let response =
         http_get_follow(&url, "application/octet-stream, */*").map_err(classify_error)?;
+    let bytes = response.body_bytes();
     check_download_status(
-        response.status_code(),
+        AnswerSummary::new(
+            response.status_code(),
+            content_type(response.headers()),
+            bytes.len(),
+        ),
         retry_after_seconds(&response),
-        String::from_utf8_lossy(&response.body()).trim(),
     )?;
-    let bytes = response.body();
     if !bytes.starts_with(XZ_MAGIC) {
         return Err(classify_error(
             "AnimeTosho subtitle is not an XZ stream".to_string(),
@@ -615,26 +620,26 @@ fn download_subtitle_impl(
 /// it is `item_not_found` and the host stops asking for it. Every other error
 /// status, 410 included, keeps the classification it always had.
 fn check_download_status(
-    status: u16,
+    answer: AnswerSummary<'_>,
     retry_after: Option<u64>,
-    body: &str,
 ) -> Result<(), PluginError> {
+    let status = answer.status;
     if status == 404 {
         return Err(plugin_error(
             codes::ITEM_NOT_FOUND,
             "The AnimeTosho subtitle file no longer exists.",
         )
         .debug(format_args!(
-            "AnimeTosho subtitle download returned HTTP {status}: {body}"
+            "AnimeTosho subtitle download returned {}",
+            answer.describe()
         ))
         .build());
     }
     if status >= 400 {
         return Err(classify_error(describe_http_failure(
             "AnimeTosho subtitle",
-            status,
+            answer,
             retry_after,
-            body,
         )));
     }
     Ok(())
@@ -649,7 +654,7 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     if response.status_code() >= 400 {
         return Err(http_error("AnimeTosho JSON API", &response));
     }
-    let envelope: ApiEnvelope<T> = serde_json::from_slice(&response.body())
+    let envelope: ApiEnvelope<T> = scryer_plugin_pdk::json::from_slice(response.body_bytes())
         .map_err(|error| format!("AnimeTosho JSON parse error: {error}"))?;
     Ok(envelope.data)
 }
@@ -738,21 +743,24 @@ fn http_get_with_rate_limit_retry(url: &str, accept: &str) -> Result<HttpRespons
 }
 
 fn http_error(provider: &str, response: &HttpResponse) -> String {
-    let body = String::from_utf8_lossy(&response.body()).trim().to_string();
     describe_http_failure(
         provider,
-        response.status_code(),
+        AnswerSummary::new(
+            response.status_code(),
+            content_type(response.headers()),
+            response.body_len(),
+        ),
         retry_after_seconds(response),
-        &body,
     )
 }
 
 fn describe_http_failure(
     provider: &str,
-    status: u16,
+    answer: AnswerSummary<'_>,
     retry_after: Option<u64>,
-    body: &str,
 ) -> String {
+    let status = answer.status;
+    let described = answer.describe();
     if status == 429 {
         return format!(
             "{provider} rate limited; retry after {}s",
@@ -760,16 +768,12 @@ fn describe_http_failure(
         );
     }
     if matches!(status, 401 | 403) {
-        return format!("{provider} {AUTH_REJECTED} with HTTP {status}: {body}");
+        return format!("{provider} {AUTH_REJECTED}: {described}");
     }
     if status >= 500 {
-        return format!("{provider} returned HTTP {status} ({SERVER_ERROR}): {body}");
+        return format!("{provider} returned {described} ({SERVER_ERROR})");
     }
-    if body.is_empty() {
-        format!("{provider} returned HTTP {status}")
-    } else {
-        format!("{provider} returned HTTP {status}: {body}")
-    }
+    format!("{provider} returned {described}")
 }
 
 fn retry_after_seconds(response: &HttpResponse) -> Option<u64> {
@@ -1040,21 +1044,26 @@ fn url_encode(input: &str) -> String {
 mod tests {
     use super::*;
 
+    fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
+        AnswerSummary::new(status, Some("text/html"), body.len())
+    }
+
     #[test]
     fn a_download_animetosho_no_longer_has_is_item_not_found() {
         let status = 404;
-        let error = check_download_status(status, None, "fixture upstream text").unwrap_err();
+        let error =
+            check_download_status(answer(status, "fixture upstream text"), None).unwrap_err();
         assert_eq!(error.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
         assert!(!error.public_message.contains("fixture upstream text"));
         let debug = error.debug_message.as_deref().unwrap();
         assert!(debug.contains(&format!("HTTP {status}")));
-        assert!(debug.contains("fixture upstream text"));
+        assert!(!debug.contains("fixture upstream text"), "{debug}");
     }
 
     #[test]
     fn other_download_failures_are_not_item_not_found() {
         for status in [401, 403, 410, 429, 500, 503] {
-            let error = check_download_status(status, None, "busy").unwrap_err();
+            let error = check_download_status(answer(status, "busy"), None).unwrap_err();
             assert_ne!(
                 error.code,
                 PluginErrorCode::from(codes::ITEM_NOT_FOUND),
@@ -1062,40 +1071,47 @@ mod tests {
             );
         }
         assert_eq!(
-            check_download_status(500, None, "busy").unwrap_err().code,
+            check_download_status(answer(500, "busy"), None)
+                .unwrap_err()
+                .code,
             PluginErrorCode::UpstreamUnavailable
         );
         assert_eq!(
-            check_download_status(410, None, "busy").unwrap_err().code,
+            check_download_status(answer(410, "busy"), None)
+                .unwrap_err()
+                .code,
             PluginErrorCode::Temporary
         );
-        assert!(check_download_status(200, None, "").is_ok());
+        assert!(check_download_status(answer(200, ""), None).is_ok());
     }
 
     #[test]
     fn http_failures_carry_their_codes_without_upstream_text() {
         let refused = classify_error(describe_http_failure(
             "AnimeTosho JSON API",
-            403,
+            answer(403, "fixture upstream text"),
             None,
-            "fixture upstream text",
         ));
         assert_eq!(refused.code, PluginErrorCode::AuthFailed);
         assert!(!refused.public_message.contains("fixture upstream text"));
         assert!(
-            refused
+            !refused
                 .debug_message
                 .as_deref()
                 .unwrap()
                 .contains("fixture upstream text")
         );
 
-        let limited = classify_error(describe_http_failure("AnimeTosho", 429, Some(40), ""));
+        let limited = classify_error(describe_http_failure(
+            "AnimeTosho",
+            answer(429, ""),
+            Some(40),
+        ));
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
         assert_eq!(limited.retry_after_seconds, Some(40));
 
         assert_eq!(
-            classify_error(describe_http_failure("AnimeTosho", 502, None, "")).code,
+            classify_error(describe_http_failure("AnimeTosho", answer(502, ""), None)).code,
             PluginErrorCode::UpstreamUnavailable
         );
         assert_eq!(

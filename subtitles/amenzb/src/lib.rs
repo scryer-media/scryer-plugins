@@ -192,7 +192,7 @@ async fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> Result<SubtitlePluginDownloadResponse, AmenzbError> {
     let config = AmenzbConfig::from_host().map_err(AmenzbError::Message)?;
-    let reference: AmenzbDownloadRef = serde_json::from_str(&request.provider_file_id)
+    let reference: AmenzbDownloadRef = scryer_plugin_pdk::json::from_str(&request.provider_file_id)
         .map_err(|error| AmenzbError::Message(format!("invalid ameNZB file reference: {error}")))?;
     subtitle_download_impl(&config, &reference).await
 }
@@ -803,7 +803,7 @@ fn candidate_for_link(
         .or_else(|| format_from_label(&link.label))
         .unwrap_or_else(|| "txt".to_string());
     let filename = format!("amenzb-{}-{}.{}", link.release_id, link.subtitle_id, format);
-    let provider_file_id = serde_json::to_string(&AmenzbDownloadRef {
+    let provider_file_id = scryer_plugin_pdk::json::to_string(&AmenzbDownloadRef {
         url: link.url.clone(),
         release_id: link.release_id.clone(),
         subtitle_id: link.subtitle_id.clone(),
@@ -1223,7 +1223,7 @@ fn load_hit_budget_state(budget: &NewznabHitBudget) -> Result<StoredHitBudget, A
     else {
         return Ok(StoredHitBudget::default());
     };
-    serde_json::from_str(&raw).map_err(|error| {
+    scryer_plugin_pdk::json::from_str(&raw).map_err(|error| {
         AmenzbError::Message(format!("failed to parse ameNZB hit budget: {error}"))
     })
 }
@@ -1232,7 +1232,7 @@ fn save_hit_budget_state(
     budget: &NewznabHitBudget,
     state: &StoredHitBudget,
 ) -> Result<(), AmenzbError> {
-    let rendered = serde_json::to_string(state).map_err(|error| {
+    let rendered = scryer_plugin_pdk::json::to_string(state).map_err(|error| {
         AmenzbError::Message(format!("failed to encode ameNZB hit budget: {error}"))
     })?;
     var::set(&budget.var_key, rendered).map_err(|error| {

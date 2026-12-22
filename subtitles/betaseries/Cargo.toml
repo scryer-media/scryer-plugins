@@ -1,6 +1,6 @@
 [package]
 name = "betaseries-subtitle-provider"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "BetaSeries subtitle provider for French and English TV episode subtitles, using the BetaSeries API with an API key"
@@ -23,7 +23,7 @@ crate-type = ["cdylib"]
 base64 = "0.23"
 # Needs no host archive extraction: BetaSeries zip archives go to Scryer
 # as-is, so nothing here opens a container.
-scryer-plugin-pdk = "0.8.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
 scryer-plugin-sdk = "3.18.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

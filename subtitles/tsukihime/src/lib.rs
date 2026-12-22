@@ -41,6 +41,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
     HttpRequest, PluginArchiveExtractRequest, codes, config,
@@ -176,14 +177,15 @@ fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginS
 fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
-    let reference: TsukihimeDownloadRef = match serde_json::from_str(&request.provider_file_id) {
-        Ok(reference) => reference,
-        Err(error) => {
-            return PluginResult::Err(to_plugin_error(TsukihimeError::Message(format!(
-                "Tsukihime subtitle reference is not valid: {error}"
-            ))));
-        }
-    };
+    let reference: TsukihimeDownloadRef =
+        match scryer_plugin_pdk::json::from_str(&request.provider_file_id) {
+            Ok(reference) => reference,
+            Err(error) => {
+                return PluginResult::Err(to_plugin_error(TsukihimeError::Message(format!(
+                    "Tsukihime subtitle reference is not valid: {error}"
+                ))));
+            }
+        };
     match subtitle_download_impl(&reference) {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(to_plugin_error(error)),
@@ -277,7 +279,7 @@ fn subtitle_search_impl(
     let limit = config.limit_for_request(DEFAULT_MAX_RESULTS);
     let mut details = DetailFetches::new(&config);
 
-    let mut fetch = |path: &str| get_json::<Value>(&config, path);
+    let mut fetch = |path: &str| get_body(&config, path);
     let mut fetch_detail = |id: i64| get_json::<TorrentDetail>(&config, &format!("torrents/{id}"));
     let mut consume = |rung: TorrentRung| -> Result<bool, TsukihimeError> {
         details.consume(&config, request, rung, &mut fetch_detail)
@@ -363,7 +365,8 @@ struct TorrentRung {
     episode_page: Option<i64>,
 }
 
-type Fetch<'a> = dyn FnMut(&str) -> Result<Value, TsukihimeError> + 'a;
+/// Answers one API path with the body of a successful answer.
+type Fetch<'a> = dyn FnMut(&str) -> Result<Vec<u8>, TsukihimeError> + 'a;
 type Consume<'a> = dyn FnMut(TorrentRung) -> Result<bool, TsukihimeError> + 'a;
 
 /// Walk the torrent sources, cheapest and most precise first, until one
@@ -464,11 +467,15 @@ fn fetch_typed<T: for<'de> Deserialize<'de>>(
     fetch: &mut Fetch<'_>,
     path: &str,
 ) -> Result<T, TsukihimeError> {
-    serde_json::from_value(fetch(path)?).map_err(|error| invalid_response(&error))
+    decode(&fetch(path)?)
+}
+
+fn decode<T: for<'de> Deserialize<'de>>(body: &[u8]) -> Result<T, TsukihimeError> {
+    scryer_plugin_pdk::json::from_slice_last_wins(body).map_err(|error| invalid_response(&error))
 }
 
 /// A body Tsukihime sent that is not the JSON this plugin reads.
-fn invalid_response(error: &serde_json::Error) -> TsukihimeError {
+fn invalid_response(error: &dyn std::fmt::Display) -> TsukihimeError {
     TsukihimeError::Plugin(
         plugin_error(
             codes::INVALID_RESPONSE,
@@ -795,7 +802,7 @@ fn append_detail_candidates(
             let filename = storage_filename(file, attachment)
                 .map(|filename| filename.trim_end_matches(".xz").to_string())
                 .unwrap_or_else(|| format!("tsukihime-{}.{format}", attachment.id));
-            let provider_file_id = serde_json::to_string(&TsukihimeDownloadRef {
+            let provider_file_id = scryer_plugin_pdk::json::to_string(&TsukihimeDownloadRef {
                 torrent_id: detail.summary.id,
                 file_id: file.id,
                 attachment_id: attachment.id,
@@ -1151,13 +1158,21 @@ fn check_download_status(response: &TsukihimeHttpResponse) -> Result<(), Tsukihi
         404 => Err(item_not_found(
             "The Tsukihime subtitle file no longer exists.",
             format!(
-                "Tsukihime subtitle storage returned HTTP 404: {}",
-                compact_error_body(&response.body)
+                "Tsukihime subtitle storage returned {}",
+                describe_answer(
+                    response.status,
+                    content_type(&response.headers),
+                    response.body.len()
+                )
             ),
         )),
-        status => Err(TsukihimeError::Message(format!(
-            "Tsukihime subtitle storage returned HTTP {status}: {}",
-            compact_error_body(&response.body)
+        _ => Err(TsukihimeError::Message(format!(
+            "Tsukihime subtitle storage returned {}",
+            describe_answer(
+                response.status,
+                content_type(&response.headers),
+                response.body.len()
+            )
         ))),
     }
 }
@@ -1175,26 +1190,23 @@ fn check_xz_body(response: &TsukihimeHttpResponse) -> Result<(), TsukihimeError>
     if response.body.starts_with(XZ_MAGIC) {
         return Ok(());
     }
-    let header = |name| header_value(&response.headers, name).unwrap_or("none");
-    let head = &response.body[..response.body.len().min(16)];
-    let hex = head
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .join(" ");
     Err(TsukihimeError::Plugin(
         plugin_error(
             codes::INVALID_RESPONSE,
             "Tsukihime subtitle storage returned a file that is not an XZ archive.",
         )
         .debug(format!(
-            "Tsukihime subtitle storage answered HTTP {} with {} bytes that are not XZ; \
-             Content-Type: {}; Content-Encoding: {}; first bytes: {hex}; body: {}",
-            response.status,
-            response.body.len(),
-            header("Content-Type"),
-            header("Content-Encoding"),
-            compact_error_body(&response.body),
+            "Tsukihime subtitle storage answer is not XZ ({}); {}",
+            describe_answer(
+                response.status,
+                content_type(&response.headers),
+                response.body.len()
+            ),
+            if header_value(&response.headers, "Content-Encoding").is_some() {
+                "a content encoding is named"
+            } else {
+                "no content encoding is named"
+            },
         ))
         .build(),
     ))
@@ -1299,6 +1311,11 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     config: &TsukihimeConfig,
     path: &str,
 ) -> Result<T, TsukihimeError> {
+    decode(&get_body(config, path)?)
+}
+
+/// One API request within the plugin's own budget; the body of a 2xx answer.
+fn get_body(config: &TsukihimeConfig, path: &str) -> Result<Vec<u8>, TsukihimeError> {
     reserve_api_request(path)?;
     let url = format!(
         "{}/{}",
@@ -1308,29 +1325,35 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     let response = http_get(&url, "application/json")?;
     let _ = sync_rate_limit_from_headers(path, &response.headers);
     match response.status {
-        200..=299 => {
-            serde_json::from_slice(&response.body).map_err(|error| invalid_response(&error))
-        }
+        200..=299 => Ok(response.body),
         404 => Err(TsukihimeError::NotFound),
         429 => {
             let retry_after = retry_after_seconds(&response.headers);
             let _ = remember_api_rate_limit(path, retry_after);
             Err(TsukihimeError::RateLimited(retry_after))
         }
-        status @ 500..=599 => Err(TsukihimeError::Plugin(
+        500..=599 => Err(TsukihimeError::Plugin(
             plugin_error(
                 PluginErrorCode::UpstreamUnavailable,
                 "Tsukihime answered with a server error.",
             )
             .debug(format!(
-                "Tsukihime API returned HTTP {status}: {}",
-                compact_error_body(&response.body)
+                "Tsukihime API returned {}",
+                describe_answer(
+                    response.status,
+                    content_type(&response.headers),
+                    response.body.len()
+                )
             ))
             .build(),
         )),
-        status => Err(TsukihimeError::Message(format!(
-            "Tsukihime API returned HTTP {status}: {}",
-            compact_error_body(&response.body)
+        _ => Err(TsukihimeError::Message(format!(
+            "Tsukihime API returned {}",
+            describe_answer(
+                response.status,
+                content_type(&response.headers),
+                response.body.len()
+            )
         ))),
     }
 }
@@ -1345,7 +1368,7 @@ fn http_get(url: &str, accept: &str) -> Result<TsukihimeHttpResponse, TsukihimeE
     Ok(TsukihimeHttpResponse {
         status: response.status_code(),
         headers: response.headers().clone(),
-        body: response.body(),
+        body: response.into_body(),
     })
 }
 
@@ -1493,12 +1516,12 @@ fn load_rate_limit_state(key: &str) -> Result<RateLimitState, TsukihimeError> {
     })?;
     Ok(raw
         .as_deref()
-        .and_then(|value| serde_json::from_str(value).ok())
+        .and_then(|value| scryer_plugin_pdk::json::from_str(value).ok())
         .unwrap_or_default())
 }
 
 fn save_rate_limit_state(key: &str, state: &RateLimitState) -> Result<(), TsukihimeError> {
-    let rendered = serde_json::to_string(state).map_err(|error| {
+    let rendered = scryer_plugin_pdk::json::to_string(state).map_err(|error| {
         TsukihimeError::Message(format!("failed to encode rate limit state: {error}"))
     })?;
     var::set(key, rendered).map_err(|error| {
@@ -1574,23 +1597,6 @@ fn current_epoch_seconds() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or(Duration::ZERO)
         .as_secs()
-}
-
-fn compact_error_body(body: &[u8]) -> String {
-    let body = String::from_utf8_lossy(body);
-    let trimmed = body.trim();
-    const MAX_ERROR_BODY_CHARS: usize = 240;
-    if trimmed.chars().count() > MAX_ERROR_BODY_CHARS {
-        format!(
-            "{}...",
-            trimmed
-                .chars()
-                .take(MAX_ERROR_BODY_CHARS)
-                .collect::<String>()
-        )
-    } else {
-        trimmed.to_string()
-    }
 }
 
 #[derive(Debug)]
@@ -1895,6 +1901,17 @@ mod tests {
     }
 
     #[test]
+    fn a_repeated_member_keeps_its_last_value() {
+        let page: TorrentPage = decode(
+            br#"{"results":[],"results":[{"id":1,"id":2,"name":"Old","name":"Synthetic Show - 01"}]}"#,
+        )
+        .expect("parses");
+        assert_eq!(page.results.len(), 1);
+        assert_eq!(page.results[0].id, 2);
+        assert_eq!(page.results[0].name, "Synthetic Show - 01");
+    }
+
+    #[test]
     fn failures_carry_their_codes_without_upstream_text() {
         let unreadable = serde_json::from_str::<serde_json::Value>("{not json").unwrap_err();
         let error = to_plugin_error(invalid_response(&unreadable));
@@ -1940,7 +1957,7 @@ mod tests {
         assert!(!error.public_message.contains("fixture upstream text"));
         let debug = error.debug_message.as_deref().unwrap();
         assert!(debug.contains(&format!("HTTP {status}")));
-        assert!(debug.contains("fixture upstream text"));
+        assert!(!debug.contains("fixture upstream text"), "{debug}");
     }
 
     #[test]
@@ -1975,9 +1992,8 @@ mod tests {
         assert!(!error.public_message.contains("fixture block page"));
         let debug = error.debug_message.as_deref().unwrap();
         assert!(debug.contains("HTTP 200"));
-        assert!(debug.contains("Content-Type: text/html"));
-        assert!(debug.contains("first bytes: 3c 68 74 6d 6c"));
-        assert!(debug.contains("fixture block page"));
+        assert!(debug.contains("content type text/html, "), "{debug}");
+        assert!(!debug.contains("fixture block page"), "{debug}");
 
         let mut xz = storage_response(200, "");
         xz.body = [XZ_MAGIC, &[0x00, 0x0A]].concat();
@@ -2190,15 +2206,6 @@ mod tests {
     }
 
     #[test]
-    fn compact_error_body_truncates_on_utf8_boundary() {
-        let body = "界".repeat(241);
-        let compact = compact_error_body(body.as_bytes());
-
-        assert_eq!(compact.chars().count(), 243);
-        assert!(compact.ends_with("..."));
-    }
-
-    #[test]
     fn local_rate_limit_state_uses_fixed_minute_windows() {
         let now = 1783119040;
         let mut state = RateLimitState {
@@ -2345,7 +2352,10 @@ mod tests {
             let rungs = &mut self.rungs;
             let mut fetch = |path: &str| {
                 calls.push(path.to_string());
-                routes.get(path).cloned().ok_or(TsukihimeError::NotFound)
+                routes
+                    .get(path)
+                    .map(|value| value.to_string().into_bytes())
+                    .ok_or(TsukihimeError::NotFound)
             };
             let mut consume = |rung: TorrentRung| {
                 let ids: Vec<i64> = rung.summaries.iter().map(|torrent| torrent.id).collect();

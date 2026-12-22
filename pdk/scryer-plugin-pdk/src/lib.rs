@@ -50,6 +50,22 @@
 //! `min_scryer_version = "0.21.21"`. SDK 3.18 also added
 //! `PluginDownloadItem::added_at`, which every struct literal must now set.
 //!
+//! ### What 0.9 changed
+//!
+//! [`json`] is the one JSON decoder and encoder: typed, bounded, with errors
+//! that never repeat the input. The PDK reads and writes its own JSON through
+//! it; the bytes that cross to and from Scryer, and stored state, are
+//! unchanged.
+//! [`runtime::provider_profile`] reports a [`JsonError`] instead of a
+//! `serde_json::Error`, and [`HttpResponse::json`] and [`var::get`] carry a
+//! [`JsonError`], which never repeats the input. [`HttpResponse`] lends its
+//! body through [`HttpResponse::body_bytes`] and hands it over through
+//! [`HttpResponse::into_body`], so neither needs a copy.
+//!
+//! [`runtime::StartRateGate`] admits the first request at once. It,
+//! [`runtime::CooldownGate`] and [`runtime::WindowQuota`] stop after
+//! [`runtime::STATE_WRITE_ATTEMPTS`] refused state writes.
+//!
 //! ## What this crate is (and is not)
 //!
 //! This crate serves **Scryer's plugin contract**. It is intentionally *not* a
@@ -109,23 +125,31 @@
 //! flavor to build until a toolchain emits them. See `README.md` for the full
 //! build matrix and rationale.
 
+mod action_reply;
 pub mod component;
 mod download_client_bridge;
 pub mod error;
 pub mod family;
 pub mod host;
 mod host_api;
+pub mod json;
 pub mod log;
+#[cfg(feature = "payload")]
+pub mod payload;
 pub mod runtime;
+mod wire;
 
 pub use download_client_bridge::{
-    LegacyDownloadClientFunctions, bridge_download_client_command,
-    legacy_download_client_descriptor,
+    DownloadClientFunctions, ListRecentCompleted, ScopedDownloadListings, ScopedListResult,
+    bridge_download_client_command,
 };
 pub use error::{
     PluginErrorBuilder, PluginResultExt, check_http_status, codes, plugin_error, to_plugin_result,
 };
 pub use host_api::{Error, FnResult, HttpRequest, HttpResponse, config, http, var};
+/// What [`HttpResponse::json`], [`var`] and [`runtime::provider_profile`]
+/// report for JSON that cannot be read.
+pub use json::{JsonError, JsonErrorKind};
 pub use scryer_plugin_sdk::{
     DynamicConfigFieldsCapability, PluginError, PluginErrorCode, PluginErrorDetails, PluginResult,
 };
@@ -478,6 +502,126 @@ macro_rules! scryer_download_client_component_main {
             dispatch = $crate::family::dispatch_download_client,
             descriptor = $descriptor,
             handler = $handler,
+        );
+    };
+}
+
+/// Define a `scryer:download-client/download-client@1.1.0` component from a
+/// descriptor factory and a [`PluginDownloadClientCommand`] handler.
+///
+/// The host keeps the torrent or NZB of an add, and the client reaches it
+/// through [`payload::Payload`]. The macro declares that in the descriptor: it
+/// sets `host_held_payload`, and an `sdk_constraint` that starts at SDK 3.24.0,
+/// the first with that capability, whatever the factory wrote. Needs
+/// `scryer-plugin-sdk` 3.24 in the plugin.
+///
+/// The handler is synchronous, as on 1.0, so `generate!` binds everything
+/// synchronously:
+///
+/// ```ignore
+/// wit_bindgen::generate!({
+///     world: "scryer:download-client/download-client@1.1.0",
+///     path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0"],
+///     generate_all,
+///     async: false,
+/// });
+///
+/// scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
+///     descriptor = build_descriptor,
+///     handler = handle_download_client_command,
+/// );
+/// ```
+#[cfg(feature = "payload")]
+#[macro_export]
+macro_rules! scryer_download_client_v1_1_component_main {
+    (descriptor = $descriptor:expr, handler = $handler:expr $(,)?) => {
+        fn __scryer_payload_http(
+            request: &$crate::PluginHttpRequest,
+            parts: &[$crate::payload::BodyPart],
+        ) -> ::std::result::Result<$crate::PluginHttpResponse, $crate::payload::PayloadError> {
+            use self::scryer::download_client::payload as held;
+            use self::scryer::runtime::host::{Header, TransportError};
+            use $crate::payload::{BodyPart, PayloadError};
+            use $crate::runtime::HostError;
+
+            let head = held::HttpHead {
+                method: request
+                    .method
+                    .clone()
+                    .unwrap_or_else(|| ::std::string::String::from("GET")),
+                url: request.url.clone(),
+                headers: request
+                    .headers
+                    .iter()
+                    .map(|(name, value)| Header {
+                        name: name.clone(),
+                        value: value.clone(),
+                    })
+                    .collect(),
+            };
+            let parts: ::std::vec::Vec<held::Part> = parts
+                .iter()
+                .map(|part| match part {
+                    BodyPart::Bytes(bytes) => held::Part::Bytes(bytes.clone()),
+                    BodyPart::Payload => held::Part::Payload,
+                    BodyPart::PayloadBase64 => held::Part::PayloadBase64,
+                })
+                .collect();
+            match held::http(&head, &parts) {
+                Ok(response) => Ok($crate::PluginHttpResponse {
+                    status: response.status,
+                    headers: response
+                        .headers
+                        .into_iter()
+                        .map(|header| (header.name, header.value))
+                        .collect(),
+                    body: response.body,
+                }),
+                Err(error) => Err(match error {
+                    held::HttpError::NoPayload => PayloadError::NoPayload,
+                    held::HttpError::RepeatedPayload => PayloadError::RepeatedPayload,
+                    held::HttpError::PartsTooLarge => PayloadError::PartsTooLarge,
+                    held::HttpError::Transport(error) => PayloadError::Transport(match error {
+                        TransportError::InvalidRequest => HostError::InvalidRequest,
+                        TransportError::ForbiddenOrigin => HostError::ForbiddenOrigin,
+                        TransportError::Timeout => HostError::Timeout,
+                        TransportError::Cancelled => HostError::Cancelled,
+                        TransportError::ResponseTooLarge => HostError::ResponseTooLarge,
+                        TransportError::Capacity => HostError::Capacity,
+                        TransportError::Transport => HostError::Transport,
+                    }),
+                }),
+            }
+        }
+
+        fn __scryer_held_payload_descriptor() -> $crate::sdk::PluginDescriptor {
+            let mut descriptor: $crate::sdk::PluginDescriptor = $descriptor();
+            if let $crate::sdk::ProviderDescriptor::DownloadClient(client) =
+                &mut descriptor.provider
+            {
+                client.capabilities.host_held_payload = true;
+            }
+            descriptor.sdk_constraint = $crate::sdk::sdk_constraint_since(3, 24);
+            descriptor
+        }
+
+        fn __scryer_held_payload_handler(
+            command: $crate::PluginDownloadClientCommand,
+        ) -> $crate::PluginDownloadClientCommandResult {
+            $crate::payload::install_payload_host($crate::payload::PayloadHost {
+                info: || self::scryer::download_client::payload::info().map(|info| info.length),
+                read: self::scryer::download_client::payload::read,
+                http: __scryer_payload_http,
+            });
+            $handler(command)
+        }
+
+        $crate::__scryer_family_component_main!(
+            component = ScryerDownloadClientComponent,
+            transport = __scryer_download_client_host_call,
+            dispatch = $crate::family::dispatch_download_client,
+            descriptor = __scryer_held_payload_descriptor,
+            handler = __scryer_held_payload_handler,
         );
     };
 }

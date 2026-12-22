@@ -1,6 +1,6 @@
 [package]
 name = "ocr-subtitle-plugin"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 autolib = false
 license = "GPL-3.0-only"
@@ -32,7 +32,7 @@ base64 = "0.23"
 blake3 = { version = "1.8.9", default-features = false }
 image-subtitles = { path = "../image-subtitles" }
 ocr-cleanup = { path = "../ocr-cleanup" }
-scryer-plugin-pdk = "0.8.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
 scryer-plugin-sdk = "3.23.0"
 wit-bindgen = { version = "0.64", features = ["async"] }
 

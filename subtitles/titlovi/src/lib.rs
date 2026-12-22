@@ -19,6 +19,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
     HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var,
@@ -72,7 +73,6 @@ const TOKEN_FALLBACK_MS: u64 = 60 * 60_000;
 /// Search pages read at most.
 const MAX_PAGES: u32 = 3;
 const MAX_REFERENCE_DIGITS: usize = 12;
-const MAX_DEBUG_BODY_CHARS: usize = 240;
 
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
     match command {
@@ -357,27 +357,28 @@ async fn session(credentials: &Credentials, renew: bool) -> Result<Session, Fail
         encode_component(&credentials.password)
     );
     let response = send(&url, "POST").await?;
-    let body = response.body();
+    let body = response.body_bytes();
     match response.status_code() {
         401 | 403 => {
             let _ = var::remove(TOKEN_STATE_KEY);
             return Err(Failure::AuthFailed);
         }
         status => {
-            if let Some(failure) = http_failure(status, &body) {
+            if let Some(failure) = http_failure(status, content_type(response.headers()), body) {
                 return Err(failure);
             }
         }
     }
-    let session = parse_token(&body, &credentials.username, runtime::wall_now_ms())?;
+    let session = parse_token(body, &credentials.username, runtime::wall_now_ms())?;
     let _ = var::set(TOKEN_STATE_KEY, session.clone());
     Ok(session)
 }
 
 fn parse_token(body: &[u8], username: &str, now_ms: u64) -> Result<Session, Failure> {
-    let dto: TokenDto = serde_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
-        detail: error.to_string(),
-    })?;
+    let dto: TokenDto =
+        scryer_plugin_pdk::json::from_slice(body).map_err(|error| Failure::InvalidResponse {
+            detail: error.to_string(),
+        })?;
     let token = dto
         .token
         .map(|token| token.trim().to_string())
@@ -570,7 +571,7 @@ async fn search(
             }
         );
         let response = send(&url, "GET").await?;
-        let body = response.body();
+        let body = response.body_bytes();
         if matches!(response.status_code(), 401 | 403) {
             // A token Titlovi no longer accepts is renewed once.
             if renewed {
@@ -580,13 +581,18 @@ async fn search(
             session = self::session(&credentials, true).await?;
             continue;
         }
-        if let Some(failure) = http_failure(response.status_code(), &body) {
+        if let Some(failure) = http_failure(
+            response.status_code(),
+            content_type(response.headers()),
+            body,
+        ) {
             return Err(failure);
         }
-        let dto: SearchDto =
-            serde_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
+        let dto: SearchDto = scryer_plugin_pdk::json::from_slice(body).map_err(|error| {
+            Failure::InvalidResponse {
                 detail: error.to_string(),
-            })?;
+            }
+        })?;
         let rows = dto.results.unwrap_or_default();
         let empty = rows.is_empty();
         results.extend(rows);
@@ -805,11 +811,15 @@ async fn download(
         "GET",
     )
     .await?;
-    let body = response.body();
+    let body = response.body_bytes();
     if matches!(response.status_code(), 401 | 403) {
         return Err(Failure::AuthFailed);
     }
-    if let Some(failure) = http_failure(response.status_code(), &body) {
+    if let Some(failure) = http_failure(
+        response.status_code(),
+        content_type(response.headers()),
+        body,
+    ) {
         return Err(failure);
     }
     if body.is_empty() {
@@ -831,10 +841,10 @@ async fn download(
     let filename = response
         .header("content-disposition")
         .and_then(content_disposition_filename);
-    let format = file_format(&body, filename.as_deref());
+    let format = file_format(body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("titlovi-{media}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(&body),
+        content_base64: BASE64.encode(body),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -931,8 +941,8 @@ async fn pace() -> Result<(), Failure> {
         .map_err(deferred)
 }
 
-fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
-    let detail = || debug_text(body);
+fn http_failure(status: u16, media_type: Option<&str>, body: &[u8]) -> Option<Failure> {
+    let detail = || describe_body(media_type, body.len());
     match status {
         200..=299 => None,
         401 | 403 => Some(Failure::AuthFailed),
@@ -949,14 +959,6 @@ fn http_failure(status: u16, body: &[u8]) -> Option<Failure> {
             detail: detail(),
         }),
     }
-}
-
-fn debug_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body)
-        .trim()
-        .chars()
-        .take(MAX_DEBUG_BODY_CHARS)
-        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1271,5 +1273,16 @@ mod tests {
         assert_eq!(file_format(b"PK\x03\x04", None), "zip");
         assert_eq!(file_format(b"Rar!\x1a\x07\x01", None), "rar");
         assert_eq!(file_format(b"1\n00:00", Some("a.srt")), "srt");
+    }
+
+    #[test]
+    fn a_refused_answer_is_described_and_not_quoted() {
+        assert_eq!(
+            http_failure(502, Some("text/html"), b"<html>synthetic page</html>"),
+            Some(Failure::Upstream {
+                status: 502,
+                detail: "content type text/html, 27 bytes".to_string()
+            })
+        );
     }
 }

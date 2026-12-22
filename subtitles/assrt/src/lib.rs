@@ -20,6 +20,9 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -71,7 +74,6 @@ const MIN_QUERY_CHARS: usize = 3;
 /// Titles tried for one search at most, main title first.
 const MAX_TITLES: usize = 3;
 const MAX_REFERENCE_CHARS: usize = 12;
-const MAX_DEBUG_BODY_CHARS: usize = 240;
 
 /// Assrt `status` values this plugin acts on.
 mod status {
@@ -328,7 +330,7 @@ impl Failure {
 
 async fn validate_config() -> SubtitlePluginValidateConfigResponse {
     let outcome = match token() {
-        Ok(token) => get_api::<serde_json::Value>(&token, &format!("{API_BASE}/user/quota"))
+        Ok(token) => get_api::<ObjectOr<StatusOnly>>(&token, &format!("{API_BASE}/user/quota"))
             .await
             .map(|_| ()),
         Err(failure) => Err(failure),
@@ -372,10 +374,49 @@ fn requests_per_minute() -> u64 {
 // Search
 // ---------------------------------------------------------------------------
 
+/// An answer that carries Assrt's own `status` beside its content.
+trait ApiAnswer: serde::de::DeserializeOwned {
+    /// The reported status, `0` when the answer names none.
+    fn api_status(&self) -> i64;
+}
+
+/// Any answer, read for its `status` alone.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+struct StatusOnly {
+    #[serde(default, deserialize_with = "loose_status")]
+    status: i64,
+}
+
+impl ApiAnswer for ObjectOr<StatusOnly> {
+    fn api_status(&self) -> i64 {
+        match self {
+            Self::Object(answer) => answer.status,
+            Self::Other => 0,
+        }
+    }
+}
+
+/// Assrt sends `status` as a number or as its digits.
+fn loose_status<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+    Loose::deserialize(deserializer).map(|value| match value {
+        Loose::Number(number) => number.as_i64().unwrap_or(0),
+        Loose::Str(text) => text.trim().parse().unwrap_or(0),
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => 0,
+    })
+}
+
 #[derive(Debug, Default, Deserialize)]
 struct SubEnvelope {
+    #[serde(default, deserialize_with = "loose_status")]
+    status: i64,
     #[serde(default)]
     sub: Option<SubList>,
+}
+
+impl ApiAnswer for SubEnvelope {
+    fn api_status(&self) -> i64 {
+        self.status
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -804,8 +845,10 @@ async fn download(
 
     // The link is unique and short-lived, and needs no token.
     let response = send(url, None).await?;
-    let body = response.body();
-    if let Some(failure) = http_failure(response.status_code(), || debug_text(&body)) {
+    let body = response.body_bytes();
+    if let Some(failure) = http_failure(response.status_code(), || {
+        describe_body(content_type(response.headers()), body.len())
+    }) {
         return Err(failure);
     }
     if body.is_empty() {
@@ -839,10 +882,10 @@ async fn download(
             detail: "an image subtitle, which is not text".to_string(),
         });
     }
-    let format = file_format(&body, filename.as_deref());
+    let format = file_format(body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("assrt-{reference}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(&body),
+        content_base64: BASE64.encode(body),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -948,9 +991,13 @@ fn start_interval_ms(per_minute: u64) -> u64 {
 }
 
 /// One API call: HTTP status first, then Assrt's own `status`.
-async fn get_api<T: serde::de::DeserializeOwned>(token: &str, url: &str) -> Result<T, Failure> {
+async fn get_api<T: ApiAnswer>(token: &str, url: &str) -> Result<T, Failure> {
     let response = send(url, Some(token)).await?;
-    let outcome = parse_api(response.status_code(), &response.body());
+    let outcome = parse_api(
+        response.status_code(),
+        content_type(response.headers()),
+        response.body_bytes(),
+    );
     if let Err(Failure::QuotaExceeded {
         retry_after_seconds,
     }) = &outcome
@@ -964,17 +1011,23 @@ async fn get_api<T: serde::de::DeserializeOwned>(token: &str, url: &str) -> Resu
     outcome
 }
 
-fn parse_api<T: serde::de::DeserializeOwned>(http_status: u16, body: &[u8]) -> Result<T, Failure> {
-    let value = serde_json::from_slice::<serde_json::Value>(body).ok();
-    let api_status = value
-        .as_ref()
-        .and_then(|value| value.get("status"))
-        .and_then(|status| match status {
-            serde_json::Value::Number(number) => number.as_i64(),
-            serde_json::Value::String(text) => text.trim().parse().ok(),
-            _ => None,
-        })
-        .unwrap_or(0);
+fn parse_api<T: ApiAnswer>(
+    http_status: u16,
+    media_type: Option<&str>,
+    body: &[u8],
+) -> Result<T, Failure> {
+    let answer = scryer_plugin_pdk::json::from_slice_last_wins::<T>(body).map_err(|error| {
+        // An error answer need not have the shape of a result; its status
+        // still says what went wrong.
+        match scryer_plugin_pdk::json::from_slice_last_wins::<ObjectOr<StatusOnly>>(body) {
+            Ok(status) => (status.api_status(), error.to_string()),
+            Err(_) => (0, error.to_string()),
+        }
+    });
+    let api_status = match &answer {
+        Ok(answer) => answer.api_status(),
+        Err((status, _)) => *status,
+    };
     match api_status {
         0 => {}
         status::INVALID_TOKEN => return Err(Failure::InvalidToken),
@@ -995,15 +1048,10 @@ fn parse_api<T: serde::de::DeserializeOwned>(http_status: u16, body: &[u8]) -> R
             retry_after_seconds: QUOTA_COOLDOWN_SECONDS,
         });
     }
-    if let Some(failure) = http_failure(http_status, || debug_text(body)) {
+    if let Some(failure) = http_failure(http_status, || describe_body(media_type, body.len())) {
         return Err(failure);
     }
-    let value = value.ok_or_else(|| Failure::InvalidResponse {
-        detail: debug_text(body),
-    })?;
-    serde_json::from_value(value).map_err(|error| Failure::InvalidResponse {
-        detail: error.to_string(),
-    })
+    answer.map_err(|(_, detail)| Failure::InvalidResponse { detail })
 }
 
 fn http_failure(status: u16, detail: impl FnOnce() -> String) -> Option<Failure> {
@@ -1031,14 +1079,6 @@ fn header(response: &HttpResponse, name: &str) -> Option<String> {
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.trim().to_string())
-}
-
-fn debug_text(body: &[u8]) -> String {
-    String::from_utf8_lossy(body)
-        .trim()
-        .chars()
-        .take(MAX_DEBUG_BODY_CHARS)
-        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1206,7 +1246,8 @@ mod tests {
 
     #[test]
     fn episode_results_keep_the_episode_and_its_season_pack() {
-        let envelope: SubEnvelope = parse_api(200, SEARCH_FIXTURE.as_bytes()).expect("parses");
+        let envelope: SubEnvelope =
+            parse_api(200, None, SEARCH_FIXTURE.as_bytes()).expect("parses");
         let subs = envelope.sub.expect("subs").subs;
         let languages = requested_languages(&request(SubtitleQueryMediaKind::Episode));
         let candidates = to_candidates(&subs, &languages, Some((2, 7)), false);
@@ -1230,7 +1271,8 @@ mod tests {
 
     #[test]
     fn bare_title_packs_need_the_right_season() {
-        let envelope: SubEnvelope = parse_api(200, SEARCH_FIXTURE.as_bytes()).expect("parses");
+        let envelope: SubEnvelope =
+            parse_api(200, None, SEARCH_FIXTURE.as_bytes()).expect("parses");
         let subs = envelope.sub.expect("subs").subs;
         let languages = requested_languages(&request(SubtitleQueryMediaKind::Episode));
         let ids: Vec<String> = to_candidates(&subs, &languages, Some((3, 1)), true)
@@ -1329,35 +1371,82 @@ mod tests {
     #[test]
     fn status_numbers_decide_the_failure() {
         assert_eq!(
-            parse_api::<serde_json::Value>(400, br#"{"errmsg":"anything","status":20001}"#),
+            parse_api::<ObjectOr<StatusOnly>>(
+                400,
+                None,
+                br#"{"errmsg":"anything","status":20001}"#
+            ),
             Err(Failure::InvalidToken)
         );
         assert_eq!(
-            parse_api::<serde_json::Value>(509, br#"{"errmsg":"anything","status":30900}"#),
+            parse_api::<ObjectOr<StatusOnly>>(
+                509,
+                None,
+                br#"{"errmsg":"anything","status":30900}"#
+            ),
             Err(Failure::QuotaExceeded {
                 retry_after_seconds: 60
             })
         );
         assert_eq!(
-            parse_api::<serde_json::Value>(200, br#"{"errmsg":"anything","status":101}"#),
+            parse_api::<ObjectOr<StatusOnly>>(200, None, br#"{"errmsg":"anything","status":101}"#),
             Err(Failure::ApiError {
                 status: 101,
                 http: 200
             })
         );
+        assert_eq!(
+            parse_api::<ObjectOr<StatusOnly>>(502, Some("text/html"), b"<html>bad gateway</html>"),
+            Err(Failure::Upstream {
+                http: 502,
+                detail: "content type text/html, 24 bytes".to_string()
+            })
+        );
         assert!(matches!(
-            parse_api::<serde_json::Value>(502, b"<html>bad gateway</html>"),
-            Err(Failure::Upstream { http: 502, .. })
-        ));
-        assert!(matches!(
-            parse_api::<serde_json::Value>(200, b"not json"),
+            parse_api::<ObjectOr<StatusOnly>>(200, None, b"not json"),
             Err(Failure::InvalidResponse { .. })
         ));
         assert_eq!(
-            parse_api::<serde_json::Value>(200, br#"{"user":{"quota":20},"status":0}"#)
-                .expect("parses")["user"]["quota"],
-            20
+            parse_api::<ObjectOr<StatusOnly>>(200, None, br#"{"user":{"quota":20},"status":0}"#),
+            Ok(ObjectOr::Object(StatusOnly { status: 0 }))
         );
+        // The status is read whatever the rest of the answer looks like.
+        assert!(matches!(
+            parse_api::<SubEnvelope>(200, None, br#"{"sub":"none","status":"30900"}"#),
+            Err(Failure::QuotaExceeded { .. })
+        ));
+        assert!(matches!(
+            parse_api::<SubEnvelope>(200, None, br#"{"sub":{"subs":[]},"status":20001}"#),
+            Err(Failure::InvalidToken)
+        ));
+        assert!(matches!(
+            parse_api::<SubEnvelope>(200, None, br#"{"sub":"none","status":0}"#),
+            Err(Failure::InvalidResponse { .. })
+        ));
+        assert!(
+            parse_api::<SubEnvelope>(200, None, br#"{"sub":{"subs":[]},"status":null}"#)
+                .expect("parses")
+                .sub
+                .expect("a list")
+                .subs
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_repeated_member_keeps_its_last_value() {
+        let found = parse_api::<SubEnvelope>(
+            200, None,
+            br#"{"status":20001,"sub":{"subs":[{"id":1,"videoname":"Old","videoname":"Synthetic.Harbor"}]},"status":0}"#,
+        )
+        .expect("parses");
+        let subs = found.sub.expect("a list").subs;
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0].videoname.as_deref(), Some("Synthetic.Harbor"));
+        assert!(matches!(
+            parse_api::<SubEnvelope>(200, None, br#"{"status":0,"sub":"none","status":20001}"#),
+            Err(Failure::InvalidToken)
+        ));
     }
 
     #[test]

@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -7,23 +10,30 @@ use chrono::{DateTime, Datelike, Utc};
 use html5ever::{LocalName, QualName, ns};
 use roxmltree::{Document as XmlDocument, Node as XmlNode};
 use scraper::{ElementRef, Html, Node, Selector, StrTendril};
+use scryer_plugin_pdk::component::{ActionReply, GrabReply};
 use scryer_plugin_pdk::{codes, component, plugin_error};
+use scryer_plugin_sdk::command::PluginActionResponse;
 use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
-    ConfigFieldDef, ConfigFieldType, ConfigFieldValueSource, IndexerProtocol, IndexerSourceKind,
-    PluginError, PluginErrorCode, PluginSearchRequest, PluginSearchResponse, PluginSearchResult,
+    IndexerProtocol, IndexerSourceKind, PluginError, PluginErrorCode, PluginSearchRequest,
+    PluginSearchResponse, PluginSearchResult,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
+#[cfg(test)]
+use crate::definition::{COMPILED_IR_VERSION, CompiledIr};
 use crate::definition::{
-    COMPILED_IR_VERSION, CompiledIr, Definition, DownloadSelector, LoginBlock, RequestBlock,
-    ResponseType, ScalarMap, SearchPath, SelectorField, scalar_to_string,
+    Definition, DownloadSelector, LoginBlock, RequestBlock, ResponseType, ScalarMap, SearchPath,
+    SelectorField, scalar_to_string,
 };
 use crate::filters::{apply_filters_with_encoding, normalize_unknown_date};
+use crate::json_doc::{self, JsonNode};
 use crate::template::{Variables, render, render_search_path};
 
+#[cfg(test)]
+mod measure_tests;
 mod nab;
 #[cfg(test)]
 mod nab_tests;
@@ -109,20 +119,26 @@ pub enum ResumeInput {
     ManualInteraction(BTreeMap<String, String>),
 }
 
-#[derive(Debug, Serialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
+#[derive(Debug)]
 pub enum Step {
     NeedHttp {
         request: PluginHttpRequest,
-        continuation: Vec<u8>,
+        continuation: Suspended,
     },
+    /// The tracker shows a CAPTCHA only the operator can read.
     NeedManualInteraction {
-        prompt: String,
-        fields: Vec<ConfigFieldDef>,
-        continuation: Vec<u8>,
+        continuation: Suspended,
     },
     Complete {
         output: Value,
+    },
+    /// A grab finished with this torrent or magnet link.
+    Grabbed {
+        reply: GrabReply,
+    },
+    /// A search finished with these releases.
+    SearchComplete {
+        response: PluginSearchResponse,
     },
     /// A failure the tracker or the definition caused — a refused login, an
     /// HTTP error, a page the definition cannot read — carried to the
@@ -200,6 +216,11 @@ struct RequestState {
     headers: BTreeMap<String, String>,
 }
 
+/// Where a suspended operation picks up once its input arrives. It stays in
+/// memory between steps: the whole operation runs inside one call.
+#[derive(Debug, Clone, Serialize)]
+pub struct Suspended(Box<Continuation>);
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "phase", content = "context", rename_all = "snake_case")]
 enum Continuation {
@@ -234,12 +255,21 @@ impl Continuation {
     }
 }
 
+#[cfg(test)]
 pub fn begin(
     compiled_ir: String,
     operation: Operation,
     config: BTreeMap<String, String>,
 ) -> Result<Step, EngineError> {
-    let definition = parse_compiled_ir(&compiled_ir)?;
+    begin_definition(parse_compiled_ir(&compiled_ir)?, operation, config)
+}
+
+/// [`begin`] for a definition already in hand.
+fn begin_definition(
+    definition: Definition,
+    operation: Operation,
+    config: BTreeMap<String, String>,
+) -> Result<Step, EngineError> {
     let stored_operation = match operation {
         Operation::TestConnection => StoredOperation::TestConnection,
         Operation::Search(request) => StoredOperation::Search(request),
@@ -253,9 +283,8 @@ pub fn begin(
         && (!nab::request_is_supported(&definition, request)?
             || !id_search_is_supported(&definition, request))
     {
-        return Ok(Step::Complete {
-            output: serde_json::to_value(PluginSearchResponse::default())
-                .map_err(|error| format!("could not encode search response: {error}"))?,
+        return Ok(Step::SearchComplete {
+            response: PluginSearchResponse::default(),
         });
     }
     let cookies = initial_cookies(&definition, &config);
@@ -288,17 +317,23 @@ pub async fn search_with_host<H: EngineHost>(
     request: PluginSearchRequest,
     config: BTreeMap<String, String>,
 ) -> Result<PluginSearchResponse, EngineError> {
-    let output = drive_operation(
+    match drive_operation(
         host,
         definition,
         Operation::Search(Box::new(request)),
         config,
         false,
     )
-    .await?;
-    serde_json::from_value(output).map_err(|error| {
-        EngineError::Message(format!("search produced an invalid response: {error}"))
-    })
+    .await?
+    {
+        Completion::Search(response) => Ok(response),
+        Completion::Output(output) => serde_json::from_value(output).map_err(|error| {
+            EngineError::Message(format!("search produced an invalid response: {error}"))
+        }),
+        Completion::Grab(_) => Err(EngineError::Message(
+            "search finished with a download".to_string(),
+        )),
+    }
 }
 
 pub async fn action_with_host<H: EngineHost>(
@@ -306,13 +341,28 @@ pub async fn action_with_host<H: EngineHost>(
     definition: Definition,
     action: EngineAction,
     config: BTreeMap<String, String>,
-) -> Result<Value, EngineError> {
+) -> Result<ActionReply, EngineError> {
     let wants_captcha = matches!(action, EngineAction::CheckCaptcha);
     let operation = match action {
         EngineAction::CheckCaptcha => Operation::TestConnection,
         EngineAction::Grab(url) => Operation::Grab(url),
     };
-    drive_operation(host, definition, operation, config, wants_captcha).await
+    match drive_operation(host, definition, operation, config, wants_captcha).await? {
+        Completion::Grab(reply) => Ok(reply.into()),
+        Completion::Output(payload) => Ok(PluginActionResponse { payload }.into()),
+        Completion::Search(response) => serde_json::to_value(response)
+            .map(|payload| PluginActionResponse { payload }.into())
+            .map_err(|error| {
+                EngineError::Message(format!("could not encode search response: {error}"))
+            }),
+    }
+}
+
+/// What a driven operation finished with.
+enum Completion {
+    Search(PluginSearchResponse),
+    Grab(GrabReply),
+    Output(Value),
 }
 
 pub async fn search(
@@ -328,7 +378,7 @@ pub async fn action(
     definition: Definition,
     action: EngineAction,
     config: BTreeMap<String, String>,
-) -> Result<Value, EngineError> {
+) -> Result<ActionReply, EngineError> {
     let mut host = ComponentEngineHost;
     action_with_host(&mut host, definition, action, config).await
 }
@@ -426,7 +476,7 @@ async fn drive_operation<H: EngineHost>(
     operation: Operation,
     mut config: BTreeMap<String, String>,
     wants_captcha: bool,
-) -> Result<Value, EngineError> {
+) -> Result<Completion, EngineError> {
     let state_key = session_state_key(&definition, &config).map_err(|error| {
         rejection_error(
             PluginErrorCode::InvalidConfig,
@@ -470,7 +520,7 @@ async fn drive_operation<H: EngineHost>(
             .as_ref()
             .and_then(|login| login.captcha.as_ref())
         else {
-            return Ok(serde_json::json!({}));
+            return Ok(Completion::Output(serde_json::json!({})));
         };
         if !captcha.captcha_type.eq_ignore_ascii_case("image") {
             return Err(rejection_error(
@@ -484,12 +534,7 @@ async fn drive_operation<H: EngineHost>(
         }
         config.remove("CAPTCHA");
     }
-    let compiled = serde_json::to_string(&CompiledIr {
-        ir_version: COMPILED_IR_VERSION,
-        definition: definition.clone(),
-    })
-    .map_err(|error| format!("could not encode the Cardigann compiled IR: {error}"))?;
-    let mut step = begin(compiled, operation, config.clone())?;
+    let mut step = begin_definition(definition.clone(), operation, config.clone())?;
     let min_delay = configured_request_delay(&definition, &config);
     let mut last_response = None;
     for _ in 0..MAX_OPERATION_STEPS {
@@ -537,8 +582,11 @@ async fn drive_operation<H: EngineHost>(
                         .await
                         .map_err(session_save_error)?;
                 }
-                last_response = Some(response.clone());
-                step = resume(&continuation, ResumeInput::Http(response))?;
+                // Only a CAPTCHA check reads the last response back.
+                if wants_captcha {
+                    last_response = Some(response.clone());
+                }
+                step = resume(continuation, ResumeInput::Http(response))?;
             }
             Step::NeedManualInteraction { .. } if wants_captcha => {
                 let response = last_response.ok_or_else(|| {
@@ -552,15 +600,15 @@ async fn drive_operation<H: EngineHost>(
                             .then_some(value.clone())
                     })
                     .unwrap_or_else(|| "application/octet-stream".to_string());
-                return Ok(serde_json::json!({
+                return Ok(Completion::Output(serde_json::json!({
                     "captchaRequest": {
                         "type": "image",
                         "contentType": content_type,
                         "imageData": BASE64.encode(response.body),
                     }
-                }));
+                })));
             }
-            Step::NeedManualInteraction { continuation, .. } => {
+            Step::NeedManualInteraction { continuation } => {
                 let answer = config
                     .get("CAPTCHA")
                     .filter(|value| !value.trim().is_empty())
@@ -580,7 +628,7 @@ async fn drive_operation<H: EngineHost>(
                     })?
                     .clone();
                 step = resume(
-                    &continuation,
+                    continuation,
                     ResumeInput::ManualInteraction(BTreeMap::from([(
                         "CAPTCHA".to_string(),
                         answer,
@@ -591,7 +639,19 @@ async fn drive_operation<H: EngineHost>(
                 persist_session(host, &state_key, &session)
                     .await
                     .map_err(session_save_error)?;
-                return Ok(output);
+                return Ok(Completion::Output(output));
+            }
+            Step::Grabbed { reply } => {
+                persist_session(host, &state_key, &session)
+                    .await
+                    .map_err(session_save_error)?;
+                return Ok(Completion::Grab(reply));
+            }
+            Step::SearchComplete { response } => {
+                persist_session(host, &state_key, &session)
+                    .await
+                    .map_err(session_save_error)?;
+                return Ok(Completion::Search(response));
             }
             Step::Rejected { error } => return Err(EngineError::Plugin(error)),
         }
@@ -654,9 +714,11 @@ async fn persist_session<H: EngineHost>(
     host.state_set(key, value).await
 }
 
-pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineError> {
-    let continuation: Continuation = serde_json::from_slice(continuation)
-        .map_err(|error| format!("invalid Cardigann continuation: {error}"))?;
+pub fn resume(continuation: Suspended, input: ResumeInput) -> Result<Step, EngineError> {
+    crate::step_cache::scoped(|| resume_step(*continuation.0, input))
+}
+
+fn resume_step(continuation: Continuation, input: ResumeInput) -> Result<Step, EngineError> {
     match (continuation, input) {
         (Continuation::LoginLanding(mut context), ResumeInput::Http(response)) => {
             merge_response_cookies(&mut context.cookies, &response);
@@ -734,24 +796,7 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
             ) {
                 return Ok(step);
             }
-            need_manual(
-                "The tracker CAPTCHA image was fetched. Enter the value shown in the challenge."
-                    .to_string(),
-                vec![ConfigFieldDef {
-                    key: "CAPTCHA".to_string(),
-                    label: "Captcha".to_string(),
-                    field_type: ConfigFieldType::String,
-                    required: true,
-                    default_value: None,
-                    value_source: ConfigFieldValueSource::User,
-                    role: None,
-                    host_binding: None,
-                    options: Vec::new(),
-                    help_text: None,
-                    ..Default::default()
-                }],
-                Continuation::ManualCaptcha(context),
-            )
+            need_manual(Continuation::ManualCaptcha(context))
         }
         (Continuation::ManualCaptcha(mut context), ResumeInput::ManualInteraction(values)) => {
             let value = values
@@ -820,7 +865,7 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
                 .expect("a non-2xx connection test response is a failure"))
             }
         }
-        (Continuation::SearchResponse(mut context), ResumeInput::Http(response)) => {
+        (Continuation::SearchResponse(mut context), ResumeInput::Http(mut response)) => {
             merge_response_cookies(&mut context.cookies, &response);
             let definition = context.definition.clone();
             let should_follow_redirect = definition.followredirect
@@ -834,7 +879,12 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
             {
                 return need_redirect(request, Continuation::SearchResponse(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            // The login test, the `error:` blocks and the row parse read one
+            // HTML document, parsed once.
+            let mut document = None;
+            if let Some(step) =
+                retry_login_if_needed(&definition, &context, &response, &mut document)?
+            {
                 return Ok(step);
             }
             if let Some(step) =
@@ -842,7 +892,8 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
             {
                 return Ok(step);
             }
-            if let Some(step) = search_error_block(&definition, &context, &response)? {
+            if let Some(step) = search_error_block(&definition, &context, &response, &mut document)?
+            {
                 return Ok(step);
             }
             let path = definition
@@ -850,19 +901,28 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
                 .paths
                 .get(context.search_path)
                 .ok_or_else(|| "search continuation refers to a missing path".to_string())?;
-            let parsed =
-                match parse_search_response(&definition, path, &response, &mut context.variables) {
-                    Ok(parsed) => parsed,
-                    Err(error) => {
-                        return Ok(rejected(
-                            codes::INVALID_RESPONSE.into(),
-                            "The tracker's search page could not be read with this definition."
-                                .to_string(),
-                            format!("Cardigann search response: {error}"),
-                        ));
-                    }
-                };
-            context.results.extend(parsed);
+            let parsed = match parse_search_body(
+                &definition,
+                path,
+                std::mem::take(&mut response.body),
+                document,
+                &mut context.variables,
+            ) {
+                Ok(parsed) => parsed,
+                Err(error) => {
+                    return Ok(rejected(
+                        codes::INVALID_RESPONSE.into(),
+                        "The tracker's search page could not be read with this definition."
+                            .to_string(),
+                        format!("Cardigann search response: {error}"),
+                    ));
+                }
+            };
+            if context.results.is_empty() {
+                context.results = parsed;
+            } else {
+                context.results.extend(parsed);
+            }
             context.search_path += 1;
             next_search(&definition, context)
         }
@@ -877,7 +937,8 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
             )? {
                 return need_redirect(request, Continuation::GrabResolveBefore(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            if let Some(step) = retry_login_if_needed(&definition, &context, &response, &mut None)?
+            {
                 return Ok(step);
             }
             if let Some(step) = http_status_failure(
@@ -920,7 +981,8 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
             )? {
                 return need_redirect(request, Continuation::GrabBeforeResponse(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            if let Some(step) = retry_login_if_needed(&definition, &context, &response, &mut None)?
+            {
                 return Ok(step);
             }
             if let Some(step) = http_status_failure(
@@ -945,7 +1007,8 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
             )? {
                 return need_redirect(request, Continuation::GrabPage(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            if let Some(step) = retry_login_if_needed(&definition, &context, &response, &mut None)?
+            {
                 return Ok(step);
             }
             if let Some(step) =
@@ -966,7 +1029,8 @@ pub fn resume(continuation: &[u8], input: ResumeInput) -> Result<Step, EngineErr
             )? {
                 return need_redirect(request, Continuation::GrabDownload(context));
             }
-            if let Some(step) = retry_login_if_needed(&definition, context.clone(), &response)? {
+            if let Some(step) = retry_login_if_needed(&definition, &context, &response, &mut None)?
+            {
                 return Ok(step);
             }
             if let Some(step) = http_status_failure(
@@ -1125,23 +1189,7 @@ fn submit_form_login(
                 ));
             }
         }
-        return need_manual(
-            "The tracker requires a captcha. Enter the value shown on its login page.".to_string(),
-            vec![ConfigFieldDef {
-                key: "CAPTCHA".to_string(),
-                label: "Captcha".to_string(),
-                field_type: ConfigFieldType::String,
-                required: true,
-                default_value: None,
-                value_source: ConfigFieldValueSource::User,
-                role: None,
-                host_binding: None,
-                options: Vec::new(),
-                help_text: None,
-                ..Default::default()
-            }],
-            Continuation::ManualCaptcha(context),
-        );
+        return need_manual(Continuation::ManualCaptcha(context));
     }
 
     let form_selector_text = login.form.as_deref().unwrap_or("form");
@@ -1298,15 +1346,32 @@ fn continue_operation(definition: &Definition, context: Context) -> Result<Step,
     }
 }
 
+/// JSON has no infinity or NaN: a tracker value that parsed to one is no
+/// value at all, as it reads once the response is encoded.
+fn drop_non_finite_numbers(result: &mut PluginSearchResult) {
+    for value in [
+        &mut result.download_volume_factor,
+        &mut result.upload_volume_factor,
+        &mut result.minimum_seed_ratio,
+        &mut result.season_pack_seed_ratio,
+    ] {
+        if value.is_some_and(|number| !number.is_finite()) {
+            *value = None;
+        }
+    }
+}
+
 fn next_search(definition: &Definition, mut context: Context) -> Result<Step, EngineError> {
     if context.search_path >= definition.search.paths.len() {
-        let response = PluginSearchResponse {
-            results: context.results,
-            ..PluginSearchResponse::default()
-        };
-        return Ok(Step::Complete {
-            output: serde_json::to_value(response)
-                .map_err(|error| format!("could not encode search response: {error}"))?,
+        let mut results = context.results;
+        for result in &mut results {
+            drop_non_finite_numbers(result);
+        }
+        return Ok(Step::SearchComplete {
+            response: PluginSearchResponse {
+                results,
+                ..PluginSearchResponse::default()
+            },
         });
     }
     let request = match &context.operation {
@@ -1621,13 +1686,14 @@ fn complete_grab(
     let definition = context.definition.clone();
     let method = render(method, &context.variables)?.to_ascii_uppercase();
     if url.starts_with("magnet:") {
-        return Ok(Step::Complete {
-            output: serde_json::json!({
-                "url": url,
-                "method": method,
-                "headers": download_headers_for_url(&definition, context, url)?,
-                "body": body,
-            }),
+        return Ok(Step::Grabbed {
+            reply: GrabReply {
+                url: url.to_string(),
+                method: Some(method),
+                headers: Some(download_headers_for_url(&definition, context, url)?),
+                body,
+                file: None,
+            },
         });
     }
     let unusable_link = |debug: String| {
@@ -1660,18 +1726,30 @@ fn complete_grab(
     need_http(request, Continuation::GrabDownload(context.clone()))
 }
 
+/// The largest torrent a grab returns.
+///
+/// The reply carries each byte as a number of up to three digits and a comma,
+/// so a torrent takes up to five times its size while the reply is written.
+/// Scryer gives an indexer 128 MiB of memory; this leaves 8 MiB for the rest.
+const MAX_TORRENT_BYTES: usize = 24 * 1024 * 1024;
+
 fn complete_grab_response(
     context: &Context,
     response: PluginHttpResponse,
 ) -> Result<Step, EngineError> {
-    // A multi-file torrent's piece table alone can run past a megabyte, so the
-    // old 2 MiB ceiling rejected legitimate season packs.
-    const MAX_TORRENT_BYTES: usize = 64 * 1024 * 1024;
     if response.body.len() > MAX_TORRENT_BYTES {
+        const MIB: usize = 1024 * 1024;
         return Ok(rejected(
             PluginErrorCode::Permanent,
-            "The tracker's torrent is larger than the plugin accepts.".to_string(),
-            format!("torrent response exceeded the {MAX_TORRENT_BYTES}-byte runtime limit"),
+            format!(
+                "The tracker's torrent is {} MiB. The plugin accepts at most {} MiB.",
+                response.body.len().div_ceil(MIB),
+                MAX_TORRENT_BYTES / MIB
+            ),
+            format!(
+                "torrent response of {} bytes exceeded the {MAX_TORRENT_BYTES}-byte runtime limit",
+                response.body.len()
+            ),
         ));
     }
     // An HTML-typed download is rejected outright: it is a login wall, a
@@ -1695,13 +1773,14 @@ fn complete_grab_response(
         .current_request
         .as_ref()
         .ok_or_else(|| "download continuation lost its request state".to_string())?;
-    Ok(Step::Complete {
-        output: serde_json::json!({
-            "url": request.url,
-            "method": request.method,
-            "headers": request.headers,
-            "body": response.body,
-        }),
+    Ok(Step::Grabbed {
+        reply: GrabReply {
+            url: request.url.clone(),
+            method: Some(request.method.clone()),
+            headers: Some(request.headers.clone()),
+            body: response.body,
+            file: None,
+        },
     })
 }
 
@@ -1711,6 +1790,7 @@ pub(crate) fn parse_definition(source: &str) -> Result<Definition, String> {
         .map_err(|error| format!("invalid Cardigann v12 runtime definition: {error}"))
 }
 
+#[cfg(test)]
 fn parse_compiled_ir(input: &str) -> Result<Definition, String> {
     let compiled: CompiledIr = serde_json::from_str(input)
         .map_err(|error| format!("invalid Cardigann compiled IR: {error}"))?;
@@ -2663,8 +2743,7 @@ fn need_http(
     });
     Ok(Step::NeedHttp {
         request,
-        continuation: serde_json::to_vec(&continuation)
-            .map_err(|error| format!("could not encode Cardigann continuation: {error}"))?,
+        continuation: Suspended(Box::new(continuation)),
     })
 }
 
@@ -2714,21 +2793,13 @@ fn need_redirect(
     });
     Ok(Step::NeedHttp {
         request,
-        continuation: serde_json::to_vec(&continuation)
-            .map_err(|error| format!("could not encode Cardigann continuation: {error}"))?,
+        continuation: Suspended(Box::new(continuation)),
     })
 }
 
-fn need_manual(
-    prompt: String,
-    fields: Vec<ConfigFieldDef>,
-    continuation: Continuation,
-) -> Result<Step, EngineError> {
+fn need_manual(continuation: Continuation) -> Result<Step, EngineError> {
     Ok(Step::NeedManualInteraction {
-        prompt,
-        fields,
-        continuation: serde_json::to_vec(&continuation)
-            .map_err(|error| format!("could not encode Cardigann continuation: {error}"))?,
+        continuation: Suspended(Box::new(continuation)),
     })
 }
 
@@ -2904,8 +2975,9 @@ fn follow_redirect(
 
 fn retry_login_if_needed(
     definition: &Definition,
-    mut context: Context,
+    context: &Context,
     response: &PluginHttpResponse,
+    document: &mut Option<Html>,
 ) -> Result<Option<Step>, EngineError> {
     let Some(login) = definition.login.as_ref() else {
         return Ok(None);
@@ -2935,9 +3007,8 @@ fn retry_login_if_needed(
                 .map(|value| value.contains("html"))
                 .unwrap_or(true)
                 && parse_selector(selector_text).is_ok_and(|selector| {
-                    let mut document =
-                        Html::parse_document(&decode_body(definition, &response.body));
-                    mark_contains(&mut document, &selector.needles);
+                    let document =
+                        response_document(document, definition, &response.body, &selector.needles);
                     select_matching_element(&document.root_element(), &selector).is_none()
                 })
         });
@@ -2962,6 +3033,7 @@ fn retry_login_if_needed(
         return Ok(None);
     }
 
+    let mut context = context.clone();
     context.relogin_attempts += 1;
     context.cookies = initial_cookies(definition, &context.config);
     // The request that provoked the re-login is reissued once the session is
@@ -3213,7 +3285,20 @@ fn error_needles(errors: &[crate::definition::ErrorBlock], variables: &Variables
     needles
 }
 
-fn parse_selector(selector: &str) -> Result<CardigannSelector, String> {
+/// Parse a Cardigann selector; within one engine step each selector text is
+/// parsed once (see [`crate::step_cache`]).
+fn parse_selector(selector: &str) -> Result<Rc<CardigannSelector>, String> {
+    thread_local! {
+        static SELECTORS: crate::step_cache::Cache<CardigannSelector> =
+            RefCell::new(HashMap::new());
+    }
+    fn clear() {
+        SELECTORS.with(|selectors| selectors.borrow_mut().clear());
+    }
+    crate::step_cache::get_or_compile(&SELECTORS, clear, selector, || compile_selector(selector))
+}
+
+fn compile_selector(selector: &str) -> Result<CardigannSelector, String> {
     let mut needles = Vec::new();
     let css = contains_pattern()
         .replace_all(selector, |captures: &regex::Captures<'_>| {
@@ -3249,6 +3334,7 @@ fn login_failure(
             definition,
             &login.error,
             response,
+            &mut None,
             &context.variables,
             "login",
         )?
@@ -3546,11 +3632,13 @@ fn search_error_block(
     definition: &Definition,
     context: &Context,
     response: &PluginHttpResponse,
+    document: &mut Option<Html>,
 ) -> Result<Option<Step>, EngineError> {
     let Some(message) = error_block_message(
         definition,
         &definition.search.error,
         response,
+        document,
         &context.variables,
         "search",
     )?
@@ -3574,11 +3662,19 @@ fn error_block_message(
     definition: &Definition,
     errors: &[crate::definition::ErrorBlock],
     response: &PluginHttpResponse,
+    document: &mut Option<Html>,
     variables: &Variables,
     phase: &str,
 ) -> Result<Option<String>, String> {
-    let mut document = Html::parse_document(&decode_body(definition, &response.body));
-    mark_contains(&mut document, &error_needles(errors, variables));
+    if errors.is_empty() {
+        return Ok(None);
+    }
+    let document = response_document(
+        document,
+        definition,
+        &response.body,
+        &error_needles(errors, variables),
+    );
     for error in errors {
         if error.path.is_some() {
             return Err(format!(
@@ -3715,29 +3811,94 @@ fn select_element_value(
     Ok(value)
 }
 
+#[cfg(test)]
 fn parse_search_response(
     definition: &Definition,
     path: &SearchPath,
     response: &PluginHttpResponse,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let body = decode_body(definition, &response.body);
+    parse_search_body(definition, path, response.body.clone(), None, variables)
+}
+
+/// The releases in one search response body.
+///
+/// `document` is the body already parsed as HTML by an earlier check of the
+/// same response, if one ran. The body is released once nothing reads it.
+fn parse_search_body(
+    definition: &Definition,
+    path: &SearchPath,
+    body: Vec<u8>,
+    document: Option<Html>,
+    variables: &mut Variables,
+) -> Result<Vec<PluginSearchResult>, String> {
+    // Only the HTML parse reads a document an earlier check built; the other
+    // parses release it first.
     match path.response.response_type {
         ResponseType::Json => {
-            if matches_no_results_message(&body, path.response.no_results_message.as_ref()) {
-                Ok(Vec::new())
-            } else {
-                parse_json_results(definition, &body, variables)
+            drop(document);
+            let text = decode_body(definition, &body);
+            if matches_no_results_message(&text, path.response.no_results_message.as_ref()) {
+                return Ok(Vec::new());
             }
+            json_doc::validate(&text)
+                .map_err(|error| format!("invalid JSON search response: {error}"))?;
+            parse_json_document(definition, JsonNode::root(&text), variables)
         }
-        ResponseType::Xml => parse_xml_results(definition, &body, variables),
-        ResponseType::Html => parse_markup_results(definition, &body, variables),
+        ResponseType::Xml => {
+            drop(document);
+            parse_xml_results(definition, &decode_body(definition, &body), variables)
+        }
+        ResponseType::Html => {
+            // Preprocessing filters rewrite the body, so a document parsed
+            // from the raw body serves only a definition without them.
+            let document = match document {
+                Some(document) if definition.search.preprocessing_filters.is_empty() => document,
+                _ => Html::parse_document(&preprocess_search_body(
+                    definition,
+                    &decode_body(definition, &body),
+                    variables,
+                )?),
+            };
+            drop(body);
+            parse_markup_results(definition, document, variables)
+        }
     }
 }
 
-fn decode_body(definition: &Definition, body: &[u8]) -> String {
+/// The response parsed as an HTML document, parsed on first use, then marked
+/// with `needles`.
+fn response_document<'d>(
+    document: &'d mut Option<Html>,
+    definition: &Definition,
+    body: &[u8],
+    needles: &[String],
+) -> &'d Html {
+    let document =
+        document.get_or_insert_with(|| Html::parse_document(&decode_body(definition, body)));
+    mark_contains(document, needles);
+    document
+}
+
+/// The body as text in the definition's encoding. A body that is already
+/// valid in that encoding is borrowed, not copied.
+fn decode_body<'a>(definition: &Definition, body: &'a [u8]) -> Cow<'a, str> {
     let (decoded, _, _) = definition.encoding.encoding().decode(body);
-    decoded.into_owned()
+    decoded
+}
+
+/// The search body after the definition's `preprocessingfilters`; borrowed
+/// when the definition declares none.
+fn preprocess_search_body<'a>(
+    definition: &Definition,
+    body: &'a str,
+    variables: &Variables,
+) -> Result<Cow<'a, str>, String> {
+    let filters = &definition.search.preprocessing_filters;
+    if filters.is_empty() {
+        return Ok(Cow::Borrowed(body));
+    }
+    apply_definition_filters(definition, body, filters, variables).map(Cow::Owned)
 }
 
 fn apply_definition_filters(
@@ -3759,41 +3920,109 @@ fn matches_no_results_message(body: &str, message: Option<&String>) -> bool {
     })
 }
 
+/// Where a definition's rows hold their title, when a row can be asked for it
+/// without running the field: plain selectors, with nothing that supplies a
+/// title to a row that has none.
+///
+/// A row without a title is never a release, and a release takes about a
+/// kilobyte however short its row is. Counting the titles therefore bounds the
+/// result storage by rows that can fill it; the selector's match count does
+/// not. `None` leaves the results to grow as releases are found.
+fn plain_title_fields(definition: &Definition) -> Option<Vec<(&str, Option<&str>)>> {
+    let titles = definition
+        .search
+        .fields
+        .iter()
+        .filter(|(name, _)| split_field_name(name).0 == "title")
+        .map(|(_, field)| {
+            let selector = field.selector.as_deref()?;
+            let plain = field.text.is_none()
+                && field.case.is_none()
+                && field.default_value.is_none()
+                && !selector.contains("{{")
+                && !selector.trim_start().starts_with("..");
+            plain.then_some((selector, field.attribute.as_deref()))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!titles.is_empty()).then_some(titles)
+}
+
+fn xml_row_has_title(row: XmlNode<'_, '_>, titles: &[(&str, Option<&str>)]) -> bool {
+    titles.iter().any(|(selector, attribute)| {
+        xml_select_many(row, selector).is_ok_and(|nodes| {
+            nodes
+                .first()
+                .and_then(|node| match attribute {
+                    Some(attribute) => node.attribute(*attribute),
+                    None => node.text(),
+                })
+                .is_some_and(|title| !title.trim().is_empty())
+        })
+    })
+}
+
+fn markup_row_has_title(row: &ElementRef<'_>, titles: &[(&str, Option<&str>)]) -> bool {
+    titles.iter().any(|(selector, attribute)| {
+        parse_selector(selector)
+            .ok()
+            .and_then(|selector| select_matching_element(row, &selector))
+            .is_some_and(|element| match attribute {
+                Some(attribute) => element
+                    .value()
+                    .attr(attribute)
+                    .is_some_and(|title| !title.is_empty()),
+                None => element.text().any(|text| !text.trim().is_empty()),
+            })
+    })
+}
+
+fn json_row_has_title(row: JsonNode<'_>, titles: &[(&str, Option<&str>)]) -> bool {
+    titles.iter().any(|(selector, attribute)| {
+        json_select_one(row, selector)
+            .and_then(|value| match attribute {
+                Some(attribute) => json_select_one(value, attribute),
+                None => Some(value),
+            })
+            .is_some_and(|title| !title.text().is_empty())
+    })
+}
+
 fn parse_xml_results(
     definition: &Definition,
     body: &str,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let preprocessed = apply_definition_filters(
-        definition,
-        body,
-        &definition.search.preprocessing_filters,
-        variables,
-    )?;
+    let preprocessed = preprocess_search_body(definition, body, variables)?;
     let document = XmlDocument::parse(&preprocessed)
         .map_err(|error| format!("invalid XML search response: {error}"))?;
     let rows = xml_select_many(
         document.root(),
         &render(&definition.search.rows.selector, variables)?,
     )?;
-    let mut results = Vec::new();
+    let titled = plain_title_fields(definition).map_or(0, |titles| {
+        rows.iter()
+            .filter(|row| xml_row_has_title(**row, &titles))
+            .count()
+    });
+    let mut results = Vec::with_capacity(titled);
+    let bindings = ResultBindings::new(definition);
     for row in rows {
-        let mut row_variables = variables.clone();
+        let saved = bindings.save(variables);
         // A row that will not parse is skipped on its own, and a feed whose
         // rows all fail is an empty result rather than an indexer failure.
-        match parse_xml_row(definition, row, &mut row_variables) {
+        match parse_xml_row(definition, row, variables) {
             Ok(parsed) => {
                 if let Some(mut result) = parsed {
                     normalize_result(definition, &mut result);
-                    if should_keep_row(definition, &result, &row_variables) {
+                    if should_keep_row(definition, &result, variables) {
                         results.push(result);
                     }
                 }
-                *variables = row_variables;
             }
-            Err(_) => continue,
+            Err(_) => bindings.restore(variables, saved),
         }
     }
+    results.shrink_to_fit();
     Ok(results)
 }
 
@@ -3922,9 +4151,16 @@ fn xml_select_many<'a>(
     Ok(current)
 }
 
+fn xml_contains_pattern() -> &'static regex::Regex {
+    static PATTERN: OnceLock<regex::Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        regex::Regex::new(r#":contains\((?:\"([^\"]*)\"|'([^']*)'|([^)]*))\)"#)
+            .expect("static XML contains selector regex")
+    })
+}
+
 fn xml_matches(node: XmlNode<'_, '_>, selector: &str) -> bool {
-    let contains = regex::Regex::new(r#":contains\((?:\"([^\"]*)\"|'([^']*)'|([^)]*))\)"#)
-        .expect("static XML contains selector regex");
+    let contains = xml_contains_pattern();
     let expected_text = contains
         .captures(selector)
         .and_then(|captures| (1..=3).find_map(|index| captures.get(index)))
@@ -3953,17 +4189,10 @@ fn xml_matches(node: XmlNode<'_, '_>, selector: &str) -> bool {
 
 fn parse_markup_results(
     definition: &Definition,
-    body: &str,
+    mut document: Html,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let preprocessed = apply_definition_filters(
-        definition,
-        body,
-        &definition.search.preprocessing_filters,
-        variables,
-    )?;
     let needles = search_response_needles(definition, variables);
-    let mut document = Html::parse_document(&preprocessed);
     mark_contains(&mut document, &needles);
     if let Some(count) = definition.search.rows.count.as_ref() {
         let value = select_element_value(
@@ -3980,14 +4209,23 @@ fn parse_markup_results(
     let row_selector_text = render(&definition.search.rows.selector, variables)?;
     let row_selector = parse_selector(&row_selector_text)?;
     let rows = document.select(&row_selector.css).collect::<Vec<_>>();
-    let mut results = Vec::new();
+    // At most one release per row group.
+    let groups = rows.len().div_ceil(definition.search.rows.after + 1);
+    let titled = plain_title_fields(definition).map_or(0, |titles| {
+        rows.iter()
+            .filter(|row| markup_row_has_title(row, &titles))
+            .count()
+    });
+    let mut results = Vec::with_capacity(titled.min(groups));
+    let bindings = ResultBindings::new(definition);
     let mut index = 0;
     while index < rows.len() {
         let row = &rows[index];
-        let mut row_variables = variables.clone();
+        let saved = bindings.save(variables);
+        let row_variables = &mut *variables;
         let parsed = (|| -> Result<Option<PluginSearchResult>, String> {
             let parsed = if definition.search.rows.after == 0 {
-                parse_markup_row(definition, row, &mut row_variables)?
+                parse_markup_row(definition, row, row_variables)?
             } else {
                 let trailing = rows
                     .iter()
@@ -3997,17 +4235,17 @@ fn parse_markup_results(
                     .collect::<String>();
                 let mut merged = Html::parse_fragment(&trailing);
                 mark_contains(&mut merged, &needles);
-                parse_markup_row(definition, &merged.root_element(), &mut row_variables)?
+                parse_markup_row(definition, &merged.root_element(), row_variables)?
             };
             if let Some(mut result) = parsed {
                 if result.published_at.is_none()
                     && let Some(date_headers) = definition.search.rows.date_headers.as_ref()
                 {
                     result.published_at =
-                        previous_date_header(definition, row, date_headers, &row_variables)?;
+                        previous_date_header(definition, row, date_headers, row_variables)?;
                 }
                 normalize_result(definition, &mut result);
-                if should_keep_row(definition, &result, &row_variables) {
+                if should_keep_row(definition, &result, row_variables) {
                     return Ok(Some(result));
                 }
             }
@@ -4017,15 +4255,55 @@ fn parse_markup_results(
         // selector, say — is skipped on its own, and a page whose rows all fail is an empty page, never an indexer error:
         // a header row matched by `rows.selector`, a "no results" row, or a
         // Cloudflare interstitial must not turn into a failing indexer.
-        if let Ok(result) = parsed {
-            *variables = row_variables;
-            if let Some(result) = result {
-                results.push(result);
-            }
+        match parsed {
+            Ok(Some(result)) => results.push(result),
+            Ok(None) => {}
+            Err(_) => bindings.restore(variables, saved),
         }
         index += definition.search.rows.after + 1;
     }
+    results.shrink_to_fit();
     Ok(results)
+}
+
+/// The `.Result.<field>` bindings a search row writes — the only variables a
+/// row changes — so a row that fails can leave them as the rows before it did.
+struct ResultBindings {
+    keys: Vec<String>,
+}
+
+impl ResultBindings {
+    fn new(definition: &Definition) -> Self {
+        let mut keys = definition
+            .search
+            .fields
+            .keys()
+            .map(|field_name| format!(".Result.{}", split_field_name(field_name).0))
+            .collect::<Vec<_>>();
+        keys.sort();
+        keys.dedup();
+        Self { keys }
+    }
+
+    fn save(&self, variables: &Variables) -> Vec<Option<Value>> {
+        self.keys
+            .iter()
+            .map(|key| variables.get(key).cloned())
+            .collect()
+    }
+
+    fn restore(&self, variables: &mut Variables, saved: Vec<Option<Value>>) {
+        for (key, value) in self.keys.iter().zip(saved) {
+            match value {
+                Some(value) => {
+                    variables.insert(key.clone(), value);
+                }
+                None => {
+                    variables.remove(key);
+                }
+            }
+        }
+    }
 }
 
 fn previous_date_header(
@@ -4188,21 +4466,29 @@ fn parse_markup_row(
     }
 }
 
+#[cfg(test)]
 fn parse_json_results(
     definition: &Definition,
     body: &str,
     variables: &mut Variables,
 ) -> Result<Vec<PluginSearchResult>, String> {
-    let document: Value = serde_json::from_str(body)
-        .map_err(|error| format!("invalid JSON search response: {error}"))?;
+    json_doc::validate(body).map_err(|error| format!("invalid JSON search response: {error}"))?;
+    parse_json_document(definition, JsonNode::root(body), variables)
+}
+
+fn parse_json_document(
+    definition: &Definition,
+    document: JsonNode<'_>,
+    variables: &mut Variables,
+) -> Result<Vec<PluginSearchResult>, String> {
     if let Some(count) = definition.search.rows.count.as_ref() {
-        let count = json_field_value(definition, &document, count, variables, false)?;
+        let count = json_field_value(definition, document, count, variables, false)?;
         if parse_i64(&count).is_some_and(|count| count < 1) {
             return Ok(Vec::new());
         }
     }
     let rows_selector = render(&definition.search.rows.selector, variables)?;
-    let rows = match json_select_rows(&document, &rows_selector) {
+    let rows = match json_select_rows(document, &rows_selector) {
         Ok(rows) => rows,
         Err(_) if definition.search.rows.missing_attribute_equals_no_results => {
             return Ok(Vec::new());
@@ -4211,12 +4497,27 @@ fn parse_json_results(
     };
     let rows = rows
         .into_iter()
-        .flat_map(|row| match row {
-            Value::Array(rows) => rows.iter().collect::<Vec<_>>(),
-            row => vec![row],
+        .flat_map(|row| {
+            if row.is_array() {
+                row.elements().collect::<Vec<_>>()
+            } else {
+                vec![row]
+            }
         })
         .collect::<Vec<_>>();
-    let mut results = Vec::new();
+    // Without `multiple` a row yields at most one release.
+    let titled = plain_title_fields(definition)
+        .filter(|_| !definition.search.rows.multiple)
+        .map_or(0, |titles| {
+            rows.iter()
+                .filter(|row| match definition.search.rows.attribute.as_deref() {
+                    Some(attribute) => json_select_one(**row, attribute)
+                        .is_some_and(|row| json_row_has_title(row, &titles)),
+                    None => json_row_has_title(**row, &titles),
+                })
+                .count()
+        });
+    let mut results = Vec::with_capacity(titled);
     for parent in rows {
         let selected = if let Some(attribute) = definition.search.rows.attribute.as_deref() {
             match json_select_one(parent, attribute) {
@@ -4228,10 +4529,12 @@ fn parse_json_results(
             parent
         };
         let values = if definition.search.rows.multiple {
-            match selected {
-                Value::Array(values) => values.iter().collect::<Vec<_>>(),
-                Value::Object(values) => values.values().collect::<Vec<_>>(),
-                _ => vec![selected],
+            if selected.is_array() {
+                selected.elements().collect::<Vec<_>>()
+            } else if selected.is_object() {
+                selected.object_values()
+            } else {
+                vec![selected]
             }
         } else {
             vec![selected]
@@ -4273,12 +4576,13 @@ fn parse_json_results(
             }
         }
     }
+    results.shrink_to_fit();
     Ok(results)
 }
 
 fn json_field_value(
     definition: &Definition,
-    root: &Value,
+    root: JsonNode<'_>,
     field: &SelectorField,
     variables: &Variables,
     required: bool,
@@ -4300,10 +4604,10 @@ fn json_field_value(
     let mut value = match selected {
         Some(value) if let Some(attribute) = field.attribute.as_deref() => {
             json_select_one(value, attribute)
-                .map(json_value_string)
+                .map(JsonNode::text)
                 .ok_or_else(|| format!("attribute `{attribute}` did not match"))?
         }
-        Some(value) => json_value_string(value),
+        Some(value) => value.text(),
         None if !required => field
             .default_value
             .as_ref()
@@ -4324,12 +4628,12 @@ fn json_field_value(
     apply_definition_filters(definition, &value, &field.filters, variables)
 }
 
-fn json_select_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Value>, String> {
+fn json_select_many<'a>(root: JsonNode<'a>, path: &str) -> Result<Vec<JsonNode<'a>>, String> {
     let (path, pseudos) = split_json_selector(path)?;
     let values = json_select_path_many(root, &path)?;
     let values = values
         .into_iter()
-        .filter(|value| json_pseudos_match(value, &pseudos))
+        .filter(|value| json_pseudos_match(*value, &pseudos))
         .collect::<Vec<_>>();
     if values.is_empty() {
         Err(format!("JSON rows selector `{path}` did not match"))
@@ -4338,7 +4642,7 @@ fn json_select_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Value>, S
     }
 }
 
-fn json_select_path_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Value>, String> {
+fn json_select_path_many<'a>(root: JsonNode<'a>, path: &str) -> Result<Vec<JsonNode<'a>>, String> {
     let path = path.trim().trim_start_matches('$').trim_start_matches('.');
     if path.is_empty() {
         return Ok(vec![root]);
@@ -4358,14 +4662,16 @@ fn json_select_path_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Valu
                 continue;
             };
             match accessor {
-                Some("*") | Some("") if segment.contains('[') => match value {
-                    Value::Array(values) => next.extend(values),
-                    Value::Object(values) => next.extend(values.values()),
-                    _ => {}
-                },
+                Some("*") | Some("") if segment.contains('[') => {
+                    if value.is_array() {
+                        next.extend(value.elements());
+                    } else if value.is_object() {
+                        next.extend(value.object_values());
+                    }
+                }
                 Some(index) => {
                     if let Ok(index) = index.parse::<usize>()
-                        && let Some(value) = value.get(index)
+                        && let Some(value) = value.index(index)
                     {
                         next.push(value);
                     }
@@ -4382,24 +4688,26 @@ fn json_select_path_many<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Valu
     }
 }
 
-fn json_select_rows<'a>(root: &'a Value, path: &str) -> Result<Vec<&'a Value>, String> {
+fn json_select_rows<'a>(root: JsonNode<'a>, path: &str) -> Result<Vec<JsonNode<'a>>, String> {
     let (path, pseudos) = split_json_selector(path)?;
     let selected = json_select_path_many(root, &path)?;
     let mut rows = Vec::new();
     for value in selected {
-        match value {
-            Value::Array(values) => rows.extend(
-                values
-                    .iter()
-                    .filter(|row| json_pseudos_match(row, &pseudos)),
-            ),
-            Value::Object(values) if !pseudos.is_empty() => rows.extend(
-                values
-                    .values()
-                    .filter(|row| json_pseudos_match(row, &pseudos)),
-            ),
-            value if json_pseudos_match(value, &pseudos) => rows.push(value),
-            _ => {}
+        if value.is_array() {
+            rows.extend(
+                value
+                    .elements()
+                    .filter(|row| json_pseudos_match(*row, &pseudos)),
+            );
+        } else if value.is_object() && !pseudos.is_empty() {
+            rows.extend(
+                value
+                    .object_values()
+                    .into_iter()
+                    .filter(|row| json_pseudos_match(*row, &pseudos)),
+            );
+        } else if json_pseudos_match(value, &pseudos) {
+            rows.push(value);
         }
     }
     Ok(rows)
@@ -4482,15 +4790,15 @@ fn split_json_selector(path: &str) -> Result<(String, Vec<JsonPseudo>), String> 
     Ok((base, pseudos))
 }
 
-fn json_pseudos_match(value: &Value, pseudos: &[JsonPseudo]) -> bool {
+fn json_pseudos_match(value: JsonNode<'_>, pseudos: &[JsonPseudo]) -> bool {
     pseudos.iter().all(|pseudo| match pseudo {
         JsonPseudo::Has(selector) => json_selector_matches(value, selector),
         JsonPseudo::Not(selector) => !json_selector_matches(value, selector),
-        JsonPseudo::Contains(needle) => value.to_string().contains(needle),
+        JsonPseudo::Contains(needle) => value.compact().contains(needle),
     })
 }
 
-fn json_selector_matches(root: &Value, selector: &str) -> bool {
+fn json_selector_matches(root: JsonNode<'_>, selector: &str) -> bool {
     let Ok((path, pseudos)) = split_json_selector(selector) else {
         return false;
     };
@@ -4501,23 +4809,8 @@ fn json_selector_matches(root: &Value, selector: &str) -> bool {
     })
 }
 
-fn json_select_one<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
+fn json_select_one<'a>(root: JsonNode<'a>, path: &str) -> Option<JsonNode<'a>> {
     json_select_many(root, path).ok()?.into_iter().next()
-}
-
-fn json_value_string(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(value) => value.clone(),
-        Value::Bool(value) => value.to_string(),
-        Value::Number(value) => value.to_string(),
-        Value::Array(values) => values
-            .iter()
-            .map(json_value_string)
-            .collect::<Vec<_>>()
-            .join(","),
-        other => other.to_string(),
-    }
 }
 
 fn split_field_name(field: &str) -> (&str, Vec<&str>) {
@@ -5719,9 +6012,10 @@ search:
                 id_request("series", "tvdb_id", "81189"),
             ),
         ] {
-            let Step::Complete { output } = begin_search(&definition, request) else {
+            let Step::SearchComplete { response } = begin_search(&definition, request) else {
                 panic!("an unsupported id search must complete without a request")
             };
+            let output = serde_json::to_value(response).unwrap();
             assert_eq!(output["results"], serde_json::json!([]));
         }
 
@@ -5764,6 +6058,79 @@ search:
         )
         .unwrap();
         assert_eq!(value, "current element");
+    }
+
+    /// A row that fails leaves the `.Result.*` bindings as the last good row
+    /// left them: the next row's templates never see the failed row's values.
+    #[test]
+    fn a_failed_row_leaves_the_previous_rows_result_bindings() {
+        let html = parse_definition(
+            &PUBLIC_DEFINITION
+                .replace(
+                    "    selector: tr.result\n",
+                    "    selector: tr.result\n    dateheaders:\n      selector: td.header\n      filters:\n        - { name: jsonjoinarray, args: [\"$\", \" \"] }\n",
+                )
+                .replace(
+                    "  fields:\n    title: { selector: a.title }\n",
+                    "  fields:\n    previous: { text: \"{{ .Result.title }}\" }\n    title: { selector: a.title }\n",
+                ),
+        )
+        .unwrap();
+        let results = parse_search_response(
+            &html,
+            &html.search.paths[0],
+            &html_response(
+                200,
+                "<table>\
+                 <tr class=result><td><a class=title>Fixture A</a><a class=download href='/a'>DL</a></td></tr>\
+                 <tr class=header><td class=header>not a JSON header</td></tr>\
+                 <tr class=result><td><a class=title>Fixture B</a><a class=download href='/b'>DL</a></td></tr>\
+                 <tr class=header><td class=header>[\"2026-01-03T10:30:00Z\"]</td></tr>\
+                 <tr class=result><td><a class=title>Fixture C</a><a class=download href='/c'>DL</a></td></tr>\
+                 </table>",
+            ),
+            &mut Variables::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            results
+                .iter()
+                .map(|result| result.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Fixture A", "Fixture C"]
+        );
+        assert_eq!(results[1].provider_extra["previous"], "Fixture A");
+
+        let xml = parse_definition(
+            &PUBLIC_DEFINITION
+                .replace("    - path: search", "    - path: search\n      response: { type: xml }")
+                .replace("    selector: tr.result", "    selector: item")
+                .replace(
+                    "    title: { selector: a.title }\n    details: { selector: a.title, attribute: href }\n    download: { selector: a.download, attribute: href }\n    size: { selector: td.size }\n    seeders: { selector: td.seeders }\n    minimumseedtime: { selector: td.seedtime }",
+                    "    previous: { text: \"{{ .Result.title }}\" }\n    title: { selector: title }\n    details: { selector: link }",
+                ),
+        )
+        .unwrap();
+        let results = parse_search_response(
+            &xml,
+            &xml.search.paths[0],
+            &html_response(
+                200,
+                "<rss><item><title>Feed A</title><link>/a</link></item>\
+                 <item><title>Feed B</title></item>\
+                 <item><title>Feed C</title><link>/c</link></item></rss>",
+            ),
+            &mut Variables::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            results
+                .iter()
+                .map(|result| result.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Feed A", "Feed C"]
+        );
+        assert_eq!(results[1].provider_extra["previous"], "Feed A");
     }
 
     #[test]
@@ -6049,7 +6416,7 @@ search:
             panic!("search request expected")
         };
         let complete = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6058,7 +6425,140 @@ search:
             }),
         )
         .unwrap();
-        assert!(matches!(complete, Step::Complete { .. }));
+        assert!(matches!(complete, Step::SearchComplete { .. }));
+    }
+
+    /// A volume factor or ratio that reads as infinity or NaN is no value:
+    /// the response cannot carry one.
+    #[test]
+    fn a_non_finite_factor_or_ratio_is_reported_as_absent() {
+        let definition = PUBLIC_DEFINITION.replace(
+            "    minimumseedtime: { selector: td.seedtime }\n",
+            "    minimumseedtime: { selector: td.seedtime }\n    downloadvolumefactor: { text: inf }\n    uploadvolumefactor: { text: NaN }\n    minimumratio: { text: \"-inf\" }\n",
+        );
+        let mut host = MockEngineHost {
+            responses: vec![html_response(
+                200,
+                "<table><tr class=result><td><a class=title>one</a><a class=download href='/download'>DL</a></td><td class=size>1 GiB</td><td class=seeders>1</td></tr></table>",
+            )],
+            ..Default::default()
+        };
+        let response = block_on(search_with_host(
+            &mut host,
+            parse_definition(&definition).unwrap(),
+            PluginSearchRequest::default(),
+            BTreeMap::new(),
+        ))
+        .unwrap();
+        assert_eq!(response.results.len(), 1);
+        let result = &response.results[0];
+        assert_eq!(result.title, "one");
+        assert_eq!(result.download_volume_factor, None);
+        assert_eq!(result.upload_volume_factor, None);
+        assert_eq!(result.minimum_seed_ratio, None);
+    }
+
+    /// Run one search over `page` and return its releases' titles and
+    /// download links, or the rejection it ended in.
+    fn search_releases(
+        definition: &str,
+        page: &str,
+    ) -> Result<Vec<(String, Option<String>)>, PluginError> {
+        let mut host = MockEngineHost {
+            responses: vec![html_response(200, page)],
+            ..Default::default()
+        };
+        let outcome = block_on(search_with_host(
+            &mut host,
+            parse_definition(definition).unwrap(),
+            PluginSearchRequest::default(),
+            BTreeMap::from([("cookie".to_string(), "uid=1".to_string())]),
+        ));
+        assert_eq!(host.requests.len(), 1, "one search request, no re-login");
+        match outcome {
+            Ok(response) => Ok(response
+                .results
+                .into_iter()
+                .map(|result| (result.title, result.download_url))
+                .collect()),
+            Err(EngineError::Plugin(error)) => Err(error),
+            Err(EngineError::Message(message)) => panic!("untyped failure: {message}"),
+        }
+    }
+
+    /// The login test, the `error:` blocks and the rows all read the same
+    /// page, each with its own `:contains` needles, and `rows.after` merges
+    /// rows that carry another check's marks.
+    #[test]
+    fn login_test_error_blocks_and_rows_read_one_page_alike() {
+        let definition = PUBLIC_DEFINITION
+            .replace(
+                "search:\n",
+                "login:\n  method: cookie\n  test:\n    path: index\n    selector: a.logout:contains(\"Sign out\")\nsearch:\n  error:\n    - selector: div.error:contains(\"Search failed\")\n",
+            )
+            .replace(
+                "    selector: tr.result\n",
+                "    selector: \"tr:not(:contains(\\\"Ignore\\\"))\"\n    after: 1\n",
+            );
+        let page = |error: &str| {
+            format!(
+                "<html><a class=logout href=/logout>Sign out</a>{error}<table>\
+                 <tr><td><a class=title>Fixture One</a></td><td>Search failed earlier</td></tr>\
+                 <tr><td><a class=download href='/download/1'>DL</a></td><td>Sign out</td></tr>\
+                 <tr><td><a class=title>Ignore me</a><a class=download href='/download/9'>DL</a></td></tr>\
+                 <tr><td><a class=title>Fixture Two</a></td></tr>\
+                 <tr><td><a class=download href='/download/2'>DL</a></td></tr>\
+                 </table><span>Search failed</span></html>"
+            )
+        };
+        assert_eq!(
+            search_releases(&definition, &page("")).unwrap(),
+            vec![
+                (
+                    "Fixture One".to_string(),
+                    Some("https://tracker.example/download/1".to_string())
+                ),
+                (
+                    "Fixture Two".to_string(),
+                    Some("https://tracker.example/download/2".to_string())
+                ),
+            ]
+        );
+        let error = search_releases(
+            &definition,
+            &page("<div class=error>Search failed: busy</div>"),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, PluginErrorCode::Temporary);
+        assert_eq!(
+            error.public_message,
+            "The tracker reported an error for the search."
+        );
+        assert_eq!(debug(&error), "tracker search failed: Search failed: busy");
+    }
+
+    /// Preprocessing filters rewrite only what the rows are read from: the
+    /// `error:` blocks still read the page the tracker sent.
+    #[test]
+    fn error_blocks_read_the_page_as_sent_and_rows_the_preprocessed_one() {
+        let definition = PUBLIC_DEFINITION.replace(
+            "search:\n",
+            "search:\n  error:\n    - selector: div.error\n  preprocessingfilters:\n    - name: replace\n      args: [\"<table>\", \"<div class=error>added</div><table>\"]\n    - name: replace\n      args: [\"<div class=error>sent</div>\", \"\"]\n    - name: replace\n      args: [\"Raw Title\", \"Rewritten Title\"]\n",
+        );
+        let rows = "<table><tr class=result><td><a class=title>Raw Title</a><a class=download href='/download/1'>DL</a></td></tr></table>";
+        assert_eq!(
+            search_releases(&definition, &format!("<html>{rows}</html>")).unwrap(),
+            vec![(
+                "Rewritten Title".to_string(),
+                Some("https://tracker.example/download/1".to_string())
+            )]
+        );
+        let error = search_releases(
+            &definition,
+            &format!("<html><div class=error>sent</div>{rows}</html>"),
+        )
+        .unwrap_err();
+        assert_eq!(debug(&error), "tracker search failed: sent");
     }
 
     #[test]
@@ -6079,7 +6579,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6095,7 +6595,7 @@ search:
             "https://tracker.example/simpleCaptcha.php?numImages=1"
         );
         let Step::NeedHttp { request, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6126,7 +6626,7 @@ search:
             panic!("login landing request expected")
         };
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6211,9 +6711,63 @@ search:
             BTreeMap::new(),
         ))
         .unwrap();
+        assert_eq!(grabbed(grab).body, b"torrent");
+    }
+
+    fn grabbed(reply: ActionReply) -> GrabReply {
+        match reply {
+            ActionReply::Grab(reply) => reply,
+            ActionReply::Value(response) => panic!("a file expected, not {response:?}"),
+        }
+    }
+
+    fn answered(reply: ActionReply) -> Value {
+        match reply {
+            ActionReply::Value(response) => response.payload,
+            ActionReply::Grab(_) => panic!("a value expected, not a file"),
+        }
+    }
+
+    /// The bytes released Scryer versions read.
+    #[test]
+    fn a_grab_keeps_its_wire_bytes() {
+        let wire = |url: &str, responses: Vec<PluginHttpResponse>| {
+            let mut host = MockEngineHost {
+                responses,
+                ..Default::default()
+            };
+            let reply = block_on(action_with_host(
+                &mut host,
+                parse_definition(PUBLIC_DEFINITION).unwrap(),
+                EngineAction::Grab(url.to_string()),
+                BTreeMap::new(),
+            ))
+            .unwrap();
+            let encoded = block_on(component::dispatch_action(
+                br#"{"action":"grab"}"#.to_vec(),
+                |_| async { Ok(reply) },
+            ))
+            .unwrap();
+            String::from_utf8(encoded).unwrap()
+        };
         assert_eq!(
-            grab["body"],
-            serde_json::json!([116, 111, 114, 114, 101, 110, 116])
+            wire(
+                "https://tracker.example/download/1",
+                vec![PluginHttpResponse {
+                    status: 200,
+                    headers: BTreeMap::new(),
+                    set_cookie_headers: Vec::new(),
+                    body: b"d4:\x00\xff".to_vec(),
+                }]
+            ),
+            r#"{"ok":{"payload":{"url":"https://tracker.example/download/1","method":"GET","headers":{"accept":"text/html,application/json,application/xml;q=0.9,*/*;q=0.8"},"body":[100,52,58,0,255]}}}"#
+        );
+        assert_eq!(
+            wire(
+                "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+                Vec::new()
+            ),
+            r#"{"ok":{"payload":{"url":"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567","method":"GET","headers":{"accept":"application/x-bittorrent,application/octet-stream,*/*;q=0.8"},"body":[]}}}"#
         );
     }
 
@@ -6230,7 +6784,7 @@ search:
             BTreeMap::new(),
         ))
         .unwrap();
-        assert_eq!(payload, serde_json::json!({}));
+        assert_eq!(answered(payload), serde_json::json!({}));
         assert!(host.requests.is_empty());
     }
 
@@ -6268,6 +6822,7 @@ search:
             BTreeMap::new(),
         ))
         .unwrap();
+        let payload = answered(payload);
         assert_eq!(payload["captchaRequest"]["type"], "image");
         assert_eq!(payload["captchaRequest"]["contentType"], "image/png");
         assert_eq!(payload["captchaRequest"]["imageData"], "AQID");
@@ -6398,8 +6953,8 @@ search:
         .unwrap() else {
             panic!("details request expected")
         };
-        let Step::Complete { output } = resume(
-            &continuation,
+        let Step::Grabbed { reply } = resume(
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6410,7 +6965,7 @@ search:
         .unwrap() else {
             panic!("an infohash grab must complete")
         };
-        let magnet = output["url"].as_str().expect("a magnet URL").to_string();
+        let magnet = reply.url;
         assert!(magnet.starts_with("magnet:?xt=urn:btih:"), "{magnet}");
         expect_trackers(&magnet);
     }
@@ -6908,7 +7463,7 @@ search:
             _ => panic!("search must yield HTTP"),
         };
         let complete = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6917,9 +7472,10 @@ search:
             }),
         )
         .unwrap();
-        let Step::Complete { output } = complete else {
+        let Step::SearchComplete { response } = complete else {
             panic!("search must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "Debian 13");
         assert_eq!(output["results"][0]["size_bytes"], 2_147_483_648i64);
         assert_eq!(output["results"][0]["seeders"], 42);
@@ -6962,8 +7518,8 @@ search:
         };
         assert_eq!(request.url, "https://tracker.example/search?q=fixture");
 
-        let Step::Complete { output } = resume(
-            &continuation,
+        let Step::SearchComplete { response } = resume(
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -6974,6 +7530,7 @@ search:
         .unwrap() else {
             panic!("search must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "Fixture Release");
         assert!(output["results"][0]["minimum_seed_ratio"].is_null());
         assert!(output["results"][0]["minimum_seed_time_minutes"].is_null());
@@ -6999,7 +7556,7 @@ search:
             _ => panic!(),
         };
         let submit = resume(
-            &landing_continuation,
+            landing_continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7026,7 +7583,7 @@ search:
             "csrf=token&pass=secret&user=alice"
         );
         let search = resume(
-            &submit_continuation,
+            submit_continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7137,7 +7694,7 @@ search:
         .unwrap() else {
             panic!("login request expected")
         };
-        match resume(&continuation, ResumeInput::Http(response)).unwrap() {
+        match resume(continuation, ResumeInput::Http(response)).unwrap() {
             Step::Rejected { error } => error,
             step => panic!("login rejection expected, got {step:?}"),
         }
@@ -7509,14 +8066,14 @@ search:
                 panic!("login landing request expected")
             };
             let Step::NeedHttp { continuation, .. } =
-                resume(&continuation, ResumeInput::Http(landing())).unwrap()
+                resume(continuation, ResumeInput::Http(landing())).unwrap()
             else {
                 panic!("login submit expected")
             };
             let Step::NeedHttp {
                 request,
                 continuation,
-            } = resume(&continuation, ResumeInput::Http(logged_in())).unwrap()
+            } = resume(continuation, ResumeInput::Http(logged_in())).unwrap()
             else {
                 panic!("search request expected")
             };
@@ -7526,19 +8083,19 @@ search:
             // the same search request.
             let status = challenge.status;
             let Step::NeedHttp { continuation, .. } =
-                resume(&continuation, ResumeInput::Http(challenge.clone())).unwrap()
+                resume(continuation, ResumeInput::Http(challenge.clone())).unwrap()
             else {
                 panic!("re-login landing expected for {status}")
             };
             let Step::NeedHttp { continuation, .. } =
-                resume(&continuation, ResumeInput::Http(landing())).unwrap()
+                resume(continuation, ResumeInput::Http(landing())).unwrap()
             else {
                 panic!("re-login submit expected for {status}")
             };
             let Step::NeedHttp {
                 request,
                 continuation,
-            } = resume(&continuation, ResumeInput::Http(logged_in())).unwrap()
+            } = resume(continuation, ResumeInput::Http(logged_in())).unwrap()
             else {
                 panic!("retried search request expected for {status}")
             };
@@ -7547,7 +8104,7 @@ search:
             // The second failure is not retried again.
             assert!(
                 matches!(
-                    resume(&continuation, ResumeInput::Http(challenge)),
+                    resume(continuation, ResumeInput::Http(challenge)),
                     Ok(Step::Rejected { .. })
                 ),
                 "{status} must fail after one re-login"
@@ -7564,7 +8121,7 @@ search:
             panic!("search request expected")
         };
         let error = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 404,
                 headers: BTreeMap::new(),
@@ -7614,7 +8171,7 @@ search:
             panic!("login landing request expected")
         };
         let submit = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7663,7 +8220,7 @@ search:
             panic!("search request expected")
         };
         let complete = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7672,9 +8229,10 @@ search:
             }),
         )
         .unwrap();
-        let Step::Complete { output } = complete else {
+        let Step::SearchComplete { response } = complete else {
             panic!("JSON search must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "JSON release");
         assert_eq!(
             output["results"][0]["download_url"],
@@ -7705,8 +8263,8 @@ search:
         .unwrap() else {
             panic!("XML search request expected")
         };
-        let Step::Complete { output } = resume(
-            &continuation,
+        let Step::SearchComplete { response } = resume(
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7718,6 +8276,7 @@ search:
         else {
             panic!("XML search must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "XML release");
         assert_eq!(output["results"][0]["seeders"], 5);
     }
@@ -7753,7 +8312,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7768,8 +8327,8 @@ search:
         assert_eq!(request.url, "https://tracker.example/download/1");
         assert_eq!(request.method.as_deref(), Some("POST"));
         assert_eq!(request.headers["x-token"], "abc");
-        let Step::Complete { output } = resume(
-            &continuation,
+        let Step::Grabbed { reply } = resume(
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7780,16 +8339,10 @@ search:
         .unwrap() else {
             panic!("download response must complete")
         };
-        assert_eq!(output["url"], "https://tracker.example/download/1");
-        assert_eq!(output["method"], "POST");
-        assert_eq!(output["headers"]["x-token"], "abc");
-        assert_eq!(
-            output["body"],
-            serde_json::json!([
-                100, 52, 58, 105, 110, 102, 111, 116, 111, 114, 114, 101, 110, 116, 45, 98, 121,
-                116, 101, 115
-            ])
-        );
+        assert_eq!(reply.url, "https://tracker.example/download/1");
+        assert_eq!(reply.method.as_deref(), Some("POST"));
+        assert_eq!(reply.headers.unwrap()["x-token"], "abc");
+        assert_eq!(reply.body, b"d4:infotorrent-bytes");
     }
 
     #[test]
@@ -7810,7 +8363,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7827,7 +8380,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7840,8 +8393,8 @@ search:
             panic!("second selector request expected")
         };
         assert_eq!(request.url, "https://tracker.example/good.torrent");
-        let Step::Complete { output } = resume(
-            &continuation,
+        let Step::Grabbed { reply } = resume(
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7852,7 +8405,7 @@ search:
         .unwrap() else {
             panic!("valid torrent must complete")
         };
-        assert_eq!(output["url"], "https://tracker.example/good.torrent");
+        assert_eq!(reply.url, "https://tracker.example/good.torrent");
     }
 
     #[test]
@@ -7870,7 +8423,7 @@ search:
             panic!("details request expected")
         };
         let Step::NeedHttp { continuation, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7881,8 +8434,8 @@ search:
         .unwrap() else {
             panic!("selector request expected")
         };
-        let Step::Complete { output } = resume(
-            &continuation,
+        let Step::Grabbed { reply } = resume(
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7893,10 +8446,7 @@ search:
         .unwrap() else {
             panic!("disabled validation must complete")
         };
-        assert_eq!(
-            output["body"],
-            serde_json::json!(b"<html>download portal</html>")
-        );
+        assert_eq!(reply.body, b"<html>download portal</html>");
     }
 
     #[test]
@@ -7914,8 +8464,8 @@ search:
             panic!("direct download must yield HTTP")
         };
         assert_eq!(request.url, "https://tracker.example/download/1");
-        let Step::Complete { output } = resume(
-            &continuation,
+        let Step::Grabbed { reply } = resume(
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -7926,10 +8476,7 @@ search:
         .unwrap() else {
             panic!("direct download response must complete")
         };
-        assert_eq!(
-            output["body"],
-            serde_json::json!([116, 111, 114, 114, 101, 110, 116])
-        );
+        assert_eq!(reply.body, b"torrent");
     }
 
     /// An HTML-typed download is a login wall, not a torrent, and a large
@@ -7947,7 +8494,7 @@ search:
                 panic!("direct download request expected")
             };
             resume(
-                &continuation,
+                continuation,
                 ResumeInput::Http(PluginHttpResponse {
                     status: 200,
                     headers: content_type
@@ -7980,7 +8527,7 @@ search:
         // A tracker mislabelling a real bencoded body is still believed.
         assert!(matches!(
             grab(Some("text/html"), b"d4:infoe".to_vec()).unwrap(),
-            Step::Complete { .. }
+            Step::Grabbed { .. }
         ));
 
         // Three megabytes of torrent is an ordinary season pack.
@@ -7989,21 +8536,26 @@ search:
             .collect::<Vec<_>>();
         assert!(matches!(
             grab(Some("application/x-bittorrent"), large).unwrap(),
-            Step::Complete { .. }
+            Step::Grabbed { .. }
         ));
 
-        // Past the ceiling it is still refused.
-        let oversized = vec![b'd'; 64 * 1024 * 1024 + 1];
+        // The ceiling itself is accepted; past it the refusal names the size.
+        assert!(matches!(
+            grab(None, vec![b'd'; 24 * 1024 * 1024]).unwrap(),
+            Step::Grabbed { .. }
+        ));
+        let oversized = vec![b'd'; 24 * 1024 * 1024 + 1];
         let Step::Rejected { error } = grab(None, oversized).unwrap() else {
             panic!("an oversized torrent must be rejected")
         };
         assert_eq!(error.code, PluginErrorCode::Permanent);
-        assert!(
-            error
-                .debug_message
-                .as_deref()
-                .is_some_and(|debug| debug.contains("runtime limit")),
-            "{error:?}"
+        assert_eq!(
+            error.public_message,
+            "The tracker's torrent is 25 MiB. The plugin accepts at most 24 MiB."
+        );
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("torrent response of 25165825 bytes exceeded the 25165824-byte runtime limit")
         );
     }
 
@@ -8022,7 +8574,7 @@ search:
             request,
             continuation,
         } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 302,
                 headers: BTreeMap::from([("location".into(), "/redirected-search".into())]),
@@ -8039,8 +8591,8 @@ search:
             request.headers.get("cookie").map(String::as_str),
             Some("session=redirected")
         );
-        let Step::Complete { output } = resume(
-            &continuation,
+        let Step::SearchComplete { response } = resume(
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 200,
                 headers: BTreeMap::new(),
@@ -8052,6 +8604,7 @@ search:
         else {
             panic!("redirected response must complete")
         };
+        let output = serde_json::to_value(response).unwrap();
         assert_eq!(output["results"][0]["title"], "Redirected");
     }
 
@@ -8070,7 +8623,7 @@ search:
             panic!()
         };
         let Step::NeedHttp { request, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 302,
                 headers: BTreeMap::from([("location".into(), "next".into())]),
@@ -8099,7 +8652,7 @@ search:
             panic!()
         };
         let Step::NeedHttp { request, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 307,
                 headers: BTreeMap::from([("location".into(), "/new-login".into())]),
@@ -8136,7 +8689,12 @@ search:
                 "data:contains(Free)",
             ),
         ] {
-            assert!(json_select_rows(&document, selector).unwrap().is_empty());
+            let text = document.to_string();
+            assert!(
+                json_select_rows(JsonNode::root(&text), selector)
+                    .unwrap()
+                    .is_empty()
+            );
         }
     }
 
@@ -8151,21 +8709,29 @@ search:
             ],
             "genres": ["drama", "comedy"]
         });
+        let text = document.to_string();
+        let document = JsonNode::root(&text);
         let rows = json_select_rows(
-            &document,
+            document,
             "items:has(meta:contains(free)):not(hidden):contains(Free)",
         )
         .unwrap();
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0]["name"], "Free release");
+        assert_eq!(
+            rows[0].get("name").map(JsonNode::text).as_deref(),
+            Some("Free release")
+        );
         let array = serde_json::json!([
             {"meta": {"label": "free"}},
             {"meta": {"label": "normal"}}
         ]);
         assert_eq!(
-            json_select_rows(&array, ":has(meta:contains(free))")
-                .unwrap()
-                .len(),
+            json_select_rows(
+                JsonNode::root(&array.to_string()),
+                ":has(meta:contains(free))"
+            )
+            .unwrap()
+            .len(),
             1
         );
         let field: SelectorField =
@@ -8174,7 +8740,7 @@ search:
         assert_eq!(
             json_field_value(
                 &definition,
-                &serde_json::json!({"status": true}),
+                JsonNode::root(r#"{"status": true}"#),
                 &field,
                 &Variables::new(),
                 true,
@@ -8188,7 +8754,7 @@ search:
         assert_eq!(
             json_field_value(
                 &definition,
-                &serde_json::json!({"status": true}),
+                JsonNode::root(r#"{"status": true}"#),
                 &field,
                 &Variables::new(),
                 true,
@@ -8196,7 +8762,10 @@ search:
             .unwrap(),
             "freeleech"
         );
-        assert_eq!(json_value_string(&document["genres"]), "drama,comedy");
+        assert_eq!(
+            document.get("genres").map(JsonNode::text).as_deref(),
+            Some("drama,comedy")
+        );
     }
 
     #[test]
@@ -8423,7 +8992,7 @@ search:
             };
             assert!(matches!(
                 resume(
-                    &continuation,
+                    continuation,
                     ResumeInput::Http(PluginHttpResponse {
                         status: 302,
                         headers: BTreeMap::from([("location".into(), "/next".into())]),
@@ -8449,7 +9018,7 @@ search:
             panic!()
         };
         let Step::NeedHttp { request, .. } = resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(PluginHttpResponse {
                 status: 302,
                 headers: BTreeMap::from([("location".into(), "/health".into())]),
@@ -8470,7 +9039,7 @@ search:
         }
     }
 
-    fn first_continuation(definition: &str, operation: Operation) -> Vec<u8> {
+    fn first_continuation(definition: &str, operation: Operation) -> Suspended {
         match begin(compiled(definition), operation, BTreeMap::new()).unwrap() {
             Step::NeedHttp { continuation, .. } => continuation,
             step => panic!("an HTTP request expected, got {step:?}"),
@@ -8496,7 +9065,7 @@ search:
         let search = |response| {
             let continuation =
                 first_continuation(PUBLIC_DEFINITION, Operation::Search(Box::default()));
-            rejection(resume(&continuation, ResumeInput::Http(response)))
+            rejection(resume(continuation, ResumeInput::Http(response)))
         };
 
         let error = search(plain_response(429, &[("Retry-After", "30")], ""));
@@ -8522,7 +9091,7 @@ search:
             panic!("search request expected")
         };
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(plain_response(401, &[], "")),
         ));
         assert_eq!(error.code.as_str(), codes::INVALID_API_KEY);
@@ -8536,7 +9105,7 @@ search:
             Operation::Grab("https://tracker.example/download/1".into()),
         );
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(plain_response(404, &[], "")),
         ));
         assert_eq!(error.code.as_str(), codes::ITEM_NOT_FOUND);
@@ -8563,7 +9132,7 @@ search:
             panic!("search request expected")
         };
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(html_response(
                 200,
                 "<html><p class=error>Key synthetic-key may search again in an hour</p></html>",
@@ -8597,7 +9166,7 @@ search:
             panic!("search request expected")
         };
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(html_response(
                 200,
                 "<html><div class=error><style>.box { color: red; }</style><script>track();</script>Slow down</div></html>",
@@ -8623,7 +9192,7 @@ search:
         );
         let continuation = first_continuation(&definition, Operation::Search(Box::default()));
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(plain_response(200, &[], "<rss><unclosed></rss>")),
         ));
         assert_eq!(error.code.as_str(), codes::INVALID_RESPONSE);
@@ -8646,14 +9215,14 @@ search:
         );
         let continuation = first_continuation(&definition, Operation::TestConnection);
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(html_response(200, "<html><a class=login>in</a></html>")),
         ));
         assert_eq!(error.code.as_str(), codes::INVALID_COOKIE);
 
         let continuation = first_continuation(&definition, Operation::TestConnection);
         let error = rejection(resume(
-            &continuation,
+            continuation,
             ResumeInput::Http(plain_response(503, &[], "")),
         ));
         assert_eq!(error.code, PluginErrorCode::UpstreamUnavailable);
@@ -8687,7 +9256,7 @@ search:
                 Operation::Grab("https://tracker.example/details/1".into()),
             );
             rejection(resume(
-                &continuation,
+                continuation,
                 ResumeInput::Http(html_response(200, body)),
             ))
         };

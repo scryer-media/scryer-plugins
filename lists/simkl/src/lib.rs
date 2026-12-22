@@ -52,6 +52,8 @@ use list_provider_common::ids::{
     Ids, dedupe_and_rank, external_ids, item_key, json_id, json_text, json_year, kind_str,
 };
 use list_provider_common::page::single_page;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
 use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
 use scryer_plugin_sdk::{ConfigFieldDef, ConfigFieldType};
@@ -700,7 +702,11 @@ impl<'a, H: ListHttp> Client<'a, H> {
 /// nothing else from the body reaches a message. Simkl's tokens all start
 /// with `simkl_`, so nothing shaped like one is kept.
 fn error_name(body: &Value) -> Option<&str> {
-    let name = body.get("error")?.as_str()?.trim();
+    plain_error_name(body.get("error")?.as_str()?)
+}
+
+fn plain_error_name(name: &str) -> Option<&str> {
+    let name = name.trim();
     let plain = !name.is_empty()
         && !name.starts_with("simkl_")
         && name.len() <= MAX_ERROR_NAME_LEN
@@ -711,8 +717,15 @@ fn error_name(body: &Value) -> Option<&str> {
 }
 
 fn response_error_name(response: &PluginHttpResponse) -> Option<String> {
-    let body: Value = serde_json::from_slice(&response.body).ok()?;
-    error_name(&body).map(str::to_string)
+    scryer_plugin_pdk::json::loose_object! {
+        struct Refusal<'a> {
+            error: Loose<'a> = "error",
+        }
+    }
+    let refusal = scryer_plugin_pdk::json::from_slice::<ObjectOr<Refusal<'_>>>(&response.body)
+        .ok()?
+        .into_object()?;
+    plain_error_name(refusal.error?.as_str()?).map(str::to_string)
 }
 
 /// Map a Simkl failure onto the host's classes.

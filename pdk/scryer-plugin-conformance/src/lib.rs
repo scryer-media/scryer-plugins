@@ -593,6 +593,36 @@ pub struct Ctx<R: HostResponder = DefaultResponder> {
     pub wasi: WasiCtx,
     pub script: Script,
     pub responder: R,
+    /// The most linear memory the component has held.
+    pub memory: MemoryPeak,
+}
+
+/// Records how far a component's linear memory grew. Linear memory never
+/// shrinks, so this is the peak the host has to back.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MemoryPeak {
+    pub bytes: usize,
+}
+
+impl wasmtime::ResourceLimiter for MemoryPeak {
+    fn memory_growing(
+        &mut self,
+        _current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        self.bytes = self.bytes.max(desired);
+        Ok(true)
+    }
+
+    fn table_growing(
+        &mut self,
+        _current: usize,
+        _desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        Ok(true)
+    }
 }
 
 impl<R: HostResponder> Ctx<R> {
@@ -620,6 +650,7 @@ impl<R: HostResponder> Ctx<R> {
             wasi,
             script,
             responder,
+            memory: MemoryPeak::default(),
         }
     }
 

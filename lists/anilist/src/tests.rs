@@ -1155,3 +1155,21 @@ fn a_rejected_token_is_auth_failed_on_account_and_fetch() {
     );
     assert_no_secret(&lapsed);
 }
+
+/// The bytes sent keep their member order, escapes and number forms.
+#[test]
+fn request_bodies_are_written_byte_for_byte() {
+    const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+    let mut variables = Member::Name(TEXT.to_string()).variables();
+    variables.insert("chunk".to_string(), Value::from(1));
+    variables.insert("perChunk".to_string(), Value::from(PER_CHUNK));
+    assert_eq!(
+        String::from_utf8(
+            graphql_request(TOKEN, "query {\n  a\n}", variables)
+                .unwrap()
+                .body
+        )
+        .unwrap(),
+        r#"{"query":"query {\n  a\n}","variables":{"userName":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","chunk":1,"perChunk":500}}"#
+    );
+}
