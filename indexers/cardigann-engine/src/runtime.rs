@@ -3928,6 +3928,73 @@ fn matches_no_results_message(body: &str, message: Option<&String>) -> bool {
     })
 }
 
+/// Where a definition's rows hold their title, when a row can be asked for it
+/// without running the field: plain selectors, with nothing that supplies a
+/// title to a row that has none.
+///
+/// A row without a title is never a release, and a release takes about a
+/// kilobyte however short its row is. Counting the titles therefore bounds the
+/// result storage by rows that can fill it; the selector's match count does
+/// not. `None` leaves the results to grow as releases are found.
+fn plain_title_fields(definition: &Definition) -> Option<Vec<(&str, Option<&str>)>> {
+    let titles = definition
+        .search
+        .fields
+        .iter()
+        .filter(|(name, _)| split_field_name(name).0 == "title")
+        .map(|(_, field)| {
+            let selector = field.selector.as_deref()?;
+            let plain = field.text.is_none()
+                && field.case.is_none()
+                && field.default_value.is_none()
+                && !selector.contains("{{")
+                && !selector.trim_start().starts_with("..");
+            plain.then_some((selector, field.attribute.as_deref()))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!titles.is_empty()).then_some(titles)
+}
+
+fn xml_row_has_title(row: XmlNode<'_, '_>, titles: &[(&str, Option<&str>)]) -> bool {
+    titles.iter().any(|(selector, attribute)| {
+        xml_select_many(row, selector).is_ok_and(|nodes| {
+            nodes
+                .first()
+                .and_then(|node| match attribute {
+                    Some(attribute) => node.attribute(*attribute),
+                    None => node.text(),
+                })
+                .is_some_and(|title| !title.trim().is_empty())
+        })
+    })
+}
+
+fn markup_row_has_title(row: &ElementRef<'_>, titles: &[(&str, Option<&str>)]) -> bool {
+    titles.iter().any(|(selector, attribute)| {
+        parse_selector(selector)
+            .ok()
+            .and_then(|selector| select_matching_element(row, &selector))
+            .is_some_and(|element| match attribute {
+                Some(attribute) => element
+                    .value()
+                    .attr(attribute)
+                    .is_some_and(|title| !title.is_empty()),
+                None => element.text().any(|text| !text.trim().is_empty()),
+            })
+    })
+}
+
+fn json_row_has_title(row: JsonNode<'_>, titles: &[(&str, Option<&str>)]) -> bool {
+    titles.iter().any(|(selector, attribute)| {
+        json_select_one(row, selector)
+            .and_then(|value| match attribute {
+                Some(attribute) => json_select_one(value, attribute),
+                None => Some(value),
+            })
+            .is_some_and(|title| !title.text().is_empty())
+    })
+}
+
 fn parse_xml_results(
     definition: &Definition,
     body: &str,
@@ -3940,7 +4007,12 @@ fn parse_xml_results(
         document.root(),
         &render(&definition.search.rows.selector, variables)?,
     )?;
-    let mut results = Vec::with_capacity(rows.len());
+    let titled = plain_title_fields(definition).map_or(0, |titles| {
+        rows.iter()
+            .filter(|row| xml_row_has_title(**row, &titles))
+            .count()
+    });
+    let mut results = Vec::with_capacity(titled);
     let bindings = ResultBindings::new(definition);
     for row in rows {
         let saved = bindings.save(variables);
@@ -4145,9 +4217,14 @@ fn parse_markup_results(
     let row_selector_text = render(&definition.search.rows.selector, variables)?;
     let row_selector = parse_selector(&row_selector_text)?;
     let rows = document.select(&row_selector.css).collect::<Vec<_>>();
-    // At most one release per row group; rows that yield none give the space
-    // back below.
-    let mut results = Vec::with_capacity(rows.len().div_ceil(definition.search.rows.after + 1));
+    // At most one release per row group.
+    let groups = rows.len().div_ceil(definition.search.rows.after + 1);
+    let titled = plain_title_fields(definition).map_or(0, |titles| {
+        rows.iter()
+            .filter(|row| markup_row_has_title(row, &titles))
+            .count()
+    });
+    let mut results = Vec::with_capacity(titled.min(groups));
     let bindings = ResultBindings::new(definition);
     let mut index = 0;
     while index < rows.len() {
@@ -4437,11 +4514,18 @@ fn parse_json_document(
         })
         .collect::<Vec<_>>();
     // Without `multiple` a row yields at most one release.
-    let mut results = if definition.search.rows.multiple {
-        Vec::new()
-    } else {
-        Vec::with_capacity(rows.len())
-    };
+    let titled = plain_title_fields(definition)
+        .filter(|_| !definition.search.rows.multiple)
+        .map_or(0, |titles| {
+            rows.iter()
+                .filter(|row| match definition.search.rows.attribute.as_deref() {
+                    Some(attribute) => json_select_one(**row, attribute)
+                        .is_some_and(|row| json_row_has_title(row, &titles)),
+                    None => json_row_has_title(**row, &titles),
+                })
+                .count()
+        });
+    let mut results = Vec::with_capacity(titled);
     for parent in rows {
         let selected = if let Some(attribute) = definition.search.rows.attribute.as_deref() {
             match json_select_one(parent, attribute) {

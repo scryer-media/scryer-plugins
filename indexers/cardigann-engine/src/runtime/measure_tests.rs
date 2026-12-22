@@ -596,6 +596,61 @@ fn skipped_rows_pages(rows: usize) -> [(&'static str, String, String); 3] {
     ]
 }
 
+/// A release takes far more memory than a short row, so rows that give none
+/// must not each have room set aside for one.
+#[test]
+fn rows_that_give_no_release_reserve_no_room_for_one() {
+    const ROWS: usize = 2_000;
+    let one_release_each = ROWS * std::mem::size_of::<PluginSearchResult>();
+    for (label, definition, page) in skipped_rows_pages(ROWS) {
+        let measured = run(&definition, page);
+        assert_eq!(measured.results.len(), 0, "{label}");
+        assert!(
+            measured.peak_bytes < one_release_each,
+            "{label}: {} bytes at the peak, {one_release_each} for a release per row",
+            measured.peak_bytes
+        );
+    }
+}
+
+/// Rows whose title only another field supplies cannot be counted ahead; the
+/// results grow instead.
+#[test]
+fn a_title_built_from_another_field_yields_every_row_exactly() {
+    for (definition, page) in [
+        (HTML_DEFINITION, html_page(CHECKED_ROWS)),
+        (JSON_DEFINITION, json_page(CHECKED_ROWS)),
+        (XML_DEFINITION, xml_page(CHECKED_ROWS)),
+    ] {
+        let title = definition
+            .lines()
+            .zip(definition.lines().skip(1))
+            .find_map(|(line, next)| match line.trim() {
+                "title:" => Some(format!("{line}\n{next}")),
+                field if field.starts_with("title:") => Some(line.to_string()),
+                _ => None,
+            })
+            .unwrap();
+        let built = definition.replace(
+            &title,
+            &format!(
+                "{}\n    title: {{ text: \"{{{{ .Result._name }}}}\" }}",
+                title.replacen("title:", "_name:", 1)
+            ),
+        );
+        let measured = run(&built, page);
+        let titles = measured
+            .results
+            .iter()
+            .map(|result| result.title.clone())
+            .collect::<Vec<_>>();
+        let expected = (0..CHECKED_ROWS)
+            .map(|index| format!("Synthetic Release {index} 1080p"))
+            .collect::<Vec<_>>();
+        assert_eq!(titles, expected);
+    }
+}
+
 #[test]
 #[ignore = "measurement; run explicitly in release"]
 fn measure_skipped_rows() {
