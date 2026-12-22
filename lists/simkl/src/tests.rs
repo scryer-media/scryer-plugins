@@ -1488,7 +1488,7 @@ struct RebuiltAutoList {
 }
 
 impl ListHttp for RebuiltAutoList {
-    async fn send(&self, request: PluginHttpRequest) -> Result<PluginHttpResponse, PluginError> {
+    async fn send(&self, request: PluginHttpRequest) -> Result<ListResponse, PluginError> {
         let read = self.reads.get();
         self.reads.set(read + 1);
         if read == 0 {

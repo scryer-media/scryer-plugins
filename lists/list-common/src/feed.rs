@@ -6,12 +6,15 @@
 //! TMDb and TVDB page URLs, from elements named like `imdb_id`, `tmdbid` or
 //! `tvdb`, and from newznab-style `<attr name="imdb" value="..."/>`.
 
+use std::io::{self, BufRead, Read};
+
 use quick_xml::Reader;
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use scryer_plugin_sdk::{ListMediaKind, PluginError};
 
 use crate::error::invalid_response;
+use crate::http::stream_error;
 use crate::ids::{Ids, normalize_imdb, positive_id, split_title_year, year_from_date};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -140,10 +143,95 @@ fn apply_text(entry: &mut RawEntry, name: &str, text: String) {
     }
 }
 
-/// Parse a feed body. A document with no RSS or Atom root, or one that is not
-/// well-formed XML, is an unreadable answer (`invalid_response`).
-pub fn parse_feed(body: &str) -> Result<Feed, PluginError> {
-    let mut reader = Reader::from_str(body);
+/// A stream of text with every invalid UTF-8 sequence replaced, as
+/// [`String::from_utf8_lossy`] replaces it. It holds one piece of the source at
+/// a time.
+struct LossyText<R> {
+    source: R,
+    /// Text ready to be read, from `used` on.
+    ready: String,
+    used: usize,
+    /// The start of a character whose end is in the next piece: at most three
+    /// bytes.
+    partial: Vec<u8>,
+    ended: bool,
+}
+
+impl<R: BufRead> LossyText<R> {
+    fn new(source: R) -> Self {
+        Self {
+            source,
+            ready: String::new(),
+            used: 0,
+            partial: Vec::new(),
+            ended: false,
+        }
+    }
+
+    fn refill(&mut self) -> io::Result<()> {
+        self.ready.clear();
+        self.used = 0;
+        while self.ready.is_empty() && !self.ended {
+            let piece = self.source.fill_buf()?;
+            let read = piece.len();
+            self.ended = read == 0;
+            self.partial.extend_from_slice(piece);
+            self.source.consume(read);
+            let complete = if self.ended {
+                self.partial.len()
+            } else {
+                complete_text(&self.partial)
+            };
+            let rest = self.partial.split_off(complete);
+            let bytes = std::mem::replace(&mut self.partial, rest);
+            self.ready = match String::from_utf8(bytes) {
+                Ok(text) => text,
+                Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+            };
+        }
+        Ok(())
+    }
+}
+
+/// How much of `bytes` ends with whole characters. A start of a character that
+/// more bytes could complete is left out.
+fn complete_text(bytes: &[u8]) -> usize {
+    let tail = bytes.len().saturating_sub(3);
+    (tail..bytes.len())
+        .find(|start| {
+            std::str::from_utf8(&bytes[*start..])
+                .is_err_and(|error| error.valid_up_to() == 0 && error.error_len().is_none())
+        })
+        .unwrap_or(bytes.len())
+}
+
+impl<R: BufRead> BufRead for LossyText<R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.used == self.ready.len() {
+            self.refill()?;
+        }
+        Ok(&self.ready.as_bytes()[self.used..])
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.used = self.used.saturating_add(amount).min(self.ready.len());
+    }
+}
+
+impl<R: BufRead> Read for LossyText<R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let mut available = self.fill_buf()?;
+        let count = available.read(out)?;
+        self.consume(count);
+        Ok(count)
+    }
+}
+
+/// Parse a feed as it is read, so that only the element at hand and the
+/// entries found are in memory. A document with no RSS or Atom root, or one
+/// that is not well-formed XML, is an unreadable answer (`invalid_response`).
+pub fn parse_feed(body: impl BufRead) -> Result<Feed, PluginError> {
+    let mut reader = Reader::from_reader(LossyText::new(body));
     reader.config_mut().trim_text(false);
 
     let mut feed = Feed::default();
@@ -152,10 +240,16 @@ pub fn parse_feed(body: &str) -> Result<Feed, PluginError> {
     let mut text = String::new();
     let mut entry: Option<(usize, RawEntry)> = None;
 
+    let mut buffer = Vec::new();
+
     loop {
-        let event = reader.read_event().map_err(|error| {
-            invalid_response(format_args!("the feed is not well-formed XML: {error}"))
-        })?;
+        buffer.clear();
+        let event = reader
+            .read_event_into(&mut buffer)
+            .map_err(|error| match error {
+                quick_xml::Error::Io(error) => stream_error(&error),
+                error => invalid_response(format_args!("the feed is not well-formed XML: {error}")),
+            })?;
         match event {
             Event::Start(start) => {
                 let name = local(&start);
@@ -336,7 +430,7 @@ mod tests {
 
     #[test]
     fn rss_entries_carry_ids_kinds_and_years() {
-        let feed = parse_feed(RSS).unwrap();
+        let feed = parse_feed(RSS.as_bytes()).unwrap();
         assert_eq!(feed.title.as_deref(), Some("Fixture Watchlist & Friends"));
         assert_eq!(
             feed.link.as_deref(),
@@ -382,7 +476,7 @@ mod tests {
     <category term="movie"/>
   </entry>
 </feed>"#;
-        let feed = parse_feed(atom).unwrap();
+        let feed = parse_feed(atom.as_bytes()).unwrap();
         assert_eq!(feed.title.as_deref(), Some("Fixture Atom"));
         assert_eq!(
             feed.link.as_deref(),
@@ -399,7 +493,7 @@ mod tests {
             "{\"not\":\"xml\"}",
             "<rss><channel><item><title>x</item></channel></rss>",
         ] {
-            let error = parse_feed(body).unwrap_err();
+            let error = parse_feed(body.as_bytes()).unwrap_err();
             assert_eq!(
                 error.code,
                 scryer_plugin_sdk::PluginErrorCode::from(
@@ -408,5 +502,46 @@ mod tests {
                 "{body}"
             );
         }
+    }
+
+    #[test]
+    fn a_feed_reads_the_same_whatever_the_pieces() {
+        let mut feed = b"\xEF\xBB\xBF<rss><channel><title>Caf\xC3\xA9 \xF0\x9F\x8E\xAC".to_vec();
+        feed.extend_from_slice(b" \xFF\xE2\x82</title><item><title>Synthetic Feature (2019)");
+        feed.extend_from_slice(b"</title><guid>imdb://tt9900011</guid></item></channel></rss>");
+        let expected = parse_feed(String::from_utf8_lossy(&feed).as_bytes()).unwrap();
+        assert_eq!(
+            expected.title.as_deref(),
+            Some("Caf\u{e9} \u{1f3ac} \u{fffd}\u{fffd}")
+        );
+        assert_eq!(expected.entries.len(), 1);
+        for size in 3..=9 {
+            let pieces = io::BufReader::with_capacity(size, feed.as_slice());
+            assert_eq!(parse_feed(pieces).unwrap(), expected, "pieces of {size}");
+        }
+    }
+
+    #[test]
+    fn lossy_text_is_what_the_whole_document_decodes_to() {
+        let bytes = b"a\xE2\x82\xACb\xE2\x82c\xF0\x9F\x8E\xFF\xC3\xA9\xF0\x9F";
+        for size in 1..=bytes.len() {
+            let mut text = String::new();
+            LossyText::new(io::BufReader::with_capacity(size, bytes.as_slice()))
+                .read_to_string(&mut text)
+                .unwrap();
+            assert_eq!(text, String::from_utf8_lossy(bytes), "pieces of {size}");
+        }
+    }
+
+    #[test]
+    fn a_feed_the_host_does_not_hand_over_is_not_called_malformed() {
+        struct Lost;
+        impl Read for Lost {
+            fn read(&mut self, _out: &mut [u8]) -> io::Result<usize> {
+                Err(scryer_plugin_pdk::held::HeldError::Incomplete.into())
+            }
+        }
+        let error = parse_feed(io::BufReader::new(Lost)).unwrap_err();
+        assert_eq!(error.code, scryer_plugin_sdk::PluginErrorCode::Permanent);
     }
 }

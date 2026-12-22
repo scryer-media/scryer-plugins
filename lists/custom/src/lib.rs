@@ -19,7 +19,7 @@ use list_provider_common::error::{
     Access, check_status, invalid_config, missing_param, plugin_error, unsupported_source,
 };
 use list_provider_common::feed::parse_feed;
-use list_provider_common::http::{HostHttp, ListHttp, body_text, get, host_of, json_body};
+use list_provider_common::http::{HostHttp, ListHttp, get, host_of, json_body};
 use list_provider_common::ids::{
     Ids, build_item, dedupe_and_rank, json_id, json_text, json_year, normalize_imdb,
     split_title_year,
@@ -36,12 +36,20 @@ use scryer_plugin_sdk::{
 use serde_json::Value;
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "custom-list";
 pub const PROVIDER_TYPE: &str = "custom";
@@ -149,6 +157,7 @@ pub fn descriptor() -> PluginDescriptor {
                 account: false,
                 health: false,
                 requires_member_credential: false,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -159,7 +168,7 @@ pub fn descriptor() -> PluginDescriptor {
 }
 
 async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
-    run(&HostHttp, command).await
+    run(&HostHttp::for_command(&command), command).await
 }
 
 pub async fn run<H: ListHttp>(http: &H, command: PluginListCommand) -> PluginListCommandResult {
@@ -220,7 +229,7 @@ pub async fn fetch<H: ListHttp>(
 
     let (items, list_name, list_url) = match request.source_type.as_str() {
         SOURCE_RSS => {
-            let feed = parse_feed(&body_text(&response))?;
+            let feed = parse_feed(response.body.reader())?;
             let items = feed
                 .entries
                 .into_iter()

@@ -22,11 +22,11 @@ use list_provider_common::error::{
     Access, auth_failed, check_status, invalid_response, permanent, plugin_error, unavailable,
     unsupported_source, with_debug,
 };
-use list_provider_common::http::{HostHttp, ListHttp, get, json_body};
+use list_provider_common::http::{HostHttp, ListHttp, ListResponse, get, json_body};
 use list_provider_common::ids::{dedupe_and_rank, json_id, json_text, json_year};
 use list_provider_common::page::{numeric_cursor, single_page};
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
-use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
     ListAccountExchange, ListAccountFlow, ListAccountStatus, ListAuthBadge, ListCredential,
     ListExternalId, ListMediaKind, ListPluginAccountResponse, ListPluginFetchRequest,
@@ -38,12 +38,20 @@ use scryer_plugin_sdk::{
 use serde_json::Value;
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "mal-list";
 pub const PROVIDER_TYPE: &str = "mal";
@@ -154,6 +162,7 @@ pub fn descriptor() -> PluginDescriptor {
                 account: true,
                 health: false,
                 requires_member_credential: true,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -164,7 +173,7 @@ pub fn descriptor() -> PluginDescriptor {
 }
 
 async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
-    run(&HostHttp, command).await
+    run(&HostHttp::for_command(&command), command).await
 }
 
 pub async fn run<H: ListHttp>(http: &H, command: PluginListCommand) -> PluginListCommandResult {
@@ -225,7 +234,7 @@ fn authorized_get(url: String, token: &str) -> PluginHttpRequest {
 /// A refused token stays `auth_failed` rather than `invalid_api_key`: the host
 /// expires the linked account and asks for a reconnect only on that
 /// well-known code.
-fn check_mal_status(response: &PluginHttpResponse, what: &str) -> Result<(), PluginError> {
+fn check_mal_status(response: &ListResponse, what: &str) -> Result<(), PluginError> {
     let status = response.status;
     let error = match status {
         401 => auth_failed("MyAnimeList no longer accepts the linked account"),

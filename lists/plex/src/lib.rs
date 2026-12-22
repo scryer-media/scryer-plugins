@@ -29,7 +29,7 @@ use list_provider_common::error::{
 };
 use list_provider_common::feed::parse_feed;
 use list_provider_common::http::{
-    HostHttp, ListHttp, body_text, encode_component, get, header, json_body,
+    HostHttp, ListHttp, ListResponse, encode_component, get, header, json_body,
 };
 use list_provider_common::ids::{
     Ids, build_item, dedupe_and_rank, json_text, json_year, year_from_date,
@@ -38,7 +38,7 @@ use list_provider_common::page::single_page;
 use scryer_plugin_pdk::error::codes;
 use scryer_plugin_pdk::runtime;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
-use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
     ListAccountExchange, ListAccountFlow, ListAuthBadge, ListCredential, ListMediaKind,
     ListNoteTone, ListPluginAccountRequest, ListPluginAccountResponse, ListPluginFetchRequest,
@@ -50,12 +50,20 @@ use scryer_plugin_sdk::{
 use serde_json::Value;
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "plex-list";
 pub const PROVIDER_TYPE: &str = "plex";
@@ -190,6 +198,7 @@ pub fn descriptor() -> PluginDescriptor {
                 health: false,
                 // The RSS source works with no account at all.
                 requires_member_credential: false,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -205,7 +214,7 @@ pub fn descriptor() -> PluginDescriptor {
 }
 
 async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
-    run(&HostHttp, command).await
+    run(&HostHttp::for_command(&command), command).await
 }
 
 pub async fn run<H: ListHttp>(http: &H, command: PluginListCommand) -> PluginListCommandResult {
@@ -280,7 +289,7 @@ async fn fetch_feed<H: ListHttp>(
     let url = feed_url(request)?;
     let response = http.send(get(url.clone(), USER_AGENT, ACCEPT)).await?;
     check_status(&response, Access::Public, "Plex watchlist feed")?;
-    let feed = parse_feed(&body_text(&response))?;
+    let feed = parse_feed(response.body.reader())?;
     let items: Vec<ListPluginItem> = feed
         .entries
         .into_iter()
@@ -336,7 +345,7 @@ fn member_get(url: String, token: &str) -> PluginHttpRequest {
 /// A refused token stays `auth_failed` rather than `invalid_api_key`: the host
 /// expires the linked account and asks for a reconnect only on that
 /// well-known code.
-fn check_member_status(response: &PluginHttpResponse, what: &str) -> Result<(), PluginError> {
+fn check_member_status(response: &ListResponse, what: &str) -> Result<(), PluginError> {
     let status = response.status;
     let error = match status {
         401 | 403 => auth_failed("Plex no longer accepts the linked account"),
