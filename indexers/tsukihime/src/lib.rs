@@ -877,26 +877,8 @@ enum NzbBodyError {
 /// Anything else, and any NZB larger than `max_bytes` once inflated, is
 /// refused with a message the operator can act on.
 fn decode_nzb_body(body: Vec<u8>, max_bytes: usize) -> Result<Vec<u8>, NzbBodyError> {
-    use std::io::Read;
-
     let decoded = if body.starts_with(&[0x1f, 0x8b]) {
-        // The last four bytes give the inflated size. It is only a hint, so it
-        // is held to the limit; a right one spares the copies of a growing
-        // buffer.
-        let hint = body
-            .last_chunk::<4>()
-            .map_or(0, |size| u32::from_le_bytes(*size));
-        let mut decoded =
-            Vec::with_capacity(usize::try_from(hint).map_or(max_bytes, |hint| hint.min(max_bytes)));
-        flate2::read::MultiGzDecoder::new(body.as_slice())
-            .take(max_bytes as u64 + 1)
-            .read_to_end(&mut decoded)
-            .map_err(|error| {
-                NzbBodyError::Unreadable(format!(
-                    "Tsukihime NZB download is not valid gzip: {error}"
-                ))
-            })?;
-        decoded
+        inflate(&body, max_bytes)?
     } else {
         body
     };
@@ -909,6 +891,45 @@ fn decode_nzb_body(body: Vec<u8>, max_bytes: usize) -> Result<Vec<u8>, NzbBodyEr
         ));
     }
     Ok(decoded)
+}
+
+/// Inflate `compressed`, holding at most one byte more than `max_bytes`.
+///
+/// The buffer grows only once it is full. The size a gzip trailer states is
+/// not used: the server chooses it, and a corrupt body can state any size.
+fn inflate(compressed: &[u8], max_bytes: usize) -> Result<Vec<u8>, NzbBodyError> {
+    use std::io::{ErrorKind, Read};
+
+    const FIRST_BYTES: usize = 64 * 1024;
+
+    // The byte past the limit tells a body that ends there from a longer one.
+    let ceiling = max_bytes.saturating_add(1);
+    let mut decoder = flate2::read::MultiGzDecoder::new(compressed);
+    let mut inflated = Vec::new();
+    let mut filled = 0;
+    loop {
+        if filled == inflated.len() {
+            if filled == ceiling {
+                return Err(NzbBodyError::TooLarge { max_bytes });
+            }
+            let grown = filled.saturating_mul(2).max(FIRST_BYTES).min(ceiling);
+            inflated.reserve_exact(grown - filled);
+            inflated.resize(grown, 0);
+        }
+        match decoder.read(&mut inflated[filled..]) {
+            Ok(0) => break,
+            Ok(read) => filled += read,
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => {
+                return Err(NzbBodyError::Unreadable(format!(
+                    "Tsukihime NZB download is not valid gzip: {error}"
+                )));
+            }
+        }
+    }
+    inflated.truncate(filled);
+    inflated.shrink_to_fit();
+    Ok(inflated)
 }
 
 fn starts_like_xml(bytes: &[u8]) -> bool {
@@ -1584,6 +1605,43 @@ mod tests {
         let error = detail(decode_nzb_body(gzip(b"PK\x03\x04binary"), MAX_NZB_BYTES).unwrap_err());
         assert!(error.contains("neither"), "{error}");
         assert!(decode_nzb_body(Vec::new(), MAX_NZB_BYTES).is_err());
+    }
+
+    #[test]
+    fn a_corrupt_gzip_takes_no_memory_for_the_size_its_trailer_states() {
+        let mut corrupt = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
+        // A final block of the reserved type, then a checksum.
+        corrupt.extend([0b111, 0, 0, 0, 0]);
+        corrupt.extend(u32::try_from(MAX_NZB_BYTES).unwrap().to_le_bytes());
+        let (result, peak, _) =
+            scryer_plugin_measure::measure_once(|| decode_nzb_body(corrupt, MAX_NZB_BYTES));
+        assert!(
+            matches!(result, Err(NzbBodyError::Unreadable(_))),
+            "{result:?}"
+        );
+        assert!(peak < 1024 * 1024, "{peak} bytes");
+    }
+
+    #[test]
+    fn a_large_gzip_inflates_up_to_the_limit() {
+        let mut nzb = SYNTHETIC_NZB.to_vec();
+        while nzb.len() < MAX_NZB_BYTES {
+            nzb.extend_from_slice(SYNTHETIC_NZB);
+        }
+        nzb.truncate(MAX_NZB_BYTES);
+        let compressed = gzip(&nzb);
+        let (decoded, peak, _) =
+            scryer_plugin_measure::measure_once(|| decode_nzb_body(compressed, MAX_NZB_BYTES));
+        assert!(decoded.unwrap() == nzb, "the NZB changed");
+        assert!(peak < 2 * MAX_NZB_BYTES, "{peak} bytes");
+
+        nzb.push(b'\n');
+        assert_eq!(
+            decode_nzb_body(gzip(&nzb), MAX_NZB_BYTES),
+            Err(NzbBodyError::TooLarge {
+                max_bytes: MAX_NZB_BYTES
+            })
+        );
     }
 
     #[test]
