@@ -103,7 +103,12 @@ jobs:
       - name: Test plugin scaffolding and canonical WIT contracts
         if: ${{ matrix.kind == 'xtask' }}
         working-directory: xtask
-        run: cargo test --locked plugin_new::tests
+        run: cargo test --locked -- plugin_new::tests component_descriptor::tests
+
+      - name: Test the conformance harness
+        if: ${{ matrix.kind == 'xtask' }}
+        working-directory: pdk/scryer-plugin-conformance
+        run: cargo test --all-features --locked
 
       - name: Build xtask
         if: ${{ matrix.kind == 'xtask' }}

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::io::Read;
 
 use crate::reader::{Counted, Fill};
-use crate::{Bitmap, DecodeError, Event, Limits, Pending, Stats, StreamError};
+use crate::{Bitmap, DecodeError, Event, Limits, Pending, PictureRefusal, Stats, StreamError};
 
 const SEGMENT_HEADER_LEN: usize = 13;
 const SEG_PDS: u8 = 0x14;
@@ -320,16 +320,18 @@ impl State<'_> {
             // Same objects, new palette (a fade): one cue, keep the inkiest
             // bitmap. A palette that leaves nothing to see ends the cue.
             self.stats.merged_display_sets += 1;
-            if let Some(((x, y), bitmap)) = self.composite(&composition) {
-                if bitmap.ink() == 0 {
-                    shown.close(start_ms, sink)?;
-                } else if let Some(event) = shown.shown.as_mut()
-                    && bitmap.ink() > event.bitmap.ink()
-                {
-                    event.x = x;
-                    event.y = y;
-                    event.bitmap = bitmap;
+            match self.composite(&composition) {
+                Ok((_, bitmap)) if bitmap.ink() == 0 => shown.close(start_ms, sink)?,
+                Ok(((x, y), bitmap)) => {
+                    if let Some(event) = shown.shown.as_mut()
+                        && bitmap.ink() > event.bitmap.ink()
+                    {
+                        event.x = x;
+                        event.y = y;
+                        event.bitmap = bitmap;
+                    }
                 }
+                Err(refusal) => self.stats.last_refusal = Some(refusal),
             }
             return Ok(true);
         }
@@ -340,7 +342,7 @@ impl State<'_> {
             return Ok(true);
         }
         match self.composite(&composition) {
-            Some(((x, y), bitmap)) if bitmap.ink() > 0 => {
+            Ok(((x, y), bitmap)) if bitmap.ink() > 0 => {
                 shown.show(Event {
                     start_ms,
                     end_ms: None,
@@ -351,50 +353,63 @@ impl State<'_> {
                 })?;
                 self.shown_key = Some(key);
             }
-            _ => self.stats.skipped_display_sets += 1,
+            Ok(_) => self.stats.skipped_display_sets += 1,
+            Err(refusal) => {
+                self.stats.skipped_display_sets += 1;
+                self.stats.last_refusal = Some(refusal);
+            }
         }
         Ok(true)
     }
 
     /// Composite every referenced object onto one canvas covering their union.
-    fn composite(&self, composition: &Composition) -> Option<((u16, u16), Bitmap)> {
-        let palette = self.palettes.get(&composition.palette_id)?;
+    ///
+    /// An object is as high as the rows its data holds, not as it states, so
+    /// the canvas is only made for rows that are there.
+    fn composite(&self, composition: &Composition) -> Result<((u16, u16), Bitmap), PictureRefusal> {
+        let palette = self
+            .palettes
+            .get(&composition.palette_id)
+            .ok_or(PictureRefusal::NoPalette)?;
         let mut placed = Vec::new();
         for c in &composition.objects {
-            let object = self.objects.get(&c.object_id)?;
-            if !object.complete {
-                return None;
-            }
+            let object = self
+                .objects
+                .get(&c.object_id)
+                .filter(|object| object.complete)
+                .ok_or(PictureRefusal::NoObject)?;
+            let rows = rle_rows(object, self.limits)?;
             let (cx, cy, cw, ch) = c.crop.unwrap_or((0, 0, object.width, object.height));
             let cx = cx.min(object.width);
-            let cy = cy.min(object.height);
+            let cy = cy.min(rows);
             let cw = cw.min(object.width - cx);
-            let ch = ch.min(object.height - cy);
+            let ch = ch.min(rows - cy);
             if cw == 0 || ch == 0 {
                 continue;
             }
-            placed.push((c.x, c.y, cx, cy, cw, ch, object));
+            placed.push((c.x, c.y, cx, cy, cw, ch, object, rows));
         }
-        let left = placed.iter().map(|p| p.0).min()?;
-        let top = placed.iter().map(|p| p.1).min()?;
+        let nothing = PictureRefusal::NothingPlaced;
+        let left = placed.iter().map(|p| p.0).min().ok_or(nothing)?;
+        let top = placed.iter().map(|p| p.1).min().ok_or(nothing)?;
         let right = placed
             .iter()
-            .map(|p| u32::from(p.0) + u32::from(p.4))
-            .max()?;
+            .map(|p| usize::from(p.0) + usize::from(p.4))
+            .max()
+            .ok_or(nothing)?;
         let bottom = placed
             .iter()
-            .map(|p| u32::from(p.1) + u32::from(p.5))
-            .max()?;
-        let width = usize::try_from(right - u32::from(left)).ok()?;
-        let height = usize::try_from(bottom - u32::from(top)).ok()?;
-        if width.checked_mul(height)? > self.limits.max_canvas_pixels {
-            return None;
-        }
+            .map(|p| usize::from(p.1) + usize::from(p.5))
+            .max()
+            .ok_or(nothing)?;
+        let width = right - usize::from(left);
+        let height = bottom - usize::from(top);
+        crate::check_pixels(width, height, self.limits)?;
         let mut pixels = vec![255u8; width * height];
         let mut lumas = vec![0u8; width * height];
         let mut alphas = vec![0u8; width * height];
-        for (x, y, cx, cy, cw, ch, object) in placed {
-            let indices = rle_decode(object, self.limits)?;
+        for (x, y, cx, cy, cw, ch, object, rows) in placed {
+            let indices = rle_decode(object, usize::from(rows))?;
             let object_width = usize::from(object.width);
             let dx = usize::from(x - left);
             let dy = usize::from(y - top);
@@ -414,7 +429,7 @@ impl State<'_> {
                 }
             }
         }
-        Some((
+        Ok((
             (left, top),
             Bitmap {
                 width,
@@ -438,57 +453,75 @@ fn full_luma(luma: u8) -> u8 {
     ((u32::from(luma.clamp(16, 235)) - 16) * 255 / 219) as u8
 }
 
-/// Run-length decode an object into palette indices, `width * height` long.
-fn rle_decode(object: &Object, limits: &Limits) -> Option<Vec<u8>> {
+/// The rows an object's run-length data holds, at most its stated height. A
+/// row counts once it is ended or has a pixel.
+fn rle_rows(object: &Object, limits: &Limits) -> Result<u16, PictureRefusal> {
+    let stated = usize::from(object.height);
+    crate::check_pixels(usize::from(object.width), stated, limits)?;
+    match walk_runs(object, |_, _, _| {})? {
+        0 => Err(PictureRefusal::NoRows { stated }),
+        rows => Ok(rows),
+    }
+}
+
+/// The palette indices of the first `rows` rows, `width * rows` long. `rows`
+/// is what [`rle_rows`] found.
+fn rle_decode(object: &Object, rows: usize) -> Result<Vec<u8>, PictureRefusal> {
     let width = usize::from(object.width);
-    let height = usize::from(object.height);
-    let total = width.checked_mul(height)?;
-    if total > limits.max_canvas_pixels {
-        return None;
-    }
-    let mut out = vec![0u8; total];
+    let mut out = vec![0u8; width * rows];
+    walk_runs(object, |start, len, color| {
+        if let Some(run) = out.get_mut(start..start + len) {
+            run.fill(color);
+        }
+    })?;
+    Ok(out)
+}
+
+/// Pass every run of an object to `put` as its first pixel, its length and its
+/// colour, clipped to the row, and return how many rows the data reached.
+fn walk_runs(
+    object: &Object,
+    mut put: impl FnMut(usize, usize, u8),
+) -> Result<u16, PictureRefusal> {
+    let width = usize::from(object.width);
+    let height = object.height;
     let data = &object.rle;
-    let (mut i, mut x, mut y) = (0usize, 0usize, 0usize);
-    let put = |x: &mut usize, y: usize, len: usize, color: u8, out: &mut [u8]| {
-        if y >= height {
-            return;
-        }
-        let run = len.min(width.saturating_sub(*x));
-        let start = y * width + *x;
-        out[start..start + run].fill(color);
-        *x += run;
+    let mut i = 0usize;
+    let mut next = || {
+        let byte = data.get(i).copied();
+        i += 1;
+        byte
     };
-    while i < data.len() && y < height {
-        let b = data[i];
-        i += 1;
-        if b != 0 {
-            put(&mut x, y, 1, b, &mut out);
-            continue;
-        }
-        let flag = *data.get(i)?;
-        i += 1;
-        if flag == 0 {
-            x = 0;
-            y += 1;
-            continue;
-        }
-        let long = flag & 0x40 != 0;
-        let colored = flag & 0x80 != 0;
-        let mut len = usize::from(flag & 0x3f);
-        if long {
-            len = (len << 8) | usize::from(*data.get(i)?);
-            i += 1;
-        }
-        let color = if colored {
-            let c = *data.get(i)?;
-            i += 1;
-            c
+    let broken = PictureRefusal::BrokenRuns;
+    let (mut x, mut y) = (0usize, 0u16);
+    while y < height
+        && let Some(byte) = next()
+    {
+        let (len, color) = if byte != 0 {
+            (1, byte)
         } else {
-            0
+            let flag = next().ok_or(broken)?;
+            if flag == 0 {
+                x = 0;
+                y += 1;
+                continue;
+            }
+            let mut len = usize::from(flag & 0x3f);
+            if flag & 0x40 != 0 {
+                len = (len << 8) | usize::from(next().ok_or(broken)?);
+            }
+            let color = if flag & 0x80 != 0 {
+                next().ok_or(broken)?
+            } else {
+                0
+            };
+            (len, color)
         };
-        put(&mut x, y, len, color, &mut out);
+        let len = len.min(width - x);
+        put(usize::from(y) * width + x, len, color);
+        x += len;
     }
-    Some(out)
+    Ok(if x > 0 { y + 1 } else { y })
 }
 
 #[cfg(test)]
@@ -700,7 +733,8 @@ pub(crate) mod tests {
             rle: vec![1, 1, 0, 3, 0, 0x83, 1, 0, 0],
             complete: true,
         };
-        let out = rle_decode(&object, &Limits::default()).unwrap();
+        let out = rle_decode(&object, 1).unwrap();
+        assert_eq!(rle_rows(&object, &Limits::default()), Ok(1));
         assert_eq!(out, vec![1, 1, 0, 0, 0, 1, 1, 1]);
     }
 
@@ -714,8 +748,91 @@ pub(crate) mod tests {
             rle: vec![0, 0xFF, 0xFF, 7, 0, 0, 0, 0xC0, 0x10, 9],
             complete: true,
         };
-        let out = rle_decode(&object, &Limits::default()).unwrap();
+        let out = rle_decode(&object, 2).unwrap();
+        assert_eq!(rle_rows(&object, &Limits::default()), Ok(2));
         assert_eq!(out, vec![7, 7, 7, 7, 9, 9, 9, 9]);
+    }
+
+    /// Where a picture of `width` x `height` with the run-length data `rle` is
+    /// shown at the top left.
+    fn stated(width: u16, height: u16, rle: &[u8]) -> Vec<u8> {
+        let mut body = vec![0, 0, 0, 0xC0];
+        let len = rle.len() + 4;
+        body.extend_from_slice(&[(len >> 16) as u8, (len >> 8) as u8, len as u8]);
+        body.extend_from_slice(&width.to_be_bytes());
+        body.extend_from_slice(&height.to_be_bytes());
+        body.extend_from_slice(rle);
+        let mut out = segment(SEG_PCS, 0, &pcs(&[(0, 0, 0)], true, 0));
+        out.extend(segment(SEG_PDS, 0, &pds(0, &[(1, 235, 255)])));
+        out.extend(segment(SEG_ODS, 0, &body));
+        out.extend(segment(SEG_END, 0, &[]));
+        out
+    }
+
+    #[test]
+    fn a_tiny_object_takes_no_memory_for_the_size_it_states() {
+        // Two rows of data under the largest size that is let through.
+        let row = [0, 0xDF, 0xFF, 1, 0, 0];
+        let stream = stated(8192, 2048, &row.repeat(2));
+        let (result, peak, _) =
+            scryer_plugin_measure::measure_once(|| collect(&stream, &Limits::default()));
+        let (events, stats) = result.unwrap();
+        println!("peak {peak} bytes for {} bytes", stream.len());
+        assert_eq!(events.len(), 1);
+        let bitmap = &events[0].bitmap;
+        assert_eq!((bitmap.width, bitmap.height), (8192, 2));
+        assert!(bitmap.pixels[..8191].iter().all(|&p| p == 0));
+        assert_eq!(stats.last_refusal, None);
+        assert!(peak < 1024 * 1024, "peak {peak}");
+    }
+
+    #[test]
+    fn a_large_picture_keeps_every_pixel() {
+        // Each row: 960 pixels of white, 960 of nothing.
+        let row = [0, 0xC3, 0xC0, 1, 0, 0x43, 0xC0, 0, 0];
+        let (events, _) =
+            collect(&stated(1920, 1080, &row.repeat(1080)), &Limits::default()).unwrap();
+        assert_eq!(events.len(), 1);
+        let bitmap = &events[0].bitmap;
+        assert_eq!((bitmap.width, bitmap.height), (1920, 1080));
+        assert_eq!(bitmap.pixels.len(), 1920 * 1080);
+        for (at, &pixel) in bitmap.pixels.iter().enumerate() {
+            assert_eq!(pixel, if at % 1920 < 960 { 0 } else { 255 }, "pixel {at}");
+        }
+    }
+
+    #[test]
+    fn blank_rows_between_text_are_kept() {
+        // Rows: white, blank, white, and a blank last one without its end.
+        let rle = [0, 0x84, 1, 0, 0, 0, 0, 0, 0x84, 1, 0, 0, 0, 4];
+        let (events, _) = collect(&stated(4, 4, &rle), &Limits::default()).unwrap();
+        let (ink, blank) = ([0u8; 4], [255u8; 4]);
+        assert_eq!(events[0].bitmap.height, 4);
+        assert_eq!(events[0].bitmap.pixels, [ink, blank, ink, blank].concat());
+    }
+
+    #[test]
+    fn a_refused_picture_states_why() {
+        let max = Limits::default().max_canvas_pixels;
+        for (stream, refusal) in [
+            (
+                stated(8192, 2048, &[]),
+                PictureRefusal::NoRows { stated: 2048 },
+            ),
+            (stated(8, 2, &[0, 0xC0]), PictureRefusal::BrokenRuns),
+            (
+                stated(8192, 2049, &[0, 0]),
+                PictureRefusal::TooLarge {
+                    pixels: 8192 * 2049,
+                    max,
+                },
+            ),
+        ] {
+            let (events, stats) = collect(&stream, &Limits::default()).unwrap();
+            assert!(events.is_empty());
+            assert_eq!(stats.skipped_display_sets, 1);
+            assert_eq!(stats.last_refusal, Some(refusal));
+        }
     }
 
     #[test]

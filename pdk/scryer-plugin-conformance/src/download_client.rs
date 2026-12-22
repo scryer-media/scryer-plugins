@@ -24,10 +24,11 @@ use scryer_plugin_sdk::command::{
 };
 use scryer_plugin_sdk::host::{PluginHostRequest, PluginHostResponse, PluginHttpRequest};
 use scryer_plugin_sdk::{PluginResult, SubtitlePluginValidateConfigRequest};
-use wasmtime::component::{Component, HasSelf, Linker};
+use wasmtime::component::{Accessor, Component, HasSelf, Linker};
 use wasmtime::{Engine, Store};
 use wasmtime_wasi::{FsPerms, WasiCtxBuilder};
 
+use crate::component::{FamilyComponent, engine, imports, load};
 use crate::{
     ConfigSource, Ctx, DefaultResponder, DescriptorExpectation, HostErrorKind, HostResponder,
     HttpReply, HttpRoute, HttpScript, Script, StateSource, assert_describe_was_pure,
@@ -42,8 +43,27 @@ mod download_client_world {
     });
 }
 
-pub use download_client_world::DownloadClient;
+/// The contract that keeps the file of an add on the host.
+mod held_download_client_world {
+    wasmtime::component::bindgen!({
+        world: "scryer:download-client/download-client@1.1.0",
+        path: ["../scryer-plugin-pdk/wit/host-v1.0.0", "../scryer-plugin-pdk/wit/runtime-v1.0.0", "../scryer-plugin-pdk/wit/download-client-v1.1.0"],
+        with: {
+            "scryer:host/services@1.0.0": super::download_client_world::scryer::host::services,
+        },
+        imports: { default: async },
+        exports: { default: async },
+    });
+}
+
+/// A download-client component of either contract.
+pub type DownloadClient = FamilyComponent;
+
+const PAYLOAD: &str = "scryer:download-client/payload@1.1.0";
+
 use download_client_world::scryer::host::services::{Host as ServicesHost, HostError};
+use held_download_client_world::scryer::download_client::payload;
+use held_download_client_world::scryer::runtime::host as runtime;
 
 impl<R: HostResponder> ServicesHost for Ctx<R> {
     /// The shared host import, standing in for Scryer's `CommandHost`.
@@ -58,6 +78,79 @@ impl<R: HostResponder> ServicesHost for Ctx<R> {
             HostErrorKind::InvalidRequest => HostError::InvalidRequest,
             HostErrorKind::Failed => HostError::Failed,
         })
+    }
+}
+
+/// The typed runtime of the 1.1 world, which the PDK gives a client no way to
+/// call: a client asks through [`ServicesHost::host_call`] in both contracts.
+impl<R: HostResponder> runtime::Host for Ctx<R> {
+    async fn monotonic_now_ms(&mut self) -> u64 {
+        0
+    }
+
+    async fn operation_deadline_monotonic_ms(&mut self) -> u64 {
+        0
+    }
+
+    async fn wall_now_ms(&mut self) -> u64 {
+        0
+    }
+
+    async fn config_get(&mut self, _key: String) -> Option<String> {
+        None
+    }
+
+    async fn provider_profile(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    async fn state_get(&mut self, _key: String) -> Option<Vec<u8>> {
+        None
+    }
+
+    async fn state_cas(
+        &mut self,
+        _key: String,
+        _expected: Option<Vec<u8>>,
+        _replacement: Option<Vec<u8>>,
+    ) -> bool {
+        false
+    }
+
+    async fn log(&mut self, level: runtime::LogLevel, message: String) {
+        eprintln!("[guest {level:?}] {message}");
+    }
+}
+
+impl<R: HostResponder> runtime::HostWithStore<Ctx<R>> for HasSelf<Ctx<R>> {
+    async fn http(
+        _accessor: &Accessor<Ctx<R>, Self>,
+        _request: runtime::HttpRequest,
+    ) -> Result<runtime::HttpResponse, runtime::TransportError> {
+        Err(runtime::TransportError::ForbiddenOrigin)
+    }
+
+    async fn sleep(_accessor: &Accessor<Ctx<R>, Self>, _duration_ms: u64) {}
+}
+
+/// The scripted host holds no file, and says so.
+impl<R: HostResponder> payload::Host for Ctx<R> {
+    async fn info(&mut self) -> Option<payload::PayloadInfo> {
+        None
+    }
+
+    async fn read(&mut self, _offset: u64, _length: u32) -> Vec<u8> {
+        Vec::new()
+    }
+}
+
+impl<R: HostResponder> payload::HostWithStore<Ctx<R>> for HasSelf<Ctx<R>> {
+    async fn http(
+        _accessor: &Accessor<Ctx<R>, Self>,
+        _head: payload::HttpHead,
+        _body: Vec<payload::Part>,
+    ) -> Result<payload::HttpResponse, payload::HttpError> {
+        Err(payload::HttpError::NoPayload)
     }
 }
 
@@ -84,9 +177,8 @@ fn instantiate_ctx<R: HostResponder>(
     wasm_path: &Path,
     ctx: Ctx<R>,
 ) -> (Store<Ctx<R>>, DownloadClient) {
-    let engine = Engine::default();
-    let component =
-        Component::from_file(&engine, wasm_path).expect("compile download-client component");
+    let engine = engine();
+    let component = load(&engine, wasm_path);
     let linker = linker::<R>(&engine);
 
     let mut store = Store::new(&engine, ctx);
@@ -98,10 +190,33 @@ fn instantiate_ctx<R: HostResponder>(
 
 fn linker<R: HostResponder>(engine: &Engine) -> Linker<Ctx<R>> {
     let mut linker = Linker::new(engine);
-    wasmtime_wasi::p2::add_to_linker_sync(&mut linker).expect("register WASI Preview 2");
-    DownloadClient::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(&mut linker, |ctx| ctx)
-        .expect("register the shared host services");
+    wasmtime_wasi::p2::add_to_linker_async(&mut linker).expect("register WASI Preview 2");
+    download_client_world::DownloadClient::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(
+        &mut linker,
+        |ctx| ctx,
+    )
+    .expect("register the shared host services");
+    runtime::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(&mut linker, |ctx| ctx)
+        .expect("register the typed runtime");
+    payload::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(&mut linker, |ctx| ctx)
+        .expect("register the payload of an add");
     linker
+}
+
+/// The component satisfies the contract its imports say it was built against.
+fn assert_world(engine: &Engine, component: &Component) {
+    let pre = linker::<DefaultResponder>(engine)
+        .instantiate_pre(component)
+        .expect("every import of the artifact is one the host has");
+    if imports(component, PAYLOAD) {
+        held_download_client_world::DownloadClientPre::new(pre)
+            .map(drop)
+            .expect("the artifact must satisfy scryer:download-client/download-client@1.1.0");
+    } else {
+        download_client_world::DownloadClientPre::new(pre)
+            .map(drop)
+            .expect("the artifact must satisfy scryer:download-client/download-client@1.0.0");
+    }
 }
 
 /// Send one download-client command through `process` and decode the family
@@ -404,14 +519,8 @@ impl DownloadClientConformance {
     /// component that accidentally keeps a live `scryer:indexer/host` import
     /// compiles perfectly and then fails to instantiate under this host.
     pub fn assert_world_conformance(&self) {
-        let engine = Engine::default();
-        let component = Component::from_file(&engine, self.wasm_path())
-            .expect("compile download-client component");
-        let linker = linker::<DefaultResponder>(&engine);
-        linker
-            .instantiate_pre(&component)
-            .and_then(download_client_world::DownloadClientPre::new)
-            .expect("the artifact must satisfy scryer:download-client/download-client@1.0.0");
+        let engine = engine();
+        assert_world(&engine, &load(&engine, &self.wasm_path()));
     }
 
     /// `describe` is a world export now, not a `main` writing to stdout: the
@@ -483,5 +592,31 @@ impl DownloadClientConformance {
             outcome.is_err(),
             "a subtitle command must not produce a download-client response"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use scryer_plugin_sdk::PluginErrorCode;
+
+    use super::*;
+
+    #[test]
+    fn a_component_that_imports_the_payload_of_an_add_is_driven() {
+        let wasm = crate::held::tests::held_world("download_client_v1_1");
+        let engine = engine();
+        let component = load(&engine, &wasm);
+        assert!(imports(&component, PAYLOAD));
+        assert_world(&engine, &component);
+
+        let (mut store, plugin) = instantiate(&wasm, Script::default());
+        let descriptor = descriptor_from(&plugin.call_describe(&mut store).unwrap());
+        assert_eq!(descriptor["id"], "held-download-client");
+        let result =
+            call_download_client(&mut store, &plugin, PluginDownloadClientCommand::ListQueue);
+        let PluginDownloadClientCommandResult::ListQueue(PluginResult::Err(error)) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(error.code, PluginErrorCode::Unsupported);
     }
 }

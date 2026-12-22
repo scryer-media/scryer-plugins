@@ -13,7 +13,7 @@
 use std::io::Read;
 
 use crate::reader::{Counted, Fill};
-use crate::{Bitmap, DecodeError, Event, Limits, Pending, Stats, StreamError};
+use crate::{Bitmap, DecodeError, Event, Limits, Pending, PictureRefusal, Stats, StreamError};
 
 const RECORD_HEADER_LEN: usize = 12;
 /// An SPU packet's own size field is 16 bits.
@@ -208,7 +208,7 @@ pub fn decode<R: Read, E>(
         };
         shown.close(start_ms, &mut sink)?;
         match render(&packet, &spu, header, limits) {
-            Some(bitmap) if bitmap.ink() > 0 => {
+            Ok(bitmap) if bitmap.ink() > 0 => {
                 shown.show(Event {
                     start_ms,
                     end_ms: spu.stop_delay_ms.map(|d| pts_ms.saturating_add(d)),
@@ -218,7 +218,11 @@ pub fn decode<R: Read, E>(
                     bitmap,
                 })?;
             }
-            _ => stats.skipped_display_sets += 1,
+            Ok(_) => stats.skipped_display_sets += 1,
+            Err(refusal) => {
+                stats.skipped_display_sets += 1;
+                stats.last_refusal = Some(refusal);
+            }
         }
     }
     shown.finish(&mut sink)?;
@@ -344,21 +348,36 @@ fn parse_packet(packet: &[u8]) -> Option<Spu> {
     Some(spu)
 }
 
-fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Option<Bitmap> {
+/// The picture, as high as the rows its data holds: rows the display area states
+/// below the last one that is there are left out, so they cost nothing.
+fn render(
+    packet: &[u8],
+    spu: &Spu,
+    header: &IdxHeader,
+    limits: &Limits,
+) -> Result<Bitmap, PictureRefusal> {
     if !spu.have_area || !spu.have_fields {
-        return None;
+        return Err(PictureRefusal::NoArea);
     }
     let (x1, y1, x2, y2) = spu.area;
     // The area is not held to the header's frame size: the picture is only
     // read, never placed, and a header with the wrong size (480 lines for a
     // 576-line disc) must not lose every subtitle below it.
     if x2 < x1 || y2 < y1 || x2 >= limits.max_dimension || y2 >= limits.max_dimension {
-        return None;
+        return Err(PictureRefusal::NoArea);
     }
     let width = usize::from(x2 - x1) + 1;
-    let height = usize::from(y2 - y1) + 1;
-    if width.checked_mul(height)? > limits.max_canvas_pixels {
-        return None;
+    let stated = usize::from(y2 - y1) + 1;
+    crate::check_pixels(width, stated, limits)?;
+    let data = be16(packet, 0)
+        .and_then(|size| packet.get(..usize::from(size)))
+        .ok_or(PictureRefusal::NoArea)?;
+    let mut height = 0usize;
+    walk_runs(data, spu.fields, width, stated, |row, _, _, _| {
+        height = height.max(row + 1);
+    });
+    if height == 0 {
+        return Err(PictureRefusal::NoRows { stated });
     }
     // Per pixel value: the usual ink value, the luma and the alpha.
     let values: [(u8, u8, u8); 4] = std::array::from_fn(|v| {
@@ -377,11 +396,32 @@ fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Opti
     let mut pixels = vec![255u8; width * height];
     let mut lumas = vec![0u8; width * height];
     let mut alphas = vec![0u8; width * height];
-    let size = usize::from(be16(packet, 0)?);
-    let data = packet.get(..size)?;
+    walk_runs(data, spu.fields, width, height, |row, x, run, value| {
+        let (ink, luma, alpha) = values[usize::from(value)];
+        let at = row * width + x;
+        pixels[at..at + run].fill(ink);
+        lumas[at..at + run].fill(luma);
+        alphas[at..at + run].fill(alpha);
+    });
+    Ok(Bitmap {
+        width,
+        height,
+        pixels: crate::choose_ink(width, height, &lumas, &alphas, pixels),
+    })
+}
+
+/// Pass every run of both fields to `put` as its row, its first column, its
+/// length and its pixel value, clipped to the row.
+fn walk_runs(
+    data: &[u8],
+    fields: (usize, usize),
+    width: usize,
+    height: usize,
+    mut put: impl FnMut(usize, usize, usize, u8),
+) {
     // A field whose run-length data ends early keeps the rows decoded so
     // far; the rest of it stays background.
-    for (field, start) in [(0usize, spu.fields.0), (1, spu.fields.1)] {
+    for (field, start) in [(0usize, fields.0), (1, fields.1)] {
         let Some(mut bits) = Nibbles::new(data, start) else {
             continue;
         };
@@ -393,22 +433,13 @@ fn render(packet: &[u8], spu: &Spu, header: &IdxHeader, limits: &Limits) -> Opti
                     break 'rows;
                 };
                 let run = run.unwrap_or(width - x).min(width - x);
-                let (ink, luma, alpha) = values[usize::from(value)];
-                let at = row * width + x;
-                pixels[at..at + run].fill(ink);
-                lumas[at..at + run].fill(luma);
-                alphas[at..at + run].fill(alpha);
+                put(row, x, run, value);
                 x += run;
             }
             bits.align();
             row += 2;
         }
     }
-    Some(Bitmap {
-        width,
-        height,
-        pixels: crate::choose_ink(width, height, &lumas, &alphas, pixels),
-    })
 }
 
 /// A nibble reader over one field's run-length data.
@@ -523,7 +554,8 @@ pub(crate) mod tests {
             };
             let mut row = field;
             while row < height {
-                w.run(usize::from(width), 1);
+                // Longer runs than 255 need the code for the rest of the line.
+                w.run(if width > 255 { 0 } else { usize::from(width) }, 1);
                 w.end_line();
                 row += 2;
             }
@@ -797,22 +829,95 @@ pub(crate) mod tests {
         let mut spu_short = spu.clone();
         spu_short.fields = (usize::from(new_top), usize::from(new_top));
         let bitmap = render(&short, &spu_short, &header, &Limits::default()).unwrap();
-        let ink_rows: Vec<usize> = (0..8)
-            .filter(|row| {
-                bitmap.pixels[row * usize::from(width)..(row + 1) * usize::from(width)]
-                    .iter()
-                    .all(|&p| p == 0)
-            })
-            .collect();
+        // The rows decoded before the data ran out, and none after them.
+        assert_eq!((bitmap.width, bitmap.height), (usize::from(width), 4));
+        assert_eq!(bitmap.pixels, vec![0; 4 * usize::from(width)]);
+    }
+
+    #[test]
+    fn a_field_that_ends_before_the_other_leaves_its_rows_blank() {
+        let p = packet(10, 10, 6, 4, 0, Some(90));
+        // The bottom field starts past the end of the packet: no row at all.
+        let mut spu = parse_packet(&p).unwrap();
+        spu.fields.1 = p.len();
+        let header = IdxHeader::parse(HEADER).unwrap();
+        let bitmap = render(&p, &spu, &header, &Limits::default()).unwrap();
+        assert_eq!((bitmap.width, bitmap.height), (6, 3));
+        let (ink, blank) = ([0u8; 6], [255u8; 6]);
+        assert_eq!(bitmap.pixels, [ink, blank, ink].concat());
+    }
+
+    /// `packet`, with its display area's last row moved to `y2`.
+    fn stating(mut packet: Vec<u8>, y2: u16) -> Vec<u8> {
+        let at = packet
+            .windows(4)
+            .position(|b| b[..3] == [0x04, 0x00, 0xf0] && b[3] == 0x05)
+            .unwrap()
+            + 3;
+        packet[at + 5] = (packet[at + 5] & 0xf0) | (y2 >> 8) as u8;
+        packet[at + 6] = y2 as u8;
+        packet
+    }
+
+    #[test]
+    fn a_tiny_packet_takes_no_memory_for_the_size_it_states() {
+        // Two rows of data under the largest area the format can state.
+        let stream = record(0, &stating(packet(0, 0, 4096, 2, 0, Some(90)), 4095));
+        let (result, peak, _) =
+            scryer_plugin_measure::measure_once(|| collect(&stream, &Limits::default()));
+        let (events, _) = result.unwrap();
+        println!("peak {peak} bytes for {} bytes", stream.len());
+        assert_eq!(events.len(), 1);
+        let bitmap = &events[0].bitmap;
+        assert_eq!(bitmap.width, 4096);
+        // The bytes after the two rows are read as rows too, as far as they go.
+        assert!((2..=stream.len()).contains(&bitmap.height));
+        assert!(bitmap.pixels[..2 * 4096].iter().all(|&p| p == 0));
+        assert!(peak < 1024 * 1024, "peak {peak}");
+    }
+
+    #[test]
+    fn a_large_picture_keeps_every_pixel() {
+        let stream = record(0, &packet(0, 0, 720, 576, 0, Some(90)));
+        let (events, stats) = collect(&stream, &Limits::default()).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(stats.last_refusal, None);
+        let bitmap = &events[0].bitmap;
+        assert_eq!((bitmap.width, bitmap.height), (720, 576));
+        assert_eq!(bitmap.pixels, vec![0; 720 * 576]);
+    }
+
+    #[test]
+    fn a_refused_picture_states_why() {
+        let header = IdxHeader::parse(HEADER).unwrap();
+        let limits = Limits {
+            max_canvas_pixels: 720 * 480,
+            ..Limits::default()
+        };
+        let p = packet(0, 0, 720, 480, 0, Some(90));
+        let spu = parse_packet(&p).unwrap();
+        assert!(render(&p, &spu, &header, &limits).is_ok());
+
+        let mut empty = spu.clone();
+        empty.fields = (p.len(), p.len());
         assert_eq!(
-            ink_rows,
-            vec![0, 1, 2, 3],
-            "rows decoded before the data ran out"
+            render(&p, &empty, &header, &limits),
+            Err(PictureRefusal::NoRows { stated: 480 })
         );
-        assert!(
-            bitmap.pixels[4 * usize::from(width)..]
-                .iter()
-                .all(|&p| p == 255)
+        let mut large = spu.clone();
+        large.area.3 = 480;
+        assert_eq!(
+            render(&p, &large, &header, &limits),
+            Err(PictureRefusal::TooLarge {
+                pixels: 720 * 481,
+                max: 720 * 480
+            })
+        );
+        let mut nowhere = spu;
+        nowhere.have_area = false;
+        assert_eq!(
+            render(&p, &nowhere, &header, &limits),
+            Err(PictureRefusal::NoArea)
         );
     }
 

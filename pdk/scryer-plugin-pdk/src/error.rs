@@ -324,6 +324,8 @@ const TLS_FAILED: &str = "a secure connection to the service could not be establ
 const RATE_LIMITED: &str = "the service is rate limiting requests";
 const SERVER_ERROR: &str = "the service answered with a server error";
 const AUTH_REJECTED: &str = "the service rejected the credentials";
+#[cfg(feature = "payload")]
+const FILE_FAILED: &str = "the file could not be processed";
 const UNCLASSIFIED: &str = "the plugin could not complete the request";
 
 /// Classify an error a handler returned without a [`PluginError`] of its own.
@@ -340,6 +342,9 @@ const UNCLASSIFIED: &str = "the plugin could not complete the request";
 /// | [`HostError::Transport`] | `UpstreamUnavailable` | could not be reached |
 /// | [`HostError::Timeout`] | `Temporary` | timed out |
 /// | other [`HostError`] | `Temporary` | request failed |
+/// | `HeldHttpError` | by its variant, `Permanent` when the same request cannot succeed | by its variant |
+/// | `ExtractError` | by its variant | by its variant |
+/// | `HeldError`, alone or in an [`std::io::Error`] | `Permanent` | could not be processed |
 /// | [`HostCallError::Service`] carrying a socket TLS / STARTTLS failure | [`codes::TLS_ERROR`] | secure connection |
 /// | [`HostCallError::Service`] carrying a socket DNS / I/O / remote-closed failure | `UpstreamUnavailable` | could not be reached |
 /// | [`HostCallError::Service`] carrying a socket connect timeout | `Temporary` | timed out |
@@ -367,6 +372,10 @@ pub fn plugin_error_from(error: &crate::Error) -> PluginError {
         #[cfg(feature = "payload")]
         if let Some(payload) = cause.downcast_ref::<crate::payload::PayloadError>() {
             return from_payload_error(*payload).debug(debug).build();
+        }
+        #[cfg(feature = "payload")]
+        if let Some(builder) = from_held(cause) {
+            return builder.debug(debug).build();
         }
         if let Some(host) = cause.downcast_ref::<HostError>() {
             return from_host_error(*host).debug(debug).build();
@@ -437,6 +446,79 @@ fn from_payload_error(error: crate::payload::PayloadError) -> PluginErrorBuilder
         | PayloadError::Incomplete => {
             plugin_error(PluginErrorCode::Permanent, "the file could not be added")
         }
+    }
+}
+
+/// An error of [`crate::held`]. A stream over a payload reports a
+/// [`HeldError`](crate::held::HeldError) inside a [`std::io::Error`], which
+/// does not name it as its source.
+#[cfg(feature = "payload")]
+fn from_held(cause: &(dyn std::error::Error + 'static)) -> Option<PluginErrorBuilder> {
+    use crate::held::{ExtractError, HeldError, HeldHttpError};
+    if let Some(error) = cause.downcast_ref::<HeldHttpError>() {
+        return Some(from_held_http_error(*error));
+    }
+    if let Some(error) = cause.downcast_ref::<ExtractError>() {
+        return Some(from_extract_error(*error));
+    }
+    let held = cause.is::<HeldError>()
+        || cause
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+            .is_some_and(|inner| inner.is::<HeldError>());
+    held.then(|| plugin_error(PluginErrorCode::Permanent, FILE_FAILED))
+}
+
+#[cfg(feature = "payload")]
+fn from_held_http_error(error: crate::held::HeldHttpError) -> PluginErrorBuilder {
+    use crate::held::HeldHttpError;
+    match error {
+        HeldHttpError::Payload(_) => plugin_error(PluginErrorCode::Permanent, FILE_FAILED),
+        HeldHttpError::Transport => plugin_error(PluginErrorCode::UpstreamUnavailable, UNREACHABLE),
+        HeldHttpError::Timeout => plugin_error(PluginErrorCode::Temporary, TIMED_OUT),
+        HeldHttpError::QuotaRefused => plugin_error(
+            codes::QUOTA_EXCEEDED,
+            "the request limit for this service is reached",
+        ),
+        HeldHttpError::RepeatedPayload
+        | HeldHttpError::RequestTooLarge { .. }
+        | HeldHttpError::ResponseTooLarge(_)
+        | HeldHttpError::InvalidRequest
+        | HeldHttpError::ForbiddenOrigin => {
+            plugin_error(PluginErrorCode::Permanent, REQUEST_FAILED)
+        }
+        HeldHttpError::RouteUnavailable
+        | HeldHttpError::RedirectFailed
+        | HeldHttpError::Cancelled
+        | HeldHttpError::Capacity => plugin_error(PluginErrorCode::Temporary, REQUEST_FAILED),
+    }
+}
+
+#[cfg(feature = "payload")]
+fn from_extract_error(error: crate::held::ExtractError) -> PluginErrorBuilder {
+    use crate::held::ExtractError;
+    match error {
+        ExtractError::Payload(_) | ExtractError::TooManyFiles(_) | ExtractError::Refused => {
+            plugin_error(
+                PluginErrorCode::Permanent,
+                "the archive could not be opened",
+            )
+        }
+        ExtractError::Unsupported => plugin_error(
+            PluginErrorCode::Unsupported,
+            "no installed extractor can open the archive",
+        ),
+        ExtractError::PasswordRequired => {
+            plugin_error(PluginErrorCode::Permanent, "the archive needs a password")
+        }
+        ExtractError::PasswordInvalid => plugin_error(
+            PluginErrorCode::Permanent,
+            "the password of the archive is wrong",
+        ),
+        ExtractError::Failed => plugin_error(
+            PluginErrorCode::Temporary,
+            "the archive could not be opened",
+        ),
     }
 }
 
@@ -1036,6 +1118,105 @@ mod tests {
             panic!("expected an error");
         };
         assert_eq!(error.code, PluginErrorCode::UpstreamUnavailable);
+    }
+
+    #[cfg(feature = "payload")]
+    #[test]
+    fn held_payload_errors_map_by_kind() {
+        use crate::held::{ExtractError, HeldError, HeldHttpError};
+        use PluginErrorCode::{Permanent, Temporary, Unsupported, UpstreamUnavailable};
+
+        const FILE: &str = "the file could not be processed";
+        const REQUEST: &str = "the request to the service failed";
+        const ARCHIVE: &str = "the archive could not be opened";
+        let held = [
+            HeldError::NotAvailable,
+            HeldError::UnknownPayload,
+            HeldError::ReadOnly,
+            HeldError::TooLarge(5),
+            HeldError::TooMany,
+            HeldError::Incomplete,
+        ];
+        let http = [
+            (HeldHttpError::Payload(HeldError::TooMany), Permanent, FILE),
+            (HeldHttpError::RepeatedPayload, Permanent, REQUEST),
+            (
+                HeldHttpError::RequestTooLarge { size: 6, limit: 5 },
+                Permanent,
+                REQUEST,
+            ),
+            (HeldHttpError::ResponseTooLarge(5), Permanent, REQUEST),
+            (HeldHttpError::InvalidRequest, Permanent, REQUEST),
+            (HeldHttpError::ForbiddenOrigin, Permanent, REQUEST),
+            (HeldHttpError::RouteUnavailable, Temporary, REQUEST),
+            (HeldHttpError::RedirectFailed, Temporary, REQUEST),
+            (
+                HeldHttpError::Timeout,
+                Temporary,
+                "the request to the service timed out",
+            ),
+            (HeldHttpError::Cancelled, Temporary, REQUEST),
+            (
+                HeldHttpError::QuotaRefused,
+                PluginErrorCode::from("quota_exceeded"),
+                "the request limit for this service is reached",
+            ),
+            (HeldHttpError::Capacity, Temporary, REQUEST),
+            (
+                HeldHttpError::Transport,
+                UpstreamUnavailable,
+                "the service could not be reached",
+            ),
+        ];
+        let extract = [
+            (
+                ExtractError::Payload(HeldError::TooLarge(5)),
+                Permanent,
+                ARCHIVE,
+            ),
+            (ExtractError::TooManyFiles(5), Permanent, ARCHIVE),
+            (
+                ExtractError::Unsupported,
+                Unsupported,
+                "no installed extractor can open the archive",
+            ),
+            (
+                ExtractError::PasswordRequired,
+                Permanent,
+                "the archive needs a password",
+            ),
+            (
+                ExtractError::PasswordInvalid,
+                Permanent,
+                "the password of the archive is wrong",
+            ),
+            (ExtractError::Refused, Permanent, ARCHIVE),
+            (ExtractError::Failed, Temporary, ARCHIVE),
+        ];
+        let cases = held
+            .into_iter()
+            .flat_map(|error| {
+                [
+                    (crate::Error::new(error), Permanent, FILE),
+                    (
+                        crate::Error::new(std::io::Error::from(error)),
+                        Permanent,
+                        FILE,
+                    ),
+                ]
+            })
+            .chain(http.map(|(error, code, text)| (crate::Error::new(error), code, text)))
+            .chain(extract.map(|(error, code, text)| (crate::Error::new(error), code, text)));
+        for (error, code, message) in cases {
+            let cause = error.to_string();
+            let error = classify(error.context("fetching"));
+            assert_eq!(error.code, code, "{cause}");
+            assert_eq!(error.public_message, message, "{cause}");
+            assert_eq!(
+                error.debug_message.as_deref(),
+                Some(format!("fetching: {cause}").as_str())
+            );
+        }
     }
 
     #[test]

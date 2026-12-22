@@ -474,6 +474,7 @@ dependencies = [
  "encoding_rs",
  "rustfft",
  "scryer-plugin-conformance",
+ "scryer-plugin-measure",
  "scryer-plugin-pdk",
  "scryer-plugin-sdk",
  "serde",
@@ -1464,6 +1465,10 @@ dependencies = [
  "wasmtime",
  "wasmtime-wasi",
 ]
+
+[[package]]
+name = "scryer-plugin-measure"
+version = "0.1.0"
 
 [[package]]
 name = "scryer-plugin-pdk"

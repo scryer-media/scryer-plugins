@@ -52,6 +52,7 @@ zstd = "0.14"
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [
     "subtitle",
 ] }
+scryer-plugin-measure = { path = "../../pdk/scryer-plugin-measure" }
 tempfile = "3"
 # The sync family's authority is WASI preopens, not host services, so this
 # suite stages its own `WasiCtx` rather than taking the shared one.
