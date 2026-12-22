@@ -340,6 +340,28 @@ pub fn call_subtitle<R: HostResponder>(
     } else {
         held.open();
     }
+    send_subtitle(store, plugin, command)
+}
+
+/// The same for a command whose input the host holds. `command` gets the
+/// number of the held file.
+pub fn call_subtitle_with_held<R: HostResponder>(
+    store: &mut Store<Ctx<R>>,
+    plugin: &SubtitleProvider,
+    input: Vec<u8>,
+    command: impl FnOnce(u32) -> PluginSubtitleCommand,
+) -> PluginSubtitleCommandResult {
+    let held = &mut store.data_mut().held;
+    held.open();
+    let number = held.supply(input).expect("the store was just opened");
+    send_subtitle(store, plugin, command(number))
+}
+
+fn send_subtitle<R: HostResponder>(
+    store: &mut Store<Ctx<R>>,
+    plugin: &SubtitleProvider,
+    command: PluginSubtitleCommand,
+) -> PluginSubtitleCommandResult {
     let request = serde_json::to_vec(&PluginCommandRequest::new(PluginCommand::Subtitle(command)))
         .expect("encode the command envelope");
     let encoded = process(store, plugin, request)
