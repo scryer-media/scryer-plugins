@@ -6,6 +6,7 @@
 //! TMDb (scoped by kind, because TMDb numbers movies and series separately),
 //! then IMDb, then TVDB, then a normalized title and year.
 
+use scryer_plugin_json::loose::Loose;
 use scryer_plugin_sdk::{ListExternalId, ListMediaKind, ListPluginItem};
 
 pub const SOURCE_TMDB: &str = "tmdb";
@@ -192,6 +193,36 @@ pub fn json_year(value: Option<&serde_json::Value>) -> Option<i32> {
     }
 }
 
+/// [`json_id`] for a member read without a tree.
+pub fn loose_id(value: Option<&Loose<'_>>) -> Option<String> {
+    match value? {
+        Loose::Number(number) => number.as_u64().and_then(|n| positive_id(&n.to_string())),
+        Loose::Str(text) => positive_id(text),
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => None,
+    }
+}
+
+/// [`json_text`] for a member read without a tree.
+pub fn loose_text(value: Option<&Loose<'_>>) -> Option<String> {
+    match value? {
+        Loose::Str(text) => {
+            let text = text.trim();
+            (!text.is_empty()).then(|| text.to_string())
+        }
+        Loose::Number(number) => Some(number.to_string()),
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => None,
+    }
+}
+
+/// [`json_year`] for a member read without a tree.
+pub fn loose_year(value: Option<&Loose<'_>>) -> Option<i32> {
+    match value? {
+        Loose::Number(number) => number.as_i64().and_then(plausible_year),
+        Loose::Str(text) => year_from_date(text),
+        Loose::Null | Loose::Bool(_) | Loose::Array { .. } | Loose::Object => None,
+    }
+}
+
 /// Lowercase ASCII words joined by `-`; anything else is dropped.
 pub fn normalize_title(title: &str) -> String {
     title
@@ -308,6 +339,60 @@ mod tests {
         );
         assert_eq!(year_from_date("2031-04-02"), Some(2031));
         assert_eq!(year_from_date(""), None);
+    }
+
+    #[test]
+    fn loose_members_read_as_ids_text_and_years() {
+        let values: Vec<Loose<'_>> = scryer_plugin_json::from_str(
+            r#"[7, "8", 0, -1, 1.5, " a ", " ", "2031-04-02", 2031, null, true, [1], {"id": 1}]"#,
+        )
+        .unwrap();
+        let read = |parse: fn(Option<&Loose<'_>>) -> Option<String>| -> Vec<Option<String>> {
+            values.iter().map(|value| parse(Some(value))).collect()
+        };
+        let some = |text: &str| Some(text.to_string());
+        assert_eq!(
+            read(loose_id),
+            [
+                some("7"),
+                some("8"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                some("2031"),
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+        assert_eq!(
+            read(loose_text),
+            [
+                some("7"),
+                some("8"),
+                some("0"),
+                some("-1"),
+                some("1.5"),
+                some("a"),
+                None,
+                some("2031-04-02"),
+                some("2031"),
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+        assert_eq!(loose_year(Some(&values[7])), Some(2031));
+        assert_eq!(loose_year(Some(&values[8])), Some(2031));
+        assert_eq!(loose_year(Some(&values[9])), None);
+        assert_eq!(loose_id(None), None);
+        assert_eq!(loose_text(None), None);
+        assert_eq!(loose_year(None), None);
     }
 
     #[test]

@@ -28,7 +28,7 @@
 //!   files directly with `ApiUser`/`ApiKey` headers as Prowlarr's
 //!   `PassThePopcorn.GetDownloadRequest` does.
 
-use scryer_plugin_json::{content_type, describe_answer};
+use scryer_plugin_json::{JsonError, content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
 use scryer_plugin_json::loose::Loose;
@@ -364,11 +364,12 @@ struct GrabPayload {
 }
 
 impl GrabPayload {
-    fn from_value(value: Value) -> Result<Self, serde_json::Error> {
+    /// From the payload the SDK already decoded.
+    fn read(value: Value) -> Result<Self, JsonError> {
         if let Value::String(download_url) = value {
             return Ok(Self { download_url });
         }
-        serde_json::from_value(value)
+        Self::deserialize(value).map_err(JsonError::from)
     }
 }
 
@@ -412,7 +413,7 @@ async fn handle_action(req: PluginActionRequest) -> FnResult<PluginActionRespons
         ));
     }
 
-    let payload = GrabPayload::from_value(req.payload).map_err(|error| {
+    let payload = GrabPayload::read(req.payload).map_err(|error| {
         typed_error(
             PluginErrorCode::Permanent,
             "PassThePopcorn grab action received an invalid payload".to_string(),
