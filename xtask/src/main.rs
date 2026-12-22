@@ -5,6 +5,7 @@ mod catalog_publish;
 mod catalog_publish_tests;
 mod client_strata;
 mod component_descriptor;
+mod json_guard;
 mod plugin_new;
 #[cfg(test)]
 mod rule_pack_publication_tests;
@@ -4558,9 +4559,23 @@ fn run_ci_nab_engine_sdk_guard(ctx: &TaskContext) -> Result<()> {
     Ok(())
 }
 
+fn run_ci_direct_json_guard(ctx: &TaskContext) -> Result<()> {
+    step("Checking that plugins use the shared JSON module");
+    let violations = json_guard::direct_json_violations(&ctx.repo_root)?;
+    if !violations.is_empty() {
+        bail!(
+            "plugins read or write JSON without pdk/scryer-plugin-json:\n{}",
+            violations.join("\n")
+        );
+    }
+    ok("plugins use the shared JSON module");
+    Ok(())
+}
+
 fn run_ci_strict(ctx: &TaskContext, scope: &CiScopeArgs) -> Result<()> {
     run_ci_retired_catalog_v2_guard(ctx)?;
     run_ci_nab_engine_sdk_guard(ctx)?;
+    run_ci_direct_json_guard(ctx)?;
     run_ci_fmt_check(ctx, scope)?;
     run_ci_audit(ctx, scope)?;
     run_ci_strict_clippy(ctx, scope)?;
