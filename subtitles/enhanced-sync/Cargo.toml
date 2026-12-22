@@ -15,8 +15,9 @@ catalog_versions = ["v3"]
 # world (or the Preview 1 command runtime before it) cannot bind this artifact
 # at all, so the floor is load-bearing, not advisory.
 # 0.21.21 is the first host that decodes the open error codes this plugin
-# sends.
-min_scryer_version = "0.21.21"
+# sends, and 0.21.22 the first that ships plugin SDK 3.20, which it is built
+# with.
+min_scryer_version = "0.21.22"
 # Both flavors are kept on purpose. Unlike the catalog providers — which are
 # I/O-bound and gained nothing from SIMD, so their variants were dropped — this
 # is the fleet's one DSP plugin: FFmpeg's decoders, libfvad and the FFT
