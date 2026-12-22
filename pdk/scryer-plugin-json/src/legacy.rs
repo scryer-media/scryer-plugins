@@ -51,6 +51,22 @@ pub fn from_str_bounded<'a, T: Deserialize<'a>>(
     decode(serde_json::Deserializer::from_str(text), limits)
 }
 
+/// Decode `T` from `text`, letting a later value of a loose object's member
+/// replace one that does not fit. `None` when that does not read it either.
+///
+/// Each named member is scanned to its end and then decoded, so a value inside
+/// `n` loose objects is scanned `n` more times. For answers the direct decode
+/// refused only.
+pub(crate) fn replacing_unreadable_members<'a, T: Deserialize<'a>>(
+    text: &'a str,
+    limits: Limits,
+) -> Option<T> {
+    let depth = Depth::delimiting_members(depth_limit(limits));
+    let mut de = serde_json::Deserializer::from_slice(text.as_bytes());
+    let value = T::deserialize(Guarded::new(&mut de, &depth)).ok()?;
+    (!depth.exceeded() && de.end().is_ok()).then_some(value)
+}
+
 fn decode<'a, R: serde_json::de::Read<'a>, T: Deserialize<'a>>(
     mut de: serde_json::Deserializer<R>,
     limits: Limits,

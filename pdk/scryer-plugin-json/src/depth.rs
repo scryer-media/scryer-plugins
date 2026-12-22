@@ -18,14 +18,32 @@ use std::cell::Cell;
 use std::fmt;
 
 use serde::de::{
-    self, DeserializeSeed, Deserializer, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor,
+    self, Deserialize, DeserializeSeed, Deserializer, EnumAccess, MapAccess, SeqAccess,
+    VariantAccess, Visitor,
 };
+use serde_json::value::RawValue;
 
-/// Shared depth counter for one decode.
+use crate::loose;
+
+/// How the members of a [`loose_object!`](crate::loose_object) are decoded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Members {
+    /// Straight from the parser. A value that does not fit its member ends
+    /// the decode: the parser cannot go on from inside it.
+    Direct,
+    /// Each value is delimited first and decoded on its own, so that one that
+    /// does not fit can still be replaced by a later value of its member.
+    Delimited,
+}
+
+/// Shared state of one decode: the depth counter, and how loose members are
+/// decoded.
 pub(crate) struct Depth {
     limit: usize,
     current: Cell<usize>,
     exceeded: Cell<bool>,
+    members: Members,
+    loose: Cell<bool>,
 }
 
 impl Depth {
@@ -34,7 +52,23 @@ impl Depth {
             limit,
             current: Cell::new(0),
             exceeded: Cell::new(false),
+            members: Members::Direct,
+            loose: Cell::new(false),
         }
+    }
+
+    /// A decode that delimits the members of loose objects. Its input must be
+    /// read by `serde_json`.
+    pub(crate) fn delimiting_members(limit: usize) -> Self {
+        Self {
+            members: Members::Delimited,
+            ..Self::new(limit)
+        }
+    }
+
+    /// Whether the decode reached a member of a loose object.
+    pub(crate) fn reached_loose_member(&self) -> bool {
+        self.loose.get()
     }
 
     pub(crate) fn limit(&self) -> usize {
@@ -172,6 +206,19 @@ impl<'de, 's, D: Deserializer<'de>> Deserializer<'de> for Guarded<'s, D> {
         name: &'static str,
         visitor: V,
     ) -> Result<V::Value, D::Error> {
+        if name == loose::MEMBER {
+            self.depth.loose.set(true);
+            return match self.depth.members {
+                Members::Direct => visitor.visit_newtype_struct(self),
+                Members::Delimited => {
+                    let raw = <&'de RawValue>::deserialize(self.inner)?;
+                    let mut value = serde_json::Deserializer::from_slice(raw.get().as_bytes());
+                    visitor
+                        .visit_some(Guarded::new(&mut value, self.depth))
+                        .map_err(de::Error::custom)
+                }
+            };
+        }
         self.inner.deserialize_newtype_struct(
             name,
             GuardedVisitor {

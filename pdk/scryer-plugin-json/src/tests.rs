@@ -474,3 +474,108 @@ fn array_or_object_reads_either_and_skips_the_rest() {
         JsonErrorKind::Data
     );
 }
+
+/// Only a member's last value has to fit its type, at any depth.
+#[test]
+fn loose_objects_let_a_later_value_replace_one_that_does_not_fit() {
+    let read = |input: &str| from_str::<Vec<Positional<'_>>>(input);
+    let ids = |input: &str| -> Vec<Option<u8>> {
+        read(input).unwrap().iter().map(|row| row.id).collect()
+    };
+    // `id` may be null, `tags` may not.
+    for bad in [r#""x""#, "{}", "[]", "true", "300", "-1", "1.5", r#"{"id":[{}]}"#] {
+        assert_eq!(
+            ids(&format!(r#"[{{"id":{bad},"name":"a","id":41}},{{"id":2}}]"#)),
+            [Some(41), Some(2)],
+            "{bad}"
+        );
+        assert_eq!(ids(&format!(r#"[{{"id":{bad},"id":null}}]"#)), [None], "{bad}");
+        for refused in [
+            format!(r#"[{{"id":41,"id":{bad}}}]"#),
+            format!(r#"[{{"id":{bad},"id":{bad}}}]"#),
+            format!(r#"[{{"id":{bad}}}]"#),
+            format!(r#"[{{"id":{bad},"id":41}},{{"id":{bad}}}]"#),
+        ] {
+            assert_eq!(
+                read(&refused).unwrap_err().kind(),
+                JsonErrorKind::Data,
+                "{refused}"
+            );
+        }
+    }
+    for bad in ["null", "7", r#"{"a":[1]}"#, r#"["x"]"#, "[1,[2]]"] {
+        let rows = read(&format!(r#"[{{"tags":{bad},"tags":[1,2]}}]"#)).unwrap();
+        assert_eq!(rows[0].tags, Some(vec![1, 2]), "{bad}");
+        for refused in [
+            format!(r#"[{{"tags":[1],"tags":{bad}}}]"#),
+            format!(r#"[{{"tags":{bad},"tags":{bad}}}]"#),
+        ] {
+            assert_eq!(
+                read(&refused).unwrap_err().kind(),
+                JsonErrorKind::Data,
+                "{refused}"
+            );
+        }
+    }
+    // Two members refused at once, each replaced.
+    let rows = read(r#"[{"id":"x","tags":7,"tags":[3],"\u0069d":5}]"#).unwrap();
+    assert_eq!((rows[0].id, rows[0].tags.as_deref()), (Some(5), Some(&[3][..])));
+    // The error keeps the position of the value first refused.
+    let error = read("[{\"id\":1},\n{\"id\":\"x\",\"id\":true}]").unwrap_err();
+    assert_eq!(error.line(), Some(2));
+}
+
+crate::loose_object! {
+    struct Outer<'a> {
+        row: crate::shape::ObjectOr<Positional<'a>> = "row",
+        rows: crate::shape::ArrayOr<Positional<'a>> = "rows",
+    }
+}
+
+#[test]
+fn a_replaced_value_may_hold_or_sit_inside_other_loose_objects() {
+    use crate::loose::Loose;
+    let outer: Outer<'_> = from_str(
+        r#"{"rows":[{"id":"x"}],"row":{"id":{},"name":"kept","id":4},"rows":[{"tags":1,"tags":[9]}]}"#,
+    )
+    .unwrap();
+    let row = outer.row.unwrap().into_object().unwrap();
+    assert_eq!(row.id, Some(4));
+    assert_eq!(row.name, Some(Loose::Str(Cow::Borrowed("kept"))));
+    assert_eq!(
+        outer.rows.unwrap().into_array().unwrap()[0].tags,
+        Some(vec![9])
+    );
+    assert_eq!(
+        from_str::<Outer<'_>>(r#"{"row":{"id":1,"id":{}}}"#)
+            .unwrap_err()
+            .kind(),
+        JsonErrorKind::Data
+    );
+    // The second read finds no less wrong with the rest of the answer.
+    for refused in [
+        r#"{"row":{"id":{},"id":4}"#.to_string(),
+        r#"{"row":{"id":{},"id":4}} x"#.to_string(),
+        format!(r#"{{"row":{{"id":{{}},"id":4,"tags":{}}}}}"#, nested(200)),
+    ] {
+        assert!(from_str::<Outer<'_>>(&refused).is_err(), "{refused}");
+    }
+}
+
+/// A repeated member of a derived struct is still refused.
+#[test]
+fn derived_structs_beside_loose_objects_refuse_repeated_members() {
+    #[derive(Debug, Deserialize)]
+    struct Page<'a> {
+        #[serde(borrow)]
+        rows: Vec<Positional<'a>>,
+    }
+    let page: Page<'_> = from_str(r#"{"rows":[{"id":[],"id":1}]}"#).unwrap();
+    assert_eq!(page.rows[0].id, Some(1));
+    assert_eq!(
+        from_str::<Page<'_>>(r#"{"rows":[{"id":1}],"rows":[]}"#)
+            .unwrap_err()
+            .kind(),
+        JsonErrorKind::Data
+    );
+}

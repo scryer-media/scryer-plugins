@@ -9,8 +9,9 @@
 //!
 //! An answer that fails that decode may be read again to say why: for its own
 //! status or error member, or the way it was read before when that accepts
-//! more ([`from_slice_last_wins`]). Such a second read happens only on the
-//! failure path.
+//! more ([`from_slice_last_wins`], and members of a [`loose_object!`] whose
+//! refused value is replaced further on). Such a second read happens only on
+//! the failure path.
 //!
 //! Every decode applies [`Limits`]: the input size is checked before parsing,
 //! and nesting depth is bounded during the same pass. [`from_slice`] and
@@ -155,7 +156,17 @@ fn decode<'a, T: Deserialize<'a>>(text: &'a str, limits: Limits) -> Result<T, Js
             let column = line.and((error.column() != 0).then_some(error.column()));
             return Err(JsonError::too_deep(depth.limit(), line, column));
         }
-        Err(error) => return Err(JsonError::from_sonic(error)),
+        Err(error) => {
+            let error = JsonError::from_sonic(error);
+            // The refused value may be one its member replaces further on.
+            if error.kind() == JsonErrorKind::Data
+                && depth.reached_loose_member()
+                && let Some(value) = legacy::replacing_unreadable_members(text, limits)
+            {
+                return Ok(value);
+            }
+            return Err(error);
+        }
     };
     de.end().map_err(JsonError::from_sonic)?;
     Ok(value)
