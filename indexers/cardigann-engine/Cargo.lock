@@ -106,6 +106,7 @@ dependencies = [
  "regex",
  "roxmltree",
  "scraper",
+ "scryer-plugin-measure",
  "scryer-plugin-pdk",
  "scryer-plugin-sdk",
  "serde",
@@ -1010,6 +1011,10 @@ dependencies = [
  "selectors",
  "tendril",
 ]
+
+[[package]]
+name = "scryer-plugin-measure"
+version = "0.1.0"
 
 [[package]]
 name = "scryer-plugin-pdk"

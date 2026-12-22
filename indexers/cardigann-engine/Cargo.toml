@@ -44,6 +44,9 @@ sonic-rs = "0.5.12"
 unicode-normalization = "0.1"
 url = "2"
 
+[dev-dependencies]
+scryer-plugin-measure = { path = "../../pdk/scryer-plugin-measure" }
+
 [profile.plugin-release]
 inherits = "release"
 opt-level = 3
