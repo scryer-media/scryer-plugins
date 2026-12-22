@@ -1,4 +1,4 @@
-use download_client_common::refusal_is_permanent;
+use download_client_common::name_refusal;
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, content_type};
 use scryer_plugin_pdk::payload::{Payload, PayloadBody};
 use scryer_plugin_pdk::*;
@@ -466,7 +466,7 @@ fn post(
         .with_method("POST")
         .with_header("User-Agent", "scryer-rqbit-plugin/0.1");
     let response = body.send(&request, torrent).map_err(|error| {
-        refusal_is_permanent(
+        name_refusal(
             error,
             "Scryer could not send the request to RQBit; the file may be too large.",
         )

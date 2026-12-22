@@ -457,7 +457,6 @@ name = "download-client-common"
 version = "0.1.0"
 dependencies = [
  "scryer-plugin-pdk",
- "scryer-plugin-sdk",
  "sha1",
 ]
 

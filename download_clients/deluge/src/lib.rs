@@ -1295,17 +1295,16 @@ fn transport_failure(error: &Error) -> DelugeFailure {
         .clone()
         .unwrap_or_else(|| format!("{error:#}"));
     match request_failure(error) {
-        // Refused again on every try, so waiting does not help.
         Some(RequestFailure::Refused) => {
             return DelugeFailure::new(
-                PluginErrorCode::Permanent,
+                classified.code,
                 "Scryer could not send the request to Deluge; the file may be too large",
             )
             .with_detail(detail);
         }
         Some(RequestFailure::Incomplete) => {
             return DelugeFailure::new(
-                PluginErrorCode::Temporary,
+                classified.code,
                 "Scryer could not complete the request to Deluge",
             )
             .with_detail(detail);

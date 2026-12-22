@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use download_client_common::{refusal_is_permanent, torrent_info_hash};
+use download_client_common::{name_refusal, torrent_info_hash};
 use roxmltree::{Document, Node};
 use scryer_plugin_pdk::payload::{Payload, PayloadBody, PayloadError};
 use scryer_plugin_pdk::*;
@@ -611,7 +611,7 @@ fn call_with_torrent(
         request = request.with_header("Authorization", format!("Basic {auth}"));
     }
     let response = body.send(&request, torrent).map_err(|error| {
-        refusal_is_permanent(
+        name_refusal(
             error,
             "Scryer could not send the request to rTorrent; the file may be too large.",
         )

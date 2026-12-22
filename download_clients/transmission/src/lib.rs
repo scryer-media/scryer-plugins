@@ -1329,7 +1329,6 @@ fn classify_transport_error(error: &Error) -> PluginError {
     if let Some(failure) = request_failure(error) {
         match failure {
             RequestFailure::Refused => {
-                classified.code = PluginErrorCode::Permanent;
                 classified.public_message =
                     "Scryer could not send the request to Transmission; the file may be too large."
                         .to_string();

@@ -1671,9 +1671,7 @@ fn api_error_code(code: &str) -> PluginErrorCode {
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
     match request_failure(error) {
-        // Refused again on every try, so waiting does not help.
         Some(RequestFailure::Refused) => {
-            classified.code = PluginErrorCode::Permanent;
             classified.public_message =
                 "Scryer could not send the request to the Freebox API; the file may be too large."
                     .to_string();

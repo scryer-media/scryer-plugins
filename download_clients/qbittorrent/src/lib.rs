@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
-use download_client_common::refusal_is_permanent;
+use download_client_common::name_refusal;
 use scryer_plugin_pdk::json::Answer;
 use scryer_plugin_pdk::payload::{Payload, PayloadBody, PayloadError};
 use scryer_plugin_pdk::*;
@@ -1232,7 +1232,7 @@ fn request_with_auth(
 ) -> Result<HttpResponse, Error> {
     let send = |request: &HttpRequest| {
         body.send(request, torrent).map_err(|error| {
-            refusal_is_permanent(
+            name_refusal(
                 error,
                 "Scryer could not send the request to qBittorrent; the file may be too large",
             )

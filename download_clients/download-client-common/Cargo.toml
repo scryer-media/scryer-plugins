@@ -8,5 +8,7 @@ description = "What the download client plugins share about sending a torrent or
 
 [dependencies]
 scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
-scryer-plugin-sdk = "3.24.0"
 sha1 = "0.11"
+
+[dev-dependencies]
+scryer-plugin-sdk = "3.24.0"

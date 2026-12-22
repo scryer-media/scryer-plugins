@@ -1554,17 +1554,16 @@ fn retry_after(response: &HttpResponse) -> Option<i64> {
 fn transport_error(error: &Error) -> DsError {
     let classified = scryer_plugin_pdk::error::plugin_error_from(error);
     match request_failure(error) {
-        // Refused again on every try, so waiting does not help.
         Some(RequestFailure::Refused) => {
             return DsError::new(
-                PluginErrorCode::Permanent,
+                classified.code,
                 "Scryer could not send the request to Diskstation; the file may be too large",
             )
             .with_debug(format!("{error:#}"));
         }
         Some(RequestFailure::Incomplete) => {
             return DsError::new(
-                PluginErrorCode::Temporary,
+                classified.code,
                 "Scryer could not complete the request to Diskstation",
             )
             .with_debug(format!("{error:#}"));

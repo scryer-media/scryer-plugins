@@ -3,11 +3,11 @@
 use std::fmt;
 use std::io::{self, Write};
 
+use scryer_plugin_pdk::Error;
+use scryer_plugin_pdk::error::{plugin_error_from, structured_plugin_error};
 use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
 use scryer_plugin_pdk::payload::{Payload, PayloadError};
 use scryer_plugin_pdk::runtime::HostError;
-use scryer_plugin_pdk::{Error, plugin_error};
-use scryer_plugin_sdk::PluginErrorCode;
 use sha1::{Digest, Sha1};
 
 /// Why a request got no answer although no service refused it.
@@ -60,17 +60,15 @@ fn host_failure(error: &HostError) -> Option<RequestFailure> {
     }
 }
 
-/// `error`, or a permanent failure that says `message` when Scryer refused to
-/// send the request: it does so again on every try.
+/// `error`, saying `message` when Scryer refused to send the request.
 #[must_use]
-pub fn refusal_is_permanent(error: Error, message: &str) -> Error {
-    if request_failure(&error) == Some(RequestFailure::Refused) {
-        plugin_error(PluginErrorCode::Permanent, message)
-            .debug(format!("{error:#}"))
-            .into_error()
-    } else {
-        error
+pub fn name_refusal(error: Error, message: &str) -> Error {
+    if request_failure(&error) != Some(RequestFailure::Refused) {
+        return error;
     }
+    let mut refusal = plugin_error_from(&error);
+    refusal.public_message = message.to_string();
+    structured_plugin_error(refusal)
 }
 
 /// The v1 info hash of a torrent file in lowercase hex: SHA-1 over the
@@ -130,6 +128,7 @@ pub fn copy_payload(payload: &Payload, out: &mut impl Write) -> Result<(), CopyE
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_sdk::PluginErrorCode;
 
     #[test]
     fn a_refused_request_is_told_apart_from_an_incomplete_one() {
@@ -167,12 +166,9 @@ mod tests {
     }
 
     #[test]
-    fn only_a_refusal_becomes_permanent() {
+    fn only_a_refusal_is_renamed() {
         let coded = |error: Error| {
-            let error = scryer_plugin_pdk::error::plugin_error_from(&refusal_is_permanent(
-                error,
-                "the file may be too large",
-            ));
+            let error = plugin_error_from(&name_refusal(error, "the file may be too large"));
             (error.code, error.public_message)
         };
         assert_eq!(
