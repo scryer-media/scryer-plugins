@@ -45,8 +45,12 @@ use scryer_plugin_sdk::{PluginError, PluginErrorCode, PluginResult};
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
+#[cfg(any(feature = "download-client", feature = "notification"))]
+pub mod component;
 #[cfg(feature = "download-client")]
 pub mod download_client;
+#[cfg(any(feature = "notification", feature = "subtitle", test))]
+mod held;
 #[cfg(feature = "notification")]
 pub mod notification;
 #[cfg(feature = "subtitle")]

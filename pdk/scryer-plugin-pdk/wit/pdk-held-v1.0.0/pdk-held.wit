@@ -1,0 +1,11 @@
+/// `scryer:indexer/indexer-plugin@1.2.0` under a name of its own.
+///
+/// The PDK generates the bindings of indexer 1.1 and 1.2 in one crate, and the
+/// export macro wit-bindgen exports at the crate root is named after the world.
+/// Both worlds are called `indexer-plugin`. The component built from this one
+/// is the same: a component does not record its world's name.
+package scryer:pdk-held@1.0.0;
+
+world held-indexer-plugin {
+  include scryer:indexer/indexer-plugin@1.2.0;
+}

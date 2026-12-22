@@ -49,24 +49,40 @@ mod archive_v1_1 {
     });
 }
 
-/// The two doors every family component reaches Scryer through.
+/// The interfaces every other family reaches Scryer through.
 ///
 /// Subtitles, download clients and notifications all import
 /// `scryer:host/services@1.0.0`, and since `scryer:subtitle@1.1.0` a family
-/// world may also import the typed `scryer:runtime/host@1.0.0`. Both are bound
-/// **once, per interface** below rather than once per family world. The
-/// subtitle world is generated here purely because a WIT world is what
-/// `bindgen!` takes; nothing outside the two `add_to_linker` calls names it.
+/// world may also import the typed `scryer:runtime/host@1.0.0`. The worlds that
+/// leave files on the host import `scryer:payload/held@1.0.0`, the subtitle one
+/// `scryer:payload/archive@1.0.0` too, and the indexer and archive worlds that
+/// do so import the same `held`. Each is bound **once, per interface** below
+/// rather than once per world. The subtitle world is generated here purely
+/// because a WIT world is what `bindgen!` takes, and at 1.2.0 it imports all
+/// four; nothing outside the `add_to_linker` calls names it.
 ///
-/// Generating it at 1.1.0 is what pulls the runtime interface in. `describe`
-/// itself is unchanged — still `func() -> list<u8>` — so the runner still
-/// calls it as one blocking step.
-mod family_v1_1 {
+/// `describe` is `func() -> list<u8>` in every world, so the runner still calls
+/// it as one blocking step.
+mod family {
     wasmtime::component::bindgen!({
-        world: "scryer:subtitle/subtitle-provider@1.1.0",
-        // Three packages, three paths — the two host packages first, so the
-        // family package's imports resolve against them.
-        path: ["../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+        world: "scryer:subtitle/subtitle-provider@1.2.0",
+        // The host packages first, so the family package's imports resolve
+        // against them.
+        path: ["../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0"],
+        imports: { default: async },
+        exports: { default: async },
+    });
+}
+
+/// The download client's own payload interface, of its 1.1 world.
+mod download_client_v1_1 {
+    wasmtime::component::bindgen!({
+        world: "scryer:download-client/download-client@1.1.0",
+        path: ["../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0"],
+        with: {
+            "scryer:host/services@1.0.0": super::family::scryer::host::services,
+            "scryer:runtime/host@1.0.0": super::family::scryer::runtime::host,
+        },
         imports: { default: async },
         exports: { default: async },
     });
@@ -75,6 +91,9 @@ mod family_v1_1 {
 use self::contract_v1_0::scryer::indexer::host::{
     Host, HostWithStore, HttpRequest, HttpResponse, LogLevel, TransportError,
 };
+
+use self::download_client_v1_1::scryer::download_client::payload as add_payload;
+use self::family::scryer::payload::{archive as payload_archive, held};
 
 struct DescriptorCtx {
     table: ResourceTable,
@@ -188,13 +207,13 @@ impl contract_v1_1::scryer::indexer::host::Host for DescriptorCtx {
 ///
 /// A well-behaved guest makes no host calls during `describe` at all; this is
 /// the floor under that, not a service.
-impl family_v1_1::scryer::host::services::Host for DescriptorCtx {
+impl family::scryer::host::services::Host for DescriptorCtx {
     async fn host_call(
         &mut self,
         request: Vec<u8>,
-    ) -> Result<Vec<u8>, family_v1_1::scryer::host::services::HostError> {
+    ) -> Result<Vec<u8>, family::scryer::host::services::HostError> {
         inert_host_response(&request)
-            .ok_or(family_v1_1::scryer::host::services::HostError::InvalidRequest)
+            .ok_or(family::scryer::host::services::HostError::InvalidRequest)
     }
 }
 
@@ -206,7 +225,7 @@ impl family_v1_1::scryer::host::services::Host for DescriptorCtx {
 /// the compare-and-swap always fails. `http` is the one that must *refuse*
 /// rather than return an empty response: packaging never reaches the network,
 /// and `forbidden-origin` says so in the vocabulary the guest already handles.
-impl family_v1_1::scryer::runtime::host::Host for DescriptorCtx {
+impl family::scryer::runtime::host::Host for DescriptorCtx {
     async fn monotonic_now_ms(&mut self) -> u64 {
         0
     }
@@ -240,29 +259,94 @@ impl family_v1_1::scryer::runtime::host::Host for DescriptorCtx {
         false
     }
 
-    async fn log(
-        &mut self,
-        _level: family_v1_1::scryer::runtime::host::LogLevel,
-        _message: String,
-    ) {
-    }
+    async fn log(&mut self, _level: family::scryer::runtime::host::LogLevel, _message: String) {}
 }
 
-impl family_v1_1::scryer::runtime::host::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
+impl family::scryer::runtime::host::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
     async fn http(
         _accessor: &wasmtime::component::Accessor<DescriptorCtx, Self>,
-        _request: family_v1_1::scryer::runtime::host::HttpRequest,
+        _request: family::scryer::runtime::host::HttpRequest,
     ) -> Result<
-        family_v1_1::scryer::runtime::host::HttpResponse,
-        family_v1_1::scryer::runtime::host::TransportError,
+        family::scryer::runtime::host::HttpResponse,
+        family::scryer::runtime::host::TransportError,
     > {
-        Err(family_v1_1::scryer::runtime::host::TransportError::ForbiddenOrigin)
+        Err(family::scryer::runtime::host::TransportError::ForbiddenOrigin)
     }
 
     async fn sleep(
         _accessor: &wasmtime::component::Accessor<DescriptorCtx, Self>,
         _duration_ms: u64,
     ) {
+    }
+}
+
+/// Payloads belong to a command, and `describe` is none, so every call answers
+/// what the contract has for that: `not-available`.
+impl held::Host for DescriptorCtx {
+    async fn length(&mut self, _payload: u32) -> Result<u64, held::PayloadError> {
+        Err(held::PayloadError::NotAvailable)
+    }
+
+    async fn read(
+        &mut self,
+        _payload: u32,
+        _offset: u64,
+        _length: u32,
+    ) -> Result<Vec<u8>, held::PayloadError> {
+        Err(held::PayloadError::NotAvailable)
+    }
+
+    async fn create(&mut self) -> Result<u32, held::PayloadError> {
+        Err(held::PayloadError::NotAvailable)
+    }
+
+    async fn append(&mut self, _payload: u32, _bytes: Vec<u8>) -> Result<(), held::PayloadError> {
+        Err(held::PayloadError::NotAvailable)
+    }
+
+    async fn release(&mut self, _payload: u32) {}
+}
+
+impl held::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
+    async fn http(
+        _accessor: &wasmtime::component::Accessor<DescriptorCtx, Self>,
+        _request: held::HttpRequest,
+    ) -> Result<held::HttpResponse, held::HttpError> {
+        Err(held::HttpError::Payload(held::PayloadError::NotAvailable))
+    }
+}
+
+impl payload_archive::Host for DescriptorCtx {}
+
+impl payload_archive::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
+    async fn extract(
+        _accessor: &wasmtime::component::Accessor<DescriptorCtx, Self>,
+        _request: payload_archive::ExtractRequest,
+    ) -> Result<Vec<payload_archive::ExtractedFile>, payload_archive::ExtractError> {
+        Err(payload_archive::ExtractError::Payload(
+            held::PayloadError::NotAvailable,
+        ))
+    }
+}
+
+/// The same for the file of an add: `describe` has none.
+impl add_payload::Host for DescriptorCtx {
+    async fn info(&mut self) -> Option<add_payload::PayloadInfo> {
+        None
+    }
+
+    async fn read(&mut self, _offset: u64, _length: u32) -> Vec<u8> {
+        Vec::new()
+    }
+}
+
+impl add_payload::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
+    async fn http(
+        _accessor: &wasmtime::component::Accessor<DescriptorCtx, Self>,
+        _head: add_payload::HttpHead,
+        _body: Vec<add_payload::Part>,
+    ) -> Result<add_payload::HttpResponse, add_payload::HttpError> {
+        Err(add_payload::HttpError::NoPayload)
     }
 }
 
@@ -453,7 +537,7 @@ pub(crate) fn describe_component(wasm: &[u8]) -> Result<Option<DescribedPlugin>>
     // notifications import the identical `scryer:host/services@1.0.0`, so
     // registering each family world in turn would be a duplicate definition
     // rather than three registrations.
-    family_v1_1::scryer::host::services::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(
+    family::scryer::host::services::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(
         &mut linker,
         |ctx| ctx,
     )
@@ -462,11 +546,18 @@ pub(crate) fn describe_component(wasm: &[u8]) -> Result<Option<DescribedPlugin>>
     // every family world that adopts it. A family component built against the
     // 1.0.0 worlds simply does not import it, and an unused registration costs
     // nothing.
-    family_v1_1::scryer::runtime::host::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(
+    family::scryer::runtime::host::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(
         &mut linker,
         |ctx| ctx,
     )
     .map_err(|error| anyhow!("register the typed family runtime for descriptors: {error:#}"))?;
+    // The payload interfaces of the worlds that leave files on the host.
+    held::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(&mut linker, |ctx| ctx)
+        .map_err(|error| anyhow!("register held payloads for descriptors: {error:#}"))?;
+    payload_archive::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(&mut linker, |ctx| ctx)
+        .map_err(|error| anyhow!("register payload archives for descriptors: {error:#}"))?;
+    add_payload::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(&mut linker, |ctx| ctx)
+        .map_err(|error| anyhow!("register the payload of an add for descriptors: {error:#}"))?;
     let mut store = Store::new(
         &engine,
         DescriptorCtx {
@@ -501,8 +592,102 @@ pub(crate) fn describe_component(wasm: &[u8]) -> Result<Option<DescribedPlugin>>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_sdk::PluginKind;
     use scryer_plugin_sdk::PluginResult;
     use scryer_plugin_sdk::host::{PluginConfigGetRequest, PluginHostRequest, PluginHostResponse};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::OnceLock;
+
+    const HELD: &str = "scryer:payload/held@1.0.0";
+
+    /// One component per contract that holds payloads on the host, built once,
+    /// the way a plugin is. Needs the `wasm32-wasip2` target.
+    fn held_worlds() -> &'static Path {
+        static BUILT: OnceLock<PathBuf> = OnceLock::new();
+        BUILT.get_or_init(|| {
+            let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../pdk/scryer-plugin-conformance/tests/fixtures/held_worlds");
+            let target = fixture.join("target");
+            let status = Command::new(env!("CARGO"))
+                .args(["build", "--locked", "--release", "--examples"])
+                .args(["--target", "wasm32-wasip2", "--manifest-path"])
+                .arg(fixture.join("Cargo.toml"))
+                .arg("--target-dir")
+                .arg(&target)
+                .status()
+                .expect("cargo runs");
+            assert!(status.success(), "the example components do not build");
+            target.join("wasm32-wasip2/release/examples")
+        })
+    }
+
+    /// Describes `example`, having checked that it does import `payloads`.
+    fn describe_held_world(example: &str, payloads: &[&str]) -> PluginDescriptor {
+        let wasm = std::fs::read(held_worlds().join(format!("{example}.wasm"))).unwrap();
+        let mut config = Config::new();
+        config.wasm_component_model_async(true);
+        let engine = Engine::new(&config).unwrap();
+        let component = Component::from_binary(&engine, &wasm).unwrap();
+        let imports: Vec<String> = component
+            .component_type()
+            .imports(&engine)
+            .map(|(name, _)| name.to_string())
+            .collect();
+        for payload in payloads {
+            assert!(imports.iter().any(|name| name == payload), "{imports:?}");
+        }
+        describe_component(&wasm)
+            .expect("the component is described")
+            .expect("a component")
+            .descriptor
+    }
+
+    #[test]
+    fn an_indexer_1_2_is_described() {
+        let descriptor = describe_held_world("indexer_v1_2", &[HELD]);
+        assert_eq!(descriptor.id, "held-indexer");
+        assert_eq!(descriptor.kind(), PluginKind::Indexer);
+    }
+
+    #[test]
+    fn a_subtitle_1_2_is_described() {
+        let descriptor =
+            describe_held_world("subtitle_v1_2", &[HELD, "scryer:payload/archive@1.0.0"]);
+        assert_eq!(descriptor.id, "held-subtitle");
+        assert_eq!(descriptor.kind(), PluginKind::SubtitleProvider);
+    }
+
+    #[test]
+    fn a_list_1_1_is_described() {
+        let descriptor = describe_held_world("list_v1_1", &[HELD]);
+        assert_eq!(descriptor.id, "held-list");
+        assert_eq!(descriptor.kind(), PluginKind::ListProvider);
+    }
+
+    #[test]
+    fn a_notification_1_1_is_described() {
+        let descriptor = describe_held_world("notification_v1_1", &[HELD]);
+        assert_eq!(descriptor.id, "held-notification");
+        assert_eq!(descriptor.kind(), PluginKind::Notification);
+    }
+
+    #[test]
+    fn an_archive_1_2_is_described() {
+        let descriptor = describe_held_world("archive_v1_2", &[HELD]);
+        assert_eq!(descriptor.id, "held-archive");
+        assert_eq!(descriptor.kind(), PluginKind::ArchiveExtractor);
+    }
+
+    #[test]
+    fn a_download_client_1_1_is_described() {
+        let descriptor = describe_held_world(
+            "download_client_v1_1",
+            &["scryer:download-client/payload@1.1.0"],
+        );
+        assert_eq!(descriptor.id, "held-download-client");
+        assert_eq!(descriptor.kind(), PluginKind::DownloadClient);
+    }
 
     #[test]
     fn descriptor_config_fields_support_form_controls() {

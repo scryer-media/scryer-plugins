@@ -12,7 +12,7 @@ publish = false
 
 # The three family worlds are behind features so a plugin's test binary links
 # one `bindgen!` expansion rather than three, and so the subtitle family's
-# tokio runtime stays out of the two synchronous families.
+# tokio runtime stays out of the other two.
 #
 # This crate is ONLY ever a `[dev-dependencies]` entry. Cargo unifies features
 # across normal and dev dependencies in one build graph, so pulling it in

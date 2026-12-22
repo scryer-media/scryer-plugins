@@ -284,7 +284,7 @@ fn standard_framerate_ratios_match_upstream_defaults() {
 #[test]
 fn subtitle_timeline_uses_upstream_duration_rounding_and_ratio_fill() {
     let spans = vec![Span::new(178, 2_416).unwrap()];
-    let timeline = subtitle_spans_to_timeline(&spans, 1.25);
+    let timeline = subtitle_spans_to_timeline(&spans, 1.25, usize::MAX);
     let start = rounded_sample((178.0_f64 * 1.25).round() as i64, 100);
     let duration = rounded_sample((2_238.0_f64 * 1.25).round() as i64, 100);
 

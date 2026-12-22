@@ -28,6 +28,52 @@ pub struct GrabReply {
     pub file: Option<GrabFile>,
 }
 
+/// A fetched file that stayed on the host, for
+/// [`scryer_indexer_v1_2_component_main!`](crate::scryer_indexer_v1_2_component_main).
+///
+/// The reply names the body of a [`held::http`](crate::held::http) response
+/// instead of carrying the file:
+///
+/// ```
+/// use scryer_plugin_pdk::component::{GrabFile, HeldGrabReply};
+/// use scryer_plugin_pdk::held::{self, HeldBody};
+/// use scryer_plugin_pdk::{FnResult, HttpRequest};
+///
+/// async fn grab(url: &str) -> FnResult<HeldGrabReply> {
+///     let response = held::http(&HttpRequest::new(url), HeldBody::new(), None)
+///         .await?
+///         .error_for_status()?;
+///     Ok(HeldGrabReply {
+///         url: url.to_string(),
+///         method: None,
+///         headers: None,
+///         file: Some(GrabFile {
+///             file_name: None,
+///             content_type: response
+///                 .header("content-type")
+///                 .unwrap_or("application/x-nzb")
+///                 .to_string(),
+///         }),
+///         body: response.body,
+///     })
+/// }
+/// # let _ = grab;
+/// ```
+#[cfg(feature = "payload")]
+#[derive(Debug)]
+pub struct HeldGrabReply {
+    /// The address the file came from.
+    pub url: String,
+    /// The method the file was fetched with. Omitted when `None`.
+    pub method: Option<String>,
+    /// The headers the file was fetched with. Omitted when `None`.
+    pub headers: Option<BTreeMap<String, String>>,
+    /// The file itself.
+    pub body: crate::held::HeldPayload,
+    /// What is known about the file. Omitted when `None`.
+    pub file: Option<GrabFile>,
+}
+
 /// The name and type of a [`GrabReply`]'s file.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct GrabFile {
@@ -40,12 +86,17 @@ pub struct GrabFile {
 /// takes anything that converts into it.
 ///
 /// [`component::dispatch_action`]: crate::component::dispatch_action
-#[derive(Clone, Debug)]
+// A held file has one owner, so the reply cannot be cloned with `payload`.
+#[cfg_attr(not(feature = "payload"), derive(Clone))]
+#[derive(Debug)]
 pub enum ActionReply {
     /// Any JSON the action defines.
     Value(PluginActionResponse),
     /// A fetched file.
     Grab(GrabReply),
+    /// A fetched file that stayed on the host.
+    #[cfg(feature = "payload")]
+    HeldGrab(HeldGrabReply),
 }
 
 impl From<PluginActionResponse> for ActionReply {
@@ -60,13 +111,47 @@ impl From<GrabReply> for ActionReply {
     }
 }
 
+#[cfg(feature = "payload")]
+impl From<HeldGrabReply> for ActionReply {
+    fn from(reply: HeldGrabReply) -> Self {
+        Self::HeldGrab(reply)
+    }
+}
+
 impl ActionReply {
+    /// The reply with the file of a [`GrabReply`] on the host, where the world
+    /// has held payloads. A magnet link has no file and stays as it is, and so
+    /// does the reply to an action the host holds nothing for.
+    #[cfg(feature = "payload")]
+    pub(crate) fn hold_file(self) -> Result<Self, crate::held::HeldError> {
+        use crate::held::{HeldError, HeldPayload};
+
+        match self {
+            Self::Grab(reply) if !reply.body.is_empty() => {
+                match HeldPayload::from_bytes(&reply.body) {
+                    Ok(body) => Ok(Self::HeldGrab(HeldGrabReply {
+                        body,
+                        url: reply.url,
+                        method: reply.method,
+                        headers: reply.headers,
+                        file: reply.file,
+                    })),
+                    Err(HeldError::NotAvailable) => Ok(Self::Grab(reply)),
+                    Err(error) => Err(error),
+                }
+            }
+            Self::Value(_) | Self::Grab(_) | Self::HeldGrab(_) => Ok(self),
+        }
+    }
+
     /// The encoded `PluginResult<PluginActionResponse>` of a successful action.
     pub(crate) fn encode(self) -> Result<Vec<u8>, InvocationError> {
         match self {
             Self::Value(response) => crate::wire::encode(&PluginResult::Ok(response))
                 .map_err(|_| InvocationError::Failed),
             Self::Grab(reply) => reply.encode(),
+            #[cfg(feature = "payload")]
+            Self::HeldGrab(reply) => reply.encode(),
         }
     }
 }
@@ -124,6 +209,40 @@ impl GrabReply {
         json::push_byte_array(&mut encoded, &self.body);
         encoded.extend_from_slice(&tail);
         encoded.extend_from_slice(END);
+        Ok(encoded)
+    }
+}
+
+#[cfg(feature = "payload")]
+impl HeldGrabReply {
+    fn encode(self) -> Result<Vec<u8>, InvocationError> {
+        #[derive(Serialize)]
+        struct Payload<'a> {
+            #[serde(flatten)]
+            head: Head<'a>,
+            held_body: u32,
+            #[serde(flatten)]
+            file: Option<&'a GrabFile>,
+        }
+        #[derive(Serialize)]
+        struct Response<'a> {
+            payload: Payload<'a>,
+        }
+
+        let encoded = crate::wire::encode(&PluginResult::Ok(Response {
+            payload: Payload {
+                head: Head {
+                    url: &self.url,
+                    method: self.method.as_deref(),
+                    headers: self.headers.as_ref(),
+                },
+                held_body: self.body.number(),
+                file: self.file.as_ref(),
+            },
+        }))
+        .map_err(|_| InvocationError::Failed)?;
+        // The host takes the file by the number just written.
+        let _ = self.body.into_reply();
         Ok(encoded)
     }
 }
