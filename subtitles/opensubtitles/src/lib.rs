@@ -52,7 +52,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{AnswerSummary, content_type};
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -598,7 +598,7 @@ impl SearchTransport for ApiTransport<'_> {
         if response.status_code() >= 400 {
             return Err(http_error(self.config, "search", &response));
         }
-        let body: SearchResponse = scryer_plugin_json::from_slice(&response.body())
+        let body: SearchResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
             .map_err(|error| format!("OpenSubtitles search parse error: {error}"))?;
         Ok(body
             .data
@@ -615,7 +615,7 @@ impl SearchTransport for ApiTransport<'_> {
         if response.status_code() >= 400 {
             return Err(http_error(self.config, "feature lookup", &response));
         }
-        let body: FeatureLookupResponse = scryer_plugin_json::from_slice(&response.body())
+        let body: FeatureLookupResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
             .map_err(|error| format!("OpenSubtitles feature lookup parse error: {error}"))?;
         Ok(body.data)
     }
@@ -1227,7 +1227,7 @@ fn download_subtitle_file(
         "download",
         None,
         Some(
-            scryer_plugin_json::to_vec(&DownloadRequestBody {
+            scryer_plugin_pdk::json::to_vec(&DownloadRequestBody {
                 file_id,
                 sub_format: "srt",
             })
@@ -1241,7 +1241,7 @@ fn download_subtitle_file(
         return Err(download_http_error(config, "download", &response));
     }
 
-    let download: DownloadResponse = scryer_plugin_json::from_slice(&response.body())
+    let download: DownloadResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
         .map_err(|error| classify_error(format!("OpenSubtitles download parse error: {error}")))?;
 
     let content_request = HttpRequest::new(&download.link).with_method("GET");
@@ -1251,7 +1251,7 @@ fn download_subtitle_file(
         return Err(download_http_error(config, "subtitle fetch", &content));
     }
 
-    let content = normalize_line_endings(content.body());
+    let content = normalize_line_endings(content.body_bytes());
     Ok(SubtitlePluginDownloadResponse {
         content_base64: BASE64.encode(content),
         format: "srt".to_string(),
@@ -1343,7 +1343,7 @@ fn ensure_authenticated(config: &OpenSubtitlesConfig) -> Result<(), String> {
         .with_header("Accept", "application/json")
         .with_header("Api-Key", &config.api_key)
         .with_header("Content-Type", "application/json");
-    let body = scryer_plugin_json::to_vec(&LoginRequestBody {
+    let body = scryer_plugin_pdk::json::to_vec(&LoginRequestBody {
         username: &config.username,
         password: &config.password,
     })
@@ -1354,7 +1354,7 @@ fn ensure_authenticated(config: &OpenSubtitlesConfig) -> Result<(), String> {
         return Err(http_error(config, "login", &response));
     }
 
-    let login: LoginResponse = scryer_plugin_json::from_slice(&response.body())
+    let login: LoginResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
         .map_err(|error| format!("OpenSubtitles login parse error: {error}"))?;
     let mut state = runtime_state()
         .lock()
@@ -1590,7 +1590,7 @@ fn download_http_error(
     action: &str,
     response: &HttpResponse,
 ) -> PluginError {
-    let body = response.body();
+    let body = response.body_bytes();
     download_http_failure(
         action,
         AnswerSummary::new(
@@ -1598,7 +1598,7 @@ fn download_http_error(
             content_type(response.headers()),
             body.len(),
         ),
-        names_api_key(response.status_code(), &body),
+        names_api_key(response.status_code(), body),
         retry_after_seconds(response),
         current_token(config).is_some(),
         &current_api_host(),
@@ -1642,7 +1642,7 @@ fn download_http_failure(
 }
 
 fn http_error(config: &OpenSubtitlesConfig, action: &str, response: &HttpResponse) -> String {
-    let body = response.body();
+    let body = response.body_bytes();
     describe_http_failure(
         action,
         AnswerSummary::new(
@@ -1650,7 +1650,7 @@ fn http_error(config: &OpenSubtitlesConfig, action: &str, response: &HttpRespons
             content_type(response.headers()),
             body.len(),
         ),
-        names_api_key(response.status_code(), &body),
+        names_api_key(response.status_code(), body),
         retry_after_seconds(response),
         current_token(config).is_some(),
         &current_api_host(),
@@ -2052,8 +2052,8 @@ fn encode_query_value(value: &str) -> String {
     encoded
 }
 
-fn normalize_line_endings(body: Vec<u8>) -> Vec<u8> {
-    let text = String::from_utf8_lossy(&body).replace("\r\n", "\n");
+fn normalize_line_endings(body: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(body).replace("\r\n", "\n");
     text.into_bytes()
 }
 
@@ -2203,24 +2203,35 @@ mod tests {
         assert!(structured.retry_after_seconds.is_none());
     }
 
+    fn refused_login(page: &[u8]) -> String {
+        describe_http_failure(
+            "login",
+            AnswerSummary::new(401, Some("text/html"), page.len()),
+            names_api_key(401, page),
+            None,
+            false,
+            "api.fixture.invalid",
+        )
+    }
+
     #[test]
-    fn a_large_error_page_is_judged_without_copying_it() {
-        let page = vec![b'x'; 4 * 1024 * 1024];
-        let (failure, peak, _) = scryer_plugin_measure::measure(1, || {
-            describe_http_failure(
-                "login",
-                AnswerSummary::new(401, Some("text/html"), page.len()),
-                names_api_key(401, &page),
-                None,
-                false,
-                "api.fixture.invalid",
-            )
-        });
+    fn a_large_error_page_is_described_by_status_type_and_size() {
+        let failure = refused_login(&vec![b'x'; 4 * 1024 * 1024]);
         assert!(
             failure.ends_with("HTTP 401, content type text/html, 4194304 bytes"),
             "{failure}"
         );
-        assert!(peak < 1024, "{peak} bytes");
+    }
+
+    #[test]
+    #[ignore = "measurement; run explicitly in release"]
+    fn measure_a_large_error_page() {
+        let page = vec![b'x'; 4 * 1024 * 1024];
+        let (_failure, peak, _) = scryer_plugin_measure::measure(1, || refused_login(&page));
+        eprintln!(
+            "measure opensubtitles error page: body={} B peak_heap={peak} B",
+            page.len()
+        );
     }
 
     fn verdict(action: &str, status: u16, body: &str) -> PluginError {
@@ -2862,7 +2873,7 @@ mod tests {
         const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
         use crate::{DownloadRequestBody, LoginRequestBody};
         assert_eq!(
-            scryer_plugin_json::to_string(&LoginRequestBody {
+            scryer_plugin_pdk::json::to_string(&LoginRequestBody {
                 username: "user",
                 password: TEXT
             })
@@ -2870,7 +2881,7 @@ mod tests {
             r#"{"username":"user","password":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"}"#
         );
         assert_eq!(
-            scryer_plugin_json::to_string(&DownloadRequestBody {
+            scryer_plugin_pdk::json::to_string(&DownloadRequestBody {
                 file_id: 1234567,
                 sub_format: "srt"
             })

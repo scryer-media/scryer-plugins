@@ -104,7 +104,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationTargetResult, current_sdk_constraint,
@@ -1267,7 +1267,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let payload = build_payload(req, &settings, &mut warnings);
-    let body = match scryer_plugin_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -1312,7 +1312,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             &settings.route,
             warnings,
         ),
@@ -1363,7 +1363,7 @@ impl AppriseBody {
 
 fn parse_apprise_body(headers: &BTreeMap<String, String>, body: &[u8]) -> AppriseBody {
     let described = describe_body(content_type(headers), body.len());
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return AppriseBody {
             described,
             ..AppriseBody::default()
@@ -1578,14 +1578,14 @@ fn probe_server(settings: &Settings) -> Vec<String> {
     let Ok(response) = http::request::<Vec<u8>>(&request, None) else {
         return Vec::new();
     };
-    status_warnings(response.status_code(), &response.body(), settings)
+    status_warnings(response.status_code(), response.body_bytes(), settings)
 }
 
 /// `HealthCheckView`: `{config_lock, attach_lock, stateful_enabled,
 /// max_attachments, attach_size, status}`, `200` healthy and `417` not.
 fn status_warnings(status: u16, body: &[u8], settings: &Settings) -> Vec<String> {
     let mut warnings = Vec::new();
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return vec![format!(
             "GET {}/status did not answer with Apprise API health information (HTTP {status}): check that server_url points at apprise-api",
             settings.server
@@ -1647,7 +1647,7 @@ fn probe_tags(settings: &Settings) -> Vec<String> {
     let Ok(response) = http::request::<Vec<u8>>(&request, None) else {
         return Vec::new();
     };
-    tag_warnings(response.status_code(), &response.body(), &settings.tags)
+    tag_warnings(response.status_code(), response.body_bytes(), &settings.tags)
 }
 
 fn tag_warnings(status: u16, body: &[u8], tags: &[String]) -> Vec<String> {
@@ -1659,7 +1659,7 @@ fn tag_warnings(status: u16, body: &[u8], tags: &[String]) -> Vec<String> {
     if status != 200 {
         return Vec::new();
     }
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return Vec::new();
     };
     let Some(known) = map.get("tags").and_then(Value::as_array) else {
@@ -2793,7 +2793,7 @@ mod tests {
             req
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&build_payload(
+            scryer_plugin_pdk::json::to_string(&build_payload(
                 &req,
                 &stateful_settings(),
                 &mut Vec::new()

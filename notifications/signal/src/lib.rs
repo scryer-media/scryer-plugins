@@ -116,7 +116,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -1300,7 +1300,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
 
     for batch in &batches {
         let payload = build_payload(&message, &settings, batch);
-        let body = match scryer_plugin_json::to_vec(&payload) {
+        let body = match scryer_plugin_pdk::json::to_vec(&payload) {
             Ok(body) => body,
             Err(error) => {
                 return PluginResult::Err(plugin_error(
@@ -1533,7 +1533,7 @@ fn post(url: &str, settings: &Settings, body: Vec<u8>, strict: bool) -> Outcome 
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             settings,
         ),
         Err(error) => transport_failure(
@@ -1608,13 +1608,13 @@ fn probe_about(settings: &Settings) -> Vec<String> {
         )];
     }
 
-    about_warnings(&response.body())
+    about_warnings(response.body_bytes())
 }
 
 /// `client.About` (`src/client/client.go`): `{versions, build, mode, version,
 /// capabilities}`.
 fn about_warnings(body: &[u8]) -> Vec<String> {
-    let Ok(Value::Object(about)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(about)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return vec![
             "GET /v1/about did not answer with signal-cli-rest-api version information: check that the server URL points at a signal-cli-rest-api server".to_string(),
         ];
@@ -1700,7 +1700,7 @@ fn parse_signal_body(headers: &BTreeMap<String, String>, body: &[u8]) -> SignalB
     let plain_http_to_https = body
         .windows(PLAIN_HTTP_TO_HTTPS.len())
         .any(|window| window.eq_ignore_ascii_case(PLAIN_HTTP_TO_HTTPS.as_bytes()));
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return SignalBody {
             plain_http_to_https,
             described,
@@ -3092,8 +3092,12 @@ mod tests {
             ..settings()
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&build_payload(TEXT, &settings, &settings.recipients))
-                .unwrap(),
+            scryer_plugin_pdk::json::to_string(&build_payload(
+                TEXT,
+                &settings,
+                &settings.recipients
+            ))
+            .unwrap(),
             r#"{"message":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","number":"+15550001111","recipients":["+15550002222"],"text_mode":"normal","notify_self":true}"#
         );
     }

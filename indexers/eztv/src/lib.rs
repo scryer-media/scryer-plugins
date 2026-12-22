@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::shape::ObjectOr;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::runtime::PluginHttpRequest;
 use scryer_plugin_pdk::{
     Error,
@@ -438,7 +438,7 @@ fn parse_page(body: &[u8]) -> Result<Page, Error> {
     if body.len() > 8 * 1024 * 1024 {
         return Err(invalid(IndexerSearchInvalidResponseKind::MalformedBody));
     }
-    let root: ObjectOr<EztvPage<'_>> = scryer_plugin_json::from_slice(body)
+    let root: ObjectOr<EztvPage<'_>> = scryer_plugin_pdk::json::from_slice(body)
         .map_err(|_| invalid(IndexerSearchInvalidResponseKind::MalformedBody))?;
     let root = root.into_object().unwrap_or_default();
     let total = root
@@ -468,7 +468,7 @@ fn parse_page(body: &[u8]) -> Result<Page, Error> {
     })
 }
 
-scryer_plugin_json::loose_object! {
+scryer_plugin_pdk::json::loose_object! {
     /// One page of the `get-torrents` answer. Rows stay JSON values: every
     /// member of a row is handed to the host as provider data.
     struct EztvPage<'a> {
@@ -639,7 +639,8 @@ async fn execute(req: &PluginSearchRequest) -> Result<PluginSearchResponse, Erro
         if cursor.len() > 32768 {
             return Err(unsupported());
         }
-        let cursor: Cursor = serde_json::from_str(cursor).map_err(|_| unsupported())?;
+        let cursor: Cursor =
+            scryer_plugin_pdk::json::from_str(cursor).map_err(|_| unsupported())?;
         if cursor.version != 1 || cursor.binding != bound || !(2..=100).contains(&cursor.page) {
             return Err(unsupported());
         }
@@ -734,7 +735,7 @@ async fn execute(req: &PluginSearchRequest) -> Result<PluginSearchResponse, Erro
             ));
         }
         response.next_cursor = Some(
-            serde_json::to_string(&Cursor {
+            scryer_plugin_pdk::json::to_string(&Cursor {
                 version: 1,
                 page: page + 1,
                 binding: bound,

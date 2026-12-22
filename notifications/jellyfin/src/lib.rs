@@ -23,7 +23,7 @@ mod redact;
 
 use std::collections::HashSet;
 
-use scryer_plugin_json::{AnswerSummary, content_type};
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginNotificationCommand, PluginNotificationCommandResult};
 use scryer_plugin_pdk::{HttpRequest, codes, config, http};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -665,7 +665,7 @@ fn build_http_request(
                     })
                     .collect(),
             };
-            let body = scryer_plugin_json::to_vec(&payload).map_err(|error| {
+            let body = scryer_plugin_pdk::json::to_vec(&payload).map_err(|error| {
                 plugin_error(
                     PluginErrorCode::Permanent,
                     "the Jellyfin media update payload could not be encoded",
@@ -738,7 +738,7 @@ fn execute_http(
                     AnswerSummary::new(
                         status,
                         content_type(response.headers()),
-                        response.body().len(),
+                        response.body_len(),
                     ),
                 ))
             }

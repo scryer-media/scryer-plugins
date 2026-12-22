@@ -8,8 +8,9 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hmac::{Hmac, KeyInit, Mac};
-use scryer_plugin_json::loose::LooseOwned;
-use scryer_plugin_json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
+use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use scryer_plugin_pdk::json::loose::LooseOwned;
+use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -17,13 +18,13 @@ use scryer_plugin_sdk::{
     DownloadClientCapabilities, DownloadClientDescriptor, DownloadControlAction, DownloadInputKind,
     DownloadIsolationMode, DownloadItemState, DownloadTorrentCapabilities, PluginCompletedDownload,
     PluginDescriptor, PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
-    PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
-    PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginError,
-    PluginErrorCode, PluginResult, PluginTorrentInitialState, PluginTorrentItem,
-    PluginTorrentQueuePlacement, ProviderDescriptor, SDK_VERSION,
+    PluginDownloadClientControlRequest, PluginDownloadClientStatus, PluginDownloadItem,
+    PluginDownloadOutputKind, PluginError, PluginErrorCode, PluginResult,
+    PluginTorrentInitialState, PluginTorrentItem, PluginTorrentQueuePlacement, ProviderDescriptor,
+    SDK_VERSION,
 };
-use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use std::collections::HashMap;
 
@@ -109,22 +110,11 @@ impl From<ApiError> for PluginError {
     }
 }
 
-fn respond<T: serde::Serialize>(result: Result<T, PluginError>) -> FnResult<String> {
-    let result = match result {
+fn respond<T>(result: Result<T, PluginError>) -> PluginResult<T> {
+    match result {
         Ok(value) => PluginResult::Ok(value),
         Err(error) => PluginResult::Err(error),
-    };
-    Ok(serde_json::to_string(&result)?)
-}
-
-fn parse_request<T: DeserializeOwned>(input: &str) -> Result<T, PluginError> {
-    serde_json::from_str(input).map_err(|error| {
-        detailed_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent a request this plugin could not read.",
-            error.to_string(),
-        )
-    })
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -340,8 +330,8 @@ fn is_valid_category(value: &str) -> bool {
 // Descriptor
 // ---------------------------------------------------------------------------
 
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "freebox".to_string(),
         name: "Freebox Download".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -428,8 +418,7 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 mark_imported_non_destructive: false,
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
 fn config_fields() -> Vec<ConfigFieldDef> {
@@ -541,12 +530,9 @@ fn priority_field(key: &str, label: &str) -> ConfigFieldDef {
 // Operations
 // ---------------------------------------------------------------------------
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    respond(add(&input))
-}
-
-fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
-    let request: PluginDownloadClientAddRequest = parse_request(input)?;
+fn add(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, PluginError> {
     let config = FreeboxConfig::from_host();
     if let Some(problem) = add_settings_problem(&config) {
         return Err(typed_error(PluginErrorCode::InvalidConfig, problem));
@@ -561,15 +547,13 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
         .map(normalize_hash)
         .filter(|value| !value.is_empty());
 
-    let added = if let Some(bytes) = request.source.torrent_bytes_base64.as_deref() {
-        let decoded = STANDARD.decode(bytes).map_err(|error| {
-            detailed_error(
-                PluginErrorCode::Permanent,
-                "The torrent Scryer supplied was not valid base64.",
-                error.to_string(),
-            )
-        })?;
-        add_file(&config, &torrent_file_name(&request), &decoded, &directory)
+    let added = if let Some(torrent_base64) = request.source.torrent_bytes_base64.take() {
+        add_file(
+            &config,
+            &torrent_file_name(&request),
+            torrent_base64,
+            &directory,
+        )
     } else if let Some(source) = source_url(&request) {
         add_url(&config, &source, &directory)
     } else {
@@ -616,28 +600,12 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
     })
 }
 
-pub fn scryer_download_list_queue(_input: String) -> FnResult<String> {
-    respond(list_queue())
-}
-
 fn list_queue() -> Result<Vec<PluginDownloadItem>, PluginError> {
     let config = FreeboxConfig::from_host();
     Ok(scoped_tasks(&config)?
         .into_iter()
         .map(|task| torrent_to_item(&config, task))
         .collect())
-}
-
-/// Freebox keeps no separate failed history: `/downloads/` is the whole task
-/// list, errors included, and the bridge already merges this into the queue
-/// (`download_client_bridge.rs:160-226`). Returning the list again polled the
-/// box twice and produced a duplicate of every item for the merge to dedupe.
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    respond(Ok::<Vec<PluginDownloadItem>, PluginError>(Vec::new()))
-}
-
-pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
-    respond(list_completed())
 }
 
 fn list_completed() -> Result<Vec<PluginCompletedDownload>, PluginError> {
@@ -653,12 +621,7 @@ fn list_completed() -> Result<Vec<PluginCompletedDownload>, PluginError> {
         .collect())
 }
 
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    respond(control(&input))
-}
-
-fn control(input: &str) -> Result<(), PluginError> {
-    let request: PluginDownloadClientControlRequest = parse_request(input)?;
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginError> {
     let config = FreeboxConfig::from_host();
     match request.action {
         DownloadControlAction::Remove => {
@@ -667,7 +630,7 @@ fn control(input: &str) -> Result<(), PluginError> {
             } else {
                 format!("/downloads/{}", request.client_item_id)
             };
-            match api_unit(&config, "DELETE", &path, RequestBody::None, true) {
+            match api_unit(&config, "DELETE", &path, RequestBody::none(), true) {
                 Ok(()) => Ok(()),
                 // A task that is already gone is the outcome the caller wanted.
                 Err(error) if error.is("task_not_found") => {
@@ -698,31 +661,13 @@ fn set_status(config: &FreeboxConfig, id: &str, status: &str) -> Result<(), Plug
         config,
         "PUT",
         &format!("/downloads/{id}"),
-        RequestBody::Json(serde_json::json!({ "status": status })),
+        RequestBody::json(&TaskUpdate {
+            status: Some(status),
+            ..TaskUpdate::default()
+        })?,
         true,
     )
     .map_err(PluginError::from)
-}
-
-/// Freebox OS has no tag, label, category or view, so there is nothing to write
-/// back after an import and nothing a destructive mark could do that the core's
-/// seeding gate does not already own (`00-common.md` rule 3).
-///
-/// The descriptor says so (`mark_imported_non_destructive: false`), the
-/// function table leaves the non-destructive slot empty so the bridge answers
-/// `Ok(())` itself, and this body exists only because the legacy table requires
-/// the destructive slot to be filled. Removing a finished torrent at import
-/// time would cut its seeding short and is never the plugin's decision.
-pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
-    let _request: PluginDownloadClientMarkImportedRequest = match parse_request(&input) {
-        Ok(request) => request,
-        Err(error) => return respond(Err::<(), PluginError>(error)),
-    };
-    respond(Ok::<(), PluginError>(()))
-}
-
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
-    respond(client_status())
 }
 
 fn client_status() -> Result<PluginDownloadClientStatus, PluginError> {
@@ -771,10 +716,6 @@ fn client_status() -> Result<PluginDownloadClientStatus, PluginError> {
         sorting_mode: Some("freebox-api".to_string()),
         warnings,
     })
-}
-
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
-    respond(test_connection())
 }
 
 /// Sonarr's `Test` is `Authenticate(Settings)` with the failure routed to
@@ -860,8 +801,13 @@ fn configured_download_root(config: &FreeboxConfig) -> Result<String, ApiError> 
             .trim_end_matches('/')
             .to_string());
     }
-    let download_config: FreeboxDownloadConfiguration =
-        api_result(config, "GET", "/downloads/config/", RequestBody::None, true)?;
+    let download_config: FreeboxDownloadConfiguration = api_result(
+        config,
+        "GET",
+        "/downloads/config/",
+        RequestBody::none(),
+        true,
+    )?;
     let mut root = decode_base64(&download_config.download_directory)
         .trim_end_matches('/')
         .to_string();
@@ -880,7 +826,7 @@ fn add_url(config: &FreeboxConfig, url: &str, directory: &str) -> Result<String,
         config,
         "POST",
         "/downloads/add",
-        RequestBody::Form(&form),
+        RequestBody::form(&form),
         true,
     )?)
 }
@@ -888,7 +834,7 @@ fn add_url(config: &FreeboxConfig, url: &str, directory: &str) -> Result<String,
 fn add_file(
     config: &FreeboxConfig,
     file_name: &str,
-    file_bytes: &[u8],
+    torrent_base64: String,
     directory: &str,
 ) -> Result<String, ApiError> {
     let form = if directory.is_empty() {
@@ -896,17 +842,9 @@ fn add_file(
     } else {
         vec![("download_dir".to_string(), STANDARD.encode(directory))]
     };
-    added_task_id(api_result(
-        config,
-        "POST",
-        "/downloads/add",
-        RequestBody::Multipart {
-            fields: &form,
-            file_name,
-            bytes: file_bytes,
-        },
-        true,
-    )?)
+    let body = RequestBody::multipart(&form, file_name, &torrent_base64)?;
+    drop(torrent_base64);
+    added_task_id(api_result(config, "POST", "/downloads/add", body, true)?)
 }
 
 /// `POST /downloads/add` answers `{"result": {"id": 23}}` — an int, or a list
@@ -949,7 +887,7 @@ fn set_torrent_settings(
         config,
         "PUT",
         &format!("/downloads/{id}"),
-        RequestBody::Json(serde_json::Value::Object(body)),
+        RequestBody::json(&body)?,
         true,
     )
 }
@@ -961,22 +899,14 @@ fn set_torrent_settings(
 fn torrent_settings_body(
     config: &FreeboxConfig,
     request: &PluginDownloadClientAddRequest,
-) -> Option<serde_json::Map<String, serde_json::Value>> {
-    let mut body = serde_json::Map::new();
-    if request_paused(config, request) {
-        body.insert(
-            "status".to_string(),
-            serde_json::Value::String("stopped".to_string()),
-        );
-    }
-    if queue_first(config, request) {
-        body.insert("queue_pos".to_string(), serde_json::json!(1));
-    }
-    if let Some(ratio) = seed_ratio(request) {
+) -> Option<TaskUpdate<'static>> {
+    let body = TaskUpdate {
+        status: request_paused(config, request).then_some("stopped"),
+        queue_pos: queue_first(config, request).then_some(1),
         // 0 means unlimited seeding.
-        body.insert("stop_ratio".to_string(), serde_json::json!(ratio));
-    }
-    (!body.is_empty()).then_some(body)
+        stop_ratio: seed_ratio(request),
+    };
+    (body != TaskUpdate::default()).then_some(body)
 }
 
 fn request_paused(config: &FreeboxConfig, request: &PluginDownloadClientAddRequest) -> bool {
@@ -1046,7 +976,7 @@ fn torrent_file_name(request: &PluginDownloadClientAddRequest) -> String {
 
 fn list_tasks(config: &FreeboxConfig) -> Result<Vec<FreeboxDownloadTask>, PluginError> {
     let tasks: Vec<FreeboxDownloadTask> =
-        api_result(config, "GET", "/downloads/", RequestBody::None, true)?;
+        api_result(config, "GET", "/downloads/", RequestBody::none(), true)?;
     Ok(tasks)
 }
 
@@ -1342,22 +1272,90 @@ fn error_description(error: &str) -> String {
 // Freebox API transport
 // ---------------------------------------------------------------------------
 
-enum RequestBody<'a> {
-    None,
-    Json(serde_json::Value),
-    Form(&'a [(String, String)]),
-    Multipart {
-        fields: &'a [(String, String)],
-        file_name: &'a str,
-        bytes: &'a [u8],
-    },
+/// The body of `PUT /downloads/{id}`: only what is to change.
+#[derive(Default, PartialEq, Serialize)]
+struct TaskUpdate<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    queue_pos: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stop_ratio: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct SessionRequest<'a> {
+    app_id: &'a str,
+    password: &'a str,
+}
+
+const MULTIPART_BOUNDARY: &str = "scryer-freebox-boundary";
+
+/// A body encoded once and kept, because an expired session token makes the
+/// request go out again.
+struct RequestBody {
+    content_type: String,
+    bytes: Vec<u8>,
+}
+
+impl RequestBody {
+    fn none() -> Self {
+        Self {
+            content_type: "application/json".to_string(),
+            bytes: Vec::new(),
+        }
+    }
+
+    fn json(value: &impl Serialize) -> Result<Self, ApiError> {
+        let bytes = scryer_plugin_pdk::json::to_vec(value).map_err(|error| {
+            ApiError::new(detailed_error(
+                PluginErrorCode::Permanent,
+                "Failed to encode a Freebox API request.",
+                error.to_string(),
+            ))
+        })?;
+        Ok(Self {
+            bytes,
+            ..Self::none()
+        })
+    }
+
+    /// "for this API the request arguments must be encoded using
+    /// application/x-www-form-urlencoded (or multipart/form-data for file
+    /// upload) instead of application/json"
+    /// (dev.freebox.fr/sdk/os/download/, *Adding a new Download task*).
+    fn form(form: &[(String, String)]) -> Self {
+        Self {
+            content_type: "application/x-www-form-urlencoded".to_string(),
+            bytes: encode_form(form).into_bytes(),
+        }
+    }
+
+    fn multipart(
+        fields: &[(String, String)],
+        file_name: &str,
+        torrent_base64: &str,
+    ) -> Result<Self, ApiError> {
+        let bytes = encode_multipart(MULTIPART_BOUNDARY, fields, file_name, torrent_base64)
+            .map_err(|error| {
+                ApiError::new(detailed_error(
+                    PluginErrorCode::Permanent,
+                    "The torrent Scryer supplied was not valid base64.",
+                    error.to_string(),
+                ))
+            })?;
+        Ok(Self {
+            content_type: format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}"),
+            bytes,
+        })
+    }
 }
 
 fn api_result<T: DeserializeOwned>(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
-    body: RequestBody<'_>,
+    body: RequestBody,
     auth: bool,
 ) -> Result<T, ApiError> {
     api_envelope::<T>(config, method, path, body, auth)?.ok_or_else(|| {
@@ -1372,7 +1370,7 @@ fn api_unit(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
-    body: RequestBody<'_>,
+    body: RequestBody,
     auth: bool,
 ) -> Result<(), ApiError> {
     // `DELETE /downloads/{id}` answers `{"success": true}` with no `result` at
@@ -1391,7 +1389,7 @@ fn api_envelope<R: DeserializeOwned>(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
-    body: RequestBody<'_>,
+    body: RequestBody,
     auth: bool,
 ) -> Result<Option<R>, ApiError> {
     let mut renewed = false;
@@ -1432,7 +1430,7 @@ fn send(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
-    body: &RequestBody<'_>,
+    body: &RequestBody,
     token: Option<&str>,
 ) -> Result<RawResponse, ApiError> {
     let url = format!(
@@ -1444,53 +1442,20 @@ fn send(
     let mut request = HttpRequest::new(url)
         .with_method(method)
         .with_header("User-Agent", USER_AGENT)
-        .with_header("Accept", "application/json");
+        .with_header("Accept", "application/json")
+        .with_header("Content-Type", &body.content_type);
     if let Some(token) = token {
         request = request.with_header("X-Fbx-App-Auth", token);
     }
 
-    let payload = match body {
-        RequestBody::None => {
-            request = request.with_header("Content-Type", "application/json");
-            None
-        }
-        RequestBody::Json(value) => {
-            request = request.with_header("Content-Type", "application/json");
-            Some(scryer_plugin_json::to_vec(value).map_err(|error| {
-                ApiError::new(detailed_error(
-                    PluginErrorCode::Permanent,
-                    "Failed to encode a Freebox API request.",
-                    error.to_string(),
-                ))
-            })?)
-        }
-        // "for this API the request arguments must be encoded using
-        // application/x-www-form-urlencoded (or multipart/form-data for file
-        // upload) instead of application/json"
-        // (dev.freebox.fr/sdk/os/download/, *Adding a new Download task*).
-        RequestBody::Form(form) => {
-            request = request.with_header("Content-Type", "application/x-www-form-urlencoded");
-            Some(encode_form(form).into_bytes())
-        }
-        RequestBody::Multipart {
-            fields,
-            file_name,
-            bytes,
-        } => {
-            let boundary = "scryer-freebox-boundary";
-            request = request.with_header(
-                "Content-Type",
-                format!("multipart/form-data; boundary={boundary}"),
-            );
-            Some(encode_multipart(boundary, fields, file_name, bytes))
-        }
-    };
-
-    let response = http::request::<Vec<u8>>(&request, payload)
+    let response = http::request_with_body(&request, &body.bytes)
         .map_err(|error| ApiError::new(classify_transport_error(&error)))?;
+    let location = header_value(&response, "Location");
+    let status = response.status_code();
+    let headers = response.headers().clone();
     Ok(RawResponse {
-        location: header_value(&response, "Location"),
-        answer: Answer::new(response.status_code(), response.headers(), response.body()),
+        location,
+        answer: Answer::new(status, &headers, response.into_body()),
     })
 }
 
@@ -1504,7 +1469,9 @@ struct Envelope<R> {
 
 /// The envelope of an answer, or nothing when it has none.
 fn envelope<R: DeserializeOwned>(answer: &Answer) -> Option<Envelope<R>> {
-    match scryer_plugin_json::from_slice_last_wins::<FreeboxResponse<R>>(answer.text.as_bytes()) {
+    match scryer_plugin_pdk::json::from_slice_last_wins::<FreeboxResponse<R>>(
+        answer.text.as_bytes(),
+    ) {
         Ok(response) => Some(Envelope {
             success: response.success,
             msg: response.msg,
@@ -1514,7 +1481,7 @@ fn envelope<R: DeserializeOwned>(answer: &Answer) -> Option<Envelope<R>> {
         // Only the result may be at fault; the rest is then still an answer.
         Err(error) if error.kind() == JsonErrorKind::Data => {
             let response: FreeboxResponse<IgnoredAny> =
-                scryer_plugin_json::from_str(&answer.text).ok()?;
+                scryer_plugin_pdk::json::from_str(&answer.text).ok()?;
             Some(Envelope {
                 success: response.success,
                 msg: response.msg,
@@ -1706,13 +1673,41 @@ fn api_error_code(code: &str) -> PluginErrorCode {
 
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
+    match error.downcast_ref::<HostCallError>() {
+        // Refused again on every try, so waiting does not help.
+        Some(
+            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
+        ) => {
+            classified.code = PluginErrorCode::Permanent;
+            classified.public_message =
+                "Scryer could not send the request to the Freebox API; the file may be too large."
+                    .to_string();
+            return classified;
+        }
+        Some(
+            HostCallError::Transport(HostTransportError::Failed)
+            | HostCallError::Unavailable
+            | HostCallError::Decode(_)
+            | HostCallError::ResponseTooLarge(_)
+            | HostCallError::UnexpectedResponse(_),
+        ) => {
+            classified.public_message =
+                "Scryer could not complete the request to the Freebox API.".to_string();
+            return classified;
+        }
+        Some(HostCallError::Service(_)) | None => {}
+    }
     classified.public_message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to reach the Freebox API: certificate validation failed. The Freebox uses its own root CA."
             .to_string()
     } else if classified.code == PluginErrorCode::UpstreamUnavailable {
         "Unable to reach Freebox API. Verify 'Host', 'Port' or 'Use SSL' settings.".to_string()
     } else {
-        "The Freebox API did not answer in time.".to_string()
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        format!(
+            "The Freebox API did not answer: {}",
+            classified.public_message
+        )
     };
     classified
 }
@@ -1738,7 +1733,7 @@ fn session_token(config: &FreeboxConfig) -> Result<String, ApiError> {
 /// then `POST /login/session` with `app_id` and that password
 /// (dev.freebox.fr/sdk/os/login/).
 fn authenticate(config: &FreeboxConfig) -> Result<String, PluginError> {
-    let challenge: FreeboxLogin = api_result(config, "GET", "/login", RequestBody::None, false)?;
+    let challenge: FreeboxLogin = api_result(config, "GET", "/login", RequestBody::none(), false)?;
     if challenge.challenge.is_empty() {
         return Err(typed_error(
             PluginErrorCode::InvalidConfig,
@@ -1759,10 +1754,10 @@ fn authenticate(config: &FreeboxConfig) -> Result<String, PluginError> {
         config,
         "POST",
         "/login/session",
-        RequestBody::Json(serde_json::json!({
-            "app_id": config.app_id,
-            "password": password,
-        })),
+        RequestBody::json(&SessionRequest {
+            app_id: &config.app_id,
+            password: &password,
+        })?,
         false,
     )?;
     if session.session_token.is_empty() {
@@ -1811,11 +1806,10 @@ fn api_version(config: &FreeboxConfig) -> Result<FreeboxApiVersion, PluginError>
         .with_header("Accept", "application/json");
     let response = http::request::<Vec<u8>>(&request, None)
         .map_err(|error| classify_transport_error(&error))?;
-    let body = response.body();
     let summary = AnswerSummary::new(
         response.status_code(),
         content_type(response.headers()),
-        body.len(),
+        response.body_len(),
     );
     if summary.status >= 400 {
         return Err(detailed_error(
@@ -1831,8 +1825,9 @@ fn api_version(config: &FreeboxConfig) -> Result<FreeboxApiVersion, PluginError>
             summary.describe(),
         ));
     }
-    let answer = Answer::new(summary.status, response.headers(), body);
-    scryer_plugin_json::from_str(&answer.text).map_err(|error| {
+    let headers = response.headers().clone();
+    let answer = Answer::new(summary.status, &headers, response.into_body());
+    scryer_plugin_pdk::json::from_str(&answer.text).map_err(|error| {
         detailed_error(
             codes::ENDPOINT_NOT_FOUND,
             "The configured host did not answer /api_version like a Freebox.",
@@ -1890,12 +1885,14 @@ fn encode_form(form: &[(String, String)]) -> String {
         .join("&")
 }
 
+/// The whole upload, with the torrent decoded straight into it.
 fn encode_multipart(
     boundary: &str,
     fields: &[(String, String)],
     file_name: &str,
-    file_bytes: &[u8],
-) -> Vec<u8> {
+    torrent_base64: &str,
+) -> Result<Vec<u8>, base64::DecodeError> {
+    let end = format!("\r\n--{boundary}--\r\n");
     let mut body = Vec::new();
     for (key, value) in fields {
         body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
@@ -1912,9 +1909,10 @@ fn encode_multipart(
         .as_bytes(),
     );
     body.extend_from_slice(b"Content-Type: application/x-bittorrent\r\n\r\n");
-    body.extend_from_slice(file_bytes);
-    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    body
+    body.reserve_exact(base64::decoded_len_estimate(torrent_base64.len()) + end.len());
+    STANDARD.decode_vec(torrent_base64, &mut body)?;
+    body.extend_from_slice(end.as_bytes());
+    Ok(body)
 }
 
 fn header_value(response: &HttpResponse, name: &str) -> Option<String> {
@@ -2109,6 +2107,52 @@ mod tests {
     type TaskRow = (String, String, i64);
 
     #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = classify_transport_error(&Error::new(failure));
+            (error.code, error.public_message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to the Freebox API; the file may be too large."
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to the Freebox API.".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("The Freebox API did not answer: the request to the service {reason}")
+                )
+            );
+        }
+    }
+
+    #[test]
     fn download_listings_read_as_before() {
         let read = |status: u16, body: &str| -> Result<Option<Vec<TaskRow>>, ApiError> {
             let tasks = interpret::<Vec<FreeboxDownloadTask>>(&RawResponse {
@@ -2238,8 +2282,7 @@ mod tests {
     }
 
     fn descriptor() -> serde_json::Value {
-        serde_json::from_str(&scryer_describe(String::new()).expect("describe"))
-            .expect("descriptor json")
+        serde_json::to_value(build_descriptor()).expect("descriptor json")
     }
 
     // -----------------------------------------------------------------------
@@ -2610,7 +2653,7 @@ mod tests {
             ..test_config()
         };
         let body = torrent_settings_body(&config, &add_request()).expect("a body");
-        assert_eq!(body["status"], "stopped");
+        assert_eq!(body.status, Some("stopped"));
     }
 
     #[test]
@@ -2674,7 +2717,7 @@ mod tests {
             ..test_config()
         };
         let body = torrent_settings_body(&config, &add_request()).expect("a body");
-        assert_eq!(body["queue_pos"], serde_json::json!(1));
+        assert_eq!(body.queue_pos, Some(1));
     }
 
     #[test]
@@ -2686,7 +2729,7 @@ mod tests {
         assert_eq!(seed_ratio(&zero), Some(0));
         assert_eq!(seed_ratio(&add_request()), None);
         let body = torrent_settings_body(&test_config(), &request).expect("a body");
-        assert_eq!(body["stop_ratio"], serde_json::json!(150));
+        assert_eq!(body.stop_ratio, Some(150));
     }
 
     #[test]
@@ -2944,12 +2987,12 @@ mod tests {
     #[test]
     fn a_session_without_the_downloader_permission_is_refused() {
         let granted: HashMap<String, LooseOwned> =
-            scryer_plugin_json::from_str(r#"{"downloader":true,"settings":true}"#)
+            scryer_plugin_pdk::json::from_str(r#"{"downloader":true,"settings":true}"#)
                 .expect("permissions");
         assert_eq!(permission_problem(Some(&granted)), None);
 
         let denied: HashMap<String, LooseOwned> =
-            scryer_plugin_json::from_str(r#"{"settings":true}"#).expect("permissions");
+            scryer_plugin_pdk::json::from_str(r#"{"settings":true}"#).expect("permissions");
         assert!(permission_problem(Some(&denied)).is_some());
 
         // Firmware that does not report permissions at all is not refused.
@@ -3012,9 +3055,8 @@ mod tests {
 
     #[test]
     fn mark_imported_is_an_acknowledged_no_op() {
-        let request = r#"{"client_item_id":"42"}"#;
-        let raw = scryer_download_mark_imported(request.to_string()).expect("mark imported");
-        let result: PluginResult<()> = serde_json::from_str(&raw).expect("a plugin result");
+        let request = serde_json::from_str(r#"{"client_item_id":"42"}"#).expect("a request");
+        let result = (functions().mark_imported)(request);
         assert!(matches!(result, PluginResult::Ok(())));
     }
 
@@ -3042,10 +3084,7 @@ mod tests {
 
     #[test]
     fn failed_history_is_empty_because_freebox_keeps_none() {
-        let raw = scryer_download_list_history(String::new()).expect("list history");
-        let result: PluginResult<Vec<PluginDownloadItem>> =
-            serde_json::from_str(&raw).expect("a plugin result");
-        match result {
+        match (functions().list_history)() {
             PluginResult::Ok(items) => assert!(items.is_empty()),
             PluginResult::Err(error) => panic!("unexpected error: {error:?}"),
         }
@@ -3053,12 +3092,12 @@ mod tests {
 
     #[test]
     fn a_force_start_is_refused_as_unsupported() {
-        let raw = scryer_download_control(
-            r#"{"client_item_id":"42","action":"force_start","remove_data":false}"#.to_string(),
-        )
-        .expect("control");
-        let result: PluginResult<()> = serde_json::from_str(&raw).expect("a plugin result");
-        match result {
+        match respond(control(PluginDownloadClientControlRequest {
+            action: DownloadControlAction::ForceStart,
+            client_item_id: "42".to_string(),
+            remove_data: false,
+            is_history: false,
+        })) {
             PluginResult::Err(error) => assert_eq!(error.code, PluginErrorCode::Unsupported),
             PluginResult::Ok(()) => panic!("force start must not be accepted"),
         }
@@ -3085,12 +3124,23 @@ mod tests {
     #[test]
     fn the_upload_body_carries_the_fields_before_the_file() {
         let fields = [("download_dir".to_string(), "L3NvbWUvcGF0aA==".to_string())];
-        let body = encode_multipart("b", &fields, "release.torrent", b"d8:announce");
-        let text = String::from_utf8_lossy(&body);
-        assert!(text.contains("name=\"download_dir\"\r\n\r\nL3NvbWUvcGF0aA==\r\n"));
-        assert!(text.contains("name=\"download_file\"; filename=\"release.torrent\""));
-        assert!(text.contains("Content-Type: application/x-bittorrent"));
-        assert!(text.ends_with("\r\n--b--\r\n"));
+        let body = encode_multipart("b", &fields, "release.torrent", "ZDg6YW5ub3VuY2U=")
+            .expect("a valid torrent");
+        assert_eq!(
+            String::from_utf8_lossy(&body),
+            concat!(
+                "--b\r\n",
+                "Content-Disposition: form-data; name=\"download_dir\"\r\n\r\n",
+                "L3NvbWUvcGF0aA==\r\n",
+                "--b\r\n",
+                "Content-Disposition: form-data; name=\"download_file\"; ",
+                "filename=\"release.torrent\"\r\n",
+                "Content-Type: application/x-bittorrent\r\n\r\n",
+                "d8:announce\r\n",
+                "--b--\r\n",
+            )
+        );
+        assert!(encode_multipart("b", &fields, "release.torrent", "not base64").is_err());
     }
 
     #[test]
@@ -3112,8 +3162,16 @@ mod tests {
         };
         let request = request_with("{}", "{}", Some(r#"{"seed_goal_ratio":1.5}"#));
         assert_eq!(
-            scryer_plugin_json::to_string(&torrent_settings_body(&config, &request)).unwrap(),
+            scryer_plugin_pdk::json::to_string(&torrent_settings_body(&config, &request)).unwrap(),
             r#"{"status":"stopped","queue_pos":1,"stop_ratio":150}"#
+        );
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&SessionRequest {
+                app_id: "synthetic.app",
+                password: "0a1b",
+            })
+            .unwrap(),
+            r#"{"app_id":"synthetic.app","password":"0a1b"}"#
         );
     }
 }
@@ -3127,10 +3185,9 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
@@ -3146,24 +3203,29 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| respond(add(request)),
+        list_queue: || respond(list_queue()),
+        // Freebox keeps no separate failed history: `/downloads/` is the whole
+        // task list, errors included, and the bridge already merges this into
+        // the queue. Returning the list again polled the box twice and
+        // produced a duplicate of every item for the merge to dedupe.
+        list_history: || PluginResult::Ok(Vec::new()),
+        list_completed: || respond(list_completed()),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
+        scoped: None,
+        control: |request| respond(control(request)),
+        // Freebox OS has no tag, label, category or view, so there is nothing
+        // to write back after an import. The descriptor says so
+        // (`mark_imported_non_destructive: false`). Removing a finished
+        // torrent at import time would cut its seeding short and is never the
+        // plugin's decision.
+        mark_imported: |_| PluginResult::Ok(()),
         mark_imported_non_destructive: None,
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        status: || respond(client_status()),
+        test_connection: || respond(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(

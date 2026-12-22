@@ -14,9 +14,10 @@
 //! and status keys that a 1.3 daemon simply omits (`completed_time`, `private`) being
 //! optional here rather than required.
 
-use scryer_plugin_json::loose::{Loose, LooseOwned};
-use scryer_plugin_json::shape::{ArrayOr, ObjectOr};
-use scryer_plugin_json::{Answer, JsonError, JsonErrorKind, content_type, describe_answer};
+use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use scryer_plugin_pdk::json::loose::{Loose, LooseOwned};
+use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
+use scryer_plugin_pdk::json::{Answer, JsonError, JsonErrorKind, content_type, describe_answer};
 use std::collections::HashMap;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -29,13 +30,12 @@ use scryer_plugin_sdk::{
     PluginDescriptor, PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
     PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
     PluginDownloadClientStatus, PluginDownloadFeedbackScope, PluginDownloadIsolation,
-    PluginDownloadItem, PluginDownloadOutputKind, PluginDownloadScopedListRequest,
-    PluginDownloadScopedListResponse, PluginDownloadScopedRecentCompletedRequest, PluginErrorCode,
-    PluginResult, PluginTorrentInitialState, PluginTorrentItem, PluginTorrentQueuePlacement,
-    ProviderDescriptor, SDK_VERSION,
+    PluginDownloadItem, PluginDownloadOutputKind, PluginDownloadScopedListResponse,
+    PluginErrorCode, PluginResult, PluginTorrentInitialState, PluginTorrentItem,
+    PluginTorrentQueuePlacement, ProviderDescriptor, SDK_VERSION,
 };
-use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Serialize};
 
 const COOKIE_VAR_KEY: &str = "deluge.cookie";
 /// Labels this instance has already proven exist, so the add path pays for
@@ -165,11 +165,11 @@ impl DelugeFailure {
     }
 }
 
-fn respond<T: serde::Serialize>(result: DelugeResult<T>) -> FnResult<String> {
-    Ok(serde_json::to_string(&match result {
+fn respond<T>(result: DelugeResult<T>) -> PluginResult<T> {
+    match result {
         Ok(value) => PluginResult::Ok(value),
         Err(failure) => failure.into_result(),
-    })?)
+    }
 }
 
 fn warn(message: impl AsRef<str>) {
@@ -290,8 +290,8 @@ struct DelugeTorrent {
     time_added: Option<f64>,
 }
 
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "deluge".to_string(),
         name: "Deluge".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -386,20 +386,14 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 mark_imported_non_destructive: true,
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
-}
-
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientAddRequest = serde_json::from_str(&input)?;
-    respond(add_torrent(&DelugeConfig::from_config(), &request))
+    }
 }
 
 fn add_torrent(
     config: &DelugeConfig,
-    request: &PluginDownloadClientAddRequest,
+    mut request: PluginDownloadClientAddRequest,
 ) -> DelugeResult<PluginDownloadClientAddResponse> {
-    let label = add_label(config, request);
+    let label = add_label(config, &request);
     // The label has to exist before the torrent references it: `label.set_torrent`
     // against an unknown label raises, and a torrent that never gets labelled names no
     // category, so neither a scoped listing nor the host's admission claims it.
@@ -407,28 +401,28 @@ fn add_torrent(
         ensure_label(config, label)?;
     }
 
-    let options = add_options(config, request);
+    let options = add_options(config, &request);
     // Sonarr's non-`PreferTorrentFile` order (TorrentClientBase.cs:107-127): magnet,
     // then the `.torrent`. The core hands us bytes it fetched with indexer auth; the
     // plain GET below is only a last resort for a public, cookieless URL.
-    let added: LooseOwned = if let Some(source) = magnet_source(request) {
+    let added: LooseOwned = if let Some(source) = magnet_source(&request) {
         call(
             config,
             "core.add_torrent_magnet",
             serde_json::json!([source, options]),
         )?
-    } else if let Some(bytes_base64) = request.source.torrent_bytes_base64.as_deref() {
+    } else if let Some(bytes_base64) = request.source.torrent_bytes_base64.take() {
         call(
             config,
             "core.add_torrent_file",
-            serde_json::json!([torrent_file_name(request), bytes_base64, options]),
+            (torrent_file_name(&request), bytes_base64, options),
         )?
-    } else if let Some(source) = torrent_file_url(request) {
-        let bytes = get_external_bytes(&source)?;
+    } else if let Some(source) = torrent_file_url(&request) {
+        let bytes_base64 = STANDARD.encode(get_external_bytes(&source)?);
         call(
             config,
             "core.add_torrent_file",
-            serde_json::json!([torrent_file_name(request), STANDARD.encode(bytes), options]),
+            (torrent_file_name(&request), bytes_base64, options),
         )?
     } else {
         return Err(DelugeFailure::new(
@@ -449,11 +443,11 @@ fn add_torrent(
             .with_detail("the result of the add is not a hash")
         })?;
 
-    apply_seed_limits(config, &hash, request)?;
+    apply_seed_limits(config, &hash, &request)?;
     if let Some(label) = label.as_deref() {
         set_label(config, &hash, label)?;
     }
-    if should_move_to_top(config, request) {
+    if should_move_to_top(config, &request) {
         // Queue placement is a preference, not a precondition for the grab.
         if let Err(failure) = call::<IgnoredAny>(
             config,
@@ -471,14 +465,6 @@ fn add_torrent(
         client_item_id: hash.clone(),
         info_hash: Some(hash),
     })
-}
-
-pub fn scryer_download_list_queue(input: String) -> FnResult<String> {
-    let config = DelugeConfig::from_config();
-    match scoped_feedback_scope(&input) {
-        Some(scope) => respond(list_queue_items(&config, Some(&scope)).map(scoped_response)),
-        None => respond(list_queue_items(&config, None)),
-    }
 }
 
 fn scoped_response<T>(items: Vec<T>) -> PluginDownloadScopedListResponse<T> {
@@ -511,20 +497,16 @@ fn list_queue_items(
 /// it as [`DownloadItemState::Warning`]. Returning nothing here keeps the PDK bridge's
 /// queue+history merge (`download_client_bridge.rs:166-203`) to a single RPC per poll
 /// instead of two identical ones.
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    Ok(serde_json::to_string(&PluginResult::Ok(Vec::<
-        PluginDownloadItem,
-    >::new()))?)
+fn list_history() -> PluginResult<Vec<PluginDownloadItem>> {
+    PluginResult::Ok(Vec::new())
 }
 
-pub fn scryer_download_list_completed(input: String) -> FnResult<String> {
-    let config = DelugeConfig::from_config();
-    match scoped_feedback_scope(&input) {
-        Some(scope) => {
-            respond(list_completed_downloads(&config, Some(&scope)).map(scoped_response))
-        }
-        None => respond(list_completed_downloads(&config, None)),
-    }
+fn scoped_completed(
+    scope: &PluginDownloadFeedbackScope,
+) -> ScopedListResult<PluginCompletedDownload> {
+    respond(
+        list_completed_downloads(&DelugeConfig::from_config(), Some(scope)).map(scoped_response),
+    )
 }
 
 fn list_completed_downloads(
@@ -538,11 +520,6 @@ fn list_completed_downloads(
         .filter(|torrent| map_state(torrent) == DownloadItemState::Completed)
         .map(|torrent| torrent_to_completed(config, torrent))
         .collect())
-}
-
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientControlRequest = serde_json::from_str(&input)?;
-    respond(control(&DelugeConfig::from_config(), &request))
 }
 
 fn control(
@@ -574,19 +551,10 @@ fn control(
     }
 }
 
-/// The destructive export has no core caller
-/// (`result_state.rs::schedule_non_destructive_import_mark` is the only path), and it
-/// runs the same body so a host that still reaches for it cannot get a hit and run.
-pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
-    mark_imported_non_destructive(input)
-}
-
-pub fn scryer_download_mark_imported_non_destructive(input: String) -> FnResult<String> {
-    mark_imported_non_destructive(input)
-}
-
-fn mark_imported_non_destructive(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientMarkImportedRequest = serde_json::from_str(&input)?;
+/// Serves both marks. The destructive one has no core caller
+/// (`result_state.rs::schedule_non_destructive_import_mark` is the only path), and a
+/// host that still reaches for it cannot get a hit and run.
+fn mark_imported(request: PluginDownloadClientMarkImportedRequest) -> PluginResult<()> {
     respond(apply_post_import_label(
         &DelugeConfig::from_config(),
         &request,
@@ -630,10 +598,6 @@ fn apply_post_import_label(
     Ok(())
 }
 
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
-    respond(client_status(&DelugeConfig::from_config()))
-}
-
 fn client_status(config: &DelugeConfig) -> DelugeResult<PluginDownloadClientStatus> {
     // One `system.listMethods` serves both the version probe and the label-plugin gate
     // on the output-root chain.
@@ -649,13 +613,6 @@ fn client_status(config: &DelugeConfig) -> DelugeResult<PluginDownloadClientStat
         sorting_mode: Some("deluge-jsonrpc".to_string()),
         warnings: status_warnings(),
     })
-}
-
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
-    let config = DelugeConfig::from_config();
-    let _ = var::remove(COOKIE_VAR_KEY);
-    let _ = var::remove(KNOWN_LABELS_VAR_KEY);
-    respond(test_connection(&config))
 }
 
 /// Sonarr's `Test(failures)` (Deluge.cs:264-274): connection, then category, then a
@@ -984,8 +941,7 @@ fn authenticate(config: &DelugeConfig, force: bool) -> DelugeResult<String> {
     }
     let response = raw_call(
         config,
-        "auth.login",
-        serde_json::json!([config.password]),
+        &RpcBody::new("auth.login", [&config.password])?,
         None,
     )?;
     let parsed = parse_rpc::<LooseOwned>(&response.answer)?;
@@ -1069,7 +1025,7 @@ fn reconnect_daemon(config: &DelugeConfig) -> DelugeResult<()> {
 fn call<T: DeserializeOwned>(
     config: &DelugeConfig,
     method: &str,
-    params: serde_json::Value,
+    params: impl Serialize,
 ) -> DelugeResult<T> {
     call_result(config, method, params)?.map_err(unreadable_result)
 }
@@ -1078,11 +1034,12 @@ fn call<T: DeserializeOwned>(
 fn call_result<T: DeserializeOwned>(
     config: &DelugeConfig,
     method: &str,
-    params: serde_json::Value,
+    params: impl Serialize,
 ) -> DelugeResult<Result<T, JsonError>> {
     let cookie = authenticate(config, false)?;
-    let response = raw_call(config, method, params.clone(), Some(cookie))?;
-    finish_call(config, method, params, &response.answer)
+    let body = RpcBody::new(method, params)?;
+    let response = raw_call(config, &body, Some(cookie))?;
+    finish_call(config, method, body, &response.answer)
 }
 
 /// The rest of [`call_result`] once the first answer is in: an error member
@@ -1090,7 +1047,7 @@ fn call_result<T: DeserializeOwned>(
 fn finish_call<T: DeserializeOwned>(
     config: &DelugeConfig,
     method: &str,
-    params: serde_json::Value,
+    mut body: RpcBody,
     answer: &Answer,
 ) -> DelugeResult<Result<T, JsonError>> {
     let parsed = parse_rpc(answer)?;
@@ -1103,7 +1060,8 @@ fn finish_call<T: DeserializeOwned>(
         return Err(rpc_failure(method, error.code, &error.message));
     }
     let cookie = authenticate(config, true)?;
-    let response = raw_call(config, method, params, Some(cookie))?;
+    body.renumber();
+    let response = raw_call(config, &body, Some(cookie))?;
     let parsed = parse_rpc(&response.answer)?;
     match parsed.error {
         None => Ok(parsed.result),
@@ -1119,10 +1077,11 @@ fn finish_call<T: DeserializeOwned>(
 fn call_with_cookie<T: DeserializeOwned>(
     config: &DelugeConfig,
     method: &str,
-    params: serde_json::Value,
+    params: impl Serialize,
     cookie: &str,
 ) -> DelugeResult<T> {
-    let response = raw_call(config, method, params, Some(cookie.to_string()))?;
+    let body = RpcBody::new(method, params)?;
+    let response = raw_call(config, &body, Some(cookie.to_string()))?;
     let parsed = parse_rpc(&response.answer)?;
     match parsed.error {
         None => parsed.result.map_err(unreadable_result),
@@ -1173,24 +1132,65 @@ struct RawResponse {
     cookie: Option<String>,
 }
 
-fn rpc_body(method: &str, params: serde_json::Value, id: u64) -> serde_json::Value {
-    serde_json::json!({
-        "jsonrpc": "2.0",
-        "method": method,
-        "params": params,
-        "id": id,
-    })
+/// One encoded JSON-RPC request. It is kept until the call is settled because
+/// an expired session sends it a second time.
+struct RpcBody {
+    bytes: Vec<u8>,
+    /// Where the request id starts; only `}` follows it.
+    id_at: usize,
+}
+
+impl RpcBody {
+    /// The parameters are released once they are encoded.
+    fn new(method: &str, params: impl Serialize) -> DelugeResult<Self> {
+        Self::with_id(method, params, next_request_id())
+    }
+
+    fn with_id(method: &str, params: impl Serialize, id: u64) -> DelugeResult<Self> {
+        #[derive(Serialize)]
+        struct Request<'a, P> {
+            jsonrpc: &'a str,
+            method: &'a str,
+            params: P,
+            id: u64,
+        }
+
+        let bytes = scryer_plugin_pdk::json::to_vec(&Request {
+            jsonrpc: "2.0",
+            method,
+            params,
+            id,
+        })
+        .map_err(|error| {
+            DelugeFailure::new(
+                PluginErrorCode::Permanent,
+                "Deluge request could not be encoded",
+            )
+            .with_detail(error.to_string())
+        })?;
+        let tail = id.to_string().len() + 1;
+        Ok(Self {
+            id_at: bytes.len().saturating_sub(tail),
+            bytes,
+        })
+    }
+
+    /// Gives the request the next id, in place.
+    fn renumber(&mut self) {
+        self.set_id(next_request_id());
+    }
+
+    fn set_id(&mut self, id: u64) {
+        self.bytes.truncate(self.id_at);
+        self.bytes.extend_from_slice(format!("{id}}}").as_bytes());
+    }
 }
 
 fn raw_call(
     config: &DelugeConfig,
-    method: &str,
-    params: serde_json::Value,
+    body: &RpcBody,
     cookie: Option<String>,
 ) -> DelugeResult<RawResponse> {
-    // Deluge only echoes the id back, but every other client in the fleet — and
-    // Sonarr's `JsonRpcRequestBuilder` — uses an incrementing integer.
-    let body = rpc_body(method, params, next_request_id());
     let mut request = HttpRequest::new(&config.json_url)
         .with_method("POST")
         .with_header("Content-Type", "application/json")
@@ -1198,27 +1198,20 @@ fn raw_call(
     if let Some(cookie) = cookie {
         request = request.with_header("Cookie", cookie);
     }
-    let payload = scryer_plugin_json::to_vec(&body).map_err(|error| {
-        DelugeFailure::new(
-            PluginErrorCode::Permanent,
-            "Deluge request could not be encoded",
-        )
-        .with_detail(error.to_string())
-    })?;
-    let response = http::request::<Vec<u8>>(&request, Some(payload))
+    let response = http::request_with_body(&request, &body.bytes)
         .map_err(|error| transport_failure(&error))?;
-    let answer = Answer::new(response.status_code(), response.headers(), response.body());
+    let cookie = extract_cookie(&response);
+    let retry_after = retry_after(&response);
+    let headers = response.headers().clone();
+    let answer = Answer::new(response.status_code(), &headers, response.into_body());
 
     // Deluge answers 200 with `error` set for almost everything, so the body is read
     // before the status is judged; only a body that is not a JSON-RPC envelope falls
     // through to status classification.
     if answer.status < 400 || parse_rpc::<IgnoredAny>(&answer).is_ok() {
-        return Ok(RawResponse {
-            answer,
-            cookie: extract_cookie(&response),
-        });
+        return Ok(RawResponse { answer, cookie });
     }
-    Err(http_status_failure(retry_after(&response), &answer))
+    Err(http_status_failure(retry_after, &answer))
 }
 
 fn retry_after(response: &HttpResponse) -> Option<i64> {
@@ -1279,6 +1272,32 @@ fn transport_failure(error: &Error) -> DelugeFailure {
         .debug_message
         .clone()
         .unwrap_or_else(|| format!("{error:#}"));
+    match error.downcast_ref::<HostCallError>() {
+        // Refused again on every try, so waiting does not help.
+        Some(
+            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
+        ) => {
+            return DelugeFailure::new(
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Deluge; the file may be too large",
+            )
+            .with_detail(detail);
+        }
+        Some(
+            HostCallError::Transport(HostTransportError::Failed)
+            | HostCallError::Unavailable
+            | HostCallError::Decode(_)
+            | HostCallError::ResponseTooLarge(_)
+            | HostCallError::UnexpectedResponse(_),
+        ) => {
+            return DelugeFailure::new(
+                PluginErrorCode::Temporary,
+                "Scryer could not complete the request to Deluge",
+            )
+            .with_detail(detail);
+        }
+        Some(HostCallError::Service(_)) | None => {}
+    }
     if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         return DelugeFailure::for_field(
             codes::TLS_ERROR,
@@ -1288,8 +1307,12 @@ fn transport_failure(error: &Error) -> DelugeFailure {
         .with_detail(detail);
     }
     if classified.code == PluginErrorCode::Temporary {
-        return DelugeFailure::new(PluginErrorCode::Temporary, "Deluge did not answer in time")
-            .with_detail(detail);
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        return DelugeFailure::new(
+            PluginErrorCode::Temporary,
+            format!("Deluge did not answer: {}", classified.public_message),
+        )
+        .with_detail(detail);
     }
     DelugeFailure::for_field(
         PluginErrorCode::UpstreamUnavailable,
@@ -1300,20 +1323,21 @@ fn transport_failure(error: &Error) -> DelugeFailure {
 }
 
 fn parse_rpc<T: DeserializeOwned>(answer: &Answer) -> DelugeResult<RpcResponse<T>> {
-    let error =
-        match scryer_plugin_json::from_slice_last_wins::<RpcEnvelope<T>>(answer.text.as_bytes()) {
-            Ok(RpcEnvelope { result, error }) => {
-                return Ok(RpcResponse {
-                    // An absent result is a `null` one.
-                    result: result.map_or_else(|| scryer_plugin_json::from_str("null"), Ok),
-                    error,
-                });
-            }
-            Err(error) => error,
-        };
+    let error = match scryer_plugin_pdk::json::from_slice_last_wins::<RpcEnvelope<T>>(
+        answer.text.as_bytes(),
+    ) {
+        Ok(RpcEnvelope { result, error }) => {
+            return Ok(RpcResponse {
+                // An absent result is a `null` one.
+                result: result.map_or_else(|| scryer_plugin_pdk::json::from_str("null"), Ok),
+                error,
+            });
+        }
+        Err(error) => error,
+    };
     // Only the result may be at fault; the envelope is then still an answer.
     let error = if error.kind() == JsonErrorKind::Data {
-        match scryer_plugin_json::from_str::<RpcEnvelope<IgnoredAny>>(&answer.text) {
+        match scryer_plugin_pdk::json::from_str::<RpcEnvelope<IgnoredAny>>(&answer.text) {
             Ok(envelope) => {
                 return Ok(RpcResponse {
                     result: Err(error),
@@ -1353,20 +1377,6 @@ fn extract_cookie(response: &HttpResponse) -> Option<String> {
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToString::to_string)
-}
-
-/// The host-supplied feedback scope, present only on the scoped listing commands.
-fn scoped_feedback_scope(input: &str) -> Option<PluginDownloadFeedbackScope> {
-    let value = serde_json::from_str::<serde_json::Value>(input).ok()?;
-    value.get("scope")?;
-    if let Ok(request) =
-        serde_json::from_value::<PluginDownloadScopedRecentCompletedRequest>(value.clone())
-    {
-        return Some(request.scope);
-    }
-    serde_json::from_value::<PluginDownloadScopedListRequest>(value)
-        .ok()
-        .map(|request| request.scope)
 }
 
 /// Without a scope the listing is unfiltered: the host reads a client unscoped exactly
@@ -1885,7 +1895,6 @@ fn get_external_bytes(url: &str) -> DelugeResult<Vec<u8>> {
         .with_detail(error.to_string())
     })?;
     let status = response.status_code();
-    let body = response.body();
     if status == 429 {
         return Err(DelugeFailure::new(
             PluginErrorCode::RateLimited,
@@ -1901,16 +1910,16 @@ fn get_external_bytes(url: &str) -> DelugeResult<Vec<u8>> {
         .with_detail(describe_answer(
             status,
             content_type(response.headers()),
-            body.len(),
+            response.body_len(),
         )));
     }
-    if body.is_empty() {
+    if response.body_len() == 0 {
         return Err(DelugeFailure::new(
             PluginErrorCode::Temporary,
             "The .torrent URL returned an empty response body",
         ));
     }
-    Ok(body)
+    Ok(response.into_body())
 }
 
 fn normalize_hash(value: &str) -> String {
@@ -1958,6 +1967,8 @@ fn user_agent() -> String {
 /// Deluge's `json_api` only echoes the id back, but an incrementing integer is what
 /// every other JSON-RPC client in the fleet — and Sonarr's `JsonRpcRequestBuilder` —
 /// sends, and it makes a captured exchange readable.
+/// Deluge only echoes the id back, but every other client in the fleet — and
+/// Sonarr's `JsonRpcRequestBuilder` — uses an incrementing integer.
 fn next_request_id() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -2116,6 +2127,52 @@ mod tests {
     }
 
     #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = transport_failure(&Error::new(failure));
+            (error.code, error.message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Deluge; the file may be too large"
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to Deluge".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("Deluge did not answer: the request to the service {reason}")
+                )
+            );
+        }
+    }
+
+    #[test]
     fn failures_describe_a_body_without_repeating_it() {
         let page = "[\"synthetic-secret";
         let refused = http_status_failure(None, &answer(500, page));
@@ -2157,7 +2214,7 @@ mod tests {
             let update: UpdateUiResult = finish_call(
                 &test_config(),
                 "web.update_ui",
-                serde_json::json!([]),
+                RpcBody::new("web.update_ui", [(); 0])?,
                 &answer(200, body),
             )?
             .map_err(unreadable_listing)?;
@@ -2864,8 +2921,7 @@ mod tests {
                 .any(|field| field.key == "post_import_category")
         );
         // The descriptor tells the host the same thing.
-        let descriptor: serde_json::Value =
-            serde_json::from_str(&scryer_describe(String::new()).unwrap()).unwrap();
+        let descriptor = serde_json::to_value(build_descriptor()).unwrap();
         assert_eq!(
             descriptor["provider"]["capabilities"]["mark_imported_non_destructive"],
             serde_json::json!(true)
@@ -2878,8 +2934,7 @@ mod tests {
 
     #[test]
     fn magnet_is_preferred_over_core_supplied_bytes() {
-        let descriptor: serde_json::Value =
-            serde_json::from_str(&scryer_describe(String::new()).unwrap()).unwrap();
+        let descriptor = serde_json::to_value(build_descriptor()).unwrap();
         let preferred = descriptor["provider"]["capabilities"]["torrent"]["preferred_sources"]
             .as_array()
             .unwrap()
@@ -3161,12 +3216,32 @@ mod tests {
 
     #[test]
     fn list_history_is_empty_because_deluge_has_no_failed_history() {
-        let raw = scryer_download_list_history(String::new()).unwrap();
-        let parsed: PluginResult<Vec<PluginDownloadItem>> = serde_json::from_str(&raw).unwrap();
-        match parsed {
+        match list_history() {
             PluginResult::Ok(items) => assert!(items.is_empty()),
             PluginResult::Err(error) => panic!("unexpected error: {}", error.public_message),
         }
+    }
+
+    /// A request sent again after a new login is the same bytes under its new id.
+    #[test]
+    fn a_repeated_request_changes_only_its_id() {
+        let mut body = RpcBody::with_id(
+            "core.add_torrent_file",
+            ("synthetic.torrent", "ZDQ6aW5mb2Rl", 7),
+            9,
+        )
+        .unwrap();
+        assert_eq!(
+            body.bytes,
+            br#"{"jsonrpc":"2.0","method":"core.add_torrent_file","params":["synthetic.torrent","ZDQ6aW5mb2Rl",7],"id":9}"#
+        );
+        body.set_id(10);
+        assert_eq!(
+            body.bytes,
+            br#"{"jsonrpc":"2.0","method":"core.add_torrent_file","params":["synthetic.torrent","ZDQ6aW5mb2Rl",7],"id":10}"#
+        );
+        body.set_id(3);
+        assert!(body.bytes.ends_with(br#",7],"id":3}"#));
     }
 
     #[test]
@@ -3248,6 +3323,9 @@ mod tests {
     /// The bytes sent keep their member order, escapes and number forms.
     #[test]
     fn request_bodies_are_written_byte_for_byte() {
+        let written = |method: &str, params: serde_json::Value, id: u64| {
+            String::from_utf8(RpcBody::with_id(method, params, id).unwrap().bytes).unwrap()
+        };
         const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
         let config = DelugeConfig {
             completed_directory: "/done".to_string(),
@@ -3255,26 +3333,23 @@ mod tests {
         };
         let options = add_options(&config, &add_request("magnet:?xt=urn:btih:abc"));
         assert_eq!(
-            scryer_plugin_json::to_string(&rpc_body("auth.login", serde_json::json!([TEXT]), 1))
-                .unwrap(),
+            written("auth.login", serde_json::json!([TEXT]), 1),
             r#"{"jsonrpc":"2.0","method":"auth.login","params":["Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"],"id":1}"#
         );
         assert_eq!(
-            scryer_plugin_json::to_string(&rpc_body(
+            written(
                 "core.add_torrent_magnet",
                 serde_json::json!([TEXT, options]),
                 2
-            ))
-            .unwrap(),
+            ),
             r#"{"jsonrpc":"2.0","method":"core.add_torrent_magnet","params":["Café \"Quote\" \\ a/b <i>&\t\u0001\n😀",{"add_paused":false,"remove_at_ratio":false,"move_completed_path":"/done","move_completed":true}],"id":2}"#
         );
         assert_eq!(
-            scryer_plugin_json::to_string(&rpc_body(
+            written(
                 "core.set_torrent_options",
                 serde_json::json!([["abc"], { "stop_ratio": 1.0, "stop_at_ratio": 1 }]),
                 3
-            ))
-            .unwrap(),
+            ),
             r#"{"jsonrpc":"2.0","method":"core.set_torrent_options","params":[["abc"],{"stop_ratio":1.0,"stop_at_ratio":1}],"id":3}"#
         );
     }
@@ -3289,10 +3364,9 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
@@ -3308,24 +3382,34 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| respond(add_torrent(&DelugeConfig::from_config(), request)),
+        list_queue: || respond(list_queue_items(&DelugeConfig::from_config(), None)),
+        list_history,
+        list_completed: || respond(list_completed_downloads(&DelugeConfig::from_config(), None)),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
-        mark_imported_non_destructive: Some(scryer_download_mark_imported_non_destructive),
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        scoped: Some(ScopedDownloadListings {
+            list_queue: |request| {
+                respond(
+                    list_queue_items(&DelugeConfig::from_config(), Some(&request.scope))
+                        .map(scoped_response),
+                )
+            },
+            list_completed: |request| scoped_completed(&request.scope),
+            list_recent_completed: |request| scoped_completed(&request.scope),
+        }),
+        control: |request| respond(control(&DelugeConfig::from_config(), &request)),
+        mark_imported,
+        mark_imported_non_destructive: Some(mark_imported),
+        status: || respond(client_status(&DelugeConfig::from_config())),
+        test_connection: || {
+            let config = DelugeConfig::from_config();
+            let _ = var::remove(COOKIE_VAR_KEY);
+            let _ = var::remove(KNOWN_LABELS_VAR_KEY);
+            respond(test_connection(&config))
+        },
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(

@@ -28,13 +28,13 @@
 //!   files directly with `ApiUser`/`ApiKey` headers as Prowlarr's
 //!   `PassThePopcorn.GetDownloadRequest` does.
 
-use scryer_plugin_json::{JsonError, content_type, describe_answer};
+use scryer_plugin_pdk::json::{JsonError, content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::loose_object;
-use scryer_plugin_json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::loose_object;
+use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::command::{PluginActionRequest, PluginActionResponse};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -1522,7 +1522,7 @@ fn parse_response_rows(
     config: &PassThePopcornConfig,
     body: &str,
 ) -> Result<(Vec<SearchResult>, usize), Error> {
-    let root: ObjectOr<PtpRoot<'_>> = scryer_plugin_json::from_str(body).map_err(|err| {
+    let root: ObjectOr<PtpRoot<'_>> = scryer_plugin_pdk::json::from_str(body).map_err(|err| {
         invalid_response_error(
             IndexerSearchInvalidResponseKind::MalformedBody,
             format!("PassThePopcorn JSON parse failed: {err}"),

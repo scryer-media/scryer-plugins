@@ -14,19 +14,24 @@
 //! that a refused service stays in-band instead of becoming a world-level
 //! `invocation-error`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use scryer_plugin_sdk::SubtitlePluginValidateConfigRequest;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use scryer_plugin_sdk::command::{
     PluginCommand, PluginCommandRequest, PluginCommandResponse, PluginCommandResult,
     PluginDownloadClientCommand, PluginDownloadClientCommandResult, PluginSubtitleCommand,
 };
+use scryer_plugin_sdk::host::{PluginHostRequest, PluginHostResponse, PluginHttpRequest};
+use scryer_plugin_sdk::{PluginResult, SubtitlePluginValidateConfigRequest};
 use wasmtime::component::{Component, HasSelf, Linker};
 use wasmtime::{Engine, Store};
+use wasmtime_wasi::{FsPerms, WasiCtxBuilder};
 
 use crate::{
-    Ctx, DefaultResponder, DescriptorExpectation, HostErrorKind, HostResponder, Script,
-    assert_describe_was_pure, build_plugin_wasm, descriptor_from,
+    ConfigSource, Ctx, DefaultResponder, DescriptorExpectation, HostErrorKind, HostResponder,
+    HttpReply, HttpRoute, HttpScript, Script, StateSource, assert_describe_was_pure,
+    build_plugin_wasm, default_respond, descriptor_from,
 };
 
 mod download_client_world {
@@ -72,12 +77,20 @@ pub fn instantiate_with<R: HostResponder>(
     script: Script,
     responder: R,
 ) -> (Store<Ctx<R>>, DownloadClient) {
+    instantiate_ctx(wasm_path, Ctx::new(script, responder))
+}
+
+fn instantiate_ctx<R: HostResponder>(
+    wasm_path: &Path,
+    ctx: Ctx<R>,
+) -> (Store<Ctx<R>>, DownloadClient) {
     let engine = Engine::default();
     let component =
         Component::from_file(&engine, wasm_path).expect("compile download-client component");
     let linker = linker::<R>(&engine);
 
-    let mut store = Store::new(&engine, Ctx::new(script, responder));
+    let mut store = Store::new(&engine, ctx);
+    store.limiter(|ctx| &mut ctx.memory);
     let plugin = DownloadClient::instantiate(&mut store, &component, &linker)
         .expect("instantiate the download-client component");
     (store, plugin)
@@ -116,6 +129,94 @@ pub fn call_download_client<R: HostResponder>(
     match response.response {
         PluginCommandResult::DownloadClient(result) => result,
         other => panic!("process answered another family: {other:?}"),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Measuring an add
+// ---------------------------------------------------------------------------
+
+/// Which file an add hands the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddPayload {
+    Torrent,
+    Nzb,
+}
+
+/// One client's add, for a measurement that reports and never gates.
+pub struct AddMeasurement {
+    pub config: BTreeMap<String, String>,
+    pub payload: AddPayload,
+    /// A folder the component sees as `/folder`, for a client that writes files.
+    pub folder: Option<PathBuf>,
+}
+
+impl AddMeasurement {
+    pub fn new(payload: AddPayload, config: &[(&str, &str)]) -> Self {
+        Self {
+            config: config
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect(),
+            payload,
+            folder: None,
+        }
+    }
+
+    pub fn folder(mut self, folder: &Path) -> Self {
+        self.folder = Some(folder.to_path_buf());
+        self
+    }
+}
+
+/// Answers every HTTP request from a closure and forwards the rest.
+struct Answering<F>(F);
+
+impl<F> HostResponder for Answering<F>
+where
+    F: FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static,
+{
+    fn respond(
+        &mut self,
+        request: PluginHostRequest,
+        script: &mut Script,
+    ) -> Result<PluginHostResponse, HostErrorKind> {
+        if let PluginHostRequest::Http(http) = &request {
+            script.http = HttpScript::Routed(vec![HttpRoute::any((self.0)(http))]);
+        }
+        default_respond(request, script)
+    }
+}
+
+/// A synthetic file of about `size` bytes: a torrent whose piece hashes make
+/// up the length, or an NZB padded with segments.
+pub fn synthetic_payload(payload: AddPayload, size: usize) -> Vec<u8> {
+    match payload {
+        AddPayload::Torrent => {
+            let pieces = size / 20 * 20;
+            let mut torrent = format!(
+                "d8:announce34:http://tracker.example.invalid/ann4:infod6:lengthi{}e4:name23:Synthetic.Series.S01E0112:piece lengthi16384e6:pieces{pieces}:",
+                pieces as u64 / 20 * 16384,
+            )
+            .into_bytes();
+            torrent.extend((0..pieces).map(|index| (index % 251) as u8));
+            torrent.extend_from_slice(b"ee");
+            torrent
+        }
+        AddPayload::Nzb => {
+            let mut nzb = String::from(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<nzb xmlns=\"http://www.newzbin.com/DTD/2003/nzb\"><file poster=\"synthetic\" date=\"1700000000\" subject=\"Synthetic.Series.S01E01\"><groups><group>alt.binaries.synthetic</group></groups><segments>",
+            );
+            let mut number = 0_u64;
+            while nzb.len() < size {
+                number += 1;
+                nzb.push_str(&format!(
+                    "<segment bytes=\"716800\" number=\"{number}\">part{number:09}@example.invalid</segment>"
+                ));
+            }
+            nzb.push_str("</segments></file></nzb>");
+            nzb.into_bytes()
+        }
     }
 }
 
@@ -194,6 +295,71 @@ impl DownloadClientConformance {
     /// A Scryer configured with nothing at all — the family's baseline script.
     pub fn refusing_script(&self) -> Script {
         Script::default()
+    }
+
+    /// Add one synthetic file per size and print the linear memory each took.
+    /// `answers` builds the client's stand-in for one add.
+    pub fn measure_add<F>(&self, measurement: &AddMeasurement, answers: impl Fn() -> F)
+    where
+        F: FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static,
+    {
+        let wasm_path = self.wasm_path();
+        for size in [10_000_000, 40_000_000] {
+            let payload = STANDARD.encode(synthetic_payload(measurement.payload, size));
+            let source = match measurement.payload {
+                AddPayload::Torrent => serde_json::json!({
+                    "kind": "torrent_bytes",
+                    "torrent_bytes_base64": payload,
+                    "torrent_file_name": "Synthetic.Series.S01E01.torrent",
+                }),
+                AddPayload::Nzb => serde_json::json!({
+                    "kind": "nzb",
+                    "nzb_bytes_base64": payload,
+                    "nzb_file_name": "Synthetic.Series.S01E01.nzb",
+                }),
+            };
+            let add = serde_json::from_value(serde_json::json!({
+                "source": source,
+                "release": {
+                    "release_title": "Synthetic.Series.S01E01",
+                    "info_hash_v1": "0123456789abcdef0123456789abcdef01234567",
+                },
+                "title": {"title_name": "Synthetic Series", "media_facet": "series", "tags": []},
+                "routing": {},
+            }))
+            .expect("an add request");
+
+            let script = Script {
+                config: ConfigSource::Resolved(measurement.config.clone()),
+                state: StateSource::Stored(BTreeMap::new()),
+                ..Default::default()
+            };
+            let mut wasi = WasiCtxBuilder::new();
+            wasi.inherit_stderr();
+            if let Some(folder) = &measurement.folder {
+                std::fs::create_dir_all(folder).expect("create the measurement folder");
+                wasi.preopened_dir(folder, "/folder", FsPerms::ReadWrite)
+                    .expect("open the measurement folder");
+            }
+            let (mut store, plugin) = instantiate_ctx(
+                &wasm_path,
+                Ctx::with_wasi(script, Answering(answers()), wasi.build()),
+            );
+            let result =
+                call_download_client(&mut store, &plugin, PluginDownloadClientCommand::Add(add));
+            assert!(
+                matches!(
+                    result,
+                    PluginDownloadClientCommandResult::Add(PluginResult::Ok(_))
+                ),
+                "{result:?}"
+            );
+            println!(
+                "{} add of {size} bytes: {} bytes of linear memory",
+                self.plugin_id,
+                store.data().memory.bytes
+            );
+        }
     }
 
     fn runs(&self, check: Check) -> bool {

@@ -28,7 +28,6 @@ source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/download
 crate-type = ["cdylib"]
 
 [dependencies]
-scryer-plugin-json = { path = "../../pdk/scryer-plugin-json" }
 # `POST /api/torrents/add-urls` answers with an array of hashes, but only the
 # qBittorrent backend fills it — the rTorrent gateway returns `[]` and the route
 # answers 202 (`server/services/rTorrent/clientGatewayService.ts:277-341`). The
@@ -38,9 +37,8 @@ scryer-plugin-json = { path = "../../pdk/scryer-plugin-json" }
 # aria2, qbittorrent, utorrent, downloadstation and freebox clients already pin.
 base64 = "0.23"
 scryer-plugin-sdk = "3.18.0"
-scryer-plugin-pdk = "0.8.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 sha1 = "0.11"
 wit-bindgen = "0.61"
 
@@ -48,6 +46,7 @@ wit-bindgen = "0.61"
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [
     "download-client",
 ] }
+serde_json = "1"
 
 [profile.plugin-release]
 inherits = "release"

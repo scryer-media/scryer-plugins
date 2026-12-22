@@ -12,7 +12,7 @@ test-host = []
 # The Newznab and Torznab engine Scryer runs for its built-in indexers. It is
 # never published; it is pinned to one commit of the Scryer repository.
 scryer-nab = { git = "https://github.com/scryer-media/scryer.git", rev = "d56c3dfdb72c70f3607ea6f7007f1ae1dea37b0b" }
-scryer-plugin-pdk = "0.8.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
 scryer-plugin-sdk = "3.20.0"
 serde_json = "1"
 

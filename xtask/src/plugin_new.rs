@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     PluginKindArg, PluginNewArgs, SdkDependency, TaskContext, current_sdk_dependency, ok,
-    read_manifest_document, repo_cargo_command_in, run_checked,
+    repo_cargo_command_in, run_checked,
 };
 
 const NOTIFICATION_LIB_RS_TEMPLATE: &str =
@@ -61,6 +61,8 @@ const SUBTITLE_WIT_PACKAGES: [&str; 3] = ["host-v1.0.0", "runtime-v1.0.0", "subt
 const COMPONENT_MIN_SCRYER_VERSION: &str = "0.21.21";
 
 const WIT_BINDGEN_VERSION: &str = "0.61";
+/// Plugins here build against the PDK in the tree.
+const PDK_PATH_FROM_PLUGIN: &str = "../../pdk/scryer-plugin-pdk";
 const CONFORMANCE_PATH_FROM_PLUGIN: &str = "../../pdk/scryer-plugin-conformance";
 
 pub(crate) fn run_plugin_new(ctx: &TaskContext, args: PluginNewArgs) -> Result<()> {
@@ -87,10 +89,7 @@ fn scaffold_plugin(
         validate_family_wit(repo_root, spec.kind)?;
         fs::write(
             plugin_dir.join("Cargo.toml"),
-            spec.render_manifest(
-                &current_sdk_dependency(ctx)?,
-                &current_pdk_version(repo_root, spec.kind)?,
-            ),
+            spec.render_manifest(&current_sdk_dependency(ctx)?),
         )?;
         fs::write(plugin_dir.join("src/lib.rs"), spec.render_lib_rs()?)?;
         fs::create_dir_all(plugin_dir.join("tests"))?;
@@ -108,24 +107,6 @@ fn scaffold_plugin(
     }
 
     Ok(plugin_dir)
-}
-
-/// The published PDK release a scaffold depends on: the one the family's
-/// reference plugin takes from crates.io. Plugins take the PDK from crates.io
-/// like any third-party plugin, and the in-tree PDK manifest runs ahead of
-/// crates.io while a PDK release is pending.
-fn current_pdk_version(repo_root: &Path, kind: PluginKindArg) -> Result<String> {
-    let manifest = repo_root.join(kind.reference_plugin()).join("Cargo.toml");
-    let document = read_manifest_document(&manifest)?;
-    document["dependencies"]["scryer-plugin-pdk"]
-        .as_str()
-        .map(|version| version.trim().to_string())
-        .with_context(|| {
-            format!(
-                "{} must depend on a published scryer-plugin-pdk version",
-                manifest.display()
-            )
-        })
 }
 
 /// Check the canonical contracts before generating references to them.
@@ -193,7 +174,7 @@ impl ScaffoldSpec {
     /// contributor opens has real section headers and the comments that explain
     /// the two settings they are most likely to get wrong. It is parsed back in
     /// the tests, so a malformed template fails there.
-    fn render_manifest(&self, sdk: &SdkDependency, pdk_version: &str) -> String {
+    fn render_manifest(&self, sdk: &SdkDependency) -> String {
         let repo_path = format!("{}/{}", self.kind.directory(), self.plugin_id);
         let source_url = format!("https://github.com/OWNER/REPO/tree/main/{repo_path}");
         format!(
@@ -218,7 +199,7 @@ source_repo = "{source_url}"
 crate-type = ["cdylib"]
 
 [dependencies]
-scryer-plugin-pdk = "{pdk_version}"
+scryer-plugin-pdk = {{ path = "{pdk_path}" }}
 scryer-plugin-sdk = {sdk_dependency}
 serde_json = "1"
 wit-bindgen = "{wit_bindgen_version}"
@@ -246,7 +227,7 @@ panic = "abort"
             plugin_id = self.plugin_id,
             min_scryer_version = COMPONENT_MIN_SCRYER_VERSION,
             source_url = source_url,
-            pdk_version = pdk_version,
+            pdk_path = PDK_PATH_FROM_PLUGIN,
             sdk_dependency = render_sdk_dependency(sdk),
             wit_bindgen_version = WIT_BINDGEN_VERSION,
             conformance_path = CONFORMANCE_PATH_FROM_PLUGIN,
@@ -405,8 +386,6 @@ mod tests {
 
     /// The SDK declaration the scaffold has to mirror, read from the real
     /// `xtask/Cargo.toml` so the test tracks the fleet instead of restating it.
-    const TEST_PDK_VERSION: &str = "0.8.0";
-
     fn test_sdk_dependency() -> SdkDependency {
         crate::sdk_dependency_from_manifest(
             &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"),
@@ -548,7 +527,7 @@ mod tests {
             (PluginKindArg::Subtitle, "subtitle"),
         ] {
             let spec = ScaffoldSpec::new(kind, "Example Plugin").expect("build spec");
-            let manifest = spec.render_manifest(&test_sdk_dependency(), TEST_PDK_VERSION);
+            let manifest = spec.render_manifest(&test_sdk_dependency());
             let document = manifest.parse::<DocumentMut>().expect("parse manifest");
 
             let entry = &document["dev-dependencies"]["scryer-plugin-conformance"];
@@ -595,7 +574,7 @@ mod tests {
     fn render_manifest_marks_new_plugins_as_non_official() {
         let spec = ScaffoldSpec::new(PluginKindArg::Notification, "Example Plugin")
             .expect("build scaffold spec");
-        let manifest = spec.render_manifest(&test_sdk_dependency(), TEST_PDK_VERSION);
+        let manifest = spec.render_manifest(&test_sdk_dependency());
         let document = manifest.parse::<DocumentMut>().expect("parse manifest");
 
         assert_eq!(
@@ -609,7 +588,7 @@ mod tests {
         let spec =
             ScaffoldSpec::new(PluginKindArg::Notification, "Webhook Example").expect("build spec");
         let sdk = test_sdk_dependency();
-        let manifest = spec.render_manifest(&sdk, TEST_PDK_VERSION);
+        let manifest = spec.render_manifest(&sdk);
         let document = manifest.parse::<DocumentMut>().expect("parse manifest");
 
         assert_eq!(
@@ -623,10 +602,9 @@ mod tests {
             document["dependencies"].get("extism-pdk").is_none(),
             "the scaffold must not depend on extism-pdk"
         );
-        // The PDK comes from crates.io, never from a path into this tree.
         assert_eq!(
-            document["dependencies"]["scryer-plugin-pdk"].as_str(),
-            Some(TEST_PDK_VERSION)
+            document["dependencies"]["scryer-plugin-pdk"]["path"].as_str(),
+            Some("../../pdk/scryer-plugin-pdk")
         );
         assert_eq!(
             document["dependencies"]["wit-bindgen"].as_str(),
@@ -715,23 +693,6 @@ mod tests {
         )
         .expect("write xtask manifest");
 
-        // The scaffold takes its PDK version from the family's reference
-        // plugin, so the temp repo carries the real manifests.
-        for (reference, manifest) in [
-            (
-                PluginKindArg::Notification.reference_plugin(),
-                include_str!("../../notifications/gotify/Cargo.toml"),
-            ),
-            (
-                PluginKindArg::Subtitle.reference_plugin(),
-                include_str!("../../subtitles/opensubtitles/Cargo.toml"),
-            ),
-        ] {
-            fs::create_dir_all(ctx.repo_root.join(reference)).expect("create reference dir");
-            fs::write(ctx.repo_root.join(reference).join("Cargo.toml"), manifest)
-                .expect("write reference manifest");
-        }
-
         // Only the PDK supplies contracts; no sibling plugin is needed.
         for (kind, packages) in [
             (PluginKindArg::Notification, &NOTIFICATION_WIT_PACKAGES[..]),
@@ -754,8 +715,6 @@ mod tests {
             let plugin_name = format!("Scaffold Test {seed}");
             let plugin_dir =
                 scaffold_plugin(&ctx, &ctx.repo_root, kind, &plugin_name).expect("scaffold plugin");
-            let pdk_version =
-                current_pdk_version(&ctx.repo_root, kind).expect("read reference pdk version");
 
             let cargo_toml = plugin_dir.join("Cargo.toml");
             let lib_rs = plugin_dir.join("src/lib.rs");
@@ -775,9 +734,8 @@ mod tests {
                 .parse::<DocumentMut>()
                 .expect("parse generated manifest");
             assert_eq!(
-                manifest["dependencies"]["scryer-plugin-pdk"].as_str(),
-                Some(pdk_version.as_str()),
-                "the scaffold must take the published PDK, not a path"
+                manifest["dependencies"]["scryer-plugin-pdk"]["path"].as_str(),
+                Some("../../pdk/scryer-plugin-pdk")
             );
             let source = fs::read_to_string(&lib_rs).expect("read generated source");
             for package in packages {

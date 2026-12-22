@@ -24,8 +24,8 @@ use list_provider_common::error::{
 use list_provider_common::http::{HostHttp, ListHttp, encode_component, get, header, json_body};
 use list_provider_common::ids::{Ids, build_item, dedupe_and_rank, json_id, json_text, json_year};
 use list_provider_common::page::{numeric_cursor, single_page};
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::shape::ObjectOr;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
 use scryer_plugin_sdk::{
     ListAccountList, ListAuthBadge, ListCredential, ListMediaKind, ListMemberKey, ListMemberKeyUse,
@@ -283,12 +283,12 @@ fn check_mdblist_status(
 }
 
 fn daily_limit_spent(response: &scryer_plugin_sdk::host::PluginHttpResponse) -> bool {
-    scryer_plugin_json::loose_object! {
+    scryer_plugin_pdk::json::loose_object! {
         struct Refusal<'a> {
             error: Loose<'a> = "error",
         }
     }
-    scryer_plugin_json::from_slice::<ObjectOr<Refusal<'_>>>(&response.body)
+    scryer_plugin_pdk::json::from_slice::<ObjectOr<Refusal<'_>>>(&response.body)
         .ok()
         .and_then(ObjectOr::into_object)
         .and_then(|refusal| refusal.error)

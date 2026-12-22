@@ -41,7 +41,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{content_type, describe_answer};
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
     HttpRequest, PluginArchiveExtractRequest, codes, config,
@@ -177,14 +177,15 @@ fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginS
 fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
-    let reference: TsukihimeDownloadRef = match serde_json::from_str(&request.provider_file_id) {
-        Ok(reference) => reference,
-        Err(error) => {
-            return PluginResult::Err(to_plugin_error(TsukihimeError::Message(format!(
-                "Tsukihime subtitle reference is not valid: {error}"
-            ))));
-        }
-    };
+    let reference: TsukihimeDownloadRef =
+        match scryer_plugin_pdk::json::from_str(&request.provider_file_id) {
+            Ok(reference) => reference,
+            Err(error) => {
+                return PluginResult::Err(to_plugin_error(TsukihimeError::Message(format!(
+                    "Tsukihime subtitle reference is not valid: {error}"
+                ))));
+            }
+        };
     match subtitle_download_impl(&reference) {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(to_plugin_error(error)),
@@ -470,7 +471,7 @@ fn fetch_typed<T: for<'de> Deserialize<'de>>(
 }
 
 fn decode<T: for<'de> Deserialize<'de>>(body: &[u8]) -> Result<T, TsukihimeError> {
-    scryer_plugin_json::from_slice_last_wins(body).map_err(|error| invalid_response(&error))
+    scryer_plugin_pdk::json::from_slice_last_wins(body).map_err(|error| invalid_response(&error))
 }
 
 /// A body Tsukihime sent that is not the JSON this plugin reads.
@@ -801,7 +802,7 @@ fn append_detail_candidates(
             let filename = storage_filename(file, attachment)
                 .map(|filename| filename.trim_end_matches(".xz").to_string())
                 .unwrap_or_else(|| format!("tsukihime-{}.{format}", attachment.id));
-            let provider_file_id = serde_json::to_string(&TsukihimeDownloadRef {
+            let provider_file_id = scryer_plugin_pdk::json::to_string(&TsukihimeDownloadRef {
                 torrent_id: detail.summary.id,
                 file_id: file.id,
                 attachment_id: attachment.id,
@@ -1367,7 +1368,7 @@ fn http_get(url: &str, accept: &str) -> Result<TsukihimeHttpResponse, TsukihimeE
     Ok(TsukihimeHttpResponse {
         status: response.status_code(),
         headers: response.headers().clone(),
-        body: response.body(),
+        body: response.into_body(),
     })
 }
 
@@ -1515,12 +1516,12 @@ fn load_rate_limit_state(key: &str) -> Result<RateLimitState, TsukihimeError> {
     })?;
     Ok(raw
         .as_deref()
-        .and_then(|value| serde_json::from_str(value).ok())
+        .and_then(|value| scryer_plugin_pdk::json::from_str(value).ok())
         .unwrap_or_default())
 }
 
 fn save_rate_limit_state(key: &str, state: &RateLimitState) -> Result<(), TsukihimeError> {
-    let rendered = serde_json::to_string(state).map_err(|error| {
+    let rendered = scryer_plugin_pdk::json::to_string(state).map_err(|error| {
         TsukihimeError::Message(format!("failed to encode rate limit state: {error}"))
     })?;
     var::set(key, rendered).map_err(|error| {

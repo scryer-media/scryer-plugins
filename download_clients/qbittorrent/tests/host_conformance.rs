@@ -660,3 +660,34 @@ fn authenticated_script() -> Script {
         ..Script::default()
     }
 }
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    use scryer_plugin_conformance::HttpReply;
+    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
+    use scryer_plugin_sdk::host::PluginHttpRequest;
+
+    let measurement = AddMeasurement::new(
+        AddPayload::Torrent,
+        &[
+            ("host", "qbittorrent.test.invalid"),
+            ("base_url", "http://qbittorrent.test.invalid:8080"),
+            ("username", "user"),
+            ("password", "synthetic-password"),
+        ],
+    );
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "qbittorrent")
+        .wasm("qbittorrent_download_client.wasm")
+        .measure_add(&measurement, || {
+            |request: &PluginHttpRequest| {
+                HttpReply::ok(if request.url.contains("/torrents/info") {
+                    "[]"
+                } else {
+                    "Ok."
+                })
+                .with_header("Set-Cookie", "SID=synthetic; Path=/")
+            }
+        });
+}

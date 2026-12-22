@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 
 use chrono::DateTime;
-use scryer_plugin_json::{content_type, describe_answer};
 use scryer_plugin_pdk::component::StructuredPluginError;
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -566,7 +566,7 @@ async fn execute_query(
                 "Scryer BroadcasTheNet Indexer/0.1".to_string(),
             ),
         ]),
-        body: scryer_plugin_json::to_vec(&body)?,
+        body: scryer_plugin_pdk::json::to_vec(&body)?,
     })
     .await
     .map_err(|error| Error::new(error).context("BTN request failed"))?;
@@ -613,7 +613,7 @@ async fn execute_query(
         .err();
     }
 
-    let rpc: JsonRpcResponse<BtnTorrents> = scryer_plugin_json::from_str(&body_text)
+    let rpc: JsonRpcResponse<BtnTorrents> = scryer_plugin_pdk::json::from_str(&body_text)
         .or_plugin_error(
             codes::INVALID_RESPONSE,
             "BTN returned a response that could not be read",
@@ -1697,7 +1697,7 @@ mod tests {
             ..BtnQuery::default()
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&query_body("key", &query, 100)).unwrap(),
+            scryer_plugin_pdk::json::to_string(&query_body("key", &query, 100)).unwrap(),
             r#"{"jsonrpc":"2.0","method":"getTorrents","params":["key",{"Category":"Episode","Name":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","Tvdb":"78901"},100,100],"id":"scryer"}"#
         );
     }

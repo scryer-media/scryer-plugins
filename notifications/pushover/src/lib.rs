@@ -79,7 +79,7 @@ use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
 use flate2::{Compression, write::GzEncoder};
 use hmac::{Hmac, KeyInit, Mac};
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     current_sdk_constraint,
@@ -1598,7 +1598,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             warnings,
         ),
         // The send is one request, so a request that got no answer at all is
@@ -1646,7 +1646,7 @@ impl PushoverBody {
 
 fn parse_pushover_body(headers: &BTreeMap<String, String>, body: &[u8]) -> PushoverBody {
     let described = describe_body(content_type(headers), body.len());
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return PushoverBody {
             described,
             ..PushoverBody::default()

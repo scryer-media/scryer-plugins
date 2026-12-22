@@ -88,7 +88,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, current_sdk_constraint,
@@ -1447,7 +1447,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let (payload, mut warnings) = build_payload(req, &settings);
-    let body = match scryer_plugin_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -1484,7 +1484,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             warnings,
         ),
         // A refused egress, DNS, connection or TLS failure, or a timeout: the
@@ -1521,7 +1521,7 @@ fn probe_server(server: &str, markdown: bool) -> Vec<String> {
         )];
     }
 
-    let Some(version) = parse_version(&response.body()) else {
+    let Some(version) = parse_version(response.body_bytes()) else {
         return vec![format!(
             "GET {server}/version did not answer with Gotify version information: check that server points at a Gotify server"
         )];
@@ -1540,7 +1540,7 @@ fn probe_server(server: &str, markdown: bool) -> Vec<String> {
 
 /// `VersionInfo.version` from `GET /version`.
 fn parse_version(body: &[u8]) -> Option<String> {
-    scryer_plugin_json::from_slice::<Value>(body)
+    scryer_plugin_pdk::json::from_slice::<Value>(body)
         .ok()?
         .get("version")?
         .as_str()
@@ -1602,7 +1602,7 @@ impl GotifyBody {
 
 fn parse_gotify_body(headers: &BTreeMap<String, String>, body: &[u8]) -> GotifyBody {
     let described = describe_body(content_type(headers), body.len());
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return GotifyBody {
             described,
             ..GotifyBody::default()
@@ -2788,7 +2788,7 @@ mod tests {
             req
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&build_payload(&req, &settings()).0).unwrap(),
+            scryer_plugin_pdk::json::to_string(&build_payload(&req, &settings()).0).unwrap(),
             r#"{"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","message":"Café \"Quote\" \\\\ a/b \\<i\\>&\t\u0001\n😀\n[Scryer](https://github.com/scryer-media/scryer)","extras":{"client::display":{"contentType":"text/markdown"},"client::notification":{"click":{"url":"https://github.com/scryer-media/scryer"}}},"priority":5}"#
         );
     }

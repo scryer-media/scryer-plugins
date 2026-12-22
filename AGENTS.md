@@ -82,10 +82,10 @@ Many plugins run at once on small machines. Linear memory never shrinks, so one 
 
 ## JSON and XML
 
-- **One JSON module:** `pdk/scryer-plugin-json`. Provider JSON goes through it, bounded. Request bodies are written by it as well. No direct `sonic-rs`, no second wrapper. One exception stands: `cardigann-engine` walks arbitrary documents with `sonic-rs` itself. `xtask ci strict` refuses a direct call that is not listed, with its reason, in `xtask/src/json_guard.rs`.
+- **One JSON module:** `scryer_plugin_pdk::json`. Provider JSON goes through it, bounded. Request bodies are written by it as well. No direct `sonic-rs`, no second wrapper. One exception stands: `cardigann-engine` walks arbitrary documents with `sonic-rs` itself. `xtask ci strict` refuses a direct call that is not listed, with its reason, in `xtask/src/json_guard.rs`.
 - **Newznab and Torznab go through the shared engine** behind `indexers/newznab-common`. No plugin parses a Nab feed itself. Other XML uses `quick-xml`, as events or typed.
 - **Typed direct.** Body to struct. No `Value` stop, no `from_value`, no `Value` indexed by string keys.
-- **What stays on `serde_json`:** SDK types that hold a `serde_json::Value`, a value the host compares byte for byte, the plugin's own stored state and download references, and the shared module's own fallbacks. A new call site states its reason. Encoding and decoding the SDK envelope follows the PDK.
+- **What stays on `serde_json`:** SDK types that hold a `serde_json::Value`, a value the host compares byte for byte, and the shared module's own fallbacks. The plugin's own stored state and download references go through the shared module. A new call site states its reason. Encoding and decoding the SDK envelope follows the PDK.
 - **Shared lenient types.** Number-or-string, one-or-many, empty-array-for-object, any-kind members: use the module's types. A missing shape is added there, with tests, not in the plugin.
 - **Tolerance is behaviour.** Providers send wrong kinds, repeated members, nulls, stray fields. What was accepted stays accepted, with the same value chosen.
 - **A bad row never fails a page that used to succeed.** Skip or default that row and keep the rest. An unreadable envelope is still an error, never an empty success.
@@ -132,7 +132,8 @@ A plugin spends the operator's account standing. A ban costs them more than a mi
 
 ## Shared crates and the Nab engine
 
-- Shared crates (`pdk/scryer-plugin-conformance`, `pdk/scryer-plugin-measure`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. `pdk/scryer-plugin-json` is not published either: it ships as part of the PDK, and plugins here use the path crate only until PDK 0.9.0 is released. The PDK and SDK come from crates.io.
+- **Plugins take the PDK by path:** `pdk/scryer-plugin-pdk`. It is released on its own for plugins outside this repository.
+- Shared crates (`pdk/scryer-plugin-conformance`, `pdk/scryer-plugin-measure`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. The SDK comes from crates.io.
 - **No path dependency outside this repository.** The local SDK override (`SCRYER_PLUGIN_SDK_LOCAL_PATH`) is for development only. `xtask` refuses it for a PDK release and nowhere else, so unset it before building anything that ships.
 - **A shared change is a change to every dependent.** List them, run their tests, bump each one whose artifact changes.
 - Behaviour that differs by provider is a parameter or a trait implementation, not a branch on a plugin id in the shared crate.

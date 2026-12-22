@@ -78,8 +78,14 @@ jobs:
       - name: Test PDK
         run: cargo test --no-fail-fast --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml
 
+      - name: Test PDK with the payload feature
+        run: cargo test --no-fail-fast --locked --features payload --manifest-path pdk/scryer-plugin-pdk/Cargo.toml
+
       - name: Lint PDK
         run: cargo clippy --locked --manifest-path pdk/scryer-plugin-pdk/Cargo.toml --all-targets -- -D warnings
+
+      - name: Lint PDK with the payload feature
+        run: cargo clippy --locked --features payload --manifest-path pdk/scryer-plugin-pdk/Cargo.toml --all-targets -- -D warnings
 
       - name: Build PDK documentation
         env:

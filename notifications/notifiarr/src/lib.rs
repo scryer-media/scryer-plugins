@@ -53,7 +53,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationSeverity,
     PluginNotificationEpisode, PluginNotificationRelease, PluginNotificationTargetResult,
@@ -2021,7 +2021,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         warnings.extend(probe_api_key(&settings.api_key));
     }
 
-    let body = match scryer_plugin_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -2055,7 +2055,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             &settings,
             warnings,
         ),
@@ -2133,7 +2133,7 @@ fn parse_notifiarr_body(headers: &BTreeMap<String, String>, body: &[u8]) -> Noti
         described: described.clone(),
     };
 
-    let Ok(value) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(value) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return non_json();
     };
     if !value.is_object() {
@@ -3503,11 +3503,11 @@ mod tests {
             req
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&passthrough(&req).0).unwrap(),
+            scryer_plugin_pdk::json::to_string(&passthrough(&req).0).unwrap(),
             r#"{"notification":{"update":false,"name":"Scryer","event":"evt-1"},"discord":{"color":"FFC230","ids":{"channel":910000000000000001},"text":{"title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","description":"Test\nCafé \"Quote\" \\ a/b <i>&\t\u0001\n😀","content":"Test message from Scryer posted at 2026-09-01T10:00:00Z","footer":"Scryer 0.19.8"}}}"#
         );
         assert_eq!(
-            scryer_plugin_json::to_string(&sonarr(&req).0).unwrap(),
+            scryer_plugin_pdk::json::to_string(&sonarr(&req).0).unwrap(),
             r#"{"eventType":"Test","instanceName":"Scryer"}"#
         );
     }

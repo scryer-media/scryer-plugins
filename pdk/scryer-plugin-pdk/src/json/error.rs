@@ -12,11 +12,11 @@ pub enum JsonErrorKind {
     /// Valid JSON that does not fit the target type: wrong type, missing or
     /// duplicate field, unknown variant, number out of range.
     Data,
-    /// The input is larger than [`Limits::max_bytes`](crate::Limits::max_bytes).
+    /// The input is larger than [`Limits::max_bytes`](crate::json::Limits::max_bytes).
     /// Checked before parsing.
     TooLarge,
     /// Arrays and objects nest deeper than
-    /// [`Limits::max_depth`](crate::Limits::max_depth).
+    /// [`Limits::max_depth`](crate::json::Limits::max_depth).
     TooDeep,
     /// The input is not valid UTF-8. Plugin decodes do not return it: a stray
     /// byte inside a string becomes U+FFFD, and one outside a string is

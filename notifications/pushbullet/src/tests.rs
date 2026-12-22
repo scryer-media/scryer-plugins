@@ -1186,7 +1186,7 @@ fn request_bodies_are_written_byte_for_byte() {
         req
     };
     assert_eq!(
-        scryer_plugin_json::to_string(&push_payload(
+        scryer_plugin_pdk::json::to_string(&push_payload(
             &req,
             &settings(),
             &Target::Device("device".to_string())

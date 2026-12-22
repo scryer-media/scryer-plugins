@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
     HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime, var,
@@ -343,7 +343,7 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
     {
         return Ok(saved.token);
     }
-    let body = scryer_plugin_json::to_vec(&login_body(credentials)).map_err(|error| {
+    let body = scryer_plugin_pdk::json::to_vec(&login_body(credentials)).map_err(|error| {
         Failure::Unencodable {
             detail: error.to_string(),
         }
@@ -356,7 +356,7 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
         Limit::Search,
     )
     .await?;
-    let response_body = response.body();
+    let response_body = response.body_bytes();
     if matches!(response.status_code(), 401 | 403) {
         let _ = var::remove(TOKEN_STATE_KEY);
         return Err(Failure::AuthFailed);
@@ -364,11 +364,11 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
     if let Some(failure) = http_failure(
         response.status_code(),
         content_type(response.headers()),
-        &response_body,
+        response_body,
     ) {
         return Err(failure);
     }
-    let token = parse_login(&response_body)?;
+    let token = parse_login(response_body)?;
     let _ = var::set(
         TOKEN_STATE_KEY,
         Session {
@@ -386,7 +386,7 @@ fn parse_login(body: &[u8]) -> Result<String, Failure> {
         access_token: Option<String>,
     }
     let dto: LoginDto =
-        scryer_plugin_json::from_slice(body).map_err(|error| Failure::InvalidResponse {
+        scryer_plugin_pdk::json::from_slice(body).map_err(|error| Failure::InvalidResponse {
             detail: error.to_string(),
         })?;
     dto.access_token
@@ -502,19 +502,19 @@ async fn search(
         return Ok(Vec::new());
     };
     let response = authorized_get(&credentials, &url, Limit::Search).await?;
-    let body = response.body();
+    let body = response.body_bytes();
     if response.status_code() == 404 {
         return Ok(Vec::new());
     }
     if let Some(failure) = http_failure(
         response.status_code(),
         content_type(response.headers()),
-        &body,
+        body,
     ) {
         return Err(failure);
     }
     let dto: SearchDto =
-        scryer_plugin_json::from_slice(&body).map_err(|error| Failure::InvalidResponse {
+        scryer_plugin_pdk::json::from_slice(body).map_err(|error| Failure::InvalidResponse {
             detail: error.to_string(),
         })?;
     Ok(to_candidates(
@@ -694,11 +694,11 @@ async fn download(
         Limit::Download,
     )
     .await?;
-    let body = response.body();
+    let body = response.body_bytes();
     if let Some(failure) = http_failure(
         response.status_code(),
         content_type(response.headers()),
-        &body,
+        body,
     ) {
         return Err(failure);
     }
@@ -722,10 +722,10 @@ async fn download(
         .header("content-disposition")
         .and_then(content_disposition_filename)
         .or_else(|| path_filename(reference));
-    let format = file_format(&body, filename.as_deref());
+    let format = file_format(body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("legendasnet.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(&body),
+        content_base64: BASE64.encode(body),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -1132,7 +1132,7 @@ mod tests {
             password: TEXT.to_string(),
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&login_body(&credentials)).unwrap(),
+            scryer_plugin_pdk::json::to_string(&login_body(&credentials)).unwrap(),
             r#"{"email":"user@example.invalid","password":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"}"#
         );
     }

@@ -2,7 +2,7 @@
 //!
 //! Some APIs send any JSON kind for a member and spell members two ways.
 //! Plugins that read such objects member by member declare them with
-//! [`loose_object!`](crate::loose_object), whose fields hold the members it
+//! [`loose_object!`](crate::json::loose_object), whose fields hold the members it
 //! names: a repeated member keeps its last value, as a `serde_json` object
 //! did, and every other member is skipped without being built.
 //!
@@ -218,7 +218,7 @@ impl<'de> Deserialize<'de> for Key<'de> {
 
 /// Marks a decode as that of a loose object's member, for the crate's own
 /// deserializer; any other deserializer passes it through.
-pub(crate) const MEMBER: &str = "$scryer_plugin_json::loose::Member";
+pub(crate) const MEMBER: &str = "$scryer_plugin_pdk::json::loose::Member";
 
 /// One value of a loose object's member.
 #[doc(hidden)]
@@ -312,12 +312,12 @@ impl UnreadableMembers {
 /// the struct with every field `None`. An element of the wrong type, or more
 /// elements than fields, fails the decode with a data error, as does any
 /// other JSON value. Wrap the struct in
-/// [`ObjectOr`](crate::shape::ObjectOr) to skip everything but objects.
+/// [`ObjectOr`](crate::json::shape::ObjectOr) to skip everything but objects.
 ///
 /// ```
-/// use scryer_plugin_json::loose::Loose;
+/// use scryer_plugin_pdk::json::loose::Loose;
 ///
-/// scryer_plugin_json::loose_object! {
+/// scryer_plugin_pdk::json::loose_object! {
 ///     struct Row<'a> {
 ///         id: Loose<'a> = "Id",
 ///         id_lower: Loose<'a> = "id",
@@ -326,12 +326,12 @@ impl UnreadableMembers {
 /// }
 ///
 /// let row: Row<'_> =
-///     scryer_plugin_json::from_str(r#"{"Id":1,"Id":"2","size":null}"#).unwrap();
+///     scryer_plugin_pdk::json::from_str(r#"{"Id":1,"Id":"2","size":null}"#).unwrap();
 /// assert_eq!(row.id.unwrap().as_str(), Some("2"));
 /// assert!(row.id_lower.is_none());
 /// assert!(row.size.is_none());
 ///
-/// let empty: Row<'_> = scryer_plugin_json::from_str("[]").unwrap();
+/// let empty: Row<'_> = scryer_plugin_pdk::json::from_str("[]").unwrap();
 /// assert!(empty.id.is_none());
 /// ```
 #[macro_export]
@@ -350,14 +350,14 @@ macro_rules! loose_object {
             __borrow: ::core::marker::PhantomData<&$lt str>,
         }
 
-        impl<'__de: $lt, $lt> $crate::loose::__serde::Deserialize<'__de> for $name<$lt> {
+        impl<'__de: $lt, $lt> $crate::json::loose::__serde::Deserialize<'__de> for $name<$lt> {
             fn deserialize<D>(deserializer: D) -> ::core::result::Result<Self, D::Error>
             where
-                D: $crate::loose::__serde::Deserializer<'__de>,
+                D: $crate::json::loose::__serde::Deserializer<'__de>,
             {
                 struct ObjectVisitor<$lt>(::core::marker::PhantomData<&$lt str>);
 
-                impl<'__de: $lt, $lt> $crate::loose::__serde::de::Visitor<'__de> for ObjectVisitor<$lt> {
+                impl<'__de: $lt, $lt> $crate::json::loose::__serde::de::Visitor<'__de> for ObjectVisitor<$lt> {
                     type Value = $name<$lt>;
 
                     fn expecting(
@@ -369,12 +369,12 @@ macro_rules! loose_object {
 
                     fn visit_map<A>(self, mut map: A) -> ::core::result::Result<Self::Value, A::Error>
                     where
-                        A: $crate::loose::__serde::de::MapAccess<'__de>,
+                        A: $crate::json::loose::__serde::de::MapAccess<'__de>,
                     {
                         let mut object = $name::default();
-                        let mut unreadable = $crate::loose::UnreadableMembers::default();
+                        let mut unreadable = $crate::json::loose::UnreadableMembers::default();
                         while let ::core::option::Option::Some(key) =
-                            map.next_key::<$crate::loose::Key<'__de>>()?
+                            map.next_key::<$crate::json::loose::Key<'__de>>()?
                         {
                             $(
                                 if key.as_str() == $key {
@@ -383,7 +383,7 @@ macro_rules! loose_object {
                                     continue;
                                 }
                             )*
-                            map.next_value::<$crate::loose::__serde::de::IgnoredAny>()?;
+                            map.next_value::<$crate::json::loose::__serde::de::IgnoredAny>()?;
                         }
                         unreadable.finish()?;
                         ::core::result::Result::Ok(object)
@@ -391,7 +391,7 @@ macro_rules! loose_object {
 
                     fn visit_seq<A>(self, mut seq: A) -> ::core::result::Result<Self::Value, A::Error>
                     where
-                        A: $crate::loose::__serde::de::SeqAccess<'__de>,
+                        A: $crate::json::loose::__serde::de::SeqAccess<'__de>,
                     {
                         let mut object = $name::default();
                         let mut fields = 0_usize;
@@ -401,14 +401,14 @@ macro_rules! loose_object {
                         )*
                         let mut extra = 0_usize;
                         while seq
-                            .next_element::<$crate::loose::__serde::de::IgnoredAny>()?
+                            .next_element::<$crate::json::loose::__serde::de::IgnoredAny>()?
                             .is_some()
                         {
                             extra += 1;
                         }
                         if extra > 0 {
                             return ::core::result::Result::Err(
-                                $crate::loose::__serde::de::Error::invalid_length(
+                                $crate::json::loose::__serde::de::Error::invalid_length(
                                     fields + extra,
                                     &self,
                                 ),
@@ -432,13 +432,13 @@ macro_rules! loose_object {
 #[macro_export]
 macro_rules! __loose_member {
     ($map:ident, $unreadable:ident, $key:literal, $ty:ty) => {
-        $unreadable.settle($key, $map.next_value::<$crate::loose::Member<$ty>>()?)
+        $unreadable.settle($key, $map.next_value::<$crate::json::loose::Member<$ty>>()?)
     };
     ($map:ident, $unreadable:ident, $key:literal, $ty:ty, null) => {
         $unreadable
             .settle(
                 $key,
-                $map.next_value::<$crate::loose::Member<::core::option::Option<$ty>>>()?,
+                $map.next_value::<$crate::json::loose::Member<::core::option::Option<$ty>>>()?,
             )
             .flatten()
     };

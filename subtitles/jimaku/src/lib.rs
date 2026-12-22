@@ -41,7 +41,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{content_type, describe_answer};
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -259,14 +259,15 @@ fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginS
 fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
-    let reference: JimakuDownloadRef = match serde_json::from_str(&request.provider_file_id) {
-        Ok(reference) => reference,
-        Err(error) => {
-            return PluginResult::Err(classify_error(format!(
-                "Jimaku subtitle reference is not valid: {error}"
-            )));
-        }
-    };
+    let reference: JimakuDownloadRef =
+        match scryer_plugin_pdk::json::from_str(&request.provider_file_id) {
+            Ok(reference) => reference,
+            Err(error) => {
+                return PluginResult::Err(classify_error(format!(
+                    "Jimaku subtitle reference is not valid: {error}"
+                )));
+            }
+        };
     match download_subtitle_impl(&reference) {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(error),
@@ -456,7 +457,7 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     path: &str,
 ) -> Result<T, String> {
     let body = api.get(path)?;
-    scryer_plugin_json::from_slice(&body)
+    scryer_plugin_pdk::json::from_slice(&body)
         .map_err(|error| format!("Jimaku JSON parse error: {error}"))
 }
 
@@ -529,7 +530,7 @@ fn search_entry_subtitles(
             continue;
         }
 
-        let provider_file_id = serde_json::to_string(&JimakuDownloadRef {
+        let provider_file_id = scryer_plugin_pdk::json::to_string(&JimakuDownloadRef {
             url: file.url.clone(),
             filename: file.name.clone(),
             language: language.clone(),
@@ -945,7 +946,7 @@ fn download_response(
             "Jimaku subtitle download returned HTTP {status}"
         )));
     }
-    let bytes = response.body();
+    let bytes = &response.body;
     if !is_archive(&reference.filename) && bytes.len() < MIN_SUBTITLE_BYTES {
         return Err(classify_error(
             "Jimaku subtitle file is too small".to_string(),
@@ -978,7 +979,7 @@ fn jimaku_get_bytes(config: &JimakuConfig, path: &str) -> Result<Vec<u8>, String
     if response.status_code() >= 400 {
         return Err(http_error("Jimaku", &response));
     }
-    Ok(response.body())
+    Ok(response.body)
 }
 
 /// The provider's own owned copy of one response.
@@ -997,7 +998,7 @@ impl JimakuHttpResponse {
         Self {
             status: response.status_code(),
             headers: response.headers().clone(),
-            body: response.body(),
+            body: response.into_body(),
         }
     }
 
@@ -1007,10 +1008,6 @@ impl JimakuHttpResponse {
 
     fn headers(&self) -> &BTreeMap<String, String> {
         &self.headers
-    }
-
-    fn body(&self) -> Vec<u8> {
-        self.body.clone()
     }
 }
 
@@ -1080,7 +1077,7 @@ fn http_error(provider: &str, response: &JimakuHttpResponse) -> String {
     let described = describe_answer(
         status,
         content_type(response.headers()),
-        response.body().len(),
+        response.body.len(),
     );
     match status {
         401 => format!("{provider} authentication failed: {described}"),

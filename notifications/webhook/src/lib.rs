@@ -299,7 +299,7 @@ fn send_notification(
             req.summary_message
         )
     } else {
-        scryer_plugin_json::to_string(&to_webhook_json(req)).map_err(|error| {
+        scryer_plugin_pdk::json::to_string(&to_webhook_json(req)).map_err(|error| {
             plugin_error(
                 PluginErrorCode::InvalidConfig,
                 "the webhook payload could not be built",
@@ -330,7 +330,7 @@ fn send_notification(
                 };
                 Ok(resp)
             } else {
-                let body_text = String::from_utf8_lossy(&res.body()).to_string();
+                let body_text = String::from_utf8_lossy(res.body_bytes()).into_owned();
                 Err(http_failure(status, res.header("Retry-After"), &body_text))
             }
         }
@@ -518,7 +518,7 @@ mod tests {
             media_request: None,
             title_move: None,
         };
-        let json = scryer_plugin_json::to_string(&to_webhook_json(&payload)).unwrap();
+        let json = scryer_plugin_pdk::json::to_string(&to_webhook_json(&payload)).unwrap();
         assert!(json.starts_with(WEBHOOK_BODY_START), "{json}");
         let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed["schema_version"], 1);
@@ -541,7 +541,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(
-            scryer_plugin_json::to_string(&to_webhook_json(&req)).unwrap(),
+            scryer_plugin_pdk::json::to_string(&to_webhook_json(&req)).unwrap(),
             r#"{"schema_version":1,"event_type":"test","is_test":true,"summary_title":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","summary_message":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","app":{"name":"Scryer","version":"test"}}"#
         );
     }

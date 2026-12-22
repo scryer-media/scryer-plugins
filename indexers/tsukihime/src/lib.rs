@@ -971,7 +971,7 @@ async fn get_json<T: for<'de> Deserialize<'de>>(
     let response = http_get(&url).await?;
     defer_rate_limit_from_headers(path, &response.headers);
     match response.status {
-        200..=299 => scryer_plugin_json::from_slice(&response.body).map_err(|error| {
+        200..=299 => scryer_plugin_pdk::json::from_slice(&response.body).map_err(|error| {
             TsukihimeError::failed(
                 PluginErrorCode::from(codes::INVALID_RESPONSE),
                 "Tsukihime returned a response that could not be read",
@@ -990,9 +990,9 @@ async fn get_json<T: for<'de> Deserialize<'de>>(
             status,
             format!(
                 "Tsukihime API returned {}",
-                scryer_plugin_json::describe_answer(
+                scryer_plugin_pdk::json::describe_answer(
                     status,
-                    scryer_plugin_json::content_type(&response.headers),
+                    scryer_plugin_pdk::json::content_type(&response.headers),
                     response.body.len()
                 )
             ),

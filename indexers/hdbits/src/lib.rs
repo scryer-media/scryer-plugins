@@ -25,11 +25,11 @@
 //! * one page of at most 100 results per call, exactly as Sonarr and Prowlarr
 //!   do — see `MAX_PAGE_SIZE`.
 
-use scryer_plugin_json::{content_type, describe_answer};
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
-use scryer_plugin_json::shape::ArrayOr;
 use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::json::shape::ArrayOr;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -928,7 +928,7 @@ async fn post_query(config: &HdbitsConfig, query: &TorrentQuery) -> Result<Strin
         .await
         .map_err(component::deadline_deferred_error)?;
 
-    let body = scryer_plugin_json::to_vec(query).map_err(|error| {
+    let body = scryer_plugin_pdk::json::to_vec(query).map_err(|error| {
         typed_error(
             PluginErrorCode::Permanent,
             "HDBits query could not be encoded".to_string(),
@@ -1294,9 +1294,9 @@ fn parse_response_rows(
     config: &HdbitsConfig,
     body: &str,
 ) -> Result<(Vec<SearchResult>, usize), Error> {
-    let response: HdbitsResponse = scryer_plugin_json::from_str(body).map_err(|error| {
+    let response: HdbitsResponse = scryer_plugin_pdk::json::from_str(body).map_err(|error| {
         // A refusal is a refusal whatever its rows look like.
-        scryer_plugin_json::from_str::<HdbitsStatus>(body)
+        scryer_plugin_pdk::json::from_str::<HdbitsStatus>(body)
             .ok()
             .and_then(|answer| api_refusal(answer.status.as_ref(), answer.message.as_deref()))
             .unwrap_or_else(|| {
@@ -1908,7 +1908,7 @@ struct HdbitsStatus {
     message: Option<String>,
 }
 
-scryer_plugin_json::loose_object! {
+scryer_plugin_pdk::json::loose_object! {
     /// One entry of the `data` array.
     struct HdbitsTorrent<'a> {
         id: JsonScalar = "id" | null,
@@ -1934,7 +1934,7 @@ scryer_plugin_json::loose_object! {
     }
 }
 
-scryer_plugin_json::loose_object! {
+scryer_plugin_pdk::json::loose_object! {
     struct ImdbInfo<'a> {
         id: JsonScalar = "id" | null,
         english_title: JsonScalar = "englishtitle" | null,
@@ -1945,7 +1945,7 @@ scryer_plugin_json::loose_object! {
     }
 }
 
-scryer_plugin_json::loose_object! {
+scryer_plugin_pdk::json::loose_object! {
     struct TvdbInfo<'a> {
         id: JsonScalar = "id" | null,
         season: JsonScalar = "season" | null,
@@ -2560,7 +2560,7 @@ mod tests {
         request.episode = Some(17);
         let tiers = build_query_tiers(&config, &request);
         assert_eq!(
-            scryer_plugin_json::to_string(&tiers[0]).unwrap(),
+            scryer_plugin_pdk::json::to_string(&tiers[0]).unwrap(),
             r#"{"username":"somename","passkey":"fakekey","category":[2,3],"codec":[1,5],"tvdb":{"id":78901,"season":10,"episode":17},"limit":100}"#
         );
         let query = TorrentQuery {
@@ -2570,7 +2570,7 @@ mod tests {
             ..tiers[0].clone()
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&query).unwrap(),
+            scryer_plugin_pdk::json::to_string(&query).unwrap(),
             r#"{"username":"somename","passkey":"fakekey","search":"Café \"Quote\" \\ Tab\t","category":[2,3],"codec":[1,5],"imdb":{"id":1234567},"tvdb":{"id":78901,"season":10,"episode":17},"limit":100,"page":2}"#
         );
     }

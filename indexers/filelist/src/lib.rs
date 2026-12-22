@@ -16,13 +16,13 @@
 //!   it produced nothing. FileList bills a documented 150 calls per hour per
 //!   account, so a search must never fan out where a fall-through will do.
 
-use scryer_plugin_json::{content_type, describe_answer};
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::shape::ArrayOrObject;
 use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ArrayOrObject;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -974,7 +974,7 @@ fn invalid_response_error(kind: IndexerSearchInvalidResponseKind, detail: String
 
 fn parse_torrents(config: &FileListConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
     let root: ArrayOrObject<FileListTorrent<'_>, FileListFault<'_>> =
-        scryer_plugin_json::from_str(body).map_err(|error| {
+        scryer_plugin_pdk::json::from_str(body).map_err(|error| {
             invalid_response_error(
                 IndexerSearchInvalidResponseKind::MalformedBody,
                 format!("FileList JSON parse failed: {error}"),
@@ -1308,14 +1308,14 @@ fn json_flag(value: &JsonScalar) -> bool {
     }
 }
 
-scryer_plugin_json::loose_object! {
+scryer_plugin_pdk::json::loose_object! {
     /// A fault answer: an object with an `error` member.
     struct FileListFault<'a> {
         error: Loose<'a> = "error",
     }
 }
 
-scryer_plugin_json::loose_object! {
+scryer_plugin_pdk::json::loose_object! {
     /// One entry of the `api.php` torrent array. A member repeated in an entry
     /// keeps its last value.
     struct FileListTorrent<'a> {

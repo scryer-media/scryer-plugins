@@ -25,10 +25,10 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::JsonError;
-use scryer_plugin_json::loose::Loose;
-use scryer_plugin_json::shape::ObjectOr;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::JsonError;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -855,7 +855,7 @@ async fn download(
 }
 
 fn download_response(reference: &str, response: &HttpResponse) -> SubtitlePluginDownloadResponse {
-    let body = response.body();
+    let body = response.body_bytes();
     let content_type = header(response, "content-type")
         .map(|value| {
             value
@@ -868,10 +868,10 @@ fn download_response(reference: &str, response: &HttpResponse) -> SubtitlePlugin
         .filter(|value| !value.is_empty());
     let filename = header(response, "content-disposition")
         .and_then(|value| content_disposition_filename(&value));
-    let format = archive_format(&body, filename.as_deref());
+    let format = archive_format(body, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("subsource-{reference}.{format}"));
     SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(&body),
+        content_base64: BASE64.encode(body),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -1032,19 +1032,19 @@ async fn get_json<T: serde::de::DeserializeOwned>(
 ) -> Result<Envelope<T>, Failure> {
     let response = get(key, url, "application/json").await?;
     classify_status(&response)?;
-    parse_payload(&response.body())
+    parse_payload(response.body_bytes())
 }
 
 /// One call whose answer only has to be a success.
 async fn check_answer(key: &str, url: &str) -> Result<(), Failure> {
     let response = get(key, url, "application/json").await?;
     classify_status(&response)?;
-    parse_verdict(&response.body())
+    parse_verdict(response.body_bytes())
 }
 
 /// A JSON answer, refused when SubSource says `"success": false`.
 fn parse_payload<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<Envelope<T>, Failure> {
-    match scryer_plugin_json::from_slice_last_wins::<Envelope<T>>(body) {
+    match scryer_plugin_pdk::json::from_slice_last_wins::<Envelope<T>>(body) {
         Ok(envelope) if envelope.success == Some(false) => Err(unsuccessful(body)),
         Ok(envelope) => Ok(envelope),
         Err(error) => {
@@ -1056,7 +1056,7 @@ fn parse_payload<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<Envelope
 }
 
 fn parse_verdict(body: &[u8]) -> Result<(), Failure> {
-    match scryer_plugin_json::from_slice_last_wins::<ObjectOr<Verdict>>(body) {
+    match scryer_plugin_pdk::json::from_slice_last_wins::<ObjectOr<Verdict>>(body) {
         Ok(ObjectOr::Object(Verdict {
             success: Some(false),
         })) => Err(unsuccessful(body)),
@@ -1133,7 +1133,7 @@ impl RateWindow {
 
 /// The `retryAfter` seconds a `429` body carries.
 fn body_retry_after(response: &HttpResponse) -> Option<i64> {
-    let value: serde_json::Value = scryer_plugin_json::from_slice(&response.body()).ok()?;
+    let value: serde_json::Value = scryer_plugin_pdk::json::from_slice(response.body_bytes()).ok()?;
     let seconds = value.get("retryAfter")?.as_f64()?;
     (seconds.is_finite() && seconds > 0.0).then(|| seconds.ceil() as i64)
 }
@@ -1206,7 +1206,7 @@ fn header(response: &HttpResponse, name: &str) -> Option<String> {
 }
 
 fn debug_body(response: &HttpResponse) -> String {
-    describe_body(content_type(response.headers()), response.body().len())
+    describe_body(content_type(response.headers()), response.body_len())
 }
 
 // ---------------------------------------------------------------------------

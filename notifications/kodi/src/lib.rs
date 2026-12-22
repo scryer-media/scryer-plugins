@@ -91,7 +91,7 @@
 //! (both `endpoint_not_found`).
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_answer};
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationMediaUpdateType,
     NotificationSeverity, PluginNotificationRequest as Request, PluginNotificationTargetResult,
@@ -1395,7 +1395,7 @@ fn rpc_body(method: &str, params: Value) -> Value {
 }
 
 fn json_rpc(settings: &Settings, method: &str, params: Value, strict: bool) -> CallOutcome {
-    let body = match scryer_plugin_json::to_vec(&rpc_body(method, params)) {
+    let body = match scryer_plugin_pdk::json::to_vec(&rpc_body(method, params)) {
         Ok(body) => body,
         Err(error) => {
             return CallOutcome::Misconfigured(plugin_error(
@@ -1420,7 +1420,7 @@ fn json_rpc(settings: &Settings, method: &str, params: Value, strict: bool) -> C
             response.status_code(),
             retry_after(response.headers()),
             content_type(response.headers()),
-            &response.body(),
+            response.body_bytes(),
             method,
             settings,
         ),
@@ -1479,7 +1479,7 @@ fn classify_response(
     method: &str,
     settings: &Settings,
 ) -> CallOutcome {
-    let parsed: Option<Value> = scryer_plugin_json::from_slice::<Value>(body)
+    let parsed: Option<Value> = scryer_plugin_pdk::json::from_slice::<Value>(body)
         .ok()
         .filter(Value::is_object);
     let debug = format!(
@@ -3193,7 +3193,7 @@ mod tests {
             req
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&rpc_body(
+            scryer_plugin_pdk::json::to_string(&rpc_body(
                 "GUI.ShowNotification",
                 show_notification_params(&req, &settings(), &req.summary_message)
             ))

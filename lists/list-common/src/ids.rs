@@ -6,7 +6,7 @@
 //! TMDb (scoped by kind, because TMDb numbers movies and series separately),
 //! then IMDb, then TVDB, then a normalized title and year.
 
-use scryer_plugin_json::loose::Loose;
+use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_sdk::{ListExternalId, ListMediaKind, ListPluginItem};
 
 pub const SOURCE_TMDB: &str = "tmdb";
@@ -343,7 +343,7 @@ mod tests {
 
     #[test]
     fn loose_members_read_as_ids_text_and_years() {
-        let values: Vec<Loose<'_>> = scryer_plugin_json::from_str(
+        let values: Vec<Loose<'_>> = scryer_plugin_pdk::json::from_str(
             r#"[7, "8", 0, -1, 1.5, " a ", " ", "2031-04-02", 2031, null, true, [1], {"id": 1}]"#,
         )
         .unwrap();

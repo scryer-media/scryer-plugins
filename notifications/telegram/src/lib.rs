@@ -48,7 +48,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     current_sdk_constraint,
@@ -1233,7 +1233,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
     };
 
     let (payload, warnings) = build_payload(req, &settings);
-    let body = match scryer_plugin_json::to_vec(&payload) {
+    let body = match scryer_plugin_pdk::json::to_vec(&payload) {
         Ok(body) => body,
         Err(error) => {
             return PluginResult::Err(plugin_error(
@@ -1262,7 +1262,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             warnings,
         ),
         // The send is one request, so a request that got no answer at all is
@@ -1334,7 +1334,7 @@ impl TelegramBody {
 
 fn parse_telegram_body(headers: &BTreeMap<String, String>, body: &[u8]) -> TelegramBody {
     let described = describe_body(content_type(headers), body.len());
-    let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         let text = String::from_utf8_lossy(body);
         let text = text.trim();
         return TelegramBody {
@@ -2545,7 +2545,7 @@ mod tests {
             req
         };
         assert_eq!(
-            scryer_plugin_json::to_string(&build_payload(&req, &settings()).0).unwrap(),
+            scryer_plugin_pdk::json::to_string(&build_payload(&req, &settings()).0).unwrap(),
             r#"{"chat_id":"-1001","parse_mode":"HTML","text":"<b>Café &quot;Quote&quot; \\ a/b &lt;i&gt;&amp;\t\u0001\n😀</b>\nCafé &quot;Quote&quot; \\ a/b &lt;i&gt;&amp;\t\u0001\n😀\n<a href=\"https://github.com/scryer-media/scryer\">Scryer</a>","disable_notification":false,"link_preview_options":{"is_disabled":true}}"#
         );
     }

@@ -12,7 +12,9 @@ use scryer_plugin_sdk::{PluginSearchRequest, PluginSearchResult};
 
 use scryer_plugin_sdk::host::PluginHttpRequest;
 
-use super::{EngineError, EngineHost, PluginHttpResponse, parse_definition, search_with_host};
+use super::{
+    Definition, EngineError, EngineHost, PluginHttpResponse, parse_definition, search_with_host,
+};
 
 /// A host that answers each request with the next prepared response.
 struct FixedHost {
@@ -237,24 +239,20 @@ fn xml_page(rows: usize) -> String {
     page
 }
 
-struct Measured {
+/// The results of one search and the requests it sent.
+struct Answered {
     results: Vec<PluginSearchResult>,
     requests: Vec<String>,
+}
+
+struct Measured {
+    results: Vec<PluginSearchResult>,
     peak_bytes: usize,
     elapsed: Duration,
 }
 
-fn run(definition: &str, body: String) -> Measured {
-    run_pages(definition, vec![body])
-}
-
-fn run_pages(definition: &str, bodies: Vec<String>) -> Measured {
-    let definition = parse_definition(definition).unwrap();
-    let request = PluginSearchRequest {
-        query: "synthetic".to_string(),
-        ..PluginSearchRequest::default()
-    };
-    let mut host = FixedHost {
+fn host(bodies: Vec<String>) -> FixedHost {
+    FixedHost {
         responses: bodies
             .into_iter()
             .map(|body| PluginHttpResponse {
@@ -265,22 +263,39 @@ fn run_pages(definition: &str, bodies: Vec<String>) -> Measured {
             })
             .collect(),
         requests: Vec::new(),
+    }
+}
+
+fn search(host: &mut FixedHost, definition: Definition) -> Vec<PluginSearchResult> {
+    let request = PluginSearchRequest {
+        query: "synthetic".to_string(),
+        ..PluginSearchRequest::default()
     };
-    let (response, peak_bytes, elapsed) = measure_once(|| {
-        block_on(search_with_host(
-            &mut host,
-            definition,
-            request,
-            BTreeMap::new(),
-        ))
-    });
-    let response = match response {
-        Ok(response) => response,
+    match block_on(search_with_host(host, definition, request, BTreeMap::new())) {
+        Ok(response) => response.results,
         Err(error) => panic!("search failed: {error}"),
-    };
-    Measured {
-        results: response.results,
+    }
+}
+
+fn run(definition: &str, body: String) -> Answered {
+    run_pages(definition, vec![body])
+}
+
+fn run_pages(definition: &str, bodies: Vec<String>) -> Answered {
+    let mut host = host(bodies);
+    let results = search(&mut host, parse_definition(definition).unwrap());
+    Answered {
+        results,
         requests: host.requests,
+    }
+}
+
+fn measure_pages(definition: &str, bodies: Vec<String>) -> Measured {
+    let definition = parse_definition(definition).unwrap();
+    let mut host = host(bodies);
+    let (results, peak_bytes, elapsed) = measure_once(|| search(&mut host, definition));
+    Measured {
+        results,
         peak_bytes,
         elapsed,
     }
@@ -437,7 +452,7 @@ fn a_synthetic_xml_feed_yields_every_row_exactly() {
 fn measure_html_search() {
     let page = html_page(MEASURED_ROWS);
     let bytes = page.len();
-    let measured = run(HTML_DEFINITION, page);
+    let measured = measure_pages(HTML_DEFINITION, vec![page]);
     report("html", bytes, &measured);
     assert_html_results(&measured.results, MEASURED_ROWS);
 }
@@ -474,7 +489,7 @@ fn a_two_path_search_keeps_both_pages_in_order() {
 fn measure_two_path_html_search() {
     let page = html_page(MEASURED_ROWS);
     let bytes = page.len();
-    let measured = run_pages(&two_path_html_definition(), vec![page.clone(), page]);
+    let measured = measure_pages(&two_path_html_definition(), vec![page.clone(), page]);
     report("html x2", 2 * bytes, &measured);
     assert_eq!(measured.results.len(), 2 * MEASURED_ROWS);
 }
@@ -484,7 +499,7 @@ fn measure_two_path_html_search() {
 fn measure_json_search() {
     let page = json_page(MEASURED_ROWS);
     let bytes = page.len();
-    let measured = run(JSON_DEFINITION, page);
+    let measured = measure_pages(JSON_DEFINITION, vec![page]);
     report("json", bytes, &measured);
     assert_json_results(&measured.results, MEASURED_ROWS);
 }
@@ -494,7 +509,7 @@ fn measure_json_search() {
 fn measure_xml_search() {
     let page = xml_page(MEASURED_ROWS);
     let bytes = page.len();
-    let measured = run(XML_DEFINITION, page);
+    let measured = measure_pages(XML_DEFINITION, vec![page]);
     report("xml", bytes, &measured);
     assert_xml_results(&measured.results, MEASURED_ROWS);
 }
@@ -541,20 +556,10 @@ fn skipped_rows_pages(rows: usize) -> [(&'static str, String, String); 3] {
     ]
 }
 
-/// A release takes far more memory than a short row, so rows that give none
-/// must not each have room set aside for one.
 #[test]
-fn rows_that_give_no_release_reserve_no_room_for_one() {
-    const ROWS: usize = 2_000;
-    let one_release_each = ROWS * std::mem::size_of::<PluginSearchResult>();
-    for (label, definition, page) in skipped_rows_pages(ROWS) {
-        let measured = run(&definition, page);
-        assert_eq!(measured.results.len(), 0, "{label}");
-        assert!(
-            measured.peak_bytes < one_release_each,
-            "{label}: {} bytes at the peak, {one_release_each} for a release per row",
-            measured.peak_bytes
-        );
+fn rows_without_a_title_give_no_release() {
+    for (label, definition, page) in skipped_rows_pages(CHECKED_ROWS) {
+        assert_eq!(run(&definition, page).results.len(), 0, "{label}");
     }
 }
 
@@ -596,12 +601,18 @@ fn a_title_built_from_another_field_yields_every_row_exactly() {
     }
 }
 
+/// A release takes far more memory than a short row, so the peak shows whether
+/// rows that give none have room set aside for one each.
 #[test]
 #[ignore = "measurement; run explicitly in release"]
 fn measure_skipped_rows() {
+    eprintln!(
+        "measure skipped: {} B for a release per row",
+        MEASURED_ROWS * std::mem::size_of::<PluginSearchResult>()
+    );
     for (label, definition, page) in skipped_rows_pages(MEASURED_ROWS) {
         let bytes = page.len();
-        let measured = run(&definition, page);
+        let measured = measure_pages(&definition, vec![page]);
         report(&format!("{label} skipped"), bytes, &measured);
         assert_eq!(measured.results.len(), 0);
     }

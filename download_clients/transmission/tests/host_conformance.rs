@@ -291,3 +291,137 @@ fn a_routed_grab_carries_one_label_and_stays_listed() {
         .is_empty()
     );
 }
+
+/// A recent listing limited to some categories answers with the completed
+/// torrents of those categories, never with the whole session.
+#[test]
+fn a_scoped_recent_listing_is_the_scoped_completed_listing() {
+    use scryer_plugin_conformance::download_client::{call_download_client, instantiate_with};
+    use scryer_plugin_conformance::{
+        ConfigSource, HostErrorKind, HostResponder, HttpReply, HttpRoute, HttpScript, Script,
+        StateSource, default_respond,
+    };
+    use scryer_plugin_sdk::command::{
+        PluginDownloadClientCommand as Command, PluginDownloadClientCommandResult as Result,
+    };
+    use scryer_plugin_sdk::host::{PluginHostRequest, PluginHostResponse};
+    use scryer_plugin_sdk::{
+        PluginDownloadFeedbackScope, PluginDownloadScopedListRequest,
+        PluginDownloadScopedRecentCompletedRequest, PluginResult,
+    };
+
+    const SERIES: &str = "1111111111111111111111111111111111111111";
+    const MOVIE: &str = "2222222222222222222222222222222222222222";
+
+    struct RpcHost;
+    impl HostResponder for RpcHost {
+        fn respond(
+            &mut self,
+            request: PluginHostRequest,
+            script: &mut Script,
+        ) -> std::result::Result<PluginHostResponse, HostErrorKind> {
+            if let PluginHostRequest::Http(http) = &request {
+                let rpc: serde_json::Value = serde_json::from_slice(&http.body).unwrap_or_default();
+                let done = |id: u32, hash: &str, name: &str, label: &str| {
+                    serde_json::json!({
+                        "id": id, "hashString": hash, "name": name,
+                        "downloadDir": "/downloads", "totalSize": 100, "leftUntilDone": 0,
+                        "isFinished": true, "status": 0, "labels": [label]
+                    })
+                };
+                let arguments = match rpc["method"].as_str() {
+                    Some("session-get") => serde_json::json!({
+                        "rpc-version": 19, "version": "4.1.3 (synthetic)",
+                        "download-dir": "/downloads"
+                    }),
+                    Some("torrent-get") => serde_json::json!({"torrents": [
+                        done(1, SERIES, "Synthetic.Series.S01E01", "series"),
+                        done(2, MOVIE, "Synthetic.Movie.2020", "movie"),
+                    ]}),
+                    _ => serde_json::json!({}),
+                };
+                script.http = HttpScript::Routed(vec![HttpRoute::any(HttpReply::ok(
+                    &serde_json::json!({"result": "success", "arguments": arguments}).to_string(),
+                ))]);
+            }
+            default_respond(request, script)
+        }
+    }
+
+    let suite = DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "transmission")
+        .wasm("transmission_download_client.wasm");
+    let script = Script {
+        config: ConfigSource::Resolved(
+            [("host".into(), "transmission.test.invalid".into())].into(),
+        ),
+        state: StateSource::Stored(Default::default()),
+        ..Default::default()
+    };
+    let (mut store, plugin) = instantiate_with(&suite.wasm_path(), script, RpcHost);
+    let scope = PluginDownloadFeedbackScope {
+        categories: vec!["series".to_string()],
+    };
+    let mut hashes = |command: Command| -> Vec<String> {
+        let mut hashes: Vec<String> = match call_download_client(&mut store, &plugin, command) {
+            Result::ListCompleted(PluginResult::Ok(items)) => items,
+            Result::ListCompletedScoped(PluginResult::Ok(response))
+            | Result::ListRecentCompletedScoped(PluginResult::Ok(response)) => response.items,
+            other => panic!("listing failed: {other:?}"),
+        }
+        .into_iter()
+        .map(|item| item.client_item_id)
+        .collect();
+        hashes.sort();
+        hashes
+    };
+    assert_eq!(hashes(Command::ListCompleted), [SERIES, MOVIE]);
+    assert_eq!(
+        hashes(Command::ListCompletedScoped(
+            PluginDownloadScopedListRequest {
+                scope: scope.clone()
+            }
+        )),
+        [SERIES]
+    );
+    assert_eq!(
+        hashes(Command::ListRecentCompletedScoped(
+            PluginDownloadScopedRecentCompletedRequest { limit: 50, scope }
+        )),
+        [SERIES]
+    );
+}
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    use scryer_plugin_conformance::HttpReply;
+    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
+    use scryer_plugin_sdk::host::PluginHttpRequest;
+    const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    let measurement = AddMeasurement::new(
+        AddPayload::Torrent,
+        &[("host", "transmission.test.invalid")],
+    );
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "transmission")
+        .wasm("transmission_download_client.wasm")
+        .measure_add(&measurement, || {
+            |request: &PluginHttpRequest| {
+                let rpc: serde_json::Value =
+                    serde_json::from_slice(&request.body).unwrap_or_default();
+                let arguments = match rpc["method"].as_str() {
+                    Some("session-get") => serde_json::json!({
+                        "rpc-version": 19, "version": "4.1.3 (synthetic)",
+                        "download-dir": "/downloads"
+                    }),
+                    Some("torrent-add") => {
+                        serde_json::json!({"torrent-added": {"id": 1, "hashString": HASH}})
+                    }
+                    _ => serde_json::json!({}),
+                };
+                let answer = serde_json::json!({"result": "success", "arguments": arguments});
+                HttpReply::ok(&answer.to_string())
+            }
+        });
+}

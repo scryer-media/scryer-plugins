@@ -178,7 +178,7 @@ fn errors_never_repeat_the_input() {
             ("sonic-rs", from_str::<Login>(input).unwrap_err()),
             (
                 "serde_json",
-                crate::legacy::from_str::<Login>(input).unwrap_err(),
+                crate::json::legacy::from_str::<Login>(input).unwrap_err(),
             ),
         ] {
             assert!(error.source().is_none());
@@ -238,7 +238,9 @@ fn a_stray_byte_costs_only_its_own_character() {
     assert_eq!(read.plain, "ok \u{e9}");
     let repeated = b"{\"skip\":\"\xe9\",\"keep\":\"first\",\"keep\":\"caf\xe9\"}";
     assert_eq!(
-        crate::from_slice_last_wins::<Only>(repeated).unwrap().keep,
+        crate::json::from_slice_last_wins::<Only>(repeated)
+            .unwrap()
+            .keep,
         "caf\u{fffd}"
     );
 }
@@ -254,7 +256,7 @@ fn last_wins_keeps_numbers_and_text_as_sent() {
         large: f64,
         text: String,
     }
-    let read: Kept = crate::from_slice_last_wins(
+    let read: Kept = crate::json::from_slice_last_wins(
         br#"{"id":1,"id":18446744073709551615,"low":-9223372036854775808,"ratio":0.1,"large":1e300,"text":"a\"\\\n\u0001\u00e9\ud83d\ude00/"}"#,
     )
     .unwrap();
@@ -368,15 +370,15 @@ fn encoding_writes_the_same_bytes() {
     );
 }
 
-/// A body built as a tree keeps its member order and number forms.
+/// A body built as a tree keeps its number forms.
 #[test]
 fn encoding_a_tree_writes_the_same_bytes() {
     let body = serde_json::json!({
-        "z": 1, "a": {"text": "a\"b\\é/", "none": null}, "m": [true, 2.0, u64::MAX, i64::MIN, 0.1]
+        "a": {"none": null, "text": "a\"b\\é/"}, "m": [true, 2.0, u64::MAX, i64::MIN, 0.1], "z": 1
     });
     assert_eq!(
         to_string(&body).unwrap(),
-        "{\"z\":1,\"a\":{\"text\":\"a\\\"b\\\\é/\",\"none\":null},\"m\":[true,2.0,18446744073709551615,-9223372036854775808,0.1]}"
+        "{\"a\":{\"none\":null,\"text\":\"a\\\"b\\\\é/\"},\"m\":[true,2.0,18446744073709551615,-9223372036854775808,0.1],\"z\":1}"
     );
 }
 
@@ -438,7 +440,7 @@ fn stored_values_are_read_whichever_side_wrote_them() {
 
 #[test]
 fn an_owned_loose_value_keeps_its_kind() {
-    use crate::loose::{Loose, LooseOwned};
+    use crate::json::loose::{Loose, LooseOwned};
     let rows: Vec<LooseOwned> =
         from_str(r#"["a\n", 7, -1.5, true, null, [], [1], {"k": 1}]"#).unwrap();
     assert_eq!(
@@ -459,7 +461,7 @@ fn an_owned_loose_value_keeps_its_kind() {
 
 #[test]
 fn loose_shapes_read_in_one_pass() {
-    use crate::shape::{ArrayOr, ObjectOr};
+    use crate::json::shape::{ArrayOr, ObjectOr};
     #[derive(Debug, Deserialize, PartialEq)]
     struct Item<'a> {
         name: &'a str,
@@ -497,24 +499,27 @@ fn loose_shapes_read_in_one_pass() {
     );
 }
 
-crate::loose_object! {
+crate::json::loose_object! {
     struct Probe<'a> {
-        text: crate::loose::Loose<'a> = "Text",
-        text_lower: crate::loose::Loose<'a> = "text",
-        rows: crate::shape::ArrayOr<u8> = "Rows",
+        text: crate::json::loose::Loose<'a> = "Text",
+        text_lower: crate::json::loose::Loose<'a> = "text",
+        rows: crate::json::shape::ArrayOr<u8> = "Rows",
     }
 }
 
 #[test]
 fn loose_objects_keep_the_last_member_and_its_kind() {
-    use crate::loose::Loose;
+    use crate::json::loose::Loose;
     let probe: Probe<'_> = from_str(
         r#"{"Text":1,"skip":{"a":[1,{"b":2}]},"Text":"two","text":null,"Rows":[1,2],"Ro\u0077s":[3]}"#,
     )
     .unwrap();
     assert_eq!(probe.text, Some(Loose::Str(Cow::Borrowed("two"))));
     assert_eq!(probe.text_lower, Some(Loose::Null));
-    assert_eq!(probe.rows, Some(crate::shape::ArrayOr::Array(vec![3])));
+    assert_eq!(
+        probe.rows,
+        Some(crate::json::shape::ArrayOr::Array(vec![3]))
+    );
     let kinds: Vec<Loose<'_>> =
         from_str(r#"[true, -3, 18446744073709551615, 2.50, 1e2, "e\u00e9", [], [0], {}]"#).unwrap();
     let printed: Vec<String> = kinds
@@ -546,14 +551,14 @@ fn loose_objects_keep_the_last_member_and_its_kind() {
             "{other}"
         );
     }
-    let none: crate::shape::ObjectOr<Probe<'_>> = from_str("7").unwrap();
+    let none: crate::json::shape::ObjectOr<Probe<'_>> = from_str("7").unwrap();
     assert!(none.into_object().is_none());
 }
 
-crate::loose_object! {
+crate::json::loose_object! {
     struct Positional<'a> {
         id: u8 = "id" | null,
-        name: crate::loose::Loose<'a> = "name",
+        name: crate::json::loose::Loose<'a> = "name",
         tags: Vec<u8> = "tags",
     }
 }
@@ -561,7 +566,7 @@ crate::loose_object! {
 /// An array fills the fields in declared order, as a derived struct does.
 #[test]
 fn loose_objects_read_an_array_by_position() {
-    use crate::loose::Loose;
+    use crate::json::loose::Loose;
     let empty: Positional<'_> = from_str("[]").unwrap();
     assert_eq!((empty.id, empty.name, empty.tags), (None, None, None));
     let short: Positional<'_> = from_str("[null, null]").unwrap();
@@ -580,7 +585,7 @@ fn loose_objects_read_an_array_by_position() {
             "{refused}"
         );
         assert_eq!(
-            crate::legacy::from_str::<Positional<'_>>(refused)
+            crate::json::legacy::from_str::<Positional<'_>>(refused)
                 .unwrap_err()
                 .kind(),
             JsonErrorKind::Data,
@@ -594,7 +599,7 @@ fn loose_objects_read_an_array_by_position() {
 
 #[test]
 fn array_or_object_reads_either_and_skips_the_rest() {
-    use crate::shape::ArrayOrObject;
+    use crate::json::shape::ArrayOrObject;
     type Root = ArrayOrObject<u8, std::collections::BTreeMap<String, u8>>;
     assert_eq!(
         from_str::<Root>("[1,2]").unwrap(),
@@ -620,7 +625,7 @@ fn array_or_object_reads_either_and_skips_the_rest() {
 /// Only a member's last value has to fit its type, at any depth.
 #[test]
 fn loose_objects_let_a_later_value_replace_one_that_does_not_fit() {
-    fn read(input: &str) -> Result<Vec<Positional<'_>>, crate::JsonError> {
+    fn read(input: &str) -> Result<Vec<Positional<'_>>, crate::json::JsonError> {
         from_str(input)
     }
     let ids = |input: &str| -> Vec<Option<u8>> {
@@ -688,16 +693,16 @@ fn loose_objects_let_a_later_value_replace_one_that_does_not_fit() {
     assert_eq!(error.line(), Some(2));
 }
 
-crate::loose_object! {
+crate::json::loose_object! {
     struct Outer<'a> {
-        row: crate::shape::ObjectOr<Positional<'a>> = "row",
-        rows: crate::shape::ArrayOr<Positional<'a>> = "rows",
+        row: crate::json::shape::ObjectOr<Positional<'a>> = "row",
+        rows: crate::json::shape::ArrayOr<Positional<'a>> = "rows",
     }
 }
 
 #[test]
 fn a_replaced_value_may_hold_or_sit_inside_other_loose_objects() {
-    use crate::loose::Loose;
+    use crate::json::loose::Loose;
     let outer: Outer<'_> = from_str(
         r#"{"rows":[{"id":"x"}],"row":{"id":{},"name":"kept","id":4},"rows":[{"tags":1,"tags":[9]}]}"#,
     )

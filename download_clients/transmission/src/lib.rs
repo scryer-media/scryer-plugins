@@ -8,9 +8,10 @@
 //! `DownloadItemState`s, `completed_at`, transfer rates) and to execute what
 //! the core routes to it.
 
-use scryer_plugin_json::loose::LooseOwned;
-use scryer_plugin_json::shape::ObjectOr;
-use scryer_plugin_json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
+use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use scryer_plugin_pdk::json::loose::LooseOwned;
+use scryer_plugin_pdk::json::shape::ObjectOr;
+use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
 use std::fmt;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -23,13 +24,12 @@ use scryer_plugin_sdk::{
     PluginDescriptor, PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
     PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
     PluginDownloadClientStatus, PluginDownloadFeedbackScope, PluginDownloadItem,
-    PluginDownloadOutputKind, PluginDownloadScopedListRequest, PluginDownloadScopedListResponse,
-    PluginDownloadScopedRecentCompletedRequest, PluginError, PluginErrorCode, PluginResult,
-    PluginTorrentInitialState, PluginTorrentItem, PluginTorrentQueuePlacement, ProviderDescriptor,
-    SDK_VERSION,
+    PluginDownloadOutputKind, PluginDownloadScopedListResponse, PluginError, PluginErrorCode,
+    PluginResult, PluginTorrentInitialState, PluginTorrentItem, PluginTorrentQueuePlacement,
+    ProviderDescriptor, SDK_VERSION,
 };
-use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Serialize};
 
 const SESSION_VAR_KEY: &str = "transmission.session_id";
 const VERSION_VAR_KEY: &str = "transmission.client_version";
@@ -81,6 +81,28 @@ struct TransmissionConfig {
     older_priority: PluginTorrentQueuePlacement,
     directory: String,
     add_paused: bool,
+}
+
+#[derive(Serialize)]
+struct RpcRequest<'a, A> {
+    method: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arguments: Option<A>,
+}
+
+/// The `torrent-add` arguments. The torrent is moved in, so that the encoded
+/// request is its only copy.
+#[derive(Default, Serialize)]
+struct TorrentAdd {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metainfo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    filename: Option<String>,
+    paused: bool,
+    #[serde(rename = "download-dir", skip_serializing_if = "Option::is_none")]
+    download_dir: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -231,22 +253,11 @@ fn detailed_error(
         .build()
 }
 
-fn respond<T: serde::Serialize>(result: Result<T, PluginError>) -> FnResult<String> {
-    let result = match result {
+fn respond<T>(result: Result<T, PluginError>) -> PluginResult<T> {
+    match result {
         Ok(value) => PluginResult::Ok(value),
         Err(error) => PluginResult::Err(error),
-    };
-    Ok(serde_json::to_string(&result)?)
-}
-
-fn parse_request<T: DeserializeOwned>(input: &str) -> Result<T, PluginError> {
-    serde_json::from_str(input).map_err(|error| {
-        detailed_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent a request this plugin could not read.",
-            error.to_string(),
-        )
-    })
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -336,8 +347,8 @@ fn parse_version_components(raw: &str) -> Option<ClientVersion> {
 // Descriptor
 // ---------------------------------------------------------------------------
 
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "transmission".to_string(),
         name: "Transmission".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -422,20 +433,16 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 http: None,
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
 // ---------------------------------------------------------------------------
 // Operations
 // ---------------------------------------------------------------------------
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    respond(add(&input))
-}
-
-fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
-    let request: PluginDownloadClientAddRequest = parse_request(input)?;
+fn add(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, PluginError> {
     let config = TransmissionConfig::from_host();
     if let Some(problem) = conflicting_settings(&config) {
         return Err(typed_error(PluginErrorCode::InvalidConfig, problem));
@@ -448,14 +455,14 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
         ));
     }
 
-    let mut arguments = serde_json::Map::new();
-    if let Some(torrent_bytes_base64) = request.source.torrent_bytes_base64.as_deref() {
-        arguments.insert(
-            "metainfo".to_string(),
-            serde_json::Value::String(torrent_bytes_base64.to_string()),
-        );
+    let mut arguments = TorrentAdd {
+        paused: request_paused(&config, &request),
+        ..TorrentAdd::default()
+    };
+    if let Some(torrent_bytes_base64) = request.source.torrent_bytes_base64.take() {
+        arguments.metainfo = Some(torrent_bytes_base64);
     } else if let Some(source) = source_url(&request) {
-        arguments.insert("filename".to_string(), serde_json::Value::String(source));
+        arguments.filename = Some(source);
     } else {
         return Err(typed_error(
             PluginErrorCode::Permanent,
@@ -463,35 +470,19 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
         ));
     }
 
-    arguments.insert(
-        "paused".to_string(),
-        serde_json::Value::Bool(request_paused(&config, &request)),
-    );
     // Resolved before the version probe on purpose: when this needs the
     // session it also warms the version cache, so an add costs one
     // `session-get`, not two.
-    if let Some(download_dir) = download_directory(&config, &request)? {
-        arguments.insert(
-            "download-dir".to_string(),
-            serde_json::Value::String(download_dir),
-        );
-    }
+    arguments.download_dir = download_directory(&config, &request)?;
     // Transmission 3.x ignores an unknown `torrent-add` argument silently, so
     // sending `labels` to it is not an error — it is worse than that, because
     // the queue would then be scoped against labels no torrent will ever
     // carry. Gate it the way Sonarr does (`Transmission.cs:21`).
     if supports_labels(&config)? {
-        let labels = labels_for_request(&config, &request);
-        if !labels.is_empty() {
-            arguments.insert("labels".to_string(), labels.into());
-        }
+        arguments.labels = labels_for_request(&config, &request);
     }
 
-    let response: ObjectOr<TorrentAddArguments> = rpc(
-        &config,
-        "torrent-add",
-        Some(serde_json::Value::Object(arguments)),
-    )?;
+    let response: ObjectOr<TorrentAddArguments> = rpc(&config, "torrent-add", Some(arguments))?;
     // Sonarr does not distinguish `torrent-duplicate` from `torrent-added`
     // either (`TransmissionProxy.cs:57-97`): a torrent already in the client is
     // the outcome the grab wanted.
@@ -563,27 +554,6 @@ fn should_move_to_top(
     }
 }
 
-pub fn scryer_download_list_queue(input: String) -> FnResult<String> {
-    match scoped_feedback_scope(&input) {
-        Some(scope) => respond(list_queue(Some(&scope)).map(scoped_response)),
-        None => respond(list_queue(None)),
-    }
-}
-
-/// The host-supplied feedback scope, present only on the scoped listing commands.
-fn scoped_feedback_scope(input: &str) -> Option<PluginDownloadFeedbackScope> {
-    let value = serde_json::from_str::<serde_json::Value>(input).ok()?;
-    value.get("scope")?;
-    if let Ok(request) =
-        serde_json::from_value::<PluginDownloadScopedRecentCompletedRequest>(value.clone())
-    {
-        return Some(request.scope);
-    }
-    serde_json::from_value::<PluginDownloadScopedListRequest>(value)
-        .ok()
-        .map(|request| request.scope)
-}
-
 fn scoped_response<T>(items: Vec<T>) -> PluginDownloadScopedListResponse<T> {
     PluginDownloadScopedListResponse {
         items,
@@ -612,15 +582,8 @@ fn list_queue(
 /// (`pdk/scryer-plugin-pdk/src/download_client_bridge.rs:166-203`), so running
 /// a second full `torrent-get` here can only ever contribute nothing. One RPC
 /// per poll instead of two.
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    respond(Ok::<Vec<PluginDownloadItem>, PluginError>(Vec::new()))
-}
-
-pub fn scryer_download_list_completed(input: String) -> FnResult<String> {
-    match scoped_feedback_scope(&input) {
-        Some(scope) => respond(list_completed(Some(&scope)).map(scoped_response)),
-        None => respond(list_completed(None)),
-    }
+fn list_history() -> PluginResult<Vec<PluginDownloadItem>> {
+    PluginResult::Ok(Vec::new())
 }
 
 fn list_completed(
@@ -636,12 +599,7 @@ fn list_completed(
         .collect())
 }
 
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    respond(control(&input))
-}
-
-fn control(input: &str) -> Result<(), PluginError> {
-    let request: PluginDownloadClientControlRequest = parse_request(input)?;
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginError> {
     let config = TransmissionConfig::from_host();
     let hash = normalize_hash(&request.client_item_id);
     if hash.is_empty() {
@@ -687,22 +645,14 @@ fn control(input: &str) -> Result<(), PluginError> {
     Ok(())
 }
 
-/// The destructive mark has no core caller, and removing a torrent at import
-/// time is precisely what Scryer's seeding gate exists to prevent — so it runs
-/// the same non-destructive body rather than a second, riskier one.
-pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
-    respond(mark_imported(&input))
-}
-
-pub fn scryer_download_mark_imported_non_destructive(input: String) -> FnResult<String> {
-    respond(mark_imported(&input))
-}
-
 /// Sonarr's `Transmission.MarkItemAsImported` (`Transmission.cs:36-73`) in
 /// Scryer's shape: swap the scope label for the post-import label, never
 /// remove, and treat a torrent that is gone as a warning rather than a failure.
-fn mark_imported(input: &str) -> Result<(), PluginError> {
-    let request: PluginDownloadClientMarkImportedRequest = parse_request(input)?;
+///
+/// Both marks run this. The destructive one has no core caller, and removing a
+/// torrent at import time is precisely what Scryer's seeding gate exists to
+/// prevent.
+fn mark_imported(request: PluginDownloadClientMarkImportedRequest) -> Result<(), PluginError> {
     let config = TransmissionConfig::from_host();
     let hash = normalize_hash(
         request
@@ -809,10 +759,6 @@ fn same_label_set(left: &[String], right: &[String]) -> bool {
             .all(|label| right.iter().any(|other| other.eq_ignore_ascii_case(label)))
 }
 
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
-    respond(status())
-}
-
 fn status() -> Result<PluginDownloadClientStatus, PluginError> {
     let config = TransmissionConfig::from_host();
     let session = session_get(&config)?;
@@ -843,10 +789,6 @@ fn status() -> Result<PluginDownloadClientStatus, PluginError> {
         sorting_mode: Some("transmission-rpc".to_string()),
         warnings,
     })
-}
-
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
-    respond(test_connection())
 }
 
 /// Sonarr's `Test` is `TestConnection()` then `TestGetTorrents()`
@@ -1105,7 +1047,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 fn rpc<T: DeserializeOwned>(
     config: &TransmissionConfig,
     method: &str,
-    arguments: Option<serde_json::Value>,
+    arguments: Option<impl Serialize>,
 ) -> Result<T, PluginError> {
     parse_rpc(
         method,
@@ -1114,21 +1056,17 @@ fn rpc<T: DeserializeOwned>(
     )
 }
 
-fn rpc_body(method: &str, arguments: Option<serde_json::Value>) -> serde_json::Value {
-    match arguments {
-        Some(arguments) => serde_json::json!({ "method": method, "arguments": arguments }),
-        None => serde_json::json!({ "method": method }),
-    }
-}
-
 /// Sends one RPC call and returns the answer once its HTTP status is
-/// acceptable.
+/// acceptable. The arguments are released before the call is sent.
 fn rpc_answer(
     config: &TransmissionConfig,
     method: &str,
-    arguments: Option<serde_json::Value>,
+    arguments: Option<impl Serialize>,
 ) -> Result<Answer, PluginError> {
-    let encoded = scryer_plugin_json::to_vec(&rpc_body(method, arguments)).map_err(encode_error)?;
+    let encoded = {
+        let request = RpcRequest { method, arguments };
+        scryer_plugin_pdk::json::to_vec(&request).map_err(encode_error)?
+    };
 
     let mut response = rpc_once(config, &encoded, cached_var(SESSION_VAR_KEY))?;
     if response.status_code() == 409 {
@@ -1142,11 +1080,10 @@ fn rpc_answer(
         response = rpc_once(config, &encoded, Some(session_id))?;
     }
 
-    let body = response.body();
     let summary = AnswerSummary::new(
         response.status_code(),
         content_type(response.headers()),
-        body.len(),
+        response.body_len(),
     );
     if let Some(error) = classify_http_status(
         header_value(&response, "location").as_deref(),
@@ -1155,7 +1092,12 @@ fn rpc_answer(
     ) {
         return Err(error);
     }
-    Ok(Answer::new(summary.status, response.headers(), body))
+    let headers = response.headers().clone();
+    Ok(Answer::new(
+        response.status_code(),
+        &headers,
+        response.into_body(),
+    ))
 }
 
 /// The arguments of a successful answer. A refusal counts whatever the
@@ -1166,28 +1108,29 @@ fn parse_rpc<T: DeserializeOwned>(
     answer: &Answer,
     unreadable: &str,
 ) -> Result<T, PluginError> {
-    let error =
-        match scryer_plugin_json::from_slice_last_wins::<RpcResponse<T>>(answer.text.as_bytes()) {
-            Ok(parsed) if parsed.result != "success" => {
-                return Err(rpc_result_error(method, &parsed.result));
-            }
-            Ok(RpcResponse {
-                arguments: Some(arguments),
-                ..
-            }) => return Ok(arguments),
-            // Absent arguments are `null` ones.
-            Ok(RpcResponse {
-                arguments: None, ..
-            }) => {
-                return scryer_plugin_json::from_str("null").map_err(|error| {
-                    detailed_error(codes::INVALID_RESPONSE, unreadable, error.to_string())
-                });
-            }
-            Err(error) => error,
-        };
+    let error = match scryer_plugin_pdk::json::from_slice_last_wins::<RpcResponse<T>>(
+        answer.text.as_bytes(),
+    ) {
+        Ok(parsed) if parsed.result != "success" => {
+            return Err(rpc_result_error(method, &parsed.result));
+        }
+        Ok(RpcResponse {
+            arguments: Some(arguments),
+            ..
+        }) => return Ok(arguments),
+        // Absent arguments are `null` ones.
+        Ok(RpcResponse {
+            arguments: None, ..
+        }) => {
+            return scryer_plugin_pdk::json::from_str("null").map_err(|error| {
+                detailed_error(codes::INVALID_RESPONSE, unreadable, error.to_string())
+            });
+        }
+        Err(error) => error,
+    };
     // Only the arguments may be at fault; the rest is then still an answer.
     let error = if error.kind() == JsonErrorKind::Data {
-        match scryer_plugin_json::from_str::<RpcResponse<IgnoredAny>>(&answer.text) {
+        match scryer_plugin_pdk::json::from_str::<RpcResponse<IgnoredAny>>(&answer.text) {
             Ok(parsed) if parsed.result != "success" => {
                 return Err(rpc_result_error(method, &parsed.result));
             }
@@ -1339,8 +1282,7 @@ fn rpc_once(
     if let Some(session_id) = session_id {
         request = request.with_header("X-Transmission-Session-Id", session_id);
     }
-    http::request::<Vec<u8>>(&request, Some(body.to_vec()))
-        .map_err(|error| classify_transport_error(&error))
+    http::request_with_body(&request, body).map_err(|error| classify_transport_error(&error))
 }
 
 /// The PDK reads the host's own failure detail — which the error's `Display`
@@ -1348,16 +1290,41 @@ fn rpc_once(
 /// `tls_error` (Sonarr's `WebExceptionStatus.TrustFailure`,
 /// `TransmissionProxy.cs:365-372`), a refused connection or DNS failure is
 /// `UpstreamUnavailable`, and a timeout is `Temporary`. The sentence stays this
-/// plugin's.
+/// plugin's. A failure in which Scryer never ran the request is told apart by
+/// its type: a refused request, one over Scryer's size limit above all, is
+/// refused again on every try, so it is `Permanent`.
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
+    if let Some(failure) = error.downcast_ref::<HostCallError>() {
+        match failure {
+            HostCallError::Transport(HostTransportError::InvalidRequest)
+            | HostCallError::Encode(_) => {
+                classified.code = PluginErrorCode::Permanent;
+                classified.public_message =
+                    "Scryer could not send the request to Transmission; the file may be too large."
+                        .to_string();
+                return classified;
+            }
+            HostCallError::Transport(HostTransportError::Failed)
+            | HostCallError::Unavailable
+            | HostCallError::Decode(_)
+            | HostCallError::ResponseTooLarge(_)
+            | HostCallError::UnexpectedResponse(_) => {
+                classified.public_message =
+                    "Scryer could not complete the request to Transmission.".to_string();
+                return classified;
+            }
+            HostCallError::Service(_) => {}
+        }
+    }
     let code = &classified.code;
     classified.public_message = if *code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to connect to Transmission: certificate validation failed.".to_string()
     } else if *code == PluginErrorCode::UpstreamUnavailable {
         "Unable to connect to Transmission, please check your settings.".to_string()
     } else {
-        "Transmission did not answer in time.".to_string()
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        format!("Transmission did not answer: {}", classified.public_message)
     };
     classified
 }
@@ -1404,7 +1371,7 @@ fn forget_var(key: &str) {
 fn session_get(config: &TransmissionConfig) -> Result<SessionConfig, PluginError> {
     let session: SessionConfig = parse_rpc(
         "session-get",
-        &rpc_answer(config, "session-get", None)?,
+        &rpc_answer(config, "session-get", None::<()>)?,
         "Transmission returned a session payload this plugin could not read.",
     )?;
     remember_var(
@@ -2954,8 +2921,7 @@ mod tests {
 
     #[test]
     fn the_descriptor_advertises_the_non_destructive_mark() {
-        let descriptor: serde_json::Value =
-            serde_json::from_str(&scryer_describe(String::new()).unwrap()).unwrap();
+        let descriptor = serde_json::to_value(build_descriptor()).unwrap();
         assert_eq!(
             descriptor["provider"]["capabilities"]["mark_imported_non_destructive"],
             true
@@ -3296,6 +3262,52 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = classify_transport_error(&Error::new(failure));
+            (error.code, error.public_message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Transmission; the file may be too large."
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to Transmission.".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("Transmission did not answer: the request to the service {reason}")
+                )
+            );
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Seeding (the seeding-audit contract; unchanged semantics)
     // -----------------------------------------------------------------------
@@ -3525,16 +3537,20 @@ mod tests {
         const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
 
         assert_eq!(
-            scryer_plugin_json::to_string(&rpc_body("session-get", None)).unwrap(),
+            scryer_plugin_pdk::json::to_string(&RpcRequest {
+                method: "session-get",
+                arguments: None::<()>,
+            })
+            .unwrap(),
             r#"{"method":"session-get"}"#
         );
         assert_eq!(
-            scryer_plugin_json::to_string(&rpc_body(
-                "torrent-set",
-                Some(
+            scryer_plugin_pdk::json::to_string(&RpcRequest {
+                method: "torrent-set",
+                arguments: Some(
                     serde_json::json!({ "ids": ["abc"], "labels": [TEXT], "seedRatioLimit": 1.0 })
-                )
-            ))
+                ),
+            })
             .unwrap(),
             r#"{"method":"torrent-set","arguments":{"ids":["abc"],"labels":["Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"],"seedRatioLimit":1.0}}"#
         );
@@ -3550,10 +3566,9 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
@@ -3569,24 +3584,28 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| respond(add(request)),
+        list_queue: || respond(list_queue(None)),
+        list_history,
+        list_completed: || respond(list_completed(None)),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
-        mark_imported_non_destructive: Some(scryer_download_mark_imported_non_destructive),
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        scoped: Some(ScopedDownloadListings {
+            list_queue: |request| respond(list_queue(Some(&request.scope)).map(scoped_response)),
+            list_completed: |request| {
+                respond(list_completed(Some(&request.scope)).map(scoped_response))
+            },
+            list_recent_completed: |request| {
+                respond(list_completed(Some(&request.scope)).map(scoped_response))
+            },
+        }),
+        control: |request| respond(control(request)),
+        mark_imported: |request| respond(mark_imported(request)),
+        mark_imported_non_destructive: Some(|request| respond(mark_imported(request))),
+        status: || respond(status()),
+        test_connection: || respond(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(

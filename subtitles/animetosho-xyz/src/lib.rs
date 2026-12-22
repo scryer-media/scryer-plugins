@@ -39,7 +39,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_json::{AnswerSummary, content_type};
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -224,14 +224,15 @@ fn download(
         Ok(config) => config,
         Err(error) => return PluginResult::Err(classify_error(error)),
     };
-    let reference: AnimeToshoDownloadRef = match serde_json::from_str(&request.provider_file_id) {
-        Ok(reference) => reference,
-        Err(error) => {
-            return PluginResult::Err(classify_error(format!(
-                "AnimeTosho subtitle reference is not valid: {error}"
-            )));
-        }
-    };
+    let reference: AnimeToshoDownloadRef =
+        match scryer_plugin_pdk::json::from_str(&request.provider_file_id) {
+            Ok(reference) => reference,
+            Err(error) => {
+                return PluginResult::Err(classify_error(format!(
+                    "AnimeTosho subtitle reference is not valid: {error}"
+                )));
+            }
+        };
     match download_subtitle_impl(&config, &reference) {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(error),
@@ -509,7 +510,7 @@ fn release_subtitle_links(
     if response.status_code() >= 400 {
         return Err(http_error("AnimeTosho page", &response));
     }
-    let html = String::from_utf8_lossy(&response.body()).to_string();
+    let html = String::from_utf8_lossy(response.body_bytes()).into_owned();
     Ok(parse_subtitle_links(
         &html,
         release_id,
@@ -523,7 +524,7 @@ fn candidate_for_link(
     link: SubtitleLink,
 ) -> Result<SubtitlePluginCandidate, String> {
     let filename = subtitle_filename(release.id, &link);
-    let provider_file_id = serde_json::to_string(&AnimeToshoDownloadRef {
+    let provider_file_id = scryer_plugin_pdk::json::to_string(&AnimeToshoDownloadRef {
         url: link.url.clone(),
         filename,
         language: link.language.clone(),
@@ -585,7 +586,7 @@ fn download_subtitle_impl(
 
     let response =
         http_get_follow(&url, "application/octet-stream, */*").map_err(classify_error)?;
-    let bytes = response.body();
+    let bytes = response.body_bytes();
     check_download_status(
         AnswerSummary::new(
             response.status_code(),
@@ -653,7 +654,7 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     if response.status_code() >= 400 {
         return Err(http_error("AnimeTosho JSON API", &response));
     }
-    let envelope: ApiEnvelope<T> = scryer_plugin_json::from_slice(&response.body())
+    let envelope: ApiEnvelope<T> = scryer_plugin_pdk::json::from_slice(response.body_bytes())
         .map_err(|error| format!("AnimeTosho JSON parse error: {error}"))?;
     Ok(envelope.data)
 }
@@ -747,7 +748,7 @@ fn http_error(provider: &str, response: &HttpResponse) -> String {
         AnswerSummary::new(
             response.status_code(),
             content_type(response.headers()),
-            response.body().len(),
+            response.body_len(),
         ),
         retry_after_seconds(response),
     )

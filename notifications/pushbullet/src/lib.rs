@@ -46,7 +46,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
-use scryer_plugin_json::{content_type, describe_body};
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -1013,7 +1013,7 @@ impl Outbound {
     fn json(mut self, payload: &Value) -> Self {
         self.headers
             .push(("Content-Type", "application/json".to_string()));
-        self.body = Some(scryer_plugin_json::to_vec(payload).unwrap_or_default());
+        self.body = Some(scryer_plugin_pdk::json::to_vec(payload).unwrap_or_default());
         self
     }
 }
@@ -1038,7 +1038,7 @@ fn host_transport(outbound: &Outbound) -> Result<Reply, PluginError> {
         Ok(response) => Ok(Reply {
             status: response.status_code(),
             headers: response.headers().clone(),
-            body: response.body(),
+            body: response.into_body(),
         }),
         Err(error) => Err(request_failure(&error)),
     }
@@ -1080,7 +1080,7 @@ struct ApiError {
 impl ApiError {
     fn parse(headers: &BTreeMap<String, String>, body: &[u8]) -> Self {
         let described = describe_body(content_type(headers), body.len());
-        let Ok(Value::Object(map)) = scryer_plugin_json::from_slice::<Value>(body) else {
+        let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
             return Self {
                 described,
                 ..Self::default()
@@ -1197,7 +1197,7 @@ fn with_retry_after(error: PluginError, retry_after: Option<i64>) -> PluginError
 fn classify_push(target: &Target, reply: &Reply, now: Option<i64>) -> Outcome {
     let status = reply.status;
     if (200..300).contains(&status) {
-        let iden = scryer_plugin_json::from_slice::<Value>(&reply.body)
+        let iden = scryer_plugin_pdk::json::from_slice::<Value>(&reply.body)
             .ok()
             .and_then(|body| body.get("iden").and_then(Value::as_str).map(str::to_string));
         return Outcome::Delivered {
@@ -1630,7 +1630,7 @@ fn list_devices(
                 DeviceListError::Rejected(reply.status, retry_after_header(&reply.headers), detail)
             });
         }
-        let body: Value = scryer_plugin_json::from_slice(&reply.body).map_err(|error| {
+        let body: Value = scryer_plugin_pdk::json::from_slice(&reply.body).map_err(|error| {
             DeviceListError::Unreadable(format!("unreadable device list: {error}"))
         })?;
         for device in body
