@@ -4694,6 +4694,12 @@ fn run_pdk_release(ctx: &TaskContext, args: PdkReleaseArgs) -> Result<()> {
 
     run_ci_pdk_json_guard(ctx)?;
 
+    let codec_dir = ctx.path("pdk/scryer-plugin-json");
+    step("Validating the JSON codec package");
+    let mut codec_dry_run = repo_cargo_command_in(ctx, &codec_dir)?;
+    codec_dry_run.args(["publish", "--dry-run", "--locked"]);
+    run_checked(&mut codec_dry_run)?;
+
     step("Checking PDK formatting");
     let mut fmt = repo_cargo_command_in(ctx, pdk_dir)?;
     fmt.args(["fmt", "--", "--check"]);
@@ -4725,6 +4731,12 @@ fn run_pdk_release(ctx: &TaskContext, args: PdkReleaseArgs) -> Result<()> {
     step("Validating the crates.io package");
     let mut publish_dry_run = repo_cargo_command_in(ctx, pdk_dir)?;
     publish_dry_run.args(["publish", "--dry-run", "--locked"]);
+    // The tag publishes the codec first, so its version may not be on
+    // crates.io yet. The publish job packages the PDK without this.
+    publish_dry_run.arg("--config").arg(format!(
+        "patch.crates-io.scryer-plugin-json.path='{}'",
+        codec_dir.display()
+    ));
     run_checked(&mut publish_dry_run)?;
     if args.dry_run {
         println!(
