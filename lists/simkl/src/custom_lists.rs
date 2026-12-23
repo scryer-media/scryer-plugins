@@ -1,5 +1,6 @@
 //! Authenticated custom-list discovery and bounded, complete list pagination.
 
+use list_provider_common::http::json_body;
 use scryer_plugin_sdk::ListAccountList;
 
 use scryer_plugin_pdk::error::codes;

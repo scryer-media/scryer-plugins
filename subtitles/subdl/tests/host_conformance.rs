@@ -42,10 +42,8 @@ fn subdl_release_wasm_conforms_to_the_subtitle_host_contract() {
         .download_expects_filename("Show.S01E01.eng.zip")
         .download_expects_content_type("application/zip")
         .download_expects_call(&format!("http:{SUBTITLE_DOWNLOAD_URL}"))
-        // The assertion that proves the migration carries `FailureKind` to the
-        // host: an unreachable upstream arrives as `UpstreamUnavailable`, not
-        // as a bare message.
-        .refused_expects_code(PluginErrorCode::UpstreamUnavailable)
+        // A refused address stays refused, so the failure is permanent.
+        .refused_expects_code(PluginErrorCode::Permanent)
         .run();
 }
 

@@ -38,7 +38,7 @@ fn measure_deluge() {
             finish_call::<UpdateUiResult>(
                 &tests::test_config(),
                 "web.update_ui",
-                RpcBody::new("web.update_ui", [(); 0]).expect("request writes"),
+                RpcBody::new("web.update_ui", [(); 0], None).expect("request writes"),
                 &wire,
             )
             .expect("answer reads")

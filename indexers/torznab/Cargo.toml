@@ -1,6 +1,6 @@
 [package]
 name = "torznab-indexer"
-version = "3.2.4"
+version = "3.3.1"
 edition = "2024"
 autolib = false
 license = "GPL-3.0-only"
@@ -10,7 +10,9 @@ description = "Generic Torznab-compatible torrent indexer for Jackett and native
 official = true
 plugin_id = "torznab"
 catalog_versions = ["v3"]
-min_scryer_version = "0.21.22"
+# 0.24.1 is the first host of world 1.2 of `scryer:indexer`, which keeps a
+# grabbed file on the host. Earlier hosts cannot instantiate this artifact.
+min_scryer_version = "0.24.1"
 docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/indexers/torznab"
 source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/indexers/torznab"
 
@@ -20,11 +22,11 @@ path = "src/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
-scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 newznab-common = { path = "../newznab-common" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-scryer-plugin-sdk = "3.20.0"
+scryer-plugin-sdk = "3.24.0"
 
 [dev-dependencies]
 newznab-common = { path = "../newznab-common", features = ["test-host"] }
@@ -41,4 +43,4 @@ panic = "abort"
 # plugin already uses keeps one SDK, and one set of wire types, in the plugin.
 # The version is exact because Cargo wants a patch to name one package.
 [patch."https://github.com/scryer-media/scryer.git"]
-scryer-plugin-sdk = "=3.20.0"
+scryer-plugin-sdk = "=3.24.0"

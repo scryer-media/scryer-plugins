@@ -19,9 +19,8 @@ use scryer_plugin_sdk::command::{
     PluginNotificationCommand, PluginNotificationCommandResult,
 };
 use scryer_plugin_sdk::{
-    NotificationEventType, PluginErrorCode, PluginNotificationApp, PluginNotificationExternalIds,
-    PluginNotificationFile, PluginNotificationMediaFile, PluginNotificationRequest,
-    PluginNotificationTitle, PluginResult,
+    NotificationEventType, PluginErrorCode, PluginNotificationApp, PluginNotificationFile,
+    PluginNotificationMediaFile, PluginNotificationRequest, PluginNotificationTitle, PluginResult,
 };
 use std::collections::BTreeMap;
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -191,22 +190,15 @@ pub fn test_request(event_type: NotificationEventType) -> PluginNotificationRequ
             name: "Scryer".to_string(),
             version: "test".to_string(),
         },
+        // The fields an SDK minor adds come from the wire defaults here too.
         title: Some(PluginNotificationTitle {
-            id: None,
-            name: "Example Show".to_string(),
-            facet: "tv".to_string(),
             year: Some(2026),
-            slug: None,
             path: Some("/media/TV/Example Show".to_string()),
-            overview: None,
-            sort_title: None,
-            background_url: None,
-            poster_url: None,
-            tags: Vec::new(),
-            aliases: Vec::new(),
-            original_language: None,
-            original_country: None,
-            external_ids: PluginNotificationExternalIds::default(),
+            ..serde_json::from_value(serde_json::json!({
+                "name": "Example Show",
+                "facet": "tv",
+            }))
+            .expect("minimal notification title deserializes")
         }),
         episode: None,
         episodes: Vec::new(),

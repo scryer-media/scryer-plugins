@@ -272,7 +272,7 @@ fn derived_title_search_variables_keep_the_existing_contract() {
 #[test]
 fn descriptor_advertises_nab_support_without_inventing_provider_pagination() {
     let descriptor = crate::build_descriptor();
-    assert_eq!(descriptor.sdk_version, "3.20.0");
+    assert_eq!(descriptor.sdk_version, scryer_plugin_sdk::SDK_VERSION);
     let scryer_plugin_sdk::ProviderDescriptor::Indexer(indexer) = descriptor.provider else {
         panic!("not an indexer")
     };

@@ -4,7 +4,7 @@
 //! French (`VF`) and original-language (`VO`, English) subtitles it collects.
 //! Its API (<https://developers.betaseries.com/>) needs an API key, sent in
 //! the `X-BetaSeries-Key` header, and a version of at least 3.0. The plugin
-//! implements `scryer:subtitle/subtitle-provider@1.1.0` with:
+//! implements `scryer:subtitle/subtitle-provider@1.2.0` with:
 //!
 //! * `GET https://api.betaseries.com/shows/episodes` with the series' TVDB id,
 //!   the season, the episode and `subtitles=1`, which answers the episode
@@ -19,8 +19,7 @@
 
 use std::collections::BTreeSet;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
 use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
@@ -36,16 +35,17 @@ use scryer_plugin_sdk::{
 use serde::Deserialize;
 
 wit_bindgen::generate!({
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     path: [
         "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
         "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
-        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
     ],
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -58,6 +58,8 @@ const FILE_HOST: &str = "www.betaseries.com";
 const STORAGE_HOST: &str = "subtitles.betaseries.com";
 const API_VERSION: &str = "3.0";
 const API_KEY_FIELD: &str = "api_key";
+/// Enough of a file for [`file_format`] to recognise an archive.
+const SIGNATURE_BYTES: usize = 8;
 const USER_AGENT: &str = concat!("Scryer-BetaSeries/", env!("CARGO_PKG_VERSION"));
 
 /// The series the validation probe asks for (TVDB 73739).
@@ -116,6 +118,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "BetaSeries cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -165,7 +177,7 @@ fn descriptor() -> PluginDescriptor {
                     .iter()
                     .map(|(scryer, _)| (*scryer).to_string())
                     .collect(),
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -180,6 +192,12 @@ enum Failure {
     MissingApiKey,
     Transport {
         tls: bool,
+        detail: String,
+    },
+    /// The host did not hand the file over, for a reason other than an
+    /// unreachable service.
+    NotFetched {
+        code: PluginErrorCode,
         detail: String,
     },
     /// Error 1001: the key is missing or not valid.
@@ -233,6 +251,11 @@ impl Failure {
             )
             .debug(detail)
             .build(),
+            Self::NotFetched { code, detail } => {
+                plugin_error(code, "The BetaSeries file could not be fetched.")
+                    .debug(detail)
+                    .build()
+            }
             Self::InvalidApiKey => {
                 plugin_error(codes::INVALID_API_KEY, "BetaSeries rejected the API key.").build()
             }
@@ -295,7 +318,7 @@ impl Failure {
                 SubtitleValidateConfigStatus::AuthFailed
             }
             Self::RateLimited { .. } => SubtitleValidateConfigStatus::RateLimited,
-            Self::Transport { .. } | Self::Upstream { .. } => {
+            Self::Transport { .. } | Self::NotFetched { .. } | Self::Upstream { .. } => {
                 SubtitleValidateConfigStatus::Unreachable
             }
             Self::NotFound { .. }
@@ -472,7 +495,7 @@ async fn episode_listing(
         Lookup::Series => episodes_url(tvdb_id, season, episode),
         Lookup::Episode => episode_url(tvdb_id),
     };
-    let response = get(&url, Some(key)).await?;
+    let response = get(&url, key).await?;
     let body = response.body_bytes();
     let described = || describe_body(content_type(response.headers()), body.len());
     let parsed = scryer_plugin_pdk::json::from_slice::<EpisodesResponse>(body);
@@ -655,19 +678,22 @@ async fn download(
     }
     // The file link needs no key; none is sent.
     let url = format!("https://{FILE_HOST}/srt/{reference}");
-    let response = get(&url, None).await?;
-    let body = response.body_bytes();
-    if let Some(failure) = status_failure(response.status_code(), &[], || {
-        describe_body(content_type(response.headers()), body.len())
+    let response = fetch_file(&url).await?;
+    if let Some(failure) = status_failure(response.status, &[], || {
+        describe_body(
+            response.header("content-type"),
+            usize::try_from(response.body.len()).unwrap_or(usize::MAX),
+        )
     }) {
         return Err(failure);
     }
-    if body.is_empty() {
+    if response.body.is_empty() {
         return Err(Failure::NotFound {
             detail: "empty file".to_string(),
         });
     }
-    let content_type = header(&response, "content-type")
+    let content_type = response
+        .header("content-type")
         .map(|value| {
             value
                 .split(';')
@@ -677,12 +703,15 @@ async fn download(
                 .to_ascii_lowercase()
         })
         .filter(|value| !value.is_empty());
-    let filename = header(&response, "content-disposition")
-        .and_then(|value| content_disposition_filename(&value));
-    let format = file_format(body, filename.as_deref());
+    let filename = response
+        .header("content-disposition")
+        .and_then(content_disposition_filename);
+    let start = response.body.read(0, SIGNATURE_BYTES).map_err(not_held)?;
+    let format = file_format(&start, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("betaseries-{reference}.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(body),
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -759,15 +788,37 @@ fn percent_decode(input: &str) -> Option<String> {
 // HTTP and pacing
 // ---------------------------------------------------------------------------
 
-async fn get(url: &str, key: Option<&str>) -> Result<HttpResponse, Failure> {
-    pace().await?;
-    let mut request = HttpRequest::new(url)
+fn get_request(url: &str) -> HttpRequest {
+    HttpRequest::new(url)
         .with_method("GET")
         .with_header("Accept", "application/json, */*")
-        .with_header("User-Agent", USER_AGENT);
-    if let Some(key) = key {
-        request = request.with_header("X-BetaSeries-Key", key);
+        .with_header("User-Agent", USER_AGENT)
+}
+
+/// Fetch a file and leave it on the host.
+async fn fetch_file(url: &str) -> Result<HeldResponse, Failure> {
+    pace().await?;
+    let response = held::http(&get_request(url), HeldBody::new(), None)
+        .await
+        .map_err(not_held)?;
+    if response.status == 429 {
+        return Err(rate_limited(response.header("retry-after")));
     }
+    Ok(response)
+}
+
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> Failure {
+    let error = error.into();
+    let detail = error.to_string();
+    match scryer_plugin_pdk::error::plugin_error_from(&error).code {
+        PluginErrorCode::UpstreamUnavailable => Failure::Transport { tls: false, detail },
+        code => Failure::NotFetched { code, detail },
+    }
+}
+
+async fn get(url: &str, key: &str) -> Result<HttpResponse, Failure> {
+    pace().await?;
+    let request = get_request(url).with_header("X-BetaSeries-Key", key);
     let response = http::request::<Vec<u8>>(&request, None).map_err(|error| {
         let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
             == PluginErrorCode::from(codes::TLS_ERROR);
@@ -777,17 +828,22 @@ async fn get(url: &str, key: Option<&str>) -> Result<HttpResponse, Failure> {
         }
     })?;
     if response.status_code() == 429 {
-        let delay = header(&response, "retry-after")
-            .and_then(|value| value.trim().parse::<i64>().ok())
-            .unwrap_or(DEFAULT_RATE_LIMIT_SECONDS)
-            .clamp(1, MAX_RATE_LIMIT_SECONDS);
-        runtime::CooldownGate::new(COOLDOWN_KEY)
-            .defer_for(u64::try_from(delay).unwrap_or(0).saturating_mul(1_000));
-        return Err(Failure::RateLimited {
-            retry_after_seconds: delay,
-        });
+        return Err(rate_limited(response.header("retry-after")));
     }
     Ok(response)
+}
+
+/// Starts the cooldown the server asked for.
+fn rate_limited(retry_after: Option<&str>) -> Failure {
+    let delay = retry_after
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .unwrap_or(DEFAULT_RATE_LIMIT_SECONDS)
+        .clamp(1, MAX_RATE_LIMIT_SECONDS);
+    runtime::CooldownGate::new(COOLDOWN_KEY)
+        .defer_for(u64::try_from(delay).unwrap_or(0).saturating_mul(1_000));
+    Failure::RateLimited {
+        retry_after_seconds: delay,
+    }
 }
 
 async fn pace() -> Result<(), Failure> {
@@ -848,14 +904,6 @@ fn error_codes(errors: &[ApiErrorDto]) -> Vec<i64> {
         .collect()
 }
 
-fn header(response: &HttpResponse, name: &str) -> Option<String> {
-    response
-        .headers()
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.trim().to_string())
-}
-
 // ---------------------------------------------------------------------------
 // Identifiers and languages
 // ---------------------------------------------------------------------------
@@ -909,6 +957,29 @@ fn requested_languages(request: &SubtitlePluginSearchRequest) -> Vec<&'static st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).into_plugin_error().code, code, "{cause:?}");
+        }
+    }
+
     use std::collections::BTreeMap;
 
     fn request() -> SubtitlePluginSearchRequest {

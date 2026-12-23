@@ -1,7 +1,8 @@
 //! Conformance against the real Scryer subtitle host, run on the RELEASE
 //! artifact.
 //!
-//! The world is linked as `scryer:subtitle/subtitle-provider@1.1.0` the way
+//! The world is linked as `scryer:subtitle/subtitle-provider@1.1.0`, with the
+//! payload interfaces contract 1.2 adds to it, the way
 //! `crates/scryer-plugins/src/wasmtime_host/subtitle_component_host.rs` links
 //! it, the shared `scryer:host/services@1.0.0` import is served by the scripted
 //! stand-in for `CommandHost` in the crate root, WASI Preview 2 comes from the
@@ -27,8 +28,9 @@ use scryer_plugin_sdk::host::{
     PluginHttpRequest as SdkPluginHttpRequest,
 };
 use scryer_plugin_sdk::{
-    PluginErrorCode, PluginResult, SubtitlePluginDownloadRequest, SubtitlePluginGenerateRequest,
-    SubtitlePluginValidateConfigRequest, SubtitleValidateConfigStatus,
+    PluginErrorCode, PluginResult, SubtitlePluginDownloadRequest, SubtitlePluginDownloadResponse,
+    SubtitlePluginGenerateRequest, SubtitlePluginValidateConfigRequest,
+    SubtitleValidateConfigStatus,
 };
 use std::collections::BTreeMap;
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -327,6 +329,39 @@ pub fn call_subtitle<R: HostResponder>(
     plugin: &SubtitleProvider,
     command: PluginSubtitleCommand,
 ) -> PluginSubtitleCommandResult {
+    let held = &mut store.data_mut().held;
+    if matches!(
+        command,
+        PluginSubtitleCommand::ValidateConfig(_)
+            | PluginSubtitleCommand::Search(_)
+            | PluginSubtitleCommand::Sync(_)
+    ) {
+        held.close();
+    } else {
+        held.open();
+    }
+    send_subtitle(store, plugin, command)
+}
+
+/// The same for a command whose input the host holds. `command` gets the
+/// number of the held file.
+pub fn call_subtitle_with_held<R: HostResponder>(
+    store: &mut Store<Ctx<R>>,
+    plugin: &SubtitleProvider,
+    input: Vec<u8>,
+    command: impl FnOnce(u32) -> PluginSubtitleCommand,
+) -> PluginSubtitleCommandResult {
+    let held = &mut store.data_mut().held;
+    held.open();
+    let number = held.supply(input).expect("the store was just opened");
+    send_subtitle(store, plugin, command(number))
+}
+
+fn send_subtitle<R: HostResponder>(
+    store: &mut Store<Ctx<R>>,
+    plugin: &SubtitleProvider,
+    command: PluginSubtitleCommand,
+) -> PluginSubtitleCommandResult {
     let request = serde_json::to_vec(&PluginCommandRequest::new(PluginCommand::Subtitle(command)))
         .expect("encode the command envelope");
     let encoded = process(store, plugin, request)
@@ -342,6 +377,38 @@ pub fn call_subtitle<R: HostResponder>(
     match response.response {
         PluginCommandResult::Subtitle(result) => result,
         other => panic!("process answered another family: {other:?}"),
+    }
+}
+
+/// The number of the held file a download names. Read from the wire form, so
+/// that this compiles against every SDK minor a plugin locks.
+fn held_content(response: &SubtitlePluginDownloadResponse) -> Option<u32> {
+    let response = serde_json::to_value(response).expect("encode the download response");
+    let number = response.get("held_content")?.as_u64()?;
+    Some(u32::try_from(number).expect("the number of a held file"))
+}
+
+/// The file of a download, from the store when the reply names one there.
+pub fn download_content<R: HostResponder>(
+    store: &Store<Ctx<R>>,
+    response: &SubtitlePluginDownloadResponse,
+) -> Vec<u8> {
+    match held_content(response) {
+        Some(number) => {
+            assert!(
+                response.content_base64.is_empty(),
+                "a reply that names its content on the host carries it as well"
+            );
+            store
+                .data()
+                .held
+                .content(number)
+                .expect("the content the reply names is held")
+                .to_vec()
+        }
+        None => base64::engine::general_purpose::STANDARD
+            .decode(&response.content_base64)
+            .expect("download content is base64"),
     }
 }
 
@@ -638,6 +705,15 @@ impl SubtitleConformance {
         self
     }
 
+    fn imports(&self, interface: &str) -> bool {
+        let engine = engine();
+        Component::from_file(&engine, self.wasm_path())
+            .expect("compile subtitle component")
+            .component_type()
+            .imports(&engine)
+            .any(|(name, _)| name == interface)
+    }
+
     /// The built release artifact.
     pub fn wasm_path(&self) -> PathBuf {
         build_plugin_wasm(&self.manifest_dir, &self.wasm_name)
@@ -711,7 +787,7 @@ impl SubtitleConformance {
     /// keeps a live `scryer:indexer/host` import links fine here and then fails
     /// to instantiate under the real host. A subtitle artifact may name the
     /// encoded services door and the typed runtime host, and nothing else
-    /// outside WASI.
+    /// outside WASI but the payload interfaces of contract 1.2.
     pub fn assert_world_conformance(&self) {
         let engine = engine();
         let component =
@@ -732,7 +808,10 @@ impl SubtitleConformance {
             assert!(
                 matches!(
                     name.as_str(),
-                    "scryer:host/services@1.0.0" | "scryer:runtime/host@1.0.0"
+                    "scryer:host/services@1.0.0"
+                        | "scryer:runtime/host@1.0.0"
+                        | held::HELD
+                        | held::ARCHIVE
                 ),
                 "the artifact imports {name}, which no subtitle host serves: {non_wasi:?}"
             );
@@ -882,12 +961,22 @@ impl SubtitleConformance {
         };
 
         if let Some(expected) = &self.download_bytes {
-            let content = base64::engine::general_purpose::STANDARD
-                .decode(&response.content_base64)
-                .expect("download content is base64");
             assert_eq!(
-                &content, expected,
+                &download_content(&store, &response),
+                expected,
                 "the file must reach Scryer byte-for-byte"
+            );
+        }
+        if self.imports(held::HELD) {
+            assert!(
+                held_content(&response).is_some(),
+                "the artifact imports {} and still carries the file itself",
+                held::HELD
+            );
+            assert_eq!(
+                store.data().held.count(),
+                1,
+                "only the file of the reply stays held"
             );
         }
         if let Some(format) = &self.download_format {
@@ -921,9 +1010,9 @@ impl SubtitleConformance {
     /// provider must surface that as a typed plugin error rather than a
     /// world-level invocation failure.
     ///
-    /// This is also the assertion that proves the migration carries
-    /// `FailureKind` to the host: an unreachable upstream arrives as
-    /// `UpstreamUnavailable`, not as a bare message.
+    /// The refusal reaches a plugin on the 1.0 host calls as an unreachable
+    /// upstream, and one that holds the file on the host as a refused address,
+    /// so each provider pins the code it reports.
     pub fn assert_a_refused_host_capability_stays_in_band(&self) {
         // An empty route table makes the scripted host answer
         // `PluginResult::Err` to every request, which is what a Scryer refusing
@@ -1007,7 +1096,7 @@ mod tests {
             .imports(&engine)
             .map(|(name, _)| name.to_string())
             .collect();
-        for interface in [held::HELD, "scryer:payload/archive@1.0.0"] {
+        for interface in [held::HELD, held::ARCHIVE] {
             assert!(
                 imported.iter().any(|name| name == interface),
                 "{imported:?}"

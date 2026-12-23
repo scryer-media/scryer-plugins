@@ -33,6 +33,7 @@
 //! [`scryer_download_client_v1_1_component_main!`](crate::scryer_download_client_v1_1_component_main)
 //! installs. A component built for the 1.0 world names no 1.1 import.
 
+use std::cell::Cell;
 use std::fmt;
 use std::ops::Range;
 use std::sync::{PoisonError, RwLock};
@@ -56,8 +57,32 @@ pub const MAX_PARTS_BYTES: usize = 17 * 1024 * 1024;
 /// The size of the pieces [`Payload::chunks`] yields.
 const CHUNK_BYTES: usize = 256 * 1024;
 
-/// The string [`PayloadBody::json`] replaces with the payload in base64.
-pub const JSON_PLACEHOLDER: &str = "scryer:payload-base64";
+/// The value [`PayloadBody::json`] replaces with the payload in base64.
+pub const JSON_PLACEHOLDER: JsonPlaceholder = JsonPlaceholder;
+
+/// The type of [`JSON_PLACEHOLDER`], for the field that takes the payload.
+///
+/// It is written as a string no other string of the same body equals, so text
+/// a user chose is never taken for the payload.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct JsonPlaceholder;
+
+thread_local! {
+    /// Which string stands for the payload, and how often it was written.
+    static PLACEHOLDER: Cell<(u32, usize)> = const { Cell::new((0, 0)) };
+}
+
+impl serde::Serialize for JsonPlaceholder {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (round, written) = PLACEHOLDER.get();
+        PLACEHOLDER.set((round, written + 1));
+        serializer.serialize_str(&placeholder_text(round))
+    }
+}
+
+fn placeholder_text(round: u32) -> String {
+    format!("scryer:payload-base64:{round}")
+}
 
 /// Why a payload could not be read or sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,11 +164,10 @@ impl PayloadBody {
         self
     }
 
-    /// `value` as JSON, with the payload in base64 wherever a string is
-    /// exactly [`JSON_PLACEHOLDER`].
+    /// `value` as JSON, with the payload in base64 wherever it holds
+    /// [`JSON_PLACEHOLDER`].
     pub fn json<T: serde::Serialize>(self, value: &T) -> Result<Self, JsonError> {
-        let encoded = crate::json::to_vec(value)?;
-        let (pieces, rest) = around_placeholders(&encoded);
+        let (pieces, rest) = around_placeholders(value)?;
         Ok(pieces
             .into_iter()
             .fold(self, |body, piece| body.bytes(piece).payload_base64())
@@ -315,9 +339,21 @@ impl Payload {
         self.length == 0
     }
 
-    /// Up to `length` bytes from `offset`, and at most [`MAX_READ_BYTES`].
-    /// Fewer bytes than asked for do not mark the end; none do.
+    /// `length` bytes from `offset`, and at most [`MAX_READ_BYTES`]. Fewer come
+    /// back only where the content ends, however little the host returns at once.
     pub fn read(&self, offset: u64, length: usize) -> Result<Vec<u8>, PayloadError> {
+        let mut bytes = self.read_some(offset, length)?;
+        let rest = usize::try_from(self.length.saturating_sub(offset)).unwrap_or(MAX_READ_BYTES);
+        let wanted = length.min(MAX_READ_BYTES).min(rest);
+        while bytes.len() < wanted {
+            let more = self.read_some(offset + bytes.len() as u64, wanted - bytes.len())?;
+            bytes.extend_from_slice(&more);
+        }
+        Ok(bytes)
+    }
+
+    /// What one read of the host returns: at least one byte, or none at the end.
+    fn read_some(&self, offset: u64, length: usize) -> Result<Vec<u8>, PayloadError> {
         let rest = self.length.saturating_sub(offset);
         let wanted = length
             .min(MAX_READ_BYTES)
@@ -391,23 +427,41 @@ impl Payload {
     }
 }
 
-/// The JSON before each [`JSON_PLACEHOLDER`] and the JSON after the last one.
-/// The quotes around a placeholder stay with the JSON.
-pub(crate) fn around_placeholders(encoded: &[u8]) -> (Vec<&[u8]>, &[u8]) {
-    let marker = format!("\"{JSON_PLACEHOLDER}\"");
+/// The JSON before each [`JSON_PLACEHOLDER`] of `value` and the JSON after the
+/// last one. The quotes around a placeholder stay with the JSON.
+pub(crate) fn around_placeholders<T: serde::Serialize + ?Sized>(
+    value: &T,
+) -> Result<(Vec<Vec<u8>>, Vec<u8>), JsonError> {
+    let mut round = 0;
+    loop {
+        PLACEHOLDER.set((round, 0));
+        let encoded = crate::json::to_vec(value);
+        let (_, written) = PLACEHOLDER.replace((0, 0));
+        let (pieces, rest) = split_at_text(encoded?, &placeholder_text(round));
+        if pieces.len() == written {
+            return Ok((pieces, rest));
+        }
+        // The value holds that very text besides its placeholders.
+        round += 1;
+    }
+}
+
+/// `encoded` cut at each string that is exactly `text`.
+fn split_at_text(encoded: Vec<u8>, text: &str) -> (Vec<Vec<u8>>, Vec<u8>) {
+    let quoted = format!("\"{text}\"");
     let mut pieces = Vec::new();
-    let mut rest = encoded;
-    // A quote inside a JSON string is escaped, so the quoted marker is always a
+    let mut rest = encoded.as_slice();
+    // A quote inside a JSON string is escaped, so the quoted text is always a
     // whole string.
     while let Some(at) = rest
-        .windows(marker.len())
-        .position(|window| window == marker.as_bytes())
+        .windows(quoted.len())
+        .position(|window| window == quoted.as_bytes())
     {
         let (before, after) = rest.split_at(at + 1);
-        pieces.push(before);
-        rest = &after[JSON_PLACEHOLDER.len()..];
+        pieces.push(before.to_vec());
+        rest = &after[text.len()..];
     }
-    (pieces, rest)
+    (pieces, rest.to_vec())
 }
 
 /// The rules the 1.1 host applies, so that a body is accepted or refused alike
@@ -485,7 +539,7 @@ impl Iterator for Chunks<'_> {
         let wanted = usize::try_from(rest)
             .unwrap_or(CHUNK_BYTES)
             .min(CHUNK_BYTES);
-        let chunk = self.payload.read(self.next, wanted);
+        let chunk = self.payload.read_some(self.next, wanted);
         match &chunk {
             Ok(bytes) => self.next += bytes.len() as u64,
             Err(_) => self.next = self.end,
@@ -543,7 +597,7 @@ impl Bencode<'_> {
     fn byte(&mut self) -> Result<Option<u8>, PayloadError> {
         let held = self.window_at..self.window_at + self.window.len() as u64;
         if !held.contains(&self.at) {
-            self.window = self.payload.read(self.at, WINDOW_BYTES)?;
+            self.window = self.payload.read_some(self.at, WINDOW_BYTES)?;
             self.window_at = self.at;
         }
         let byte = self

@@ -27,14 +27,14 @@ use list_provider_common::error::{
     auth_failed, invalid_config, invalid_response, missing_param, not_found, permanent,
     plugin_error, rate_limited, retry_after_seconds, unavailable, unsupported_source, with_debug,
 };
-use list_provider_common::http::{HostHttp, ListHttp, encode_component, get};
+use list_provider_common::http::{HostHttp, ListHttp, ListResponse, encode_component, get};
 use list_provider_common::ids::{dedupe_and_rank, loose_id, loose_text, loose_year};
 use list_provider_common::page::{numeric_cursor, single_page};
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::loose_object;
 use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
-use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
     ListAccountExchange, ListAccountFlow, ListAccountList, ListAccountStatus, ListAuthBadge,
     ListCredential, ListExternalId, ListMediaKind, ListNoteTone, ListPluginAccountResponse,
@@ -46,12 +46,20 @@ use scryer_plugin_sdk::{
 use serde_json::{Map, Value, json};
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "anilist-list";
 pub const PROVIDER_TYPE: &str = "anilist";
@@ -257,6 +265,7 @@ pub fn descriptor() -> PluginDescriptor {
                 account: true,
                 health: false,
                 requires_member_credential: true,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -267,7 +276,7 @@ pub fn descriptor() -> PluginDescriptor {
 }
 
 async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
-    run(&HostHttp, command).await
+    run(&HostHttp::for_command(&command), command).await
 }
 
 pub async fn run<H: ListHttp>(http: &H, command: PluginListCommand) -> PluginListCommandResult {
@@ -573,10 +582,11 @@ fn graphql_request(
 /// host expires the linked account and asks for a reconnect only on that
 /// well-known code.
 fn check_response<'a>(
-    response: &'a PluginHttpResponse,
+    response: &ListResponse,
+    body: &'a [u8],
     what: &str,
 ) -> Result<Reply<'a>, PluginError> {
-    classify_response(response, what).map_err(|error| {
+    classify_response(response, body, what).map_err(|error| {
         if error.debug_message.is_some() {
             error
         } else {
@@ -586,7 +596,8 @@ fn check_response<'a>(
 }
 
 fn classify_response<'a>(
-    response: &'a PluginHttpResponse,
+    response: &ListResponse,
+    body: &'a [u8],
     what: &str,
 ) -> Result<Reply<'a>, PluginError> {
     let status = response.status;
@@ -604,7 +615,7 @@ fn classify_response<'a>(
         }
         _ => {}
     }
-    let parsed = scryer_plugin_pdk::json::from_slice::<ObjectOr<Reply<'_>>>(&response.body);
+    let parsed = scryer_plugin_pdk::json::from_slice::<ObjectOr<Reply<'_>>>(body);
     let errors = parsed
         .as_ref()
         .ok()
@@ -634,7 +645,7 @@ fn classify_response<'a>(
 /// token, then a rate limit, then a missing member or list, then an outage.
 fn graphql_error(
     errors: &[ObjectOr<GraphqlError<'_>>],
-    response: &PluginHttpResponse,
+    response: &ListResponse,
     what: &str,
 ) -> PluginError {
     let reported: Vec<(i64, &str)> = errors
@@ -663,7 +674,7 @@ fn graphql_error(
 
 fn classify_graphql_error(
     reported: &[(i64, &str)],
-    response: &PluginHttpResponse,
+    response: &ListResponse,
     what: &str,
 ) -> PluginError {
     let reported: Vec<(i64, String)> = reported
@@ -718,7 +729,8 @@ pub async fn fetch<H: ListHttp>(
     let response = http
         .send(graphql_request(token, COLLECTION_QUERY, variables)?)
         .await?;
-    let reply = check_response(&response, source.what())?;
+    let body = response.body.read_all()?;
+    let reply = check_response(&response, &body, source.what())?;
     let collection = object(&reply.data)
         .and_then(|data| object(&data.collection))
         .ok_or_else(|| invalid_response("AniList returned no list collection"))?;
@@ -1011,7 +1023,8 @@ pub async fn account<H: ListHttp>(
     let response = http
         .send(graphql_request(token, VIEWER_QUERY, Map::new())?)
         .await?;
-    let reply = check_response(&response, "AniList account")?;
+    let body = response.body.read_all()?;
+    let reply = check_response(&response, &body, "AniList account")?;
     // AniList names no viewer only when it does not accept the token.
     let viewer = object(&reply.data)
         .and_then(|data| object(&data.viewer))

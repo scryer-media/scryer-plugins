@@ -1,6 +1,6 @@
 [package]
 name = "ocr-subtitle-plugin"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 autolib = false
 license = "GPL-3.0-only"
@@ -12,7 +12,8 @@ official = true
 plugin_id = "ocr-tesseract"
 catalog_versions = ["v3"]
 # The first host that stages image subtitle streams and plugin resources for a
-# generator and sends the cleanup command (plugin SDK 3.23.0).
+# generator, sends the cleanup command, and serves
+# `scryer:subtitle/subtitle-provider@1.2.0`, which keeps the text on the host.
 min_scryer_version = "0.24.1"
 # Recognition is the LSTM's matrix arithmetic, which simd128 and relaxed-simd
 # speed up; Tesseract's C++ is compiled with the same flags as the Rust.
@@ -32,8 +33,8 @@ base64 = "0.23"
 blake3 = { version = "1.8.9", default-features = false }
 image-subtitles = { path = "../image-subtitles" }
 ocr-cleanup = { path = "../ocr-cleanup" }
-scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
-scryer-plugin-sdk = "3.23.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
+scryer-plugin-sdk = "3.24.0"
 wit-bindgen = { version = "0.64", features = ["async"] }
 
 [build-dependencies]

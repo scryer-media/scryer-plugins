@@ -4,11 +4,11 @@
 //! behave" but "this exact `.wasm` runs under Scryer's archive host". It
 //! therefore builds the shipping `wasm32-wasip2` component and drives it the
 //! way `crates/scryer-plugins/src/wasmtime_host/archive_component_host.rs`
-//! does: the world is linked as `scryer:archive/archive-extractor@1.1.0`, the
+//! does: the world is linked as `scryer:archive/archive-extractor@1.2.0`, the
 //! `crypto` interface is served by the same AES-CBC and CRC cores the host
-//! uses, WASI Preview 2 comes from the linker, and the sandbox is exactly the
-//! host's — a read-only source preopen, a writable output preopen, and a
-//! private `TMPDIR` scratch dir.
+//! uses, `scryer:payload/held` answers `not-available`, WASI Preview 2 comes
+//! from the linker, and the sandbox is exactly the host's — a read-only source
+//! preopen, a writable output preopen, and a private `TMPDIR` scratch dir.
 //!
 //! A mismatch here means the artifact would fail in production, which is the
 //! only failure mode this file is trying to catch.
@@ -27,21 +27,29 @@ use scryer_plugin_sdk::{
     ArchivePluginFormat, ArchivePluginOperation, ArchivePluginProcessRequest,
     ArchivePluginProcessResponse, ArchivePluginStatus,
 };
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Engine, Store};
+use wasmtime::component::{Accessor, Component, HasSelf, Linker, ResourceTable};
+use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 mod archive_world {
     wasmtime::component::bindgen!({
-        world: "scryer:archive/archive-extractor@1.1.0",
-        path: "../../pdk/scryer-plugin-pdk/wit/archive-v1.1.0",
+        world: "scryer:archive/archive-extractor@1.2.0",
+        path: [
+            "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+            "../../pdk/scryer-plugin-pdk/wit/archive-v1.1.0",
+            "../../pdk/scryer-plugin-pdk/wit/archive-v1.2.0",
+        ],
+        // The exports are plain functions, but `held.http` is an `async func`,
+        // and a store that has one refuses the blocking entry points.
+        exports: { default: async },
     });
 }
 
 use archive_world::ArchiveExtractor;
-use archive_world::scryer::archive::crypto::{
+use archive_world::scryer::archive1_1_0::crypto::{
     AesError, CrcAlgorithm, CrcError, Host as CryptoHost,
 };
+use archive_world::scryer::payload::held;
 
 /// The host's fixed guest paths (`crates/scryer-plugins/src/archive_adapter.rs`)
 /// and its scratch mount (`wasmtime_host/sandbox.rs`).
@@ -109,19 +117,24 @@ fn assert_artifact_is_a_component(wasm_path: &Path) {
 
 /// The exact check `validate_archive_component` performs on install: the
 /// artifact compiles, every import the guest emits is satisfiable from WASI
-/// Preview 2 plus the world's `crypto` interface, and its exports match
-/// `scryer:archive/archive-extractor@1.1.0`.
+/// Preview 2 plus the world's `crypto` and `scryer:payload/held` interfaces,
+/// and its exports match `scryer:archive/archive-extractor@1.2.0`. The payload
+/// import is how the host tells 1.2 from 1.1, so it has to be in the artifact.
 fn assert_world_conformance(wasm_path: &Path) {
-    let engine = Engine::default();
+    let engine = engine();
     let component = Component::from_file(&engine, wasm_path).expect("compile archive component");
-    let mut linker = Linker::new(&engine);
-    wasmtime_wasi::p2::add_to_linker_sync(&mut linker).expect("register WASI Preview 2");
-    ArchiveExtractor::add_to_linker::<Ctx, HasSelf<Ctx>>(&mut linker, |ctx| ctx)
-        .expect("register the archive crypto host");
+    let linker = linker(&engine);
     linker
         .instantiate_pre(&component)
         .and_then(archive_world::ArchiveExtractorPre::new)
-        .expect("the artifact must satisfy scryer:archive/archive-extractor@1.1.0");
+        .expect("the artifact must satisfy scryer:archive/archive-extractor@1.2.0");
+    assert!(
+        component
+            .component_type()
+            .imports(&engine)
+            .any(|(name, _)| name == "scryer:payload/held@1.0.0"),
+        "the artifact must import the payload interface of the 1.2 world"
+    );
 }
 
 /// `describe` is a world export now, not an argv-driven stdout dump: the host
@@ -130,7 +143,9 @@ fn assert_describe_returns_descriptor(wasm_path: &Path) {
     let source = tempfile::tempdir().expect("create describe source dir");
     let output = tempfile::tempdir().expect("create describe output dir");
     let (mut store, plugin) = instantiate(wasm_path, source.path(), output.path());
-    let bytes = plugin.call_describe(&mut store).expect("call describe");
+    let bytes = runtime()
+        .block_on(plugin.call_describe(&mut store))
+        .expect("call describe");
 
     let descriptor: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| {
         panic!(
@@ -149,6 +164,13 @@ fn assert_describe_returns_descriptor(wasm_path: &Path) {
             .and_then(|value| value.as_bool()),
         Some(true),
         "extractor must advertise its resource ceilings"
+    );
+    assert_eq!(
+        descriptor
+            .pointer("/provider/capabilities/host_held_payload")
+            .and_then(|value| value.as_bool()),
+        Some(true),
+        "extractor must declare the payload interface it imports"
     );
     let formats = descriptor
         .pointer("/provider/capabilities/formats")
@@ -1337,6 +1359,73 @@ impl CryptoHost for Ctx {
     }
 }
 
+/// An extractor has its archive and its output in directories, so the host has
+/// nothing to hold for it.
+impl held::Host for Ctx {
+    fn length(&mut self, _payload: u32) -> Result<u64, held::PayloadError> {
+        Err(held::PayloadError::NotAvailable)
+    }
+
+    fn read(
+        &mut self,
+        _payload: u32,
+        _offset: u64,
+        _length: u32,
+    ) -> Result<Vec<u8>, held::PayloadError> {
+        Err(held::PayloadError::NotAvailable)
+    }
+
+    fn create(&mut self) -> Result<u32, held::PayloadError> {
+        Err(held::PayloadError::NotAvailable)
+    }
+
+    fn append(&mut self, _payload: u32, _bytes: Vec<u8>) -> Result<(), held::PayloadError> {
+        Err(held::PayloadError::NotAvailable)
+    }
+
+    fn release(&mut self, _payload: u32) {}
+}
+
+impl held::HostWithStore<Ctx> for HasSelf<Ctx> {
+    async fn http(
+        _accessor: &Accessor<Ctx, Self>,
+        _request: held::HttpRequest,
+    ) -> Result<held::HttpResponse, held::HttpError> {
+        Err(held::HttpError::Payload(held::PayloadError::NotAvailable))
+    }
+}
+
+/// The runtime the store's futures run on. One for the whole test binary, since
+/// WASI file handles stay tied to the runtime they were opened on.
+fn runtime() -> &'static tokio::runtime::Runtime {
+    static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("build the harness runtime")
+    })
+}
+
+/// The payload import has an `async func`, so the engine has to accept the
+/// component model's async types.
+fn engine() -> Engine {
+    let mut config = Config::new();
+    config
+        .wasm_component_model(true)
+        .wasm_component_model_async(true);
+    Engine::new(&config).expect("create the component engine")
+}
+
+/// Everything the 1.2 world and WASI Preview 2 import.
+fn linker(engine: &Engine) -> Linker<Ctx> {
+    let mut linker = Linker::new(engine);
+    wasmtime_wasi::p2::add_to_linker_async(&mut linker).expect("register WASI Preview 2");
+    ArchiveExtractor::add_to_linker::<Ctx, HasSelf<Ctx>>(&mut linker, |ctx| ctx)
+        .expect("register the archive host");
+    linker
+}
+
 /// Instantiate the component under the host's sandbox: read-only source,
 /// writable output, private `TMPDIR` scratch, captured stdio, no env beyond
 /// `TMPDIR`, no network.
@@ -1345,12 +1434,9 @@ fn instantiate(
     source_dir: &Path,
     output_dir: &Path,
 ) -> (Store<Ctx>, ArchiveExtractor) {
-    let engine = Engine::default();
+    let engine = engine();
     let component = Component::from_file(&engine, wasm_path).expect("compile archive component");
-    let mut linker = Linker::new(&engine);
-    wasmtime_wasi::p2::add_to_linker_sync(&mut linker).expect("register WASI Preview 2");
-    ArchiveExtractor::add_to_linker::<Ctx, HasSelf<Ctx>>(&mut linker, |ctx| ctx)
-        .expect("register the archive crypto host");
+    let linker = linker(&engine);
 
     // Leaked deliberately: the scratch dir must outlive the store, and this
     // process is a single test binary.
@@ -1378,7 +1464,10 @@ fn instantiate(
             wasi: builder.build(),
         },
     );
-    let plugin = ArchiveExtractor::instantiate(&mut store, &component, &linker)
+    let plugin = runtime()
+        .block_on(ArchiveExtractor::instantiate_async(
+            &mut store, &component, &linker,
+        ))
         .expect("instantiate archive component");
     (store, plugin)
 }
@@ -1393,8 +1482,8 @@ fn call_archive_plugin(
     let (mut store, plugin) = instantiate(wasm_path, source_dir, output_dir);
     let request = serde_json::to_vec(&ArchivePluginProcessRequest { operation })
         .expect("serialize archive request");
-    let bytes = plugin
-        .call_process(&mut store, &request)
+    let bytes = runtime()
+        .block_on(plugin.call_process(&mut store, &request))
         .expect("archive component trapped")
         .unwrap_or_else(|error| panic!("archive component reported {error:?}"));
     serde_json::from_slice::<ArchivePluginProcessResponse>(&bytes).unwrap_or_else(|error| {

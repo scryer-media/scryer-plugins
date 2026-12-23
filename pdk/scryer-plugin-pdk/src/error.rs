@@ -341,6 +341,7 @@ const UNCLASSIFIED: &str = "the plugin could not complete the request";
 /// | [`HttpStatusError`] other | `Temporary` | request failed |
 /// | [`HostError::Transport`] | `UpstreamUnavailable` | could not be reached |
 /// | [`HostError::Timeout`] | `Temporary` | timed out |
+/// | [`HostError::InvalidRequest`] | `Permanent` | request failed |
 /// | other [`HostError`] | `Temporary` | request failed |
 /// | `HeldHttpError` | by its variant, `Permanent` when the same request cannot succeed | by its variant |
 /// | `ExtractError` | by its variant | by its variant |
@@ -522,8 +523,8 @@ fn from_extract_error(error: crate::held::ExtractError) -> PluginErrorBuilder {
     }
 }
 
-/// The host refuses an encoded request only for its size or its encoding, so
-/// the same request is refused every time.
+/// A request the host refuses is refused again on every try, as in
+/// [`from_host_error`].
 fn from_host_transport(error: HostTransportError) -> PluginErrorBuilder {
     match error {
         HostTransportError::InvalidRequest => {
@@ -533,15 +534,15 @@ fn from_host_transport(error: HostTransportError) -> PluginErrorBuilder {
     }
 }
 
-/// `InvalidRequest` stays temporary here: the host also reports it for a
-/// disabled proxy and for a redirect the service answered with, which can both
-/// be different on the next attempt.
+/// The host refuses a request for its size, its URL, a proxy the operator
+/// disabled or a redirect it does not follow. Trying again changes none of
+/// them, so `InvalidRequest` is permanent.
 fn from_host_error(error: HostError) -> PluginErrorBuilder {
     match error {
         HostError::Transport => plugin_error(PluginErrorCode::UpstreamUnavailable, UNREACHABLE),
         HostError::Timeout => plugin_error(PluginErrorCode::Temporary, TIMED_OUT),
-        HostError::InvalidRequest
-        | HostError::ForbiddenOrigin
+        HostError::InvalidRequest => plugin_error(PluginErrorCode::Permanent, REQUEST_FAILED),
+        HostError::ForbiddenOrigin
         | HostError::Cancelled
         | HostError::ResponseTooLarge
         | HostError::Capacity => plugin_error(PluginErrorCode::Temporary, REQUEST_FAILED),
@@ -917,7 +918,7 @@ mod tests {
             (HostError::Timeout, PluginErrorCode::Temporary, TIMED_OUT),
             (
                 HostError::InvalidRequest,
-                PluginErrorCode::Temporary,
+                PluginErrorCode::Permanent,
                 REQUEST_FAILED,
             ),
             (

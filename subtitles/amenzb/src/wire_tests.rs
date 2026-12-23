@@ -8,6 +8,102 @@ use serde_json::{Value, json};
 
 use super::*;
 
+/// The scripted host with held payloads: a download takes the next answer of
+/// the running script, and its body stays here as it does on the host.
+mod held_host {
+    use std::cell::RefCell;
+    use std::future::Future;
+    use std::pin::Pin;
+
+    use scryer_plugin_pdk::held::{
+        HeldError, HeldHost, HeldHttpError, HeldHttpHost, HostHttpRequest, HostHttpResponse,
+        install_held_host, install_held_http_host,
+    };
+    use scryer_plugin_pdk::runtime::{self, PluginHttpRequest};
+
+    thread_local! {
+        static HELD: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    struct Host;
+
+    fn with<T>(payload: u32, read: impl FnOnce(&mut Vec<u8>) -> T) -> Result<T, HeldError> {
+        HELD.with_borrow_mut(|held| {
+            held.get_mut(payload as usize)
+                .map(read)
+                .ok_or(HeldError::UnknownPayload)
+        })
+    }
+
+    fn hold(bytes: Vec<u8>) -> u32 {
+        HELD.with_borrow_mut(|held| {
+            held.push(bytes);
+            u32::try_from(held.len() - 1).expect("a payload number")
+        })
+    }
+
+    impl HeldHost for Host {
+        fn length(&self, payload: u32) -> Result<u64, HeldError> {
+            with(payload, |bytes| bytes.len() as u64)
+        }
+
+        fn read(&self, payload: u32, offset: u64, length: u32) -> Result<Vec<u8>, HeldError> {
+            with(payload, |bytes| {
+                let rest = bytes.get(offset as usize..).unwrap_or_default();
+                rest[..rest.len().min(length as usize)].to_vec()
+            })
+        }
+
+        fn create(&self) -> Result<u32, HeldError> {
+            Ok(hold(Vec::new()))
+        }
+
+        fn append(&self, payload: u32, bytes: &[u8]) -> Result<(), HeldError> {
+            with(payload, |held| held.extend_from_slice(bytes))
+        }
+
+        fn release(&self, payload: u32) {
+            let _ = with(payload, Vec::clear);
+        }
+    }
+
+    impl HeldHttpHost for Host {
+        fn http(
+            &self,
+            request: HostHttpRequest,
+        ) -> Pin<Box<dyn Future<Output = Result<HostHttpResponse, HeldHttpError>> + '_>> {
+            assert!(request.body.is_empty(), "a download sends no body");
+            Box::pin(async move {
+                let response = runtime::http_fields(PluginHttpRequest {
+                    url: request.url,
+                    method: Some(request.method),
+                    headers: request.headers.into_iter().collect(),
+                    body: Vec::new(),
+                })
+                .await
+                .map_err(|_| HeldHttpError::Transport)?;
+                let length = response.body.len() as u64;
+                Ok(HostHttpResponse {
+                    status: response.status,
+                    headers: response.headers,
+                    body: hold(response.body),
+                    length,
+                })
+            })
+        }
+    }
+
+    pub fn install() {
+        install_held_host(&Host);
+        install_held_http_host(&Host);
+    }
+
+    /// What the host still holds under the number a reply names.
+    pub fn content(number: u32) -> Vec<u8> {
+        with(number, |bytes| bytes.clone()).expect("the host holds the payload")
+    }
+}
+
 const RELEASE_PAGE: &str = r#"<html><table id="subtitlesBody">
 <tr><td>eng</td><td>Dialogue <span>Default</span></td><td>ass</td><td>31 KB</td><td><a href="/release/123/subtitles/10">get</a></td></tr>
 <tr><td>fre</td><td>Signs</td><td>srt</td><td>3 KB</td><td><a href="/release/123/subtitles/11">get</a></td></tr>
@@ -147,6 +243,7 @@ fn a_spent_hit_budget_defers_the_search_to_the_next_hour() {
 
 #[test]
 fn a_download_returns_the_file_under_the_name_the_server_gives() {
+    held_host::install();
     let reference: AmenzbDownloadRef = serde_json::from_value(json!({
         "url": "https://nab.example.invalid/release/123/subtitles/10",
         "release_id": "123",
@@ -171,10 +268,11 @@ fn a_download_returns_the_file_under_the_name_the_server_gives() {
         requested_urls(),
         ["https://nab.example.invalid/release/123/subtitles/10"]
     );
-    assert_eq!(
-        BASE64.decode(&download.content_base64).expect("base64"),
-        body.as_bytes()
-    );
+    assert!(download.content_base64.is_empty());
+    let held = download
+        .held_content
+        .expect("the reply names the held file");
+    assert_eq!(held_host::content(held), body.as_bytes());
     assert_eq!(download.format, "srt");
     assert_eq!(download.filename.as_deref(), Some("named.srt"));
     assert_eq!(download.content_type.as_deref(), Some("text/plain"));

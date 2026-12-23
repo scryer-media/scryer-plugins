@@ -61,7 +61,7 @@ use std::sync::{PoisonError, RwLock};
 
 use crate::{ArchivePluginFormat, FnResult, HttpRequest, JsonError};
 
-pub use crate::payload::{JSON_PLACEHOLDER, MAX_READ_BYTES};
+pub use crate::payload::{JSON_PLACEHOLDER, JsonPlaceholder, MAX_READ_BYTES};
 
 pub(crate) mod imports {
     wit_bindgen::generate!({
@@ -597,9 +597,21 @@ impl HeldPayload {
         self.length == 0
     }
 
-    /// Up to `length` bytes from `offset`, and at most [`MAX_READ_BYTES`].
-    /// Fewer bytes than asked for do not mark the end; none do.
+    /// `length` bytes from `offset`, and at most [`MAX_READ_BYTES`]. Fewer come
+    /// back only where the content ends, however little the host returns at once.
     pub fn read(&self, offset: u64, length: usize) -> Result<Vec<u8>, HeldError> {
+        let mut bytes = self.read_some(offset, length)?;
+        let rest = usize::try_from(self.length.saturating_sub(offset)).unwrap_or(MAX_READ_BYTES);
+        let wanted = length.min(MAX_READ_BYTES).min(rest);
+        while bytes.len() < wanted {
+            let more = self.read_some(offset + bytes.len() as u64, wanted - bytes.len())?;
+            bytes.extend_from_slice(&more);
+        }
+        Ok(bytes)
+    }
+
+    /// What one read of the host returns: at least one byte, or none at the end.
+    fn read_some(&self, offset: u64, length: usize) -> Result<Vec<u8>, HeldError> {
         let rest = self.length.saturating_sub(offset);
         let wanted = length
             .min(MAX_READ_BYTES)
@@ -661,7 +673,7 @@ impl Iterator for HeldChunks<'_> {
         if self.next >= self.payload.length {
             return None;
         }
-        let piece = self.payload.read(self.next, CHUNK_BYTES);
+        let piece = self.payload.read_some(self.next, CHUNK_BYTES);
         match &piece {
             Ok(bytes) => self.next += bytes.len() as u64,
             Err(_) => self.next = self.payload.length,
@@ -823,15 +835,14 @@ impl<'a> HeldBody<'a> {
         self
     }
 
-    /// `value` as JSON, with `payload` in base64 in place of the string that is
-    /// exactly [`JSON_PLACEHOLDER`].
+    /// `value` as JSON, with `payload` in base64 in place of
+    /// [`JSON_PLACEHOLDER`].
     pub fn json<T: serde::Serialize + ?Sized>(
         self,
         value: &T,
         payload: &'a HeldPayload,
     ) -> Result<Self, JsonError> {
-        let encoded = crate::json::to_vec(value)?;
-        let (pieces, rest) = crate::payload::around_placeholders(&encoded);
+        let (pieces, rest) = crate::payload::around_placeholders(value)?;
         Ok(pieces
             .into_iter()
             .fold(self, |body, piece| {

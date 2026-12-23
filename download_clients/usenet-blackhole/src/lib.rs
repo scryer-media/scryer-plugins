@@ -3,7 +3,8 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use download_client_common::{CopyError, copy_payload};
+use scryer_plugin_pdk::payload::{Payload, PayloadError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -88,6 +89,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // `mark_imported_non_destructive: None`, so the bridge has nothing to
                 // route a non-destructive handoff to.
                 mark_imported_non_destructive: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -109,9 +111,11 @@ fn add(
             .or(request.source.source_title.as_deref())
             .unwrap_or("download"),
     );
-    let bytes = nzb_payload(&mut request)?;
     let path = Path::new(&config.nzb_folder).join(format!("{title}.nzb"));
-    write_file(&path, &bytes)?;
+    match Payload::take(&mut request).map_err(unusable_nzb)? {
+        Some(nzb) => write_payload(&path, &nzb)?,
+        None => write_file(&path, &nzb_from_url(&request)?)?,
+    }
     let id = path.to_string_lossy().to_string();
     Ok(PluginDownloadClientAddResponse {
         client_item_id: id,
@@ -235,19 +239,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
     ]
 }
 
-fn nzb_payload(request: &mut PluginDownloadClientAddRequest) -> Result<Vec<u8>, Error> {
-    if let Some(raw) = request
-        .source
-        .nzb_bytes_base64
-        .take()
-        .filter(|value| !value.trim().is_empty())
-    {
-        return STANDARD.decode(raw).or_plugin_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent NZB bytes that could not be decoded.",
-        );
-    }
-
+fn nzb_from_url(request: &PluginDownloadClientAddRequest) -> Result<Vec<u8>, Error> {
     let Some(url) = request
         .source
         .download_url
@@ -321,6 +313,24 @@ fn write_file(path: &Path, content: &[u8]) -> Result<(), Error> {
         .map_err(|error| unwritable(&error, "Scryer cannot write to the NZB Folder."))?;
     file.write_all(content)
         .map_err(|error| unwritable(&error, "Scryer cannot write to the NZB Folder."))
+}
+
+fn write_payload(path: &Path, nzb: &Payload) -> Result<(), Error> {
+    let mut file = fs::File::create(path)
+        .map_err(|error| unwritable(&error, "Scryer cannot write to the NZB Folder."))?;
+    copy_payload(nzb, &mut file).map_err(|error| match error {
+        CopyError::Payload(error) => unusable_nzb(error),
+        CopyError::Write(error) => unwritable(&error, "Scryer cannot write to the NZB Folder."),
+    })
+}
+
+fn unusable_nzb(error: PayloadError) -> Error {
+    plugin_error(
+        PluginErrorCode::Permanent,
+        "Scryer sent NZB bytes that could not be decoded.",
+    )
+    .debug(error)
+    .into_error()
 }
 
 #[derive(Clone)]
@@ -689,7 +699,7 @@ fn field(
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -704,15 +714,20 @@ fn field(
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -737,7 +752,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );
@@ -796,12 +811,8 @@ mod tests {
     #[test]
     fn the_descriptor_requires_the_sdk_that_opens_folders() {
         let descriptor = build_descriptor();
-        assert_eq!(descriptor.sdk_version, "3.22.0");
-        assert!(
-            descriptor.sdk_constraint.starts_with(">=3.22"),
-            "{}",
-            descriptor.sdk_constraint
-        );
+        assert_eq!(descriptor.sdk_version, "3.24.0");
+        assert_eq!(descriptor.sdk_constraint, ">=3.24.0, <4.0.0");
     }
 
     fn report(error: &Error) -> PluginError {

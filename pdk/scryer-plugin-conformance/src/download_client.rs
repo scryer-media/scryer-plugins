@@ -133,24 +133,98 @@ impl<R: HostResponder> runtime::HostWithStore<Ctx<R>> for HasSelf<Ctx<R>> {
     async fn sleep(_accessor: &Accessor<Ctx<R>, Self>, _duration_ms: u64) {}
 }
 
-/// The scripted host holds no file, and says so.
+/// The most one `read` answers with.
+const MAX_PAYLOAD_READ: usize = 1024 * 1024;
+
+/// The file is the script's, and a request built around it goes to the same
+/// responder as every other, with the body the client would have sent itself.
 impl<R: HostResponder> payload::Host for Ctx<R> {
     async fn info(&mut self) -> Option<payload::PayloadInfo> {
-        None
+        let file = self.script.payload.as_ref()?;
+        Some(payload::PayloadInfo {
+            length: file.len() as u64,
+        })
     }
 
-    async fn read(&mut self, _offset: u64, _length: u32) -> Vec<u8> {
-        Vec::new()
+    async fn read(&mut self, offset: u64, length: u32) -> Vec<u8> {
+        let rest = self
+            .script
+            .payload
+            .as_deref()
+            .zip(usize::try_from(offset).ok())
+            .and_then(|(file, offset)| file.get(offset..))
+            .unwrap_or_default();
+        let wanted = rest.len().min(length as usize).min(MAX_PAYLOAD_READ);
+        // Less than was asked for, which the contract allows and is not the end.
+        rest[..wanted.div_ceil(2)].to_vec()
+    }
+}
+
+impl<R: HostResponder> Ctx<R> {
+    fn send_payload(
+        &mut self,
+        head: payload::HttpHead,
+        parts: Vec<payload::Part>,
+    ) -> Result<payload::HttpResponse, payload::HttpError> {
+        let named = parts
+            .iter()
+            .filter(|part| !matches!(part, payload::Part::Bytes(_)))
+            .count();
+        if named > 1 {
+            return Err(payload::HttpError::RepeatedPayload);
+        }
+        if named == 1 && self.script.payload.is_none() {
+            return Err(payload::HttpError::NoPayload);
+        }
+        let file = self.script.payload.as_deref().unwrap_or_default();
+        let mut body = Vec::new();
+        for part in &parts {
+            match part {
+                payload::Part::Bytes(bytes) => body.extend_from_slice(bytes),
+                payload::Part::Payload => body.extend_from_slice(file),
+                payload::Part::PayloadBase64 => {
+                    body.extend_from_slice(STANDARD.encode(file).as_bytes());
+                }
+            }
+        }
+        self.script.calls.push("payload_http".to_string());
+        let request = PluginHttpRequest {
+            url: head.url,
+            method: Some(head.method),
+            headers: head
+                .headers
+                .into_iter()
+                .map(|header| (header.name, header.value))
+                .collect(),
+            body,
+        };
+        match self.dispatch(PluginHostRequest::Http(request)) {
+            Ok(PluginHostResponse::Http(PluginResult::Ok(response))) => Ok(payload::HttpResponse {
+                status: response.status,
+                headers: response
+                    .headers
+                    .into_iter()
+                    .map(|(name, value)| runtime::Header { name, value })
+                    .collect(),
+                body: response.body,
+            }),
+            Ok(PluginHostResponse::Http(PluginResult::Err(_))) => Err(
+                payload::HttpError::Transport(runtime::TransportError::ForbiddenOrigin),
+            ),
+            Ok(_) | Err(_) => Err(payload::HttpError::Transport(
+                runtime::TransportError::Transport,
+            )),
+        }
     }
 }
 
 impl<R: HostResponder> payload::HostWithStore<Ctx<R>> for HasSelf<Ctx<R>> {
     async fn http(
-        _accessor: &Accessor<Ctx<R>, Self>,
-        _head: payload::HttpHead,
-        _body: Vec<payload::Part>,
+        accessor: &Accessor<Ctx<R>, Self>,
+        head: payload::HttpHead,
+        body: Vec<payload::Part>,
     ) -> Result<payload::HttpResponse, payload::HttpError> {
-        Err(payload::HttpError::NoPayload)
+        accessor.with(|mut access| access.get().send_payload(head, body))
     }
 }
 
@@ -335,6 +409,11 @@ pub fn synthetic_payload(payload: AddPayload, size: usize) -> Vec<u8> {
     }
 }
 
+fn contains(body: &[u8], part: &[u8]) -> bool {
+    // The needle is as long as the file, so only a few places can start it.
+    body.len() >= part.len() && (0..=body.len() - part.len()).any(|at| body[at..].starts_with(part))
+}
+
 // ---------------------------------------------------------------------------
 // The family's default check set
 // ---------------------------------------------------------------------------
@@ -418,63 +497,127 @@ impl DownloadClientConformance {
     where
         F: FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static,
     {
-        let wasm_path = self.wasm_path();
         for size in [10_000_000, 40_000_000] {
-            let payload = STANDARD.encode(synthetic_payload(measurement.payload, size));
-            let source = match measurement.payload {
-                AddPayload::Torrent => serde_json::json!({
-                    "kind": "torrent_bytes",
-                    "torrent_bytes_base64": payload,
-                    "torrent_file_name": "Synthetic.Series.S01E01.torrent",
-                }),
-                AddPayload::Nzb => serde_json::json!({
-                    "kind": "nzb",
-                    "nzb_bytes_base64": payload,
-                    "nzb_file_name": "Synthetic.Series.S01E01.nzb",
-                }),
-            };
-            let add = serde_json::from_value(serde_json::json!({
-                "source": source,
-                "release": {
-                    "release_title": "Synthetic.Series.S01E01",
-                    "info_hash_v1": "0123456789abcdef0123456789abcdef01234567",
-                },
-                "title": {"title_name": "Synthetic Series", "media_facet": "series", "tags": []},
-                "routing": {},
-            }))
-            .expect("an add request");
-
-            let script = Script {
-                config: ConfigSource::Resolved(measurement.config.clone()),
-                state: StateSource::Stored(BTreeMap::new()),
-                ..Default::default()
-            };
-            let mut wasi = WasiCtxBuilder::new();
-            wasi.inherit_stderr();
-            if let Some(folder) = &measurement.folder {
-                std::fs::create_dir_all(folder).expect("create the measurement folder");
-                wasi.preopened_dir(folder, "/folder", FsPerms::ReadWrite)
-                    .expect("open the measurement folder");
-            }
-            let (mut store, plugin) = instantiate_ctx(
-                &wasm_path,
-                Ctx::with_wasi(script, Answering(answers()), wasi.build()),
-            );
-            let result =
-                call_download_client(&mut store, &plugin, PluginDownloadClientCommand::Add(add));
-            assert!(
-                matches!(
-                    result,
-                    PluginDownloadClientCommandResult::Add(PluginResult::Ok(_))
-                ),
-                "{result:?}"
-            );
+            let file = synthetic_payload(measurement.payload, size);
+            let store = self.add_file(measurement, answers(), file);
             println!(
                 "{} add of {size} bytes: {} bytes of linear memory",
                 self.plugin_id,
                 store.data().memory.bytes
             );
         }
+    }
+
+    /// The component leaves the file of an add on the host, and the client
+    /// still gets the whole of it once: in a request, or in the folder.
+    pub fn assert_an_add_leaves_the_file_on_the_host<F>(
+        &self,
+        measurement: &AddMeasurement,
+        answers: F,
+    ) where
+        F: FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static,
+    {
+        assert!(
+            imports(&load(&engine(), &self.wasm_path()), PAYLOAD),
+            "the artifact does not import {PAYLOAD}"
+        );
+        // Longer than one chunk of a payload, and no multiple of one.
+        let file = synthetic_payload(measurement.payload, 700_001);
+        let store = self.add_file(measurement, answers, file.clone());
+        if let Some(folder) = &measurement.folder {
+            let written = std::fs::read_dir(folder)
+                .expect("list the folder")
+                .map(|entry| std::fs::read(entry.expect("an entry").path()).expect("a file"))
+                .collect::<Vec<_>>();
+            assert!(
+                written == [file],
+                "the folder does not hold exactly the file"
+            );
+            return;
+        }
+        let encoded = STANDARD.encode(&file);
+        let script = &store.data().script;
+        let carrying = script
+            .requests
+            .iter()
+            .filter(|request| {
+                contains(&request.body, &file) || contains(&request.body, encoded.as_bytes())
+            })
+            .count();
+        assert_eq!(carrying, 1, "{:?}", script.calls);
+        assert!(script.made_call("payload_http"), "{:?}", script.calls);
+    }
+
+    /// One add of `file`, which the host holds when the contract of the
+    /// artifact says so and the request carries otherwise.
+    fn add_file<F>(
+        &self,
+        measurement: &AddMeasurement,
+        answers: F,
+        file: Vec<u8>,
+    ) -> Store<Ctx<Answering<F>>>
+    where
+        F: FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static,
+    {
+        let wasm_path = self.wasm_path();
+        let held = imports(&load(&engine(), &wasm_path), PAYLOAD);
+        let (mut source, field) = match measurement.payload {
+            AddPayload::Torrent => (
+                serde_json::json!({
+                    "kind": "torrent_bytes",
+                    "torrent_file_name": "Synthetic.Series.S01E01.torrent",
+                }),
+                "torrent_bytes_base64",
+            ),
+            AddPayload::Nzb => (
+                serde_json::json!({
+                    "kind": "nzb",
+                    "nzb_file_name": "Synthetic.Series.S01E01.nzb",
+                }),
+                "nzb_bytes_base64",
+            ),
+        };
+        if !held {
+            source[field] = STANDARD.encode(&file).into();
+        }
+        let add = serde_json::from_value(serde_json::json!({
+            "source": source,
+            "release": {
+                "release_title": "Synthetic.Series.S01E01",
+                "info_hash_v1": "0123456789abcdef0123456789abcdef01234567",
+            },
+            "title": {"title_name": "Synthetic Series", "media_facet": "series", "tags": []},
+            "routing": {},
+        }))
+        .expect("an add request");
+
+        let script = Script {
+            config: ConfigSource::Resolved(measurement.config.clone()),
+            state: StateSource::Stored(BTreeMap::new()),
+            payload: held.then_some(file),
+            ..Default::default()
+        };
+        let mut wasi = WasiCtxBuilder::new();
+        wasi.inherit_stderr();
+        if let Some(folder) = &measurement.folder {
+            std::fs::create_dir_all(folder).expect("create the measurement folder");
+            wasi.preopened_dir(folder, "/folder", FsPerms::ReadWrite)
+                .expect("open the measurement folder");
+        }
+        let (mut store, plugin) = instantiate_ctx(
+            &wasm_path,
+            Ctx::with_wasi(script, Answering(answers), wasi.build()),
+        );
+        let result =
+            call_download_client(&mut store, &plugin, PluginDownloadClientCommand::Add(add));
+        assert!(
+            matches!(
+                result,
+                PluginDownloadClientCommandResult::Add(PluginResult::Ok(_))
+            ),
+            "{result:?}"
+        );
+        store
     }
 
     fn runs(&self, check: Check) -> bool {

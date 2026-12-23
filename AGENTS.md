@@ -49,6 +49,7 @@ The contract is the WIT world, the SDK wire types and the descriptor. Hosts alre
 
 - **`min_scryer_version` is only as high as the plugin truly needs.** Raise it for a host import, SDK type or behaviour the plugin cannot work without, and state which in a comment beside it. Never raise it to match the release being worked on.
 - **The SDK sets a floor too.** `current_sdk_constraint()` requires a host whose SDK is at least the plugin's SDK minor. Take a newer SDK only for something it adds. `min_scryer_version` must not be lower than the first host that ships that SDK.
+- **A lower floor is stated.** A plugin that accepts hosts older than its SDK minor names that minor in `package.metadata.scryer.sdk_floor`.
 - **Plugins ship on their own schedule.** A fix that works on released hosts is not held for, or tied to, a host release. Split it from work that needs a new host.
 - **A new host feature is optional where it can be.** Unavailable: answer without it, or return `Unsupported`. Raise the floor only when neither makes sense.
 - **Older hosts keep what they have.** They go on installing the older release that fits them. `catalog-v3-release-constraints.json` caps a retired release with `max_scryer_version`; never use it to push people to upgrade.
@@ -133,7 +134,7 @@ A plugin spends the operator's account standing. A ban costs them more than a mi
 ## Shared crates and the Nab engine
 
 - **Plugins take the PDK by path:** `pdk/scryer-plugin-pdk`. It is released on its own for plugins outside this repository.
-- Shared crates (`pdk/scryer-plugin-conformance`, `pdk/scryer-plugin-measure`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. The SDK comes from crates.io.
+- Shared crates (`pdk/scryer-plugin-conformance`, `pdk/scryer-plugin-measure`, `download_clients/download-client-common`, `indexers/newznab-common`, `indexers/rss-common`, `lists/list-common`, `notifications/notify-common`, `subtitles/image-subtitles`, `subtitles/ocr-cleanup`) are path dependencies and are not published. The SDK comes from crates.io.
 - **No path dependency outside this repository.** The local SDK override (`SCRYER_PLUGIN_SDK_LOCAL_PATH`) is for development only. `xtask` refuses it for a PDK release and nowhere else, so unset it before building anything that ships.
 - **A shared change is a change to every dependent.** List them, run their tests, bump each one whose artifact changes.
 - Behaviour that differs by provider is a parameter or a trait implementation, not a branch on a plugin id in the shared crate.

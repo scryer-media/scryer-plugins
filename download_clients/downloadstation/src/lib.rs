@@ -1,7 +1,7 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use download_client_common::{RequestFailure, request_failure};
 use scryer_plugin_pdk::json::loose::{Loose, LooseOwned};
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
+use scryer_plugin_pdk::payload::{Payload, PayloadBody};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -17,7 +17,6 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use std::collections::{HashMap, HashSet};
-use std::ops::Range;
 
 const SID_VAR_KEY: &str = "downloadstation.sid";
 const APIS_VAR_KEY: &str = "downloadstation.apis";
@@ -752,6 +751,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // is the truthful answer here, and the descriptor says so
                 // rather than advertising a handoff that would be a no-op.
                 mark_imported_non_destructive: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -883,52 +883,54 @@ fn submit_task(
     request: &mut PluginDownloadClientAddRequest,
     destination: Option<&str>,
 ) -> Result<ExpectedTask, DsError> {
-    if let Some(bytes_base64) = request.source.torrent_bytes_base64.take() {
-        let file_name = upload_file_name(request, ".torrent");
+    let is_nzb = matches!(
+        request.source.kind,
+        DownloadInputKind::Nzb | DownloadInputKind::NzbUrl
+    );
+    let file = Payload::take(request).map_err(|error| {
+        DsError::new(
+            PluginErrorCode::Permanent,
+            "Scryer sent a file Download Station could not accept",
+        )
+        .with_debug(error.to_string())
+    })?;
+    if let Some(file) = &file {
+        let (extension, content_type, default_content_type) = if is_nzb {
+            (
+                ".nzb",
+                &request.source.nzb_content_type,
+                "application/x-nzb",
+            )
+        } else {
+            (
+                ".torrent",
+                &request.source.torrent_content_type,
+                "application/x-bittorrent",
+            )
+        };
+        let file_name = upload_file_name(request, extension);
         add_file(
             config,
             apis,
             FileUpload {
                 file_name: &file_name,
-                bytes_base64,
+                file,
                 destination,
-                content_type: request
-                    .source
-                    .torrent_content_type
-                    .as_deref()
-                    .unwrap_or("application/x-bittorrent"),
-                payload_label: "torrent_bytes_base64",
+                content_type: content_type.as_deref().unwrap_or(default_content_type),
             },
         )?;
-        // Sonarr matches a torrent upload on the file name **without** its
-        // extension (TorrentDownloadStation.cs:191).
+        let stem = strip_extension(&file_name);
         return Ok(ExpectedTask {
-            uris: vec![strip_extension(&file_name), file_name],
-            is_nzb: false,
-        });
-    }
-    if let Some(bytes_base64) = request.source.nzb_bytes_base64.take() {
-        let file_name = upload_file_name(request, ".nzb");
-        add_file(
-            config,
-            apis,
-            FileUpload {
-                file_name: &file_name,
-                bytes_base64,
-                destination,
-                content_type: request
-                    .source
-                    .nzb_content_type
-                    .as_deref()
-                    .unwrap_or("application/x-nzb"),
-                payload_label: "nzb_bytes_base64",
+            uris: if is_nzb {
+                // Sonarr matches an NZB upload on the file name **with** its
+                // extension (UsenetDownloadStation.cs:183).
+                vec![file_name, stem]
+            } else {
+                // Sonarr matches a torrent upload on the file name **without**
+                // its extension (TorrentDownloadStation.cs:191).
+                vec![stem, file_name]
             },
-        )?;
-        // Sonarr matches an NZB upload on the file name **with** its extension
-        // (UsenetDownloadStation.cs:183).
-        return Ok(ExpectedTask {
-            uris: vec![file_name.clone(), strip_extension(&file_name)],
-            is_nzb: true,
+            is_nzb,
         });
     }
     let Some(url) = source_url(request) else {
@@ -940,10 +942,7 @@ fn submit_task(
     add_url(config, apis, &url, destination)?;
     Ok(ExpectedTask {
         uris: vec![url],
-        is_nzb: matches!(
-            request.source.kind,
-            DownloadInputKind::Nzb | DownloadInputKind::NzbUrl
-        ),
+        is_nzb,
     })
 }
 
@@ -1554,31 +1553,22 @@ fn retry_after(response: &HttpResponse) -> Option<i64> {
 /// the sentence stays Download Station's own.
 fn transport_error(error: &Error) -> DsError {
     let classified = scryer_plugin_pdk::error::plugin_error_from(error);
-    match error.downcast_ref::<HostCallError>() {
-        // Refused again on every try, so waiting does not help.
-        Some(
-            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
-        ) => {
+    match request_failure(error) {
+        Some(RequestFailure::Refused) => {
             return DsError::new(
-                PluginErrorCode::Permanent,
+                classified.code,
                 "Scryer could not send the request to Diskstation; the file may be too large",
             )
             .with_debug(format!("{error:#}"));
         }
-        Some(
-            HostCallError::Transport(HostTransportError::Failed)
-            | HostCallError::Unavailable
-            | HostCallError::Decode(_)
-            | HostCallError::ResponseTooLarge(_)
-            | HostCallError::UnexpectedResponse(_),
-        ) => {
+        Some(RequestFailure::Incomplete) => {
             return DsError::new(
-                PluginErrorCode::Temporary,
+                classified.code,
                 "Scryer could not complete the request to Diskstation",
             )
             .with_debug(format!("{error:#}"));
         }
-        Some(HostCallError::Service(_)) | None => {}
+        None => {}
     }
     let message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to connect to Diskstation: certificate validation failed".to_string()
@@ -1638,11 +1628,9 @@ fn add_url(
 
 struct FileUpload<'a> {
     file_name: &'a str,
-    /// Taken from the request and dropped once it is in the body.
-    bytes_base64: String,
+    file: &'a Payload,
     destination: Option<&'a str>,
     content_type: &'a str,
-    payload_label: &'a str,
 }
 
 fn add_file(config: &DsConfig, apis: &ApiSelection, upload: FileUpload<'_>) -> Result<(), DsError> {
@@ -1694,8 +1682,7 @@ fn add_file(config: &DsConfig, apis: &ApiSelection, upload: FileUpload<'_>) -> R
             file_field: if apis.task_v2 { "fileData" } else { "file" },
             file_name: upload.file_name,
             content_type: upload.content_type,
-            bytes_base64: upload.bytes_base64,
-            payload_label: upload.payload_label,
+            file: upload.file,
         },
     )?;
     Ok(())
@@ -1709,18 +1696,15 @@ struct MultipartUpload<'a> {
     file_field: &'a str,
     file_name: &'a str,
     content_type: &'a str,
-    bytes_base64: String,
-    payload_label: &'a str,
+    file: &'a Payload,
 }
 
 fn api_multipart(
     config: &DsConfig,
     apis: &ApiSelection,
-    mut upload: MultipartUpload<'_>,
+    upload: MultipartUpload<'_>,
 ) -> Result<IgnoredAny, DsError> {
     let mut sid = authenticate(config, &apis.auth, false)?;
-    // Built once: a second attempt sends the same bytes with the new session.
-    let mut form = UploadForm::build(&mut upload, &sid)?;
     let mut force_login = false;
     loop {
         let url = if upload.sid_in_query {
@@ -1744,7 +1728,8 @@ fn api_multipart(
                 format!("multipart/form-data; boundary={UPLOAD_BOUNDARY}"),
             )
             .with_header("User-Agent", user_agent());
-        let response = http::request_with_body(&request, &form.body)
+        let response = upload_body(&upload, &sid)
+            .send(&request, Some(upload.file))
             .map_err(|error| transport_error(&error))?;
         let answer = accepted_answer(response)?;
         match parse_disk_response(upload.api, &answer) {
@@ -1752,7 +1737,6 @@ fn api_multipart(
                 let _ = var::remove(SID_VAR_KEY);
                 force_login = true;
                 sid = authenticate(config, &apis.auth, true)?;
-                form.set_sid(&sid);
             }
             other => return other,
         }
@@ -1761,54 +1745,29 @@ fn api_multipart(
 
 const UPLOAD_BOUNDARY: &str = "scryer-downloadstation-boundary";
 
-/// The whole body of an upload, with the file decoded straight into it.
-struct UploadForm {
-    body: Vec<u8>,
-    /// Where the session id is, when the form carries it.
-    sid: Option<Range<usize>>,
-}
-
-impl UploadForm {
-    fn build(upload: &mut MultipartUpload<'_>, sid: &str) -> Result<Self, DsError> {
-        let boundary = UPLOAD_BOUNDARY;
-        let base64 = std::mem::take(&mut upload.bytes_base64);
-        let end = format!("\r\n--{boundary}--\r\n");
-        let mut body = Vec::new();
-        let sid = (!upload.sid_in_query).then(|| {
-            write_form_field(&mut body, boundary, "_sid", sid);
-            let end = body.len() - b"\r\n".len();
-            end - sid.len()..end
-        });
-        for (key, value) in upload.fields {
-            write_form_field(&mut body, boundary, key, value);
-        }
-        body.extend_from_slice(
-            format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
-                upload.file_field,
-                upload.file_name.replace('"', ""),
-                upload.content_type
-            )
-            .as_bytes(),
-        );
-        body.reserve_exact(base64::decoded_len_estimate(base64.len()) + end.len());
-        STANDARD.decode_vec(&base64, &mut body).map_err(|error| {
-            DsError::new(
-                PluginErrorCode::Permanent,
-                format!("invalid {}", upload.payload_label),
-            )
-            .with_debug(error.to_string())
-        })?;
-        body.extend_from_slice(end.as_bytes());
-        Ok(Self { body, sid })
+/// The body of an upload in the session `sid`.
+fn upload_body(upload: &MultipartUpload<'_>, sid: &str) -> PayloadBody {
+    let boundary = UPLOAD_BOUNDARY;
+    let mut head = Vec::new();
+    if !upload.sid_in_query {
+        write_form_field(&mut head, boundary, "_sid", sid);
     }
-
-    fn set_sid(&mut self, sid: &str) {
-        if let Some(range) = &mut self.sid {
-            self.body.splice(range.clone(), sid.bytes());
-            range.end = range.start + sid.len();
-        }
+    for (key, value) in upload.fields {
+        write_form_field(&mut head, boundary, key, value);
     }
+    head.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
+            upload.file_field,
+            upload.file_name.replace('"', ""),
+            upload.content_type
+        )
+        .as_bytes(),
+    );
+    PayloadBody::new()
+        .bytes(head)
+        .payload()
+        .bytes(format!("\r\n--{boundary}--\r\n"))
 }
 
 fn write_form_field(body: &mut Vec<u8>, boundary: &str, key: &str, value: &str) {
@@ -2763,6 +2722,7 @@ fn field(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
 
     macro_rules! loose {
         ($value:expr) => {
@@ -3552,10 +3512,11 @@ mod tests {
     }
 
     #[test]
-    fn an_upload_is_one_body_that_takes_a_new_session_in_place() {
+    fn an_upload_has_the_session_its_fields_and_the_file() {
         let fields = [("api".to_string(), "SYNO.Example".to_string())];
         let info = ApiInfo::default();
-        let mut upload = MultipartUpload {
+        let file = Payload::from_base64("YWJjZA==".to_string()).expect("base64");
+        let upload = MultipartUpload {
             api: DsApi::DownloadStationTask,
             info: &info,
             sid_in_query: false,
@@ -3563,34 +3524,28 @@ mod tests {
             file_field: "file",
             file_name: "Example \"1\".torrent",
             content_type: "application/x-bittorrent",
-            bytes_base64: "YWJjZA==".to_string(),
-            payload_label: "torrent_bytes_base64",
+            file: &file,
         };
-        let expected = |sid: &str| {
-            format!(
-                concat!(
-                    "--scryer-downloadstation-boundary\r\n",
-                    "Content-Disposition: form-data; name=\"_sid\"\r\n\r\n{}\r\n",
-                    "--scryer-downloadstation-boundary\r\n",
-                    "Content-Disposition: form-data; name=\"api\"\r\n\r\nSYNO.Example\r\n",
-                    "--scryer-downloadstation-boundary\r\n",
-                    "Content-Disposition: form-data; name=\"file\"; filename=\"Example 1.torrent\"\r\n",
-                    "Content-Type: application/x-bittorrent\r\n\r\nabcd",
-                    "\r\n--scryer-downloadstation-boundary--\r\n",
-                ),
-                sid
-            )
-        };
-
-        let mut form = UploadForm::build(&mut upload, "first").expect("a form");
-        assert_eq!(String::from_utf8_lossy(&form.body), expected("first"));
-        form.set_sid("a-longer-second");
-        assert_eq!(
-            String::from_utf8_lossy(&form.body),
-            expected("a-longer-second")
-        );
-        form.set_sid("3");
-        assert_eq!(String::from_utf8_lossy(&form.body), expected("3"));
+        for sid in ["first", "a-longer-second"] {
+            assert_eq!(
+                upload_body(&upload, sid),
+                PayloadBody::new()
+                    .bytes(format!(
+                        concat!(
+                            "--scryer-downloadstation-boundary\r\n",
+                            "Content-Disposition: form-data; name=\"_sid\"\r\n\r\n{}\r\n",
+                            "--scryer-downloadstation-boundary\r\n",
+                            "Content-Disposition: form-data; name=\"api\"\r\n\r\nSYNO.Example\r\n",
+                            "--scryer-downloadstation-boundary\r\n",
+                            "Content-Disposition: form-data; name=\"file\"; filename=\"Example 1.torrent\"\r\n",
+                            "Content-Type: application/x-bittorrent\r\n\r\n",
+                        ),
+                        sid
+                    ))
+                    .payload()
+                    .bytes("\r\n--scryer-downloadstation-boundary--\r\n")
+            );
+        }
     }
 
     #[test]
@@ -3926,7 +3881,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -3941,15 +3896,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -3991,7 +3951,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

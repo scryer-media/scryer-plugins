@@ -51,6 +51,7 @@ pub mod component;
 pub mod download_client;
 #[cfg(any(feature = "notification", feature = "subtitle", test))]
 mod held;
+pub mod held_store;
 #[cfg(feature = "notification")]
 pub mod notification;
 #[cfg(feature = "subtitle")]
@@ -357,6 +358,9 @@ pub struct Script {
     /// and a gate spinning on it has to read back the value it just wrote.
     pub runtime_state: BTreeMap<String, Vec<u8>>,
     pub http: HttpScript,
+    /// The torrent or NZB of the add, for a component whose contract leaves it
+    /// on the host.
+    pub payload: Option<Vec<u8>>,
     /// Whether the `http:` call-log entry carries the request method. A client
     /// whose contract distinguishes `POST /auth/login` from a `GET` of the same
     /// path needs it; a channel that only ever POSTs does not, and its
@@ -599,6 +603,8 @@ pub struct Ctx<R: HostResponder = DefaultResponder> {
     pub responder: R,
     /// The most linear memory the component has held.
     pub memory: MemoryPeak,
+    /// The files an operation of a contract with held payloads left here.
+    pub held: held_store::HeldStore,
 }
 
 /// Records how far a component's linear memory grew. Linear memory never
@@ -655,6 +661,7 @@ impl<R: HostResponder> Ctx<R> {
             script,
             responder,
             memory: MemoryPeak::default(),
+            held: held_store::HeldStore::default(),
         }
     }
 

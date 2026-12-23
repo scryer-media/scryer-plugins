@@ -2,18 +2,17 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD as BASE64;
 use newznab_common::{
     NewznabConfig, NewznabHitBudget, NewznabHttpBehavior, SearchRequest, SearchResult,
     current_sdk_constraint, execute_full_search, execute_raw_search,
 };
 use scryer_plugin_pdk::component::StructuredPluginError;
 use scryer_plugin_pdk::error::plugin_error_from;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldPayload};
 use scryer_plugin_pdk::runtime::{self, PluginHttpRequest};
 #[cfg(not(test))]
 use scryer_plugin_pdk::var;
-use scryer_plugin_pdk::{Error, PluginSubtitleCommand, PluginSubtitleCommandResult};
+use scryer_plugin_pdk::{Error, HttpRequest, PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{codes, plugin_error as pdk_error};
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource,
@@ -30,12 +29,17 @@ use serde_json::json;
 use url::Url;
 
 wit_bindgen::generate!({
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = build_descriptor,
     handler = handle_subtitle_command,
 );
@@ -55,7 +59,7 @@ const RATE_LIMIT_BACKOFF_SECONDS: u64 = 30;
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
     (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-/// Dispatch one `scryer:subtitle/subtitle-provider@1.1.0` operation.
+/// Dispatch one `scryer:subtitle/subtitle-provider@1.2.0` operation.
 ///
 /// One arm per former `#[plugin_fn]`, with the bodies unchanged. What changes
 /// is the failure channel: before the move a failed search or a malformed
@@ -104,6 +108,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                pdk_error(
+                    PluginErrorCode::Unsupported,
+                    "ameNZB cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -224,7 +238,7 @@ fn build_descriptor() -> PluginDescriptor {
                 supports_ai_translated: false,
                 supports_machine_translated: false,
                 supported_languages: vec![],
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -587,7 +601,7 @@ async fn subtitle_download_impl(
     reference: &AmenzbDownloadRef,
 ) -> Result<SubtitlePluginDownloadResponse, AmenzbError> {
     validate_download_url(config, &reference.url)?;
-    let response = http_get_follow_checked(
+    let response: HttpResponse<HeldPayload> = http_get_follow_checked(
         &reference.url,
         "application/octet-stream, text/plain, */*",
         &config.http_behavior(),
@@ -600,28 +614,42 @@ async fn subtitle_download_impl(
     if response.status >= 400 {
         return Err(download_status_error(response.status));
     }
-    let bytes = response.body.as_bytes();
-    if bytes.len() > MAX_SUBTITLE_BYTES {
+    if response.body.len() > MAX_SUBTITLE_BYTES as u64 {
         return Err(AmenzbError::Plugin(
             pdk_error(
                 PluginErrorCode::Permanent,
                 "the ameNZB subtitle is larger than the size limit",
             )
-            .debug(format_args!("ameNZB subtitle is {} bytes", bytes.len()))
+            .debug(format_args!(
+                "ameNZB subtitle is {} bytes",
+                response.body.len()
+            ))
             .build(),
         ));
     }
     let filename = content_disposition_filename(&response)
         .or_else(|| Some(reference.filename.clone()))
         .filter(|filename| !filename.trim().is_empty());
-    let format = resolve_download_format(filename.as_deref(), &response.body, &reference.format);
+    let format = {
+        let bytes = response
+            .body
+            .read_all(MAX_SUBTITLE_BYTES)
+            .map_err(typed_error)?;
+        resolve_download_format(
+            filename.as_deref(),
+            &String::from_utf8_lossy(&bytes),
+            &reference.format,
+        )
+    };
+    let content_type = header_value(&response, "content-type")
+        .or_else(|| Some("application/octet-stream".to_string()));
 
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(bytes),
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
         format,
         filename,
-        content_type: header_value(&response, "content-type")
-            .or_else(|| Some("application/octet-stream".to_string())),
+        content_type,
     })
 }
 
@@ -976,10 +1004,86 @@ fn release_number_attr(release: &SearchResult, key: &str) -> Option<u32> {
 }
 
 #[derive(Debug, Clone)]
-struct HttpResponse {
+struct HttpResponse<B = String> {
     status: u16,
     headers: HashMap<String, String>,
-    body: String,
+    body: B,
+}
+
+/// Where a response's body goes.
+trait ResponseBody: Sized {
+    /// One upstream attempt.
+    async fn fetch(
+        url: &str,
+        headers: BTreeMap<String, String>,
+    ) -> Result<HttpResponse<Self>, AmenzbError>;
+}
+
+/// Text, in the plugin's memory.
+///
+/// Through the typed `scryer:runtime/host` door, the same one the shared
+/// newznab engine uses for its own requests, so a search and the detail fetches
+/// that follow it are subject to one egress policy and one set of host-side
+/// limits rather than two.
+impl ResponseBody for String {
+    async fn fetch(
+        url: &str,
+        mut headers: BTreeMap<String, String>,
+    ) -> Result<HttpResponse, AmenzbError> {
+        headers.insert("Accept-Encoding".to_string(), "gzip".to_string());
+        let response = runtime::http_fields(PluginHttpRequest {
+            url: url.to_string(),
+            method: Some("GET".to_string()),
+            headers,
+            body: Vec::new(),
+        })
+        .await
+        .map_err(typed_error)?;
+        Ok(HttpResponse {
+            status: response.status,
+            headers: first_values(&response.headers),
+            body: String::from_utf8_lossy(&response.body).to_string(),
+        })
+    }
+}
+
+/// A file, left on the host.
+impl ResponseBody for HeldPayload {
+    async fn fetch(
+        url: &str,
+        headers: BTreeMap<String, String>,
+    ) -> Result<HttpResponse<Self>, AmenzbError> {
+        let request = headers.into_iter().fold(
+            HttpRequest::new(url).with_method("GET"),
+            |request, (name, value)| request.with_header(name, value),
+        );
+        let response = held::http(&request, HeldBody::new(), None)
+            .await
+            .map_err(typed_error)?;
+        Ok(HttpResponse {
+            status: response.status,
+            headers: first_values(&response.headers),
+            body: response.body,
+        })
+    }
+}
+
+fn typed_error(error: impl Into<Error>) -> AmenzbError {
+    AmenzbError::Plugin(plugin_error_from(&error.into()))
+}
+
+/// First value wins per field, which is what the previous map-shaped
+/// response gave: `location` and `retry-after` are single-valued in practice,
+/// and taking the first keeps a repeated field from silently changing which
+/// redirect this follows.
+fn first_values(fields: &[(String, String)]) -> HashMap<String, String> {
+    let mut headers = HashMap::new();
+    for (name, value) in fields {
+        headers
+            .entry(name.to_ascii_lowercase())
+            .or_insert_with(|| value.clone());
+    }
+    headers
 }
 
 async fn http_get_follow(
@@ -990,14 +1094,15 @@ async fn http_get_follow(
     http_get_follow_checked(url, accept, behavior, |_| Ok(())).await
 }
 
-async fn http_get_follow_checked<F>(
+async fn http_get_follow_checked<F, B>(
     url: &str,
     accept: &str,
     behavior: &NewznabHttpBehavior,
     mut validate_url: F,
-) -> Result<HttpResponse, AmenzbError>
+) -> Result<HttpResponse<B>, AmenzbError>
 where
     F: FnMut(&str) -> Result<(), AmenzbError>,
+    B: ResponseBody,
 {
     let mut current = url.to_string();
     validate_url(&current)?;
@@ -1022,11 +1127,11 @@ where
     ))
 }
 
-async fn http_get_with_retry(
+async fn http_get_with_retry<B: ResponseBody>(
     url: &str,
     accept: &str,
     behavior: &NewznabHttpBehavior,
-) -> Result<HttpResponse, AmenzbError> {
+) -> Result<HttpResponse<B>, AmenzbError> {
     let mut total_wait = Duration::ZERO;
     let mut attempt = 1usize;
     loop {
@@ -1062,48 +1167,19 @@ async fn http_get_with_retry(
     }
 }
 
-/// One upstream attempt, through the typed `scryer:runtime/host` door.
-///
-/// The same door the shared newznab engine uses for its own requests, so a
-/// search and the detail fetches that follow it are subject to one egress
-/// policy and one set of host-side limits rather than two.
-async fn http_get_once(
+async fn http_get_once<B: ResponseBody>(
     url: &str,
     accept: &str,
     behavior: &NewznabHttpBehavior,
-) -> Result<HttpResponse, AmenzbError> {
-    let response = runtime::http_fields(PluginHttpRequest {
-        url: url.to_string(),
-        method: Some("GET".to_string()),
-        headers: BTreeMap::from([
-            ("Accept".to_string(), accept.to_string()),
-            ("Accept-Encoding".to_string(), "gzip".to_string()),
-            ("Accept-Language".to_string(), "en-US,en;q=0.9".to_string()),
-            ("Cache-Control".to_string(), "no-cache".to_string()),
-            ("Pragma".to_string(), "no-cache".to_string()),
-            ("User-Agent".to_string(), behavior.user_agent.clone()),
-        ]),
-        body: Vec::new(),
-    })
-    .await
-    .map_err(|error| AmenzbError::Plugin(plugin_error_from(&Error::new(error))))?;
-
-    // First value wins per field, which is what the previous map-shaped
-    // response gave: `location` and `retry-after` are single-valued in
-    // practice, and taking the first keeps a repeated field from silently
-    // changing which redirect this follows.
-    let mut headers = HashMap::new();
-    for (name, value) in &response.headers {
-        headers
-            .entry(name.to_ascii_lowercase())
-            .or_insert_with(|| value.clone());
-    }
-
-    Ok(HttpResponse {
-        status: response.status,
-        headers,
-        body: String::from_utf8_lossy(&response.body).to_string(),
-    })
+) -> Result<HttpResponse<B>, AmenzbError> {
+    let headers = BTreeMap::from([
+        ("Accept".to_string(), accept.to_string()),
+        ("Accept-Language".to_string(), "en-US,en;q=0.9".to_string()),
+        ("Cache-Control".to_string(), "no-cache".to_string()),
+        ("Pragma".to_string(), "no-cache".to_string()),
+        ("User-Agent".to_string(), behavior.user_agent.clone()),
+    ]);
+    B::fetch(url, headers).await
 }
 
 /// Saturating milliseconds, for handing a `Duration` to the host's sleep.
@@ -1146,7 +1222,7 @@ fn validate_download_url(config: &AmenzbConfig, url: &str) -> Result<(), AmenzbE
     Ok(())
 }
 
-fn retry_after_seconds(response: &HttpResponse) -> Option<u64> {
+fn retry_after_seconds<B>(response: &HttpResponse<B>) -> Option<u64> {
     header_value(response, "retry-after").and_then(|value| value.parse::<u64>().ok())
 }
 
@@ -1251,11 +1327,11 @@ fn current_epoch_seconds() -> u64 {
         .as_secs()
 }
 
-fn header_value(response: &HttpResponse, key: &str) -> Option<String> {
+fn header_value<B>(response: &HttpResponse<B>, key: &str) -> Option<String> {
     response.headers.get(&key.to_ascii_lowercase()).cloned()
 }
 
-fn content_disposition_filename(response: &HttpResponse) -> Option<String> {
+fn content_disposition_filename<B>(response: &HttpResponse<B>) -> Option<String> {
     let header = header_value(response, "content-disposition")?;
     for part in header.split(';').map(str::trim) {
         if let Some(value) = part.strip_prefix("filename*=") {

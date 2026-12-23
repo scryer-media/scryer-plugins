@@ -1,4 +1,4 @@
-# Host conformance for `scryer:notification/notification@1.0.0` components.
+# Host conformance for `scryer:notification/notification@1.1.0` components.
 #
 # The sibling of subtitle-component-conformance.yml, and by some distance the
 # widest matrix: notifications are the largest plugin family, and unlike the

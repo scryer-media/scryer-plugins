@@ -1,5 +1,6 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use download_client_common::name_refusal;
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, content_type};
+use scryer_plugin_pdk::payload::{Payload, PayloadBody};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -178,6 +179,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // `mark_imported_non_destructive: None`, so the bridge has nothing to
                 // route a non-destructive handoff to.
                 mark_imported_non_destructive: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -187,18 +189,19 @@ fn add(
     mut request: PluginDownloadClientAddRequest,
 ) -> Result<PluginDownloadClientAddResponse, Error> {
     let config = RqbitConfig::from_config()?;
-    let body = if let Some(torrent_base64) = request.source.torrent_bytes_base64.take() {
-        STANDARD.decode(&torrent_base64).or_plugin_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent torrent bytes RQBit could not accept.",
-        )?
+    let torrent = Payload::take(&mut request).or_plugin_error(
+        PluginErrorCode::Permanent,
+        "Scryer sent torrent bytes RQBit could not accept.",
+    )?;
+    let body = if torrent.is_some() {
+        PayloadBody::new().payload()
     } else if let Some(source) = source_url(&request) {
-        source.into_bytes()
+        PayloadBody::new().bytes(source)
     } else {
         return plugin_error(PluginErrorCode::Permanent, "download source is missing").err();
     };
 
-    let response = post_bytes(&config, &add_torrent_path(&config), body)?;
+    let response = post(&config, &add_torrent_path(&config), &body, torrent.as_ref())?;
     let parsed: PostTorrentResponse = parse_json(&response)?;
     let hash = parsed
         .details
@@ -261,7 +264,12 @@ fn control(request: PluginDownloadClientControlRequest) -> Result<(), Error> {
             } else {
                 "forget"
             };
-            post_bytes(&config, &format!("/torrents/{hash}/{endpoint}"), Vec::new())?;
+            post(
+                &config,
+                &format!("/torrents/{hash}/{endpoint}"),
+                &PayloadBody::new(),
+                None,
+            )?;
         }
         DownloadControlAction::Pause
         | DownloadControlAction::Resume
@@ -448,12 +456,22 @@ fn get_text(config: &RqbitConfig, path: &str) -> Result<Answer, Error> {
     checked_body("GET", path, response)
 }
 
-fn post_bytes(config: &RqbitConfig, path: &str, body: Vec<u8>) -> Result<Answer, Error> {
+fn post(
+    config: &RqbitConfig,
+    path: &str,
+    body: &PayloadBody,
+    torrent: Option<&Payload>,
+) -> Result<Answer, Error> {
     let request = HttpRequest::new(api_url(config, path))
         .with_method("POST")
         .with_header("User-Agent", "scryer-rqbit-plugin/0.1");
-    let response = http::request::<Vec<u8>>(&request, Some(body))
-        .map_err(|error| error.context("RQBit request failed"))?;
+    let response = body.send(&request, torrent).map_err(|error| {
+        name_refusal(
+            error,
+            "Scryer could not send the request to RQBit; the file may be too large.",
+        )
+        .context("RQBit request failed")
+    })?;
     checked_body("POST", path, response)
 }
 
@@ -1433,7 +1451,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -1448,15 +1466,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -1481,7 +1504,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

@@ -3,21 +3,20 @@ use scryer_plugin_pdk::error::structured_plugin_error;
 use scryer_plugin_pdk::json::{content_type, describe_answer};
 
 wit_bindgen::generate!({
-    // Fully qualified: `path` resolves two packages, so a bare world name is
+    // Fully qualified: `path` resolves several packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:notification/notification@1.0.0",
-    // Two packages, two paths, matching the host's own bindgen: the shared
-    // `scryer:host` package is listed first so the family package's
-    // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.0.0"],
-    // The shared host package lives in its own WIT package, so wit-bindgen
-    // asks explicitly whether to generate for it. Yes: the PDK holds only a
+    world: "scryer:notification/notification@1.1.0",
+    // The shared `scryer:host` and `scryer:payload` packages are listed first
+    // so the family package's imports resolve against them.
+    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.1.0"],
+    // The shared packages are WIT packages of their own, so wit-bindgen
+    // asks explicitly whether to generate for them. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_notification_component_main!(
+scryer_plugin_pdk::scryer_notification_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_notification_command,
 );
@@ -1108,7 +1107,7 @@ fn locality_hint(local: bool) -> &'static str {
 /// A configuration failure used to be a hard ABI fault — the host
 /// saw a string and a generic ABI error, and could not tell a misconfigured
 /// channel from a broken one. It is now a typed `PluginResult::Err`.
-fn handle_notification_command(
+async fn handle_notification_command(
     command: PluginNotificationCommand,
 ) -> PluginNotificationCommandResult {
     match command {
@@ -1195,6 +1194,11 @@ mod tests {
                 original_language: None,
                 original_country: None,
                 external_ids: PluginNotificationExternalIds::default(),
+                release_date: None,
+                runtime_minutes: None,
+                studio: None,
+                network: None,
+                content_status: None,
             }),
             episode: None,
             episodes: Vec::new(),
@@ -1208,6 +1212,7 @@ mod tests {
             manual_interaction: None,
             media_request: None,
             title_move: None,
+            quality_profile_name: None,
         }
     }
 
@@ -1378,6 +1383,11 @@ mod tests {
                 original_language: None,
                 original_country: None,
                 external_ids: PluginNotificationExternalIds::default(),
+                release_date: None,
+                runtime_minutes: None,
+                studio: None,
+                network: None,
+                content_status: None,
             }),
             episode: None,
             episodes: Vec::new(),
@@ -1397,6 +1407,7 @@ mod tests {
             manual_interaction: None,
             media_request: None,
             title_move: None,
+            quality_profile_name: None,
         };
 
         assert_eq!(
@@ -1438,6 +1449,11 @@ mod tests {
                 original_language: None,
                 original_country: None,
                 external_ids: PluginNotificationExternalIds::default(),
+                release_date: None,
+                runtime_minutes: None,
+                studio: None,
+                network: None,
+                content_status: None,
             }),
             episode: None,
             episodes: Vec::new(),
@@ -1451,6 +1467,7 @@ mod tests {
             manual_interaction: None,
             media_request: None,
             title_move: None,
+            quality_profile_name: None,
         };
 
         assert_eq!(

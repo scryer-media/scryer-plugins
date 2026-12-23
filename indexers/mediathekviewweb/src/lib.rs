@@ -304,4 +304,7 @@ pub(crate) fn plugin_error(error: &MvwError) -> PluginError {
     builder.build()
 }
 
-scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+    descriptor = build_descriptor,
+    search = search,
+);

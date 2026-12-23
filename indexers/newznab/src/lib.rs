@@ -106,6 +106,7 @@ fn build_descriptor() -> PluginDescriptor {
                 }),
                 torrent: None,
                 response_features: Some(response_features),
+                ..Capabilities::default()
             },
             scoring_policies,
             config_fields,
@@ -123,7 +124,7 @@ async fn action(request: PluginActionRequest) -> Result<PluginActionResponse, Er
     provider_action(NabProvider::Newznab, request).await
 }
 
-scryer_plugin_pdk::scryer_indexer_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
     descriptor = build_descriptor,
     search = search,
     action = action,

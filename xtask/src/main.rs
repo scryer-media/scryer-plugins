@@ -15,7 +15,7 @@ use client_strata::{TARGET_WASIP1, TARGET_WASIP2};
 use scryer_plugin_sdk::{
     EXPORT_DESCRIBE, PluginDescriptor, ProviderDescriptor, SDK_VERSION,
     host_version_matches_constraint, plugin_descriptor_sdk_constraint,
-    validate_plugin_descriptor_host_permissions, validate_sdk_contract,
+    validate_plugin_descriptor_host_permissions, validate_plugin_descriptor_sdk_contract,
 };
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -4077,13 +4077,8 @@ custom section; core modules are no longer a supported plugin artifact — rebui
 }
 
 fn validate_descriptor_contract(descriptor: &PluginDescriptor) -> Result<()> {
-    validate_sdk_contract(
-        &descriptor.id,
-        &descriptor.sdk_version,
-        &descriptor.sdk_constraint,
-        &descriptor.sdk_version,
-    )
-    .map_err(anyhow::Error::msg)?;
+    validate_plugin_descriptor_sdk_contract(descriptor, &descriptor.sdk_version)
+        .map_err(anyhow::Error::msg)?;
     if descriptor.id.trim().is_empty() {
         bail!("descriptor id must not be empty");
     }
@@ -4103,8 +4098,9 @@ struct HostFloors {
 }
 
 impl HostFloors {
-    /// The floors of a release, from its manifest and lockfile. The descriptor
-    /// accepts the SDK minor the plugin was built with and later ones.
+    /// The floors a plugin states in its manifest and lockfile. The descriptor
+    /// accepts the SDK minor the plugin was built with and later ones, unless
+    /// `package.metadata.scryer.sdk_floor` names an earlier minor.
     fn of_release(manifest: &str, lockfile: &str) -> Result<Self> {
         let lockfile = lockfile.parse::<DocumentMut>()?;
         let sdk = lockfile
@@ -4119,19 +4115,56 @@ impl HostFloors {
             .context("lockfile has no scryer-plugin-sdk")?;
         let sdk = Version::parse(sdk)?;
         let manifest = manifest.parse::<DocumentMut>()?;
-        let min_scryer_version = manifest
+        let metadata = manifest
             .get("package")
             .and_then(|package| package.get("metadata"))
-            .and_then(|metadata| metadata.get("scryer"))
+            .and_then(|metadata| metadata.get("scryer"));
+        let sdk = match metadata.and_then(|scryer| scryer.get("sdk_floor")) {
+            Some(floor) => floor
+                .as_str()
+                .and_then(|floor| floor.split_once('.'))
+                .and_then(|(major, minor)| Some((major.parse().ok()?, minor.parse().ok()?)))
+                .context("package.metadata.scryer.sdk_floor must be \"<major>.<minor>\"")?,
+            None => (sdk.major, sdk.minor),
+        };
+        let min_scryer_version = metadata
             .and_then(|scryer| scryer.get("min_scryer_version"))
             .and_then(|version| version.as_str())
             .map(Version::parse)
             .transpose()?;
         Ok(Self {
-            sdk: (sdk.major, sdk.minor),
+            sdk,
             min_scryer_version,
         })
     }
+}
+
+/// The floors in `plugin_dir`, which have to be the ones its descriptor
+/// declares: a later release is compared with them.
+fn stated_host_floors(
+    plugin_dir: &Path,
+    plugin_id: &str,
+    sdk_constraint: &str,
+) -> Result<HostFloors> {
+    let read = |name: &str| {
+        let path = plugin_dir.join(name);
+        fs::read_to_string(&path).with_context(|| format!("failed to read {}", path.display()))
+    };
+    let stated = HostFloors::of_release(&read("Cargo.toml")?, &read("Cargo.lock")?)
+        .with_context(|| format!("failed to read the floors of {}", plugin_dir.display()))?;
+    let declared = sdk_constraint_floor(sdk_constraint)?;
+    if stated.sdk != declared {
+        bail!(
+            "{plugin_id}: the descriptor accepts SDK {}.{} and later, but its manifest and lockfile state {}.{}; set package.metadata.scryer.sdk_floor = \"{}.{}\"",
+            declared.0,
+            declared.1,
+            stated.sdk.0,
+            stated.sdk.1,
+            declared.0,
+            declared.1
+        );
+    }
+    Ok(stated)
 }
 
 fn sdk_constraint_floor(constraint: &str) -> Result<(u64, u64)> {
@@ -4162,8 +4195,7 @@ fn check_sdk_floor_against_last_release(
     ctx: &TaskContext,
     plugin_dir: &Path,
     plugin_id: &str,
-    sdk_constraint: &str,
-    min_scryer_version: Option<&str>,
+    built: &HostFloors,
 ) -> Result<()> {
     let Some(tag) = latest_plugin_v3_release_tag(ctx, plugin_id)? else {
         println!("   {plugin_id}: no earlier v3 release tag to compare");
@@ -4181,11 +4213,7 @@ fn check_sdk_floor_against_last_release(
     let released =
         HostFloors::of_release(&released_file("Cargo.toml")?, &released_file("Cargo.lock")?)
             .with_context(|| format!("failed to read the floors of {tag}"))?;
-    let built = HostFloors {
-        sdk: sdk_constraint_floor(sdk_constraint)?,
-        min_scryer_version: min_scryer_version.map(Version::parse).transpose()?,
-    };
-    check_sdk_floor(plugin_id, &released, &built)
+    check_sdk_floor(plugin_id, &released, built)
 }
 
 fn run_plugin_validate(ctx: &TaskContext, args: PluginValidateArgs) -> Result<()> {
@@ -4260,13 +4288,8 @@ fn run_plugin_validate(ctx: &TaskContext, args: PluginValidateArgs) -> Result<()
         }
     }
     let descriptor = descriptor.expect("feature_sets should never be empty");
-    check_sdk_floor_against_last_release(
-        ctx,
-        &plugin_dir,
-        &descriptor.id,
-        &descriptor.sdk_constraint,
-        manifest_metadata.min_scryer_version.as_deref(),
-    )?;
+    let floors = stated_host_floors(&plugin_dir, &descriptor.id, &descriptor.sdk_constraint)?;
+    check_sdk_floor_against_last_release(ctx, &plugin_dir, &descriptor.id, &floors)?;
     ok(format!(
         "Validated {} {} ({}) across {} feature set(s)",
         descriptor.id,
@@ -10631,6 +10654,37 @@ support_tier = "verified_community"
         );
     }
 
+    /// Scryer refuses a plugin whose SDK floor is below what a capability it
+    /// declares needs, so such a plugin is not packaged.
+    #[test]
+    fn validate_descriptor_contract_refuses_a_floor_below_a_declared_capability() {
+        let descriptor = |minor| PluginDescriptor {
+            id: "held".to_string(),
+            name: "Held".to_string(),
+            version: "1.0.0".to_string(),
+            sdk_version: "3.24.0".to_string(),
+            sdk_constraint: scryer_plugin_sdk::sdk_constraint_since(3, minor),
+            socket_permissions: vec![],
+            settings: vec![],
+            provider: ProviderDescriptor::Notification(NotificationDescriptor {
+                provider_type: "held".to_string(),
+                provider_aliases: vec![],
+                config_fields: vec![],
+                default_base_url: None,
+                allowed_hosts: vec![],
+                capabilities: NotificationCapabilities {
+                    host_held_payload: true,
+                    ..NotificationCapabilities::default()
+                },
+            }),
+        };
+        validate_descriptor_contract(&descriptor(24)).expect("the floor has held payloads");
+        let refusal = validate_descriptor_contract(&descriptor(18))
+            .expect_err("the floor is too low")
+            .to_string();
+        assert!(refusal.contains("host_held_payload"), "{refusal}");
+    }
+
     #[test]
     fn validate_descriptor_contract_accepts_older_published_sdk_line() {
         let descriptor = PluginDescriptor {
@@ -11871,15 +11925,22 @@ distribution_base_url = "https://cdn.scryer.media/scryer/plugins-v3/email"
         let (_temp, ctx, _) = signed_resume_repo();
         let plugin_dir = ctx.repo_root.join("indexers/example");
         fs::create_dir_all(&plugin_dir).unwrap();
-        let check = |constraint, min| {
-            check_sdk_floor_against_last_release(&ctx, &plugin_dir, "example", constraint, min)
+        let check = |sdk, min: Option<&str>| {
+            let built = HostFloors {
+                sdk,
+                min_scryer_version: min.map(|min| Version::parse(min).unwrap()),
+            };
+            check_sdk_floor_against_last_release(&ctx, &plugin_dir, "example", &built)
         };
-        check(">=3.20.0, <4.0.0", None).expect("nothing is released yet");
+        check((3, 20), None).expect("nothing is released yet");
 
-        for (release, sdk) in [("1.9.0", "3.17.0"), ("1.10.0", "3.18.0")] {
+        for (release, sdk, floor) in [
+            ("1.9.0", "3.17.0", ""),
+            ("1.10.0", "3.24.0", "sdk_floor = \"3.18\"\n"),
+        ] {
             fs::write(
                 plugin_dir.join("Cargo.toml"),
-                "[package]\nname = \"example\"\n\n[package.metadata.scryer]\nmin_scryer_version = \"0.21.21\"\n",
+                format!("[package]\nname = \"example\"\n\n[package.metadata.scryer]\nmin_scryer_version = \"0.21.21\"\n{floor}"),
             )
             .unwrap();
             fs::write(
@@ -11893,13 +11954,11 @@ distribution_base_url = "https://cdn.scryer.media/scryer/plugins-v3/email"
             git_in(&ctx.repo_root, &["tag", "-s", &tag, "-m", &tag]);
         }
 
-        check(">=3.18.0, <4.0.0", Some("0.21.21")).expect("the floor did not move");
-        check(">=3.19.0, <4.0.0", Some("0.24.1")).expect("both floors rose");
+        check((3, 18), Some("0.21.21")).expect("the floor did not move");
+        check((3, 24), Some("0.24.1")).expect("both floors rose");
         assert_eq!(
-            check(">=3.19.0, <4.0.0", Some("0.21.21"))
-                .unwrap_err()
-                .to_string(),
-            "example: the SDK constraint rose from >=3.18 to >=3.19, but min_scryer_version did not rise"
+            check((3, 24), Some("0.21.21")).unwrap_err().to_string(),
+            "example: the SDK constraint rose from >=3.18 to >=3.24, but min_scryer_version did not rise"
         );
     }
 
@@ -11917,6 +11976,44 @@ distribution_base_url = "https://cdn.scryer.media/scryer/plugins-v3/email"
             }
         );
         assert!(HostFloors::of_release(manifest, "version = 4\n").is_err());
+
+        let named = |floor: &str| {
+            HostFloors::of_release(&format!("{manifest}sdk_floor = {floor}\n"), lockfile)
+                .map(|floors| floors.sdk)
+        };
+        assert_eq!(named("\"3.17\"").unwrap(), (3, 17));
+        for invalid in ["\"3\"", "\"3.17.0\"", "3.17"] {
+            assert!(named(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn a_descriptor_states_the_sdk_floor_a_later_release_is_compared_with() {
+        let temp = tempfile::tempdir().unwrap();
+        let write = |floor: &str| {
+            fs::write(
+                temp.path().join("Cargo.toml"),
+                format!("[package]\nname = \"example\"\n\n[package.metadata.scryer]\n{floor}"),
+            )
+            .unwrap();
+        };
+        fs::write(
+            temp.path().join("Cargo.lock"),
+            "[[package]]\nname = \"scryer-plugin-sdk\"\nversion = \"3.24.0\"\n",
+        )
+        .unwrap();
+        let stated =
+            |constraint| stated_host_floors(temp.path(), "example", constraint).map(|it| it.sdk);
+
+        write("");
+        assert_eq!(stated(">=3.24.0, <4.0.0").unwrap(), (3, 24));
+        assert_eq!(
+            stated(">=3.18.0, <4.0.0").unwrap_err().to_string(),
+            "example: the descriptor accepts SDK 3.18 and later, but its manifest and lockfile state 3.24; set package.metadata.scryer.sdk_floor = \"3.18\""
+        );
+        write("sdk_floor = \"3.18\"\n");
+        assert_eq!(stated(">=3.18.0, <4.0.0").unwrap(), (3, 18));
+        assert!(stated(">=3.24.0, <4.0.0").is_err());
     }
 
     #[test]

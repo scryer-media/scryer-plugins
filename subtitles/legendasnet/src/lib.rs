@@ -2,7 +2,7 @@
 //!
 //! Legendas.net serves Brazilian Portuguese subtitles through its API at
 //! `https://legendas.net/api/v1`, with a Legendas.net account. The plugin
-//! implements `scryer:subtitle/subtitle-provider@1.1.0` with:
+//! implements `scryer:subtitle/subtitle-provider@1.2.0` with:
 //!
 //! * `POST /login` with the account's email and password, which returns an
 //!   access token; the token is kept in plugin state and renewed when the API
@@ -14,8 +14,7 @@
 
 use std::collections::BTreeSet;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
 use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{
@@ -33,16 +32,17 @@ use scryer_plugin_sdk::{
 use serde::{Deserialize, Serialize};
 
 wit_bindgen::generate!({
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     path: [
         "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
         "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
-        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
     ],
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -53,6 +53,8 @@ const SITE_ORIGIN: &str = "https://legendas.net";
 const API_BASE: &str = "https://legendas.net/api/v1";
 const EMAIL_FIELD: &str = "email";
 const PASSWORD_FIELD: &str = "password";
+/// Enough of a file for [`file_format`] to recognise an archive.
+const SIGNATURE_BYTES: usize = 8;
 const USER_AGENT: &str = concat!("Scryer-LegendasNet/", env!("CARGO_PKG_VERSION"));
 /// The only language Legendas.net carries.
 const LANGUAGE: &str = "pob";
@@ -104,6 +106,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "Legendas.net cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -165,7 +177,7 @@ fn descriptor() -> PluginDescriptor {
                 supports_ai_translated: false,
                 supports_machine_translated: false,
                 supported_languages: vec![LANGUAGE.to_string()],
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -178,16 +190,41 @@ fn descriptor() -> PluginDescriptor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Failure {
     MissingCredentials,
-    Transport { tls: bool, detail: String },
+    Transport {
+        tls: bool,
+        detail: String,
+    },
+    /// The host did not hand the file over, for a reason other than an
+    /// unreachable service.
+    NotFetched {
+        code: PluginErrorCode,
+        detail: String,
+    },
     AuthFailed,
-    RateLimited { retry_after_seconds: i64 },
-    DownloadLimit { retry_after_seconds: i64 },
-    NotFound { detail: String },
-    Upstream { status: u16, detail: String },
-    UnexpectedStatus { status: u16, detail: String },
-    InvalidResponse { detail: String },
+    RateLimited {
+        retry_after_seconds: i64,
+    },
+    DownloadLimit {
+        retry_after_seconds: i64,
+    },
+    NotFound {
+        detail: String,
+    },
+    Upstream {
+        status: u16,
+        detail: String,
+    },
+    UnexpectedStatus {
+        status: u16,
+        detail: String,
+    },
+    InvalidResponse {
+        detail: String,
+    },
     InvalidReference,
-    Unencodable { detail: String },
+    Unencodable {
+        detail: String,
+    },
 }
 
 impl Failure {
@@ -210,6 +247,11 @@ impl Failure {
             )
             .debug(detail)
             .build(),
+            Self::NotFetched { code, detail } => {
+                plugin_error(code, "The Legendas.net file could not be fetched.")
+                    .debug(detail)
+                    .build()
+            }
             Self::AuthFailed => plugin_error(
                 PluginErrorCode::AuthFailed,
                 "Legendas.net refused the email and password.",
@@ -276,7 +318,7 @@ impl Failure {
             Self::RateLimited { .. } | Self::DownloadLimit { .. } => {
                 SubtitleValidateConfigStatus::RateLimited
             }
-            Self::Transport { .. } | Self::Upstream { .. } => {
+            Self::Transport { .. } | Self::NotFetched { .. } | Self::Upstream { .. } => {
                 SubtitleValidateConfigStatus::Unreachable
             }
             Self::NotFound { .. }
@@ -364,7 +406,7 @@ async fn token(credentials: &Credentials, renew: bool) -> Result<String, Failure
     if let Some(failure) = http_failure(
         response.status_code(),
         content_type(response.headers()),
-        response_body,
+        response_body.len(),
     ) {
         return Err(failure);
     }
@@ -399,21 +441,22 @@ fn parse_login(body: &[u8]) -> Result<String, Failure> {
 
 /// One authenticated GET, renewing the token once when Legendas.net refuses
 /// it.
-async fn authorized_get(
+async fn authorized<R>(
     credentials: &Credentials,
-    url: &str,
-    limit: Limit,
-) -> Result<HttpResponse, Failure> {
+    status: impl Fn(&R) -> u16,
+    send: impl AsyncFn(&str) -> Result<R, Failure>,
+) -> Result<R, Failure> {
     let mut token = token(credentials, false).await?;
     let mut renewed = false;
     loop {
-        let response = send(url, "GET", Some(&token), None, limit).await?;
-        if matches!(response.status_code(), 401 | 403) && !renewed {
+        let response = send(&token).await?;
+        let refused = matches!(status(&response), 401 | 403);
+        if refused && !renewed {
             renewed = true;
             token = self::token(credentials, true).await?;
             continue;
         }
-        if matches!(response.status_code(), 401 | 403) {
+        if refused {
             let _ = var::remove(TOKEN_STATE_KEY);
             return Err(Failure::AuthFailed);
         }
@@ -501,7 +544,10 @@ async fn search(
     let Some(url) = search_url(request, episode) else {
         return Ok(Vec::new());
     };
-    let response = authorized_get(&credentials, &url, Limit::Search).await?;
+    let response = authorized(&credentials, HttpResponse::status_code, async |token| {
+        send(&url, "GET", Some(token), None, Limit::Search).await
+    })
+    .await?;
     let body = response.body_bytes();
     if response.status_code() == 404 {
         return Ok(Vec::new());
@@ -509,7 +555,7 @@ async fn search(
     if let Some(failure) = http_failure(
         response.status_code(),
         content_type(response.headers()),
-        body,
+        body.len(),
     ) {
         return Err(failure);
     }
@@ -688,21 +734,21 @@ async fn download(
         return Err(Failure::InvalidReference);
     }
     let credentials = credentials()?;
-    let response = authorized_get(
+    let url = format!("{SITE_ORIGIN}{reference}");
+    let response = authorized(
         &credentials,
-        &format!("{SITE_ORIGIN}{reference}"),
-        Limit::Download,
+        |response: &HeldResponse| response.status,
+        async |token| fetch_file(&url, token).await,
     )
     .await?;
-    let body = response.body_bytes();
     if let Some(failure) = http_failure(
-        response.status_code(),
-        content_type(response.headers()),
-        body,
+        response.status,
+        response.header("content-type"),
+        usize::try_from(response.body.len()).unwrap_or(usize::MAX),
     ) {
         return Err(failure);
     }
-    if body.is_empty() {
+    if response.body.is_empty() {
         return Err(Failure::NotFound {
             detail: "empty file".to_string(),
         });
@@ -722,10 +768,12 @@ async fn download(
         .header("content-disposition")
         .and_then(content_disposition_filename)
         .or_else(|| path_filename(reference));
-    let format = file_format(body, filename.as_deref());
+    let start = response.body.read(0, SIGNATURE_BYTES).map_err(not_held)?;
+    let format = file_format(&start, filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("legendasnet.{format}"));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(body),
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
@@ -782,6 +830,39 @@ enum Limit {
     Download,
 }
 
+/// Fetch a file and leave it on the host.
+async fn fetch_file(url: &str, token: &str) -> Result<HeldResponse, Failure> {
+    pace().await?;
+    let request = new_request(url, "GET", Some(token));
+    let response = held::http(&request, HeldBody::new(), None)
+        .await
+        .map_err(not_held)?;
+    if response.status == 429 {
+        return Err(limited(Limit::Download, response.header("retry-after")));
+    }
+    Ok(response)
+}
+
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> Failure {
+    let error = error.into();
+    let detail = error.to_string();
+    match scryer_plugin_pdk::error::plugin_error_from(&error).code {
+        PluginErrorCode::UpstreamUnavailable => Failure::Transport { tls: false, detail },
+        code => Failure::NotFetched { code, detail },
+    }
+}
+
+fn new_request(url: &str, method: &str, token: Option<&str>) -> HttpRequest {
+    let request = HttpRequest::new(url)
+        .with_method(method)
+        .with_header("Accept", "application/json, */*")
+        .with_header("User-Agent", USER_AGENT);
+    match token {
+        Some(token) => request.with_header("Authorization", format!("Bearer {token}")),
+        None => request,
+    }
+}
+
 async fn send(
     url: &str,
     method: &str,
@@ -790,15 +871,9 @@ async fn send(
     limit: Limit,
 ) -> Result<HttpResponse, Failure> {
     pace().await?;
-    let mut request = HttpRequest::new(url)
-        .with_method(method)
-        .with_header("Accept", "application/json, */*")
-        .with_header("User-Agent", USER_AGENT);
+    let mut request = new_request(url, method, token);
     if body.is_some() {
         request = request.with_header("Content-Type", "application/json");
-    }
-    if let Some(token) = token {
-        request = request.with_header("Authorization", format!("Bearer {token}"));
     }
     let response = http::request::<Vec<u8>>(&request, body).map_err(|error| {
         let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
@@ -809,15 +884,20 @@ async fn send(
         }
     })?;
     if response.status_code() == 429 {
-        let failure = limit_failure(limit, response.header("retry-after"));
-        let seconds = failure
-            .retry_after_seconds()
-            .unwrap_or(SEARCH_LIMIT_SECONDS);
-        runtime::CooldownGate::new(COOLDOWN_KEY)
-            .defer_for(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000));
-        return Err(failure);
+        return Err(limited(limit, response.header("retry-after")));
     }
     Ok(response)
+}
+
+/// Starts the cooldown the server asked for.
+fn limited(limit: Limit, retry_after: Option<&str>) -> Failure {
+    let failure = limit_failure(limit, retry_after);
+    let seconds = failure
+        .retry_after_seconds()
+        .unwrap_or(SEARCH_LIMIT_SECONDS);
+    runtime::CooldownGate::new(COOLDOWN_KEY)
+        .defer_for(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000));
+    failure
 }
 
 fn limit_failure(limit: Limit, retry_after: Option<&str>) -> Failure {
@@ -851,8 +931,8 @@ async fn pace() -> Result<(), Failure> {
         .map_err(deferred)
 }
 
-fn http_failure(status: u16, media_type: Option<&str>, body: &[u8]) -> Option<Failure> {
-    let detail = || describe_body(media_type, body.len());
+fn http_failure(status: u16, media_type: Option<&str>, length: usize) -> Option<Failure> {
+    let detail = || describe_body(media_type, length);
     match status {
         200..=299 => None,
         401 | 403 => Some(Failure::AuthFailed),
@@ -916,6 +996,28 @@ fn wants_portuguese(request: &SubtitlePluginSearchRequest) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).into_plugin_error().code, code, "{cause:?}");
+        }
+    }
 
     fn request(media_kind: SubtitleQueryMediaKind) -> SubtitlePluginSearchRequest {
         SubtitlePluginSearchRequest {
@@ -1115,7 +1217,7 @@ mod tests {
     #[test]
     fn a_refused_answer_is_described_and_not_quoted() {
         assert_eq!(
-            http_failure(502, Some("text/html"), b"<html>synthetic page</html>"),
+            http_failure(502, Some("text/html"), b"<html>synthetic page</html>".len()),
             Some(Failure::Upstream {
                 status: 502,
                 detail: "content type text/html, 27 bytes".to_string()

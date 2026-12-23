@@ -1,6 +1,6 @@
 [package]
 name = "usenet-blackhole-download-client"
-version = "2.2.1"
+version = "2.3.0"
 edition = "2024"
 rust-version = "1.99.1"
 license = "GPL-3.0-only"
@@ -11,13 +11,11 @@ official = true
 plugin_id = "usenet-blackhole"
 status = "beta"
 catalog_versions = ["v3"]
-# Scryer 0.20.0 is the first release whose download-client backing is the
-# `scryer:download-client/download-client@1.0.0` component host. Earlier
-# releases run the Preview 1 command runtime and cannot instantiate this
-# artifact at all, so the floor is load-bearing, not advisory.
-# 0.24.1 is the first host that opens the folders this plugin asks for with
-# `folder_access`. Scryer 0.24.0 reports the same SDK version, 3.22.0, but
-# ignores the request, so the SDK constraint alone does not keep it out.
+# 0.24.1 is the first host of `scryer:download-client/download-client@1.1.0`,
+# which keeps the file of an add on the host. Earlier hosts cannot instantiate
+# this artifact at all.
+# It is also the first host that opens the folders this plugin asks for with
+# `folder_access`.
 min_scryer_version = "0.24.1"
 docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/download_clients/usenet-blackhole"
 source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/download_clients/usenet-blackhole"
@@ -29,9 +27,9 @@ source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/download
 crate-type = ["cdylib"]
 
 [dependencies]
-base64 = "0.23"
-scryer-plugin-sdk = "3.22.0"
-scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
+download-client-common = { path = "../download-client-common" }
+scryer-plugin-sdk = "3.24.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 wit-bindgen = "0.61"
 
 [dev-dependencies]

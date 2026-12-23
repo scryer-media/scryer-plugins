@@ -114,6 +114,7 @@ fn build_descriptor() -> PluginDescriptor {
                     password_hint: true,
                     protection_hint: true,
                 }),
+                ..Capabilities::default()
             },
             scoring_policies: vec![],
             config_fields: standard_config_fields(None),
@@ -131,7 +132,7 @@ async fn action(request: PluginActionRequest) -> Result<PluginActionResponse, Er
     provider_action(NabProvider::Torznab, request).await
 }
 
-scryer_plugin_pdk::scryer_indexer_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
     descriptor = build_descriptor,
     search = search,
     action = action,

@@ -166,6 +166,7 @@ fn build_descriptor() -> PluginDescriptor {
                     raw_provider_metadata: true,
                     ..IndexerResponseFeatures::default()
                 }),
+                ..Capabilities::default()
             },
             scoring_policies: vec![],
             config_fields: config_fields(),
@@ -791,7 +792,7 @@ fn dedupe(values: Vec<String>) -> Vec<String> {
     out
 }
 
-scryer_indexer_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
     descriptor = build_descriptor,
     search = search,
     action = action,

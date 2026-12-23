@@ -190,6 +190,9 @@ catalog_versions = ["v3"]
 # A Preview 1 host cannot instantiate a component, so a component plugin has to
 # declare the first Scryer whose family host is component-backed.
 min_scryer_version = "{min_scryer_version}"
+# The oldest SDK minor whose hosts can run the plugin, as in the descriptor's
+# `sdk_constraint_since`.
+sdk_floor = "3.18"
 feature_sets = [{{ required_features = [] }}]
 docs_url = "{source_url}"
 source_repo = "{source_url}"

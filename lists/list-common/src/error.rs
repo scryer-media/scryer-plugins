@@ -16,10 +16,9 @@
 use std::fmt;
 
 use scryer_plugin_pdk::error::codes;
-use scryer_plugin_sdk::host::PluginHttpResponse;
 use scryer_plugin_sdk::{PluginError, PluginErrorCode};
 
-use crate::http::header;
+use crate::http::{ListResponse, header};
 
 /// Retry hint used when a 429 carries no usable `Retry-After`.
 pub const DEFAULT_RETRY_AFTER_SECONDS: i64 = 300;
@@ -124,14 +123,14 @@ pub enum Access {
 
 /// Parse a `Retry-After` header given in delta seconds. HTTP-date values
 /// fall back to [`DEFAULT_RETRY_AFTER_SECONDS`].
-pub fn retry_after_seconds(response: &PluginHttpResponse) -> Option<i64> {
+pub fn retry_after_seconds(response: &ListResponse) -> Option<i64> {
     header(response, "retry-after")?.trim().parse::<i64>().ok()
 }
 
 /// Map a non-success status onto the error the host expects. `what` names
 /// the thing that was requested, for the debug text.
 pub fn check_status(
-    response: &PluginHttpResponse,
+    response: &ListResponse,
     access: Access,
     what: &str,
 ) -> Result<(), PluginError> {
@@ -153,15 +152,16 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::http::ListBody;
 
-    fn response(status: u16, headers: &[(&str, &str)]) -> PluginHttpResponse {
-        PluginHttpResponse {
+    fn response(status: u16, headers: &[(&str, &str)]) -> ListResponse {
+        ListResponse {
             status,
             headers: headers
                 .iter()
                 .map(|(key, value)| (key.to_string(), value.to_string()))
                 .collect::<BTreeMap<_, _>>(),
-            body: Vec::new(),
+            body: ListBody::Bytes(Vec::new()),
         }
     }
 

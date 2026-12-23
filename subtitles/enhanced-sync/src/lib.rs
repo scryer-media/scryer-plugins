@@ -1,12 +1,15 @@
 //! Enhanced subtitle sync, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0`: two exports
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0`: two exports
 //! carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`, `process`
 //! exchanges a `PluginCommandRequest` for a `PluginCommandResponse`, and is an
 //! `async func` on this world revision), plus the shared
 //! `scryer:host/services@1.0.0` import every non-archive family world declares.
 //! The world also imports `scryer:runtime/host@1.0.0`, but this provider never
 //! names a runtime capability, so the built artifact carries no such import.
+//! The world's payload imports go unused too: alignment, probing and decoding
+//! work on files in the directories the host stages, and the host serves
+//! payloads only to downloads, generation and cleanup.
 //!
 //! ## What the migration changed
 //!
@@ -27,7 +30,7 @@
 //!
 //! ## Why no sync-flavored entry macro
 //!
-//! The PDK's `scryer_subtitle_component_main!` already dispatches
+//! The PDK's `scryer_subtitle_v1_2_component_main!` already dispatches
 //! [`PluginSubtitleCommand`] and already installs the host-call transport at the
 //! top of *both* exports. `Sync` is just another variant of that enum, so it
 //! rides the existing macro with **zero PDK change** — no new dispatch hook, no
@@ -37,7 +40,7 @@
 //! ## Catalog operations are refused in-band
 //!
 //! This provider's `SubtitleCapabilities::mode` is `Sync`: it aligns subtitles,
-//! it does not search for or download them. The four catalog operations
+//! it does not search for, download, generate or repair them. Those operations
 //! therefore answer with a typed `PluginErrorCode::Unsupported` rather than
 //! trapping, so a host that routes one here gets a diagnosis instead of an
 //! invocation error.
@@ -80,22 +83,26 @@ const MAX_DECODE_INPUT_BYTES: usize = 64 * 1024 * 1024;
 const MIN_EFFECTIVE_OFFSET_MS: i64 = 50;
 
 wit_bindgen::generate!({
-    // Fully qualified: `path` resolves two packages, so a bare world name is
+    // Fully qualified: `path` resolves several packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
-    // Three packages, three paths, matching the host's own bindgen: the shared
-    // `scryer:host` package is listed first so the family package's
-    // `import scryer:host/services@1.0.0` resolves against it. One canonical
-    // copy of each, no `deps/` duplicates and no symlinks to keep in sync.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
-    // The shared host package lives in its own WIT package, so wit-bindgen
-    // asks explicitly whether to generate for it. Yes: the PDK holds only a
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
+    // The shared packages are listed first so the family package's imports
+    // resolve against them. One canonical copy of each, no `deps/` duplicates
+    // and no symlinks to keep in sync.
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
+    // The shared packages are WIT packages of their own, so wit-bindgen asks
+    // explicitly whether to generate for them. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -103,8 +110,8 @@ scryer_plugin_pdk::scryer_subtitle_component_main!(
 /// Unwrap the subtitle family envelope onto this plugin's own handler.
 ///
 /// The whole migration, in one function: `Sync` carries the Preview 1 request
-/// type verbatim, so it goes straight to [`handle_command`] unchanged. The four
-/// catalog operations belong to a `mode: Catalog` provider and are refused
+/// type verbatim, so it goes straight to [`handle_command`] unchanged. The other
+/// operations belong to other provider modes and are refused
 /// in-band — a typed `Unsupported`, never a trap — so the host keeps a
 /// diagnosis it can show an operator.
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
@@ -124,6 +131,9 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
         PluginSubtitleCommand::Generate(_) => {
             PluginSubtitleCommandResult::Generate(PluginResult::Err(catalog_unsupported()))
         }
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(catalog_unsupported()))
+        }
     }
 }
 
@@ -131,7 +141,7 @@ fn catalog_unsupported() -> PluginError {
     scryer_plugin_pdk::plugin_error(
         PluginErrorCode::Unsupported,
         format!(
-            "{PLUGIN_NAME} aligns existing subtitles and does not search, download or generate them"
+            "{PLUGIN_NAME} aligns existing subtitles and does not search, download, generate or repair them"
         ),
     )
     .build()
@@ -204,6 +214,7 @@ fn descriptor() -> PluginDescriptor {
                         SubtitleSyncOperation::DecodeWindow,
                     ],
                 }),
+                ..SubtitleCapabilities::default()
             },
         }),
     }
