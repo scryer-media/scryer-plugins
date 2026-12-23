@@ -207,6 +207,7 @@ fn a_payload_is_read_whole_through_short_reads() {
     let mut streamed = Vec::new();
     payload.reader().read_to_end(&mut streamed).unwrap();
     assert!(streamed == content);
+    assert_eq!(payload.read(0, 700).unwrap(), content[..700]);
     assert_eq!(payload.read(998, 10).unwrap(), content[998..]);
     assert_eq!(payload.read(1000, 10).unwrap(), b"");
 }
@@ -324,7 +325,7 @@ fn a_json_body_takes_the_payload_at_the_placeholder() {
     answer(204, &[], b"");
     let body = HeldBody::new()
         .json(
-            &BTreeMap::from([("image", JSON_PLACEHOLDER), ("text", "a \"b\"")]),
+            &("scryer:payload-base64:0", JSON_PLACEHOLDER, "a \"b\""),
             &image,
         )
         .unwrap();
@@ -340,9 +341,9 @@ fn a_json_body_takes_the_payload_at_the_placeholder() {
         assert!(
             sent.body
                 == [
-                    HostPart::Bytes(br#"{"image":""#.to_vec()),
+                    HostPart::Bytes(br#"["scryer:payload-base64:0",""#.to_vec()),
                     HostPart::PayloadBase64(0),
-                    HostPart::Bytes(br#"","text":"a \"b\""}"#.to_vec()),
+                    HostPart::Bytes(br#"","a \"b\""]"#.to_vec()),
                 ]
         );
     });

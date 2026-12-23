@@ -12,7 +12,7 @@ use download_client_common::{RequestFailure, request_failure};
 use scryer_plugin_pdk::json::loose::LooseOwned;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
-use scryer_plugin_pdk::payload::{JSON_PLACEHOLDER, Payload, PayloadBody};
+use scryer_plugin_pdk::payload::{JSON_PLACEHOLDER, JsonPlaceholder, Payload, PayloadBody};
 use std::fmt;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -94,9 +94,9 @@ struct RpcRequest<'a, A> {
 /// The `torrent-add` arguments.
 #[derive(Default, Serialize)]
 struct TorrentAdd {
-    /// Base64: [`JSON_PLACEHOLDER`], which the torrent takes the place of.
+    /// Base64: the torrent takes the place of [`JSON_PLACEHOLDER`].
     #[serde(skip_serializing_if = "Option::is_none")]
-    metainfo: Option<&'static str>,
+    metainfo: Option<JsonPlaceholder>,
     #[serde(skip_serializing_if = "Option::is_none")]
     filename: Option<String>,
     paused: bool,

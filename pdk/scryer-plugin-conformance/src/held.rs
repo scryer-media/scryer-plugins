@@ -60,7 +60,9 @@ impl<R: HostResponder> held::Host for Ctx<R> {
             .ok()
             .and_then(|offset| content.get(offset..))
             .unwrap_or_default();
-        Ok(rest[..rest.len().min(length as usize).min(MAX_READ_BYTES)].to_vec())
+        let wanted = rest.len().min(length as usize).min(MAX_READ_BYTES);
+        // Less than was asked for, which the contract allows and is not the end.
+        Ok(rest[..wanted.div_ceil(2)].to_vec())
     }
 
     async fn create(&mut self) -> Result<u32, held::PayloadError> {

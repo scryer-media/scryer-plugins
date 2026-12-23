@@ -3273,6 +3273,29 @@ mod tests {
     }
 
     #[test]
+    fn a_file_name_is_never_taken_for_the_torrent() {
+        let torrent = Payload::from_base64("ZDQ6aW5mb2Rl".to_string()).expect("base64");
+        let body = RpcBody::new(
+            "core.add_torrent_file",
+            ("scryer:payload-base64:0", JSON_PLACEHOLDER, 7),
+            Some(&torrent),
+        )
+        .unwrap()
+        .body();
+        let payloads = body
+            .parts()
+            .iter()
+            .filter(|part| matches!(part, BodyPart::PayloadBase64))
+            .count();
+        assert_eq!(payloads, 1);
+        let named = body.parts().iter().any(|part| {
+            matches!(part, BodyPart::Bytes(bytes)
+                if bytes.starts_with(br#"["scryer:payload-base64:0",""#))
+        });
+        assert!(named, "{body:?}");
+    }
+
+    #[test]
     fn request_ids_are_integers_and_increment() {
         let first = next_request_id();
         let second = next_request_id();

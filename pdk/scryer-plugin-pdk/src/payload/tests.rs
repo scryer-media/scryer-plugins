@@ -382,16 +382,52 @@ fn a_payload_that_cannot_be_used_is_a_permanent_failure() {
 fn json_takes_the_payload_where_the_placeholder_is() {
     let _guard = lock();
     crate::host::install_host_call(encoded_host);
-    let value = std::collections::BTreeMap::from([
-        ("file", JSON_PLACEHOLDER),
-        ("name", "a \"scryer:payload-base64\" b"),
-    ]);
-    let body = PayloadBody::new().json(&value).unwrap();
+    let body = PayloadBody::new()
+        .json(&(JSON_PLACEHOLDER, "a \"scryer:payload-base64:0\" b"))
+        .unwrap();
     body.send(&post(), Some(&guest(b"torrent"))).unwrap();
     assert_eq!(
         String::from_utf8(SENT.take().remove(0).0.body).unwrap(),
-        r#"{"file":"dG9ycmVudA==","name":"a \"scryer:payload-base64\" b"}"#
+        r#"["dG9ycmVudA==","a \"scryer:payload-base64:0\" b"]"#
     );
+}
+
+#[test]
+fn json_text_that_equals_the_placeholder_stays_text() {
+    let sent = |body: PayloadBody| {
+        let _guard = lock();
+        crate::host::install_host_call(encoded_host);
+        body.send(&post(), Some(&guest(b"torrent"))).unwrap();
+        String::from_utf8(SENT.take().remove(0).0.body).unwrap()
+    };
+    let one = ("scryer:payload-base64:0", JSON_PLACEHOLDER);
+    let two = (
+        ["scryer:payload-base64:1", "scryer:payload-base64:0"],
+        JSON_PLACEHOLDER,
+        "scryer:payload-base64:0",
+    );
+    assert_eq!(
+        sent(PayloadBody::new().json(&one).unwrap()),
+        r#"["scryer:payload-base64:0","dG9ycmVudA=="]"#
+    );
+    assert_eq!(
+        sent(PayloadBody::new().json(&two).unwrap()),
+        r#"[["scryer:payload-base64:1","scryer:payload-base64:0"],"dG9ycmVudA==","scryer:payload-base64:0"]"#
+    );
+    assert_eq!(
+        PayloadBody::new().json(&"scryer:payload-base64:0").unwrap(),
+        PayloadBody::new().bytes(r#""scryer:payload-base64:0""#)
+    );
+}
+
+#[test]
+fn a_read_is_as_long_as_asked_for_through_short_host_reads() {
+    let _guard = lock();
+    install_payload_host(held());
+    let payload = Payload::host_held().expect("a payload");
+    assert_eq!(payload.read(1, 12).unwrap(), b"4:infod4:nam");
+    assert_eq!(payload.read(15, 100).unwrap(), b":testee");
+    assert_eq!(payload.read(22, 1).unwrap(), b"");
 }
 
 #[test]

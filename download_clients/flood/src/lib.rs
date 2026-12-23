@@ -17,7 +17,9 @@
 
 use download_client_common::{RequestFailure, request_failure, torrent_info_hash};
 use scryer_plugin_pdk::json::Answer;
-use scryer_plugin_pdk::payload::{JSON_PLACEHOLDER, Payload, PayloadBody, PayloadError};
+use scryer_plugin_pdk::payload::{
+    JSON_PLACEHOLDER, JsonPlaceholder, Payload, PayloadBody, PayloadError,
+};
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -910,9 +912,9 @@ struct AddRequest {
     /// Sent explicitly either way, as Sonarr does (`FloodProxy.cs`): leaving
     /// it out would hand the decision to Flood's own default.
     start: bool,
-    /// Base64: [`JSON_PLACEHOLDER`], which the torrent takes the place of.
+    /// Base64: the torrent takes the place of [`JSON_PLACEHOLDER`].
     #[serde(skip_serializing_if = "Option::is_none")]
-    files: Option<[&'static str; 1]>,
+    files: Option<[JsonPlaceholder; 1]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     urls: Option<[String; 1]>,
 }
@@ -3158,11 +3160,11 @@ mod tests {
                 tags: vec!["one".to_string()],
                 destination: Some("/data/one".to_string()),
                 start: true,
-                files: Some(["YWJjZA=="]),
+                files: Some([JSON_PLACEHOLDER]),
                 urls: None,
             })
             .unwrap(),
-            r#"{"tags":["one"],"destination":"/data/one","start":true,"files":["YWJjZA=="]}"#
+            r#"{"tags":["one"],"destination":"/data/one","start":true,"files":["scryer:payload-base64:0"]}"#
         );
         assert_eq!(
             scryer_plugin_pdk::json::to_string(&AddRequest {
@@ -3174,6 +3176,26 @@ mod tests {
             })
             .unwrap(),
             r#"{"tags":["one"],"start":false,"urls":["magnet:?xt=urn:btih:abc"]}"#
+        );
+    }
+
+    #[test]
+    fn a_tag_is_never_taken_for_the_torrent() {
+        let body = PayloadBody::new()
+            .json(&AddRequest {
+                tags: vec!["scryer:payload-base64:0".to_string()],
+                destination: None,
+                start: true,
+                files: Some([JSON_PLACEHOLDER]),
+                urls: None,
+            })
+            .unwrap();
+        assert_eq!(
+            body,
+            PayloadBody::new()
+                .bytes(r#"{"tags":["scryer:payload-base64:0"],"start":true,"files":[""#)
+                .payload_base64()
+                .bytes(r#""]}"#)
         );
     }
 }

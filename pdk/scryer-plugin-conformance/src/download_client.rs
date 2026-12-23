@@ -154,7 +154,9 @@ impl<R: HostResponder> payload::Host for Ctx<R> {
             .zip(usize::try_from(offset).ok())
             .and_then(|(file, offset)| file.get(offset..))
             .unwrap_or_default();
-        rest[..rest.len().min(length as usize).min(MAX_PAYLOAD_READ)].to_vec()
+        let wanted = rest.len().min(length as usize).min(MAX_PAYLOAD_READ);
+        // Less than was asked for, which the contract allows and is not the end.
+        rest[..wanted.div_ceil(2)].to_vec()
     }
 }
 
