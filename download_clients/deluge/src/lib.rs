@@ -14,10 +14,11 @@
 //! and status keys that a 1.3 daemon simply omits (`completed_time`, `private`) being
 //! optional here rather than required.
 
-use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use download_client_common::{RequestFailure, request_failure};
 use scryer_plugin_pdk::json::loose::{Loose, LooseOwned};
 use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_pdk::json::{Answer, JsonError, JsonErrorKind, content_type, describe_answer};
+use scryer_plugin_pdk::payload::{JSON_PLACEHOLDER, Payload, PayloadBody, PayloadError};
 use std::collections::HashMap;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -384,6 +385,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // (`result_state.rs::schedule_non_destructive_import_mark`) routes here,
                 // and this client answers it with a label swap and nothing else.
                 mark_imported_non_destructive: true,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -411,19 +413,12 @@ fn add_torrent(
             "core.add_torrent_magnet",
             serde_json::json!([source, options]),
         )?
-    } else if let Some(bytes_base64) = request.source.torrent_bytes_base64.take() {
-        call(
-            config,
-            "core.add_torrent_file",
-            (torrent_file_name(&request), bytes_base64, options),
-        )?
+    } else if let Some(torrent) = Payload::take(&mut request).map_err(unusable_torrent)? {
+        add_torrent_file(config, &torrent_file_name(&request), &torrent, options)?
     } else if let Some(source) = torrent_file_url(&request) {
-        let bytes_base64 = STANDARD.encode(get_external_bytes(&source)?);
-        call(
-            config,
-            "core.add_torrent_file",
-            (torrent_file_name(&request), bytes_base64, options),
-        )?
+        let torrent = Payload::from_base64(STANDARD.encode(get_external_bytes(&source)?))
+            .map_err(unusable_torrent)?;
+        add_torrent_file(config, &torrent_file_name(&request), &torrent, options)?
     } else {
         return Err(DelugeFailure::new(
             PluginErrorCode::Permanent,
@@ -465,6 +460,29 @@ fn add_torrent(
         client_item_id: hash.clone(),
         info_hash: Some(hash),
     })
+}
+
+fn add_torrent_file(
+    config: &DelugeConfig,
+    file_name: &str,
+    torrent: &Payload,
+    options: impl Serialize,
+) -> DelugeResult<LooseOwned> {
+    send_call(
+        config,
+        "core.add_torrent_file",
+        (file_name, JSON_PLACEHOLDER, options),
+        Some(torrent),
+    )?
+    .map_err(unreadable_result)
+}
+
+fn unusable_torrent(error: PayloadError) -> DelugeFailure {
+    DelugeFailure::new(
+        PluginErrorCode::Permanent,
+        "Scryer sent torrent bytes Deluge could not accept",
+    )
+    .with_detail(error.to_string())
 }
 
 fn scoped_response<T>(items: Vec<T>) -> PluginDownloadScopedListResponse<T> {
@@ -941,7 +959,7 @@ fn authenticate(config: &DelugeConfig, force: bool) -> DelugeResult<String> {
     }
     let response = raw_call(
         config,
-        &RpcBody::new("auth.login", [&config.password])?,
+        &RpcBody::new("auth.login", [&config.password], None)?,
         None,
     )?;
     let parsed = parse_rpc::<LooseOwned>(&response.answer)?;
@@ -1036,18 +1054,29 @@ fn call_result<T: DeserializeOwned>(
     method: &str,
     params: impl Serialize,
 ) -> DelugeResult<Result<T, JsonError>> {
+    send_call(config, method, params, None)
+}
+
+/// [`call_result`] for a call that carries `torrent` where its parameters hold
+/// [`JSON_PLACEHOLDER`].
+fn send_call<T: DeserializeOwned>(
+    config: &DelugeConfig,
+    method: &str,
+    params: impl Serialize,
+    torrent: Option<&Payload>,
+) -> DelugeResult<Result<T, JsonError>> {
     let cookie = authenticate(config, false)?;
-    let body = RpcBody::new(method, params)?;
+    let body = RpcBody::new(method, params, torrent)?;
     let response = raw_call(config, &body, Some(cookie))?;
     finish_call(config, method, body, &response.answer)
 }
 
-/// The rest of [`call_result`] once the first answer is in: an error member
+/// The rest of [`send_call`] once the first answer is in: an error member
 /// re-authenticates once and retries.
 fn finish_call<T: DeserializeOwned>(
     config: &DelugeConfig,
     method: &str,
-    mut body: RpcBody,
+    mut body: RpcBody<'_>,
     answer: &Answer,
 ) -> DelugeResult<Result<T, JsonError>> {
     let parsed = parse_rpc(answer)?;
@@ -1060,7 +1089,7 @@ fn finish_call<T: DeserializeOwned>(
         return Err(rpc_failure(method, error.code, &error.message));
     }
     let cookie = authenticate(config, true)?;
-    body.renumber();
+    body.id = next_request_id();
     let response = raw_call(config, &body, Some(cookie))?;
     let parsed = parse_rpc(&response.answer)?;
     match parsed.error {
@@ -1080,7 +1109,7 @@ fn call_with_cookie<T: DeserializeOwned>(
     params: impl Serialize,
     cookie: &str,
 ) -> DelugeResult<T> {
-    let body = RpcBody::new(method, params)?;
+    let body = RpcBody::new(method, params, None)?;
     let response = raw_call(config, &body, Some(cookie.to_string()))?;
     let parsed = parse_rpc(&response.answer)?;
     match parsed.error {
@@ -1133,62 +1162,53 @@ struct RawResponse {
 }
 
 /// One encoded JSON-RPC request. It is kept until the call is settled because
-/// an expired session sends it a second time.
-struct RpcBody {
-    bytes: Vec<u8>,
-    /// Where the request id starts; only `}` follows it.
-    id_at: usize,
+/// an expired session sends it a second time, under a new id.
+struct RpcBody<'a> {
+    /// All of the request up to the value of its id.
+    before_id: PayloadBody,
+    id: u64,
+    torrent: Option<&'a Payload>,
 }
 
-impl RpcBody {
-    /// The parameters are released once they are encoded.
-    fn new(method: &str, params: impl Serialize) -> DelugeResult<Self> {
-        Self::with_id(method, params, next_request_id())
-    }
-
-    fn with_id(method: &str, params: impl Serialize, id: u64) -> DelugeResult<Self> {
-        #[derive(Serialize)]
-        struct Request<'a, P> {
-            jsonrpc: &'a str,
-            method: &'a str,
-            params: P,
-            id: u64,
-        }
-
-        let bytes = scryer_plugin_pdk::json::to_vec(&Request {
-            jsonrpc: "2.0",
-            method,
-            params,
-            id,
-        })
-        .map_err(|error| {
+impl<'a> RpcBody<'a> {
+    fn new(
+        method: &str,
+        params: impl Serialize,
+        torrent: Option<&'a Payload>,
+    ) -> DelugeResult<Self> {
+        let encoded = || {
+            let before_params = PayloadBody::new()
+                .bytes(r#"{"jsonrpc":"2.0","method":"#)
+                .bytes(scryer_plugin_pdk::json::to_vec(&method)?)
+                .bytes(r#","params":"#);
+            Ok(match torrent {
+                Some(_) => before_params.json(&params)?,
+                None => before_params.bytes(scryer_plugin_pdk::json::to_vec(&params)?),
+            }
+            .bytes(r#","id":"#))
+        };
+        let before_id = encoded().map_err(|error: JsonError| {
             DelugeFailure::new(
                 PluginErrorCode::Permanent,
                 "Deluge request could not be encoded",
             )
             .with_detail(error.to_string())
         })?;
-        let tail = id.to_string().len() + 1;
         Ok(Self {
-            id_at: bytes.len().saturating_sub(tail),
-            bytes,
+            before_id,
+            id: next_request_id(),
+            torrent,
         })
     }
 
-    /// Gives the request the next id, in place.
-    fn renumber(&mut self) {
-        self.set_id(next_request_id());
-    }
-
-    fn set_id(&mut self, id: u64) {
-        self.bytes.truncate(self.id_at);
-        self.bytes.extend_from_slice(format!("{id}}}").as_bytes());
+    fn body(&self) -> PayloadBody {
+        self.before_id.clone().bytes(format!("{}}}", self.id))
     }
 }
 
 fn raw_call(
     config: &DelugeConfig,
-    body: &RpcBody,
+    body: &RpcBody<'_>,
     cookie: Option<String>,
 ) -> DelugeResult<RawResponse> {
     let mut request = HttpRequest::new(&config.json_url)
@@ -1198,7 +1218,9 @@ fn raw_call(
     if let Some(cookie) = cookie {
         request = request.with_header("Cookie", cookie);
     }
-    let response = http::request_with_body(&request, &body.bytes)
+    let response = body
+        .body()
+        .send(&request, body.torrent)
         .map_err(|error| transport_failure(&error))?;
     let cookie = extract_cookie(&response);
     let retry_after = retry_after(&response);
@@ -1272,31 +1294,22 @@ fn transport_failure(error: &Error) -> DelugeFailure {
         .debug_message
         .clone()
         .unwrap_or_else(|| format!("{error:#}"));
-    match error.downcast_ref::<HostCallError>() {
-        // Refused again on every try, so waiting does not help.
-        Some(
-            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
-        ) => {
+    match request_failure(error) {
+        Some(RequestFailure::Refused) => {
             return DelugeFailure::new(
-                PluginErrorCode::Permanent,
+                classified.code,
                 "Scryer could not send the request to Deluge; the file may be too large",
             )
             .with_detail(detail);
         }
-        Some(
-            HostCallError::Transport(HostTransportError::Failed)
-            | HostCallError::Unavailable
-            | HostCallError::Decode(_)
-            | HostCallError::ResponseTooLarge(_)
-            | HostCallError::UnexpectedResponse(_),
-        ) => {
+        Some(RequestFailure::Incomplete) => {
             return DelugeFailure::new(
-                PluginErrorCode::Temporary,
+                classified.code,
                 "Scryer could not complete the request to Deluge",
             )
             .with_detail(detail);
         }
-        Some(HostCallError::Service(_)) | None => {}
+        None => {}
     }
     if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         return DelugeFailure::for_field(
@@ -2120,6 +2133,8 @@ mod measure_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+    use scryer_plugin_pdk::payload::BodyPart;
     use std::collections::BTreeMap;
 
     pub(super) fn answer(status: u16, body: &str) -> Answer {
@@ -2214,7 +2229,7 @@ mod tests {
             let update: UpdateUiResult = finish_call(
                 &test_config(),
                 "web.update_ui",
-                RpcBody::new("web.update_ui", [(); 0])?,
+                RpcBody::new("web.update_ui", [(); 0], None)?,
                 &answer(200, body),
             )?
             .map_err(unreadable_listing)?;
@@ -3225,23 +3240,59 @@ mod tests {
     /// A request sent again after a new login is the same bytes under its new id.
     #[test]
     fn a_repeated_request_changes_only_its_id() {
-        let mut body = RpcBody::with_id(
+        let torrent = Payload::from_base64("ZDQ6aW5mb2Rl".to_string()).expect("base64");
+        let mut body = RpcBody::new(
             "core.add_torrent_file",
-            ("synthetic.torrent", "ZDQ6aW5mb2Rl", 7),
-            9,
+            ("synthetic.torrent", JSON_PLACEHOLDER, 7),
+            Some(&torrent),
         )
         .unwrap();
-        assert_eq!(
-            body.bytes,
-            br#"{"jsonrpc":"2.0","method":"core.add_torrent_file","params":["synthetic.torrent","ZDQ6aW5mb2Rl",7],"id":9}"#
-        );
-        body.set_id(10);
-        assert_eq!(
-            body.bytes,
-            br#"{"jsonrpc":"2.0","method":"core.add_torrent_file","params":["synthetic.torrent","ZDQ6aW5mb2Rl",7],"id":10}"#
-        );
-        body.set_id(3);
-        assert!(body.bytes.ends_with(br#",7],"id":3}"#));
+        for id in [9, 10, 3] {
+            body.id = id;
+            let mut before = Vec::new();
+            let mut after = Vec::new();
+            let mut payloads = 0;
+            for part in body.body().parts() {
+                match part {
+                    BodyPart::Bytes(bytes) if payloads == 0 => before.extend_from_slice(bytes),
+                    BodyPart::Bytes(bytes) => after.extend_from_slice(bytes),
+                    BodyPart::PayloadBase64 => payloads += 1,
+                    BodyPart::Payload => panic!("the torrent goes out as base64"),
+                }
+            }
+            assert_eq!(payloads, 1);
+            assert_eq!(
+                String::from_utf8(before).unwrap(),
+                r#"{"jsonrpc":"2.0","method":"core.add_torrent_file","params":["synthetic.torrent",""#
+            );
+            assert_eq!(
+                String::from_utf8(after).unwrap(),
+                format!(r#"",7],"id":{id}}}"#)
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_name_is_never_taken_for_the_torrent() {
+        let torrent = Payload::from_base64("ZDQ6aW5mb2Rl".to_string()).expect("base64");
+        let body = RpcBody::new(
+            "core.add_torrent_file",
+            ("scryer:payload-base64:0", JSON_PLACEHOLDER, 7),
+            Some(&torrent),
+        )
+        .unwrap()
+        .body();
+        let payloads = body
+            .parts()
+            .iter()
+            .filter(|part| matches!(part, BodyPart::PayloadBase64))
+            .count();
+        assert_eq!(payloads, 1);
+        let named = body.parts().iter().any(|part| {
+            matches!(part, BodyPart::Bytes(bytes)
+                if bytes.starts_with(br#"["scryer:payload-base64:0",""#))
+        });
+        assert!(named, "{body:?}");
     }
 
     #[test]
@@ -3324,7 +3375,14 @@ mod tests {
     #[test]
     fn request_bodies_are_written_byte_for_byte() {
         let written = |method: &str, params: serde_json::Value, id: u64| {
-            String::from_utf8(RpcBody::with_id(method, params, id).unwrap().bytes).unwrap()
+            let mut body = RpcBody::new(method, params, None).unwrap();
+            body.id = id;
+            let parts = body.body();
+            let bytes = parts.parts().iter().flat_map(|part| match part {
+                BodyPart::Bytes(bytes) => bytes.clone(),
+                BodyPart::Payload | BodyPart::PayloadBase64 => panic!("no torrent here"),
+            });
+            String::from_utf8(bytes.collect()).unwrap()
         };
         const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
         let config = DelugeConfig {
@@ -3356,7 +3414,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -3371,15 +3429,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -3418,7 +3481,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

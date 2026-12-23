@@ -1,12 +1,14 @@
 //! Scryer's archive-extraction plugin, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:archive/archive-extractor@1.1.0`: two exports
+//! The plugin implements `scryer:archive/archive-extractor@1.2.0`: two exports
 //! carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`, `process`
 //! exchanges an `ArchivePluginProcessRequest` for an
-//! `ArchivePluginProcessResponse`), plus one imported `crypto` interface for
-//! AES-CBC, CRC-32, and the catalog `crc` function (used here for CRC-64/XZ). WASI Preview 2 arrives from the linker, which is how the
-//! guest sees its read-only source preopen, its writable output preopen, and
-//! its private `TMPDIR` scratch dir.
+//! `ArchivePluginProcessResponse`), plus the imported `crypto` interface for
+//! AES-CBC, CRC-32, and the catalog `crc` function (used here for CRC-64/XZ).
+//! The world also imports `scryer:payload/held`, which has nothing to offer an
+//! extractor and is never called. WASI Preview 2 arrives from the linker, which
+//! is how the guest sees its read-only source preopen, its writable output
+//! preopen, and its private `TMPDIR` scratch dir.
 //!
 //! ## Why a component, and what it changed
 //!
@@ -50,11 +52,18 @@ mod par2;
 mod split_volumes;
 
 wit_bindgen::generate!({
-    world: "archive-extractor",
-    path: "../../pdk/scryer-plugin-pdk/wit/archive-v1.1.0",
+    world: "scryer:archive/archive-extractor@1.2.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/archive-v1.1.0",
+        "../../pdk/scryer-plugin-pdk/wit/archive-v1.2.0",
+    ],
+    generate_all,
 });
 
-use crate::scryer::archive::crypto as host_crypto;
+// The 1.2 world imports the `crypto` interface of package version 1.1.0, so
+// both versions of the package are in scope and the module names carry them.
+use crate::scryer::archive1_1_0::crypto as host_crypto;
 
 pub(crate) const MAX_ARCHIVE_ENTRIES: usize = 20_000;
 pub(crate) const MAX_ARCHIVE_EXPANDED_BYTES: u64 = 2 * 1024 * 1024 * 1024 * 1024;
@@ -72,37 +81,21 @@ const MAX_XZ_EXPANDED_BYTES: u64 = 128 * 1024 * 1024;
 /// a diagnosable plugin error instead of a host OOM trap.
 const MAX_XZ_DECODER_MEMORY_BYTES: u64 = 192 * 1024 * 1024;
 
-/// This crate's implementation of `scryer:archive/archive-extractor@1.1.0`.
-struct ArchiveExtractorComponent;
+// `invocation-error` is reserved for payloads that cannot be parsed or produced
+// at all. Every operational outcome (a wrong password, a damaged archive, an
+// unrepairable PAR2 set) is an ordinary `ArchivePluginProcessResponse` with a
+// non-`ok` status, so the host keeps this plugin's own diagnosis instead of a
+// generic ABI failure.
+scryer_plugin_pdk::scryer_archive_v1_2_component_main!(
+    descriptor = build_descriptor,
+    handler = process_request,
+);
 
-impl Guest for ArchiveExtractorComponent {
-    /// The catalog/packaging descriptor, as UTF-8 JSON.
-    ///
-    /// `describe` returns a bare `list<u8>`, so a serialization failure has no
-    /// channel of its own; an empty document is emitted instead and the host
-    /// reports it as invalid descriptor JSON. The descriptor is a fixed literal,
-    /// so that path is unreachable in practice.
-    fn describe() -> Vec<u8> {
-        scryer_plugin_pdk::json::to_vec(&build_descriptor()).unwrap_or_default()
-    }
-
-    /// One request, one response.
-    ///
-    /// `invocation-error` is reserved for payloads that cannot be parsed or
-    /// produced at all. Every operational outcome — a wrong password, a damaged
-    /// archive, an unrepairable PAR2 set — is an ordinary
-    /// `ArchivePluginProcessResponse` with a non-`ok` status, so the host keeps
-    /// this plugin's own diagnosis instead of a generic ABI failure.
-    fn process(request: Vec<u8>) -> Result<Vec<u8>, InvocationError> {
-        install_crypto_hooks();
-        let request = scryer_plugin_pdk::json::from_slice::<ArchivePluginProcessRequest>(&request)
-            .map_err(|_| InvocationError::InvalidResponse)?;
-        let response = handle_request(request);
-        scryer_plugin_pdk::json::to_vec(&response).map_err(|_| InvocationError::Failed)
-    }
+/// One request, one response, with the host's crypto in place of the guest's.
+fn process_request(request: ArchivePluginProcessRequest) -> ArchivePluginProcessResponse {
+    install_crypto_hooks();
+    handle_request(request)
 }
-
-export!(ArchiveExtractorComponent);
 
 /// Point unrar-rs's bulk AES-CBC and CRC-32 delegation, sevenz-turbo's bulk
 /// AES-CBC decrypt, and lzma-turbo's bulk CRC-32 and CRC-64/XZ at the world's
@@ -202,6 +195,7 @@ fn build_descriptor() -> PluginDescriptor {
                     ArchivePluginFormat::SevenZip,
                     ArchivePluginFormat::Xz,
                 ],
+                ..ArchiveExtractorCapabilities::default()
             },
         }),
     }

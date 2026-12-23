@@ -6,7 +6,11 @@
 //! What stays here is what is genuinely this plugin's: its descriptor identity
 //! and its artifact name.
 
-use scryer_plugin_conformance::download_client::DownloadClientConformance;
+use scryer_plugin_conformance::HttpReply;
+use scryer_plugin_conformance::download_client::{
+    AddMeasurement, AddPayload, DownloadClientConformance,
+};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 
 #[test]
 fn deluge_release_wasm_conforms_to_the_download_client_host_contract() {
@@ -160,40 +164,49 @@ fn a_scoped_recent_listing_is_the_scoped_completed_listing() {
     );
 }
 
-/// Reports the memory one add takes; it checks only that the add succeeds.
-#[test]
-#[ignore = "reports a measurement"]
-fn measure_add_memory() {
-    use scryer_plugin_conformance::HttpReply;
-    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
-    use scryer_plugin_sdk::host::PluginHttpRequest;
-    const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
-
-    let measurement = AddMeasurement::new(
+fn add_measurement() -> AddMeasurement {
+    AddMeasurement::new(
         AddPayload::Torrent,
         &[
             ("host", "deluge.test.invalid"),
             ("password", "synthetic-password"),
         ],
-    );
+    )
+}
+
+fn add_answers() -> impl FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static {
+    const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    {
+        |request: &PluginHttpRequest| {
+            let rpc: serde_json::Value = serde_json::from_slice(&request.body).unwrap_or_default();
+            let result = match rpc["method"].as_str() {
+                Some("core.add_torrent_file") => serde_json::json!(HASH),
+                Some("system.listMethods" | "label.get_labels" | "core.get_enabled_plugins") => {
+                    serde_json::json!(["Label"])
+                }
+                _ => serde_json::json!(true),
+            };
+            HttpReply::ok(
+                &serde_json::json!({"result": result, "error": null, "id": rpc["id"]}).to_string(),
+            )
+            .with_header("Set-Cookie", "_session_id=synthetic; Path=/")
+        }
+    }
+}
+
+#[test]
+fn an_add_leaves_the_file_on_the_host() {
     DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "deluge")
         .wasm("deluge_download_client.wasm")
-        .measure_add(&measurement, || {
-            |request: &PluginHttpRequest| {
-                let rpc: serde_json::Value =
-                    serde_json::from_slice(&request.body).unwrap_or_default();
-                let result = match rpc["method"].as_str() {
-                    Some("core.add_torrent_file") => serde_json::json!(HASH),
-                    Some(
-                        "system.listMethods" | "label.get_labels" | "core.get_enabled_plugins",
-                    ) => serde_json::json!(["Label"]),
-                    _ => serde_json::json!(true),
-                };
-                HttpReply::ok(
-                    &serde_json::json!({"result": result, "error": null, "id": rpc["id"]})
-                        .to_string(),
-                )
-                .with_header("Set-Cookie", "_session_id=synthetic; Path=/")
-            }
-        });
+        .assert_an_add_leaves_the_file_on_the_host(&add_measurement(), add_answers());
+}
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "deluge")
+        .wasm("deluge_download_client.wasm")
+        .measure_add(&add_measurement(), add_answers);
 }

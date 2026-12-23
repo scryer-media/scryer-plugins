@@ -6,7 +6,11 @@
 //! What stays here is what is genuinely this plugin's: its descriptor identity
 //! and its artifact name.
 
-use scryer_plugin_conformance::download_client::DownloadClientConformance;
+use scryer_plugin_conformance::HttpReply;
+use scryer_plugin_conformance::download_client::{
+    AddMeasurement, AddPayload, DownloadClientConformance,
+};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 
 #[test]
 fn tribler_release_wasm_conforms_to_the_download_client_host_contract() {
@@ -15,16 +19,8 @@ fn tribler_release_wasm_conforms_to_the_download_client_host_contract() {
         .run();
 }
 
-/// Reports the memory one add takes; it checks only that the add succeeds.
-#[test]
-#[ignore = "reports a measurement"]
-fn measure_add_memory() {
-    use scryer_plugin_conformance::HttpReply;
-    use scryer_plugin_conformance::download_client::{AddMeasurement, AddPayload};
-
-    const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
-
-    let measurement = AddMeasurement::new(
+fn add_measurement() -> AddMeasurement {
+    AddMeasurement::new(
         AddPayload::Torrent,
         &[
             ("host", "tribler.test.invalid"),
@@ -32,10 +28,27 @@ fn measure_add_memory() {
             ("directory", "/downloads"),
             ("safe_seeding", "true"),
         ],
-    );
+    )
+}
+
+fn add_answers() -> impl FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static {
+    const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    |_: &PluginHttpRequest| HttpReply::ok(&format!(r#"{{"started":true,"infohash":"{HASH}"}}"#))
+}
+
+#[test]
+fn an_add_leaves_the_file_on_the_host() {
     DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "tribler")
         .wasm("tribler_download_client.wasm")
-        .measure_add(&measurement, || {
-            |_: &_| HttpReply::ok(&format!(r#"{{"started":true,"infohash":"{HASH}"}}"#))
-        });
+        .assert_an_add_leaves_the_file_on_the_host(&add_measurement(), add_answers());
+}
+
+/// Reports the memory one add takes; it checks only that the add succeeds.
+#[test]
+#[ignore = "reports a measurement"]
+fn measure_add_memory() {
+    DownloadClientConformance::new(env!("CARGO_MANIFEST_DIR"), "tribler")
+        .wasm("tribler_download_client.wasm")
+        .measure_add(&add_measurement(), add_answers);
 }

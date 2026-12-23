@@ -1,8 +1,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
-use base64::{Engine as _, engine::general_purpose};
+use download_client_common::name_refusal;
 use scryer_plugin_pdk::json::Answer;
+use scryer_plugin_pdk::payload::{Payload, PayloadBody, PayloadError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -227,6 +228,7 @@ fn build_descriptor() -> PluginDescriptor {
                     ..DownloadTorrentCapabilities::default()
                 }),
                 http: None,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -244,15 +246,14 @@ fn handle_download_add(
         config.auto_tmm
     };
 
-    let prepared_request = if let Some(torrent_base64) = request.source.torrent_bytes_base64.take()
-    {
+    let torrent = Payload::take(&mut request).map_err(unusable_torrent)?;
+    let (body, content_type) = if torrent.is_some() {
         let file_name = derive_torrent_filename(
             request.source.source_title.as_deref(),
             &request.title.title_name,
         );
-        let body = match build_add_multipart_body(
+        let body = build_add_multipart_body(
             &file_name,
-            &torrent_base64,
             AddOptions {
                 category: category_for_add(&config, &request),
                 tags: tags_to_csv(&tags),
@@ -277,20 +278,11 @@ fn handle_download_add(
                 first_last_piece_prio: request_first_last_piece_prio(&request),
                 force_start: request_force_start(&config, &request),
             },
-        ) {
-            Ok(body) => body,
-            Err(err) => {
-                return Ok(PluginResult::Err(
-                    plugin_error(
-                        PluginErrorCode::Permanent,
-                        "the torrent file could not be decoded",
-                    )
-                    .debug(format_args!("invalid torrent_bytes_base64: {err}"))
-                    .build(),
-                ));
-            }
-        };
-        PreparedAddRequest::Multipart(body)
+        );
+        (
+            body,
+            format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}"),
+        )
     } else {
         let Some(source_value) = (match request.source.kind {
             DownloadInputKind::MagnetUri => request
@@ -372,9 +364,13 @@ fn handle_download_add(
         if request_first_last_piece_prio(&request) {
             form_fields.push(("firstLastPiecePrio".to_string(), "true".to_string()));
         }
-        PreparedAddRequest::Form(form_fields)
+        (
+            PayloadBody::new().bytes(form_encode(&form_fields)),
+            "application/x-www-form-urlencoded".to_string(),
+        )
     };
-    let expected = derive_expected_identity(&request, prepared_request.torrent());
+    let expected =
+        derive_expected_identity(&request, torrent.as_ref()).map_err(unusable_torrent)?;
 
     let before = list_torrents(&config, Some("all"))?;
     let before_hashes: HashSet<String> = before
@@ -382,7 +378,16 @@ fn handle_download_add(
         .map(|torrent| normalize_hash(&torrent.hash))
         .collect();
 
-    let add_response = post_add(&config, prepared_request)?;
+    // The raw answer, because what a refusal means depends on whether
+    // qBittorrent already holds the torrent.
+    let add_response = request_with_auth(
+        &config,
+        "POST",
+        TORRENTS_ADD_PATH,
+        &body,
+        torrent.as_ref(),
+        Some(&content_type),
+    )?;
     let hash = match add_disposition(
         &config,
         &answer(&add_response),
@@ -399,6 +404,15 @@ fn handle_download_add(
         info_hash: Some(hash),
     };
     Ok(PluginResult::Ok(response))
+}
+
+fn unusable_torrent(error: PayloadError) -> Error {
+    plugin_error(
+        PluginErrorCode::Permanent,
+        "the torrent file could not be decoded",
+    )
+    .debug(error)
+    .into_error()
 }
 
 fn list_queue(
@@ -903,30 +917,6 @@ impl QbittorrentConfig {
 }
 
 #[derive(Debug)]
-struct MultipartBody {
-    content_type: String,
-    body: Vec<u8>,
-    /// Where the torrent file sits in `body`.
-    torrent: std::ops::Range<usize>,
-}
-
-#[derive(Debug)]
-enum PreparedAddRequest {
-    Multipart(MultipartBody),
-    Form(Vec<(String, String)>),
-}
-
-impl PreparedAddRequest {
-    /// The torrent file this request uploads, if it uploads one.
-    fn torrent(&self) -> Option<&[u8]> {
-        match self {
-            Self::Multipart(body) => body.body.get(body.torrent.clone()),
-            Self::Form(_) => None,
-        }
-    }
-}
-
-#[derive(Debug)]
 struct AddOptions {
     category: Option<String>,
     tags: Option<String>,
@@ -1236,12 +1226,17 @@ fn request_with_auth(
     config: &QbittorrentConfig,
     method: &str,
     path: &str,
-    body: Option<&[u8]>,
+    body: &PayloadBody,
+    torrent: Option<&Payload>,
     content_type: Option<&str>,
 ) -> Result<HttpResponse, Error> {
-    let send = |request: &HttpRequest| match body {
-        Some(body) => http::request_with_body(request, body),
-        None => http::request::<Vec<u8>>(request, None),
+    let send = |request: &HttpRequest| {
+        body.send(request, torrent).map_err(|error| {
+            name_refusal(
+                error,
+                "Scryer could not send the request to qBittorrent; the file may be too large",
+            )
+        })
     };
     let cookie = if !config.uses_api_key() && config.uses_credentials() {
         Some(match var::get::<String>(COOKIE_VAR_KEY)? {
@@ -1297,7 +1292,7 @@ fn build_request(
 }
 
 fn get_text(config: &QbittorrentConfig, path: &str) -> Result<String, Error> {
-    let response = request_with_auth(config, "GET", path, None, None)?;
+    let response = request_with_auth(config, "GET", path, &PayloadBody::new(), None, None)?;
     ensure_success(config, path, &response)?;
     Ok(String::from_utf8_lossy(response.body_bytes())
         .trim()
@@ -1308,7 +1303,7 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     config: &QbittorrentConfig,
     path: &str,
 ) -> Result<T, Error> {
-    let response = request_with_auth(config, "GET", path, None, None)?;
+    let response = request_with_auth(config, "GET", path, &PayloadBody::new(), None, None)?;
     ensure_success(config, path, &response)?;
     let body = response.body_bytes();
     scryer_plugin_pdk::json::from_slice(body).map_err(|error| {
@@ -1352,37 +1347,14 @@ fn post_form(
         config,
         "POST",
         path,
-        Some(form_encode(fields).as_bytes()),
+        &PayloadBody::new().bytes(form_encode(fields)),
+        None,
         Some("application/x-www-form-urlencoded"),
     )?;
     ensure_success(config, path, &response)
 }
 
 const TORRENTS_ADD_PATH: &str = "/torrents/add";
-
-/// Posts a prepared add and hands back the raw answer, because what a refusal
-/// means depends on whether qBittorrent already holds the torrent.
-fn post_add(
-    config: &QbittorrentConfig,
-    prepared_request: PreparedAddRequest,
-) -> Result<HttpResponse, Error> {
-    match prepared_request {
-        PreparedAddRequest::Multipart(body) => request_with_auth(
-            config,
-            "POST",
-            TORRENTS_ADD_PATH,
-            Some(&body.body),
-            Some(&body.content_type),
-        ),
-        PreparedAddRequest::Form(form_fields) => request_with_auth(
-            config,
-            "POST",
-            TORRENTS_ADD_PATH,
-            Some(form_encode(&form_fields).as_bytes()),
-            Some("application/x-www-form-urlencoded"),
-        ),
-    }
-}
 
 /// What a `/torrents/add` answer means for the grab.
 #[derive(Debug, PartialEq, Eq)]
@@ -1881,14 +1853,11 @@ fn add_boolean_fields(
     .collect()
 }
 
-/// The whole request body, with the torrent decoded straight into it.
-fn build_add_multipart_body(
-    file_name: &str,
-    torrent_base64: &str,
-    options: AddOptions,
-) -> Result<MultipartBody, base64::DecodeError> {
-    let boundary = "----scryer-qbittorrent-boundary";
-    let end = format!("\r\n--{boundary}--\r\n");
+const MULTIPART_BOUNDARY: &str = "----scryer-qbittorrent-boundary";
+
+/// The whole request body, with a place for the torrent.
+fn build_add_multipart_body(file_name: &str, options: AddOptions) -> PayloadBody {
+    let boundary = MULTIPART_BOUNDARY;
     let mut body = Vec::new();
     let ratio_limit = options.ratio_limit.map(float_to_string);
     let seeding_time_limit_minutes = options
@@ -1941,17 +1910,10 @@ fn build_add_multipart_body(
         .as_bytes(),
     );
     body.extend_from_slice(b"Content-Type: application/x-bittorrent\r\n\r\n");
-    body.reserve_exact(base64::decoded_len_estimate(torrent_base64.len()) + end.len());
-    let torrent_start = body.len();
-    general_purpose::STANDARD.decode_vec(torrent_base64, &mut body)?;
-    let torrent = torrent_start..body.len();
-    body.extend_from_slice(end.as_bytes());
-
-    Ok(MultipartBody {
-        content_type: format!("multipart/form-data; boundary={boundary}"),
-        body,
-        torrent,
-    })
+    PayloadBody::new()
+        .bytes(body)
+        .payload()
+        .bytes(format!("\r\n--{boundary}--\r\n"))
 }
 
 fn append_multipart_text(body: &mut Vec<u8>, boundary: &str, key: &str, value: Option<&str>) {
@@ -2040,8 +2002,8 @@ impl ExpectedIdentity {
 /// authoritative and replaces name/timing discovery after an add.
 fn derive_expected_identity(
     request: &PluginDownloadClientAddRequest,
-    torrent: Option<&[u8]>,
-) -> Option<ExpectedIdentity> {
+    torrent: Option<&Payload>,
+) -> Result<Option<ExpectedIdentity>, PayloadError> {
     let mut identity = ExpectedIdentity {
         v1: [
             &request.release.info_hash_v1,
@@ -2058,10 +2020,10 @@ fn derive_expected_identity(
     if let Some(magnet) = request.source.magnet_uri.as_deref() {
         identity.fill_from(parse_magnet_identity(magnet));
     }
-    if let Some(torrent) = torrent.and_then(|bytes| compute_torrent_identity(bytes).ok()) {
-        identity.fill_from(torrent);
+    if let Some(torrent) = torrent {
+        identity.fill_from(compute_torrent_identity(torrent)?);
     }
-    identity.known()
+    Ok(identity.known())
 }
 
 fn parse_magnet_identity(uri: &str) -> ExpectedIdentity {
@@ -2150,121 +2112,39 @@ fn percent_decode(value: &str) -> String {
 
 /// A v1 hash (SHA-1 of the info dict) exists when the info dict has `pieces`;
 /// a v2 hash (SHA-256 of the info dict) when it has `meta version` 2 (BEP 52).
-/// A hybrid torrent has both.
-fn compute_torrent_identity(bytes: &[u8]) -> Result<ExpectedIdentity, Error> {
-    let (start, end) = find_info_dict_range(bytes)?;
-    if bytes.get(start).copied() != Some(b'd') {
-        return Err(Error::msg("torrent info is not a bencoded dictionary"));
-    }
-    let mut has_pieces = false;
-    let mut meta_version_2 = false;
-    let mut idx = start + 1;
-    while idx < end && bytes[idx] != b'e' {
-        let (key, next) = parse_bencoded_string(bytes, idx)?;
-        idx = parse_bencoded_value(bytes, next)?;
-        match key {
-            b"pieces" => has_pieces = true,
-            b"meta version" => meta_version_2 = &bytes[next..idx] == b"i2e",
-            _ => {}
+/// A hybrid torrent has both, and a file that is no torrent neither.
+fn compute_torrent_identity(torrent: &Payload) -> Result<ExpectedIdentity, PayloadError> {
+    let Some(info) = torrent.bencoded_value(&["info"])? else {
+        return Ok(ExpectedIdentity::default());
+    };
+    let mut v1 = torrent
+        .bencoded_value(&["info", "pieces"])?
+        .map(|_| Sha1::new());
+    let mut v2 = has_meta_version_2(torrent)?.then(<Sha256 as sha2::Digest>::new);
+    if v1.is_some() || v2.is_some() {
+        for chunk in torrent.chunks_in(info) {
+            let chunk = chunk?;
+            if let Some(hasher) = &mut v1 {
+                hasher.update(&chunk);
+            }
+            if let Some(hasher) = &mut v2 {
+                sha2::Digest::update(hasher, &chunk);
+            }
         }
     }
-    let info = &bytes[start..end];
     Ok(ExpectedIdentity {
-        v1: has_pieces.then(|| {
-            let mut hasher = Sha1::new();
-            hasher.update(info);
-            to_lower_hex(&hasher.finalize())
-        }),
-        v2: meta_version_2.then(|| to_lower_hex(&<Sha256 as sha2::Digest>::digest(info))),
+        v1: v1.map(|hasher| to_lower_hex(&hasher.finalize())),
+        v2: v2.map(|hasher| to_lower_hex(&sha2::Digest::finalize(hasher))),
     })
 }
 
-fn find_info_dict_range(bytes: &[u8]) -> Result<(usize, usize), Error> {
-    if bytes.first().copied() != Some(b'd') {
-        return Err(Error::msg("torrent payload is not a bencoded dictionary"));
-    }
-
-    let mut idx = 1usize;
-    while idx < bytes.len() {
-        if bytes[idx] == b'e' {
-            break;
+fn has_meta_version_2(torrent: &Payload) -> Result<bool, PayloadError> {
+    const VERSION_2: &[u8] = b"i2e";
+    match torrent.bencoded_value(&["info", "meta version"])? {
+        Some(version) if version.end - version.start == VERSION_2.len() as u64 => {
+            Ok(torrent.read(version.start, VERSION_2.len())? == VERSION_2)
         }
-        let (key, next) = parse_bencoded_string(bytes, idx)?;
-        let value_start = next;
-        let value_end = parse_bencoded_value(bytes, value_start)?;
-        if key == b"info" {
-            return Ok((value_start, value_end));
-        }
-        idx = value_end;
-    }
-
-    Err(Error::msg(
-        "torrent payload is missing top-level info dictionary",
-    ))
-}
-
-fn parse_bencoded_string(bytes: &[u8], start: usize) -> Result<(&[u8], usize), Error> {
-    let mut idx = start;
-    while idx < bytes.len() && bytes[idx] != b':' {
-        if !bytes[idx].is_ascii_digit() {
-            return Err(Error::msg("invalid bencoded string length"));
-        }
-        idx += 1;
-    }
-    if idx >= bytes.len() {
-        return Err(Error::msg("unterminated bencoded string length"));
-    }
-    let len = std::str::from_utf8(&bytes[start..idx])
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .ok_or_else(|| Error::msg("invalid bencoded string length"))?;
-    let data_start = idx + 1;
-    let data_end = data_start + len;
-    if data_end > bytes.len() {
-        return Err(Error::msg("bencoded string exceeds torrent payload length"));
-    }
-    Ok((&bytes[data_start..data_end], data_end))
-}
-
-fn parse_bencoded_value(bytes: &[u8], start: usize) -> Result<usize, Error> {
-    if start >= bytes.len() {
-        return Err(Error::msg("unexpected end of torrent payload"));
-    }
-
-    match bytes[start] {
-        b'i' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx += 1;
-            }
-            if idx >= bytes.len() {
-                return Err(Error::msg("unterminated bencoded integer"));
-            }
-            Ok(idx + 1)
-        }
-        b'l' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx = parse_bencoded_value(bytes, idx)?;
-            }
-            if idx >= bytes.len() {
-                return Err(Error::msg("unterminated bencoded list"));
-            }
-            Ok(idx + 1)
-        }
-        b'd' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                let (_, next) = parse_bencoded_string(bytes, idx)?;
-                idx = parse_bencoded_value(bytes, next)?;
-            }
-            if idx >= bytes.len() {
-                return Err(Error::msg("unterminated bencoded dictionary"));
-            }
-            Ok(idx + 1)
-        }
-        b'0'..=b'9' => parse_bencoded_string(bytes, start).map(|(_, end)| end),
-        _ => Err(Error::msg("unsupported bencoded token in torrent payload")),
+        _ => Ok(false),
     }
 }
 
@@ -2875,6 +2755,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use scryer_plugin_pdk::payload::BodyPart;
 
     fn answer(status: u16, body: &str) -> Answer {
         Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
@@ -3037,7 +2918,7 @@ mod tests {
     #[test]
     fn torrent_info_hash_is_computed_from_info_dict() {
         let torrent = b"d8:announce14:http://tracker4:infod6:lengthi12345e4:name8:test.txt12:piece lengthi262144e6:pieces20:12345678901234567890ee";
-        let identity = compute_torrent_identity(torrent).unwrap();
+        let identity = compute_torrent_identity(&payload(torrent)).unwrap();
         assert_eq!(identity.v1.map(|hash| hash.len()), Some(40));
     }
 
@@ -3939,6 +3820,11 @@ mod tests {
         b"d4:infod9:file treede12:meta versioni2e4:name8:test.txt12:piece lengthi262144eee";
     const HYBRID_TORRENT: &[u8] = b"d4:infod9:file treede6:lengthi12345e12:meta versioni2e4:name8:test.txt12:piece lengthi262144e6:pieces20:12345678901234567890ee";
 
+    fn payload(bytes: &[u8]) -> Payload {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        Payload::from_base64(STANDARD.encode(bytes)).expect("base64")
+    }
+
     fn pattern_hash_hex() -> String {
         (0u8..20).map(|byte| format!("{byte:02x}")).collect()
     }
@@ -4036,10 +3922,14 @@ mod tests {
         ] {
             let mut request = test_add_request(DownloadInputKind::MagnetUri);
             request.source.magnet_uri = Some(format!("magnet:?xt=urn:btih:{btih}"));
-            assert_eq!(derive_expected_identity(&request, None), None, "{btih}");
+            assert_eq!(
+                derive_expected_identity(&request, None).unwrap(),
+                None,
+                "{btih}"
+            );
 
             assert_eq!(
-                derive_expected_identity(&request, Some(V1_TORRENT)),
+                derive_expected_identity(&request, Some(&payload(V1_TORRENT))).unwrap(),
                 Some(v1_only(&sha1_hex(info_dict(V1_TORRENT))))
             );
         }
@@ -4053,7 +3943,7 @@ mod tests {
         request.release.info_hash_hint = Some(valid.to_ascii_uppercase());
         request.release.info_hash_v2 = Some(format!("1220{}", pattern_v2_hex()));
         assert_eq!(
-            derive_expected_identity(&request, None),
+            derive_expected_identity(&request, None).unwrap(),
             Some(v1_only(&valid))
         );
 
@@ -4061,13 +3951,13 @@ mod tests {
         request.source.magnet_uri =
             Some("magnet:?xt=urn:btih:AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQT".to_string());
         assert_eq!(
-            derive_expected_identity(&request, None),
+            derive_expected_identity(&request, None).unwrap(),
             Some(v1_only(&valid))
         );
 
         request.release.info_hash_v2 = Some(pattern_v2_hex().to_ascii_uppercase());
         assert_eq!(
-            derive_expected_identity(&request, None),
+            derive_expected_identity(&request, None).unwrap(),
             Some(ExpectedIdentity {
                 v1: Some(valid),
                 v2: Some(pattern_v2_hex()),
@@ -4078,15 +3968,15 @@ mod tests {
     #[test]
     fn torrent_identity_follows_the_info_dict_versions() {
         assert_eq!(
-            compute_torrent_identity(V1_TORRENT).unwrap(),
+            compute_torrent_identity(&payload(V1_TORRENT)).unwrap(),
             v1_only(&sha1_hex(info_dict(V1_TORRENT)))
         );
         assert_eq!(
-            compute_torrent_identity(V2_ONLY_TORRENT).unwrap(),
+            compute_torrent_identity(&payload(V2_ONLY_TORRENT)).unwrap(),
             v2_only(&sha256_hex(info_dict(V2_ONLY_TORRENT)))
         );
         assert_eq!(
-            compute_torrent_identity(HYBRID_TORRENT).unwrap(),
+            compute_torrent_identity(&payload(HYBRID_TORRENT)).unwrap(),
             ExpectedIdentity {
                 v1: Some(sha1_hex(info_dict(HYBRID_TORRENT))),
                 v2: Some(sha256_hex(info_dict(HYBRID_TORRENT))),
@@ -4095,7 +3985,7 @@ mod tests {
 
         let request = test_add_request(DownloadInputKind::TorrentBytes);
         assert_eq!(
-            derive_expected_identity(&request, Some(V2_ONLY_TORRENT)),
+            derive_expected_identity(&request, Some(&payload(V2_ONLY_TORRENT))).unwrap(),
             Some(v2_only(&sha256_hex(info_dict(V2_ONLY_TORRENT))))
         );
     }
@@ -4202,7 +4092,7 @@ mod tests {
     fn untrusted_hash_still_discovers_a_new_torrent() {
         let mut request = test_add_request(DownloadInputKind::MagnetUri);
         request.source.magnet_uri = Some("magnet:?xt=urn:btih:ZZZZ&dn=Example".to_string());
-        let expected = derive_expected_identity(&request, None);
+        let expected = derive_expected_identity(&request, None).unwrap();
         assert_eq!(expected, None);
 
         let torrents = vec![QbTorrent {
@@ -4226,7 +4116,6 @@ mod tests {
     fn multipart_body_contains_torrent_file_part() {
         let body = build_add_multipart_body(
             "test.torrent",
-            "YWJjZA==",
             AddOptions {
                 category: Some("anime".to_string()),
                 tags: Some("scryer-origin".to_string()),
@@ -4242,14 +4131,18 @@ mod tests {
                 first_last_piece_prio: false,
                 force_start: false,
             },
-        )
-        .unwrap();
-        assert_eq!(&body.body[body.torrent.clone()], b"abcd");
-        assert!(
-            body.body
-                .ends_with(b"\r\n\r\nabcd\r\n------scryer-qbittorrent-boundary--\r\n")
         );
-        let text = String::from_utf8_lossy(&body.body);
+        let [
+            BodyPart::Bytes(head),
+            BodyPart::Payload,
+            BodyPart::Bytes(tail),
+        ] = body.parts()
+        else {
+            panic!("the torrent stands between two pieces of the form");
+        };
+        assert!(head.ends_with(b"Content-Type: application/x-bittorrent\r\n\r\n"));
+        assert_eq!(tail, b"\r\n------scryer-qbittorrent-boundary--\r\n");
+        let text = String::from_utf8_lossy(head);
         assert!(text.contains("filename=\"test.torrent\""));
         assert!(text.contains("name=\"category\""));
         assert!(text.contains("name=\"paused\""));
@@ -4388,15 +4281,12 @@ mod tests {
         let mut request = test_add_request(DownloadInputKind::TorrentBytes);
         request.source.torrent_bytes_base64 = Some("not-base64".to_string());
 
-        match handle_download_add(test_config(), request).unwrap() {
+        match flatten(handle_download_add(test_config(), request)) {
             PluginResult::Err(error) => {
                 assert_eq!(error.code, PluginErrorCode::Permanent);
-                assert!(
-                    error
-                        .debug_message
-                        .as_deref()
-                        .unwrap()
-                        .contains("invalid torrent_bytes_base64")
+                assert_eq!(
+                    error.public_message,
+                    "the torrent file could not be decoded"
                 );
             }
             PluginResult::Ok(_) => panic!("expected structured error"),
@@ -4929,7 +4819,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched: the same URLs, the same
@@ -4945,15 +4835,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -5011,7 +4906,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

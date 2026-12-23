@@ -1,6 +1,6 @@
 //! Jimaku subtitles, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0`: two
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0`: two
 //! exports carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`,
 //! `process` exchanges a `PluginCommandRequest` for a
 //! `PluginCommandResponse`, and `process` is an `async func` on this world
@@ -39,11 +39,10 @@ use std::collections::VecDeque;
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
 use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
-use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
+use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldType, ConfigFieldValueSource, PluginDescriptor, PluginError,
@@ -59,11 +58,16 @@ use serde::{Deserialize, Serialize};
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     // Three packages, three paths, matching the host's own bindgen: the shared
     // `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
     // The shared host package lives in its own WIT package, so wit-bindgen
     // asks explicitly whether to generate for it. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
@@ -71,7 +75,7 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -187,7 +191,7 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             PluginSubtitleCommandResult::Search(search(&request))
         }
         PluginSubtitleCommand::Download(request) => {
-            PluginSubtitleCommandResult::Download(download(&request))
+            PluginSubtitleCommandResult::Download(download(&request).await)
         }
         // Jimaku is a catalog provider: it serves subtitles that already exist
         // upstream and has no generator. The host reads
@@ -216,6 +220,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "Jimaku cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -256,7 +270,7 @@ fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginS
     }
 }
 
-fn download(
+async fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
     let reference: JimakuDownloadRef =
@@ -268,7 +282,7 @@ fn download(
                 )));
             }
         };
-    match download_subtitle_impl(&reference) {
+    match download_subtitle_impl(&reference).await {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(error),
     }
@@ -391,7 +405,7 @@ fn descriptor() -> PluginDescriptor {
                 supports_ai_translated: true,
                 supports_machine_translated: false,
                 supported_languages: vec!["jpn".to_string(), "eng".to_string()],
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -913,23 +927,38 @@ fn entry_files(
     get_json(api, &path)
 }
 
-fn download_subtitle_impl(
+async fn download_subtitle_impl(
     reference: &JimakuDownloadRef,
 ) -> Result<SubtitlePluginDownloadResponse, PluginError> {
-    let response = http_get(&reference.url, None).map_err(classify_error)?;
-    download_response(reference, &response)
+    let response = fetch_file(&reference.url).await?;
+    check_download(
+        reference,
+        response.status,
+        response.header("content-type"),
+        usize::try_from(response.body.len()).unwrap_or(usize::MAX),
+    )?;
+    Ok(SubtitlePluginDownloadResponse {
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
+        format: file_extension(&reference.filename)
+            .unwrap_or("ass")
+            .to_string(),
+        filename: Some(reference.filename.clone()),
+        content_type: None,
+    })
 }
 
-/// Turn the file request's answer into the download, or the failure it was.
+/// The failure the file request's answer was, if it was one.
 ///
 /// A 404 means Jimaku no longer has the file the search offered, so it is
 /// `item_not_found` and the host stops asking for it. Every other error
 /// status, 410 included, keeps the classification it always had.
-fn download_response(
+fn check_download(
     reference: &JimakuDownloadRef,
-    response: &JimakuHttpResponse,
-) -> Result<SubtitlePluginDownloadResponse, PluginError> {
-    let status = response.status_code();
+    status: u16,
+    media_type: Option<&str>,
+    length: usize,
+) -> Result<(), PluginError> {
     if status == 404 {
         return Err(plugin_error(
             codes::ITEM_NOT_FOUND,
@@ -937,7 +966,7 @@ fn download_response(
         )
         .debug(format_args!(
             "Jimaku subtitle download returned {}",
-            describe_answer(status, content_type(&response.headers), response.body.len())
+            describe_answer(status, media_type, length)
         ))
         .build());
     }
@@ -946,20 +975,12 @@ fn download_response(
             "Jimaku subtitle download returned HTTP {status}"
         )));
     }
-    let bytes = &response.body;
-    if !is_archive(&reference.filename) && bytes.len() < MIN_SUBTITLE_BYTES {
+    if !is_archive(&reference.filename) && length < MIN_SUBTITLE_BYTES {
         return Err(classify_error(
             "Jimaku subtitle file is too small".to_string(),
         ));
     }
-    Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(bytes),
-        format: file_extension(&reference.filename)
-            .unwrap_or("ass")
-            .to_string(),
-        filename: Some(reference.filename.clone()),
-        content_type: None,
-    })
+    Ok(())
 }
 
 fn jimaku_get_json<T: for<'de> Deserialize<'de>>(
@@ -1043,10 +1064,7 @@ where
     F: FnMut(&HttpRequest) -> Result<JimakuHttpResponse, String>,
     S: FnMut(Duration),
 {
-    let mut request = HttpRequest::new(url)
-        .with_method("GET")
-        .with_header("Accept", "application/json")
-        .with_header("User-Agent", USER_AGENT);
+    let mut request = get_request(url);
     if let Some(api_key) = api_key {
         request = request.with_header("Authorization", api_key);
     }
@@ -1054,21 +1072,69 @@ where
     let mut remaining_rate_limit_wait = max_rate_limit_wait;
     loop {
         let response = send(&request)?;
-        if response.status_code() == 429 {
-            if remaining_rate_limit_wait.is_zero() {
-                return Ok(response);
-            }
-            let retry_after = Duration::from_secs(
-                retry_after_seconds(&response)
-                    .unwrap_or(DEFAULT_RATE_LIMIT_WAIT_SECONDS)
-                    .max(1),
-            );
-            let wait_for = std::cmp::min(retry_after, remaining_rate_limit_wait);
-            sleep(wait_for);
-            remaining_rate_limit_wait = remaining_rate_limit_wait.saturating_sub(wait_for);
-            continue;
-        }
-        return Ok(response);
+        let Some(wait) = rate_limit_wait(
+            response.status_code(),
+            || retry_after_seconds(&response),
+            &mut remaining_rate_limit_wait,
+        ) else {
+            return Ok(response);
+        };
+        sleep(wait);
+    }
+}
+
+fn get_request(url: &str) -> HttpRequest {
+    HttpRequest::new(url)
+        .with_method("GET")
+        .with_header("Accept", "application/json")
+        .with_header("User-Agent", USER_AGENT)
+}
+
+/// How long to wait before asking again, taken from what is left to wait.
+/// `None` when the answer stands.
+fn rate_limit_wait(
+    status: u16,
+    retry_after: impl FnOnce() -> Option<u64>,
+    remaining: &mut Duration,
+) -> Option<Duration> {
+    if status != 429 || remaining.is_zero() {
+        return None;
+    }
+    let asked = retry_after()
+        .unwrap_or(DEFAULT_RATE_LIMIT_WAIT_SECONDS)
+        .max(1);
+    let wait = Duration::from_secs(asked).min(*remaining);
+    *remaining = remaining.saturating_sub(wait);
+    Some(wait)
+}
+
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> PluginError {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "Jimaku could not be reached."
+    } else {
+        "The Jimaku file could not be fetched."
+    };
+    plugin_error(code, public)
+        .debug(format!("Jimaku download failed: {error}"))
+        .build()
+}
+
+/// Fetch a file and leave it on the host.
+async fn fetch_file(url: &str) -> Result<HeldResponse, PluginError> {
+    let request = get_request(url);
+    let mut remaining = Duration::from_secs(MAX_RATE_LIMIT_TOTAL_WAIT_SECONDS);
+    loop {
+        let response = held::http(&request, HeldBody::new(), None)
+            .await
+            .map_err(not_held)?;
+        let retry_after = || parse_retry_after(|name| response.header(name));
+        let Some(wait) = rate_limit_wait(response.status, retry_after, &mut remaining) else {
+            return Ok(response);
+        };
+        runtime::sleep(u64::try_from(wait.as_millis()).unwrap_or(u64::MAX)).await;
     }
 }
 
@@ -1251,10 +1317,12 @@ fn file_extension(filename: &str) -> Option<&str> {
 }
 
 fn retry_after_seconds(response: &JimakuHttpResponse) -> Option<u64> {
-    response
-        .headers()
-        .get("retry-after")
-        .or_else(|| response.headers().get("x-ratelimit-reset"))
+    parse_retry_after(|name| response.headers().get(name).map(String::as_str))
+}
+
+fn parse_retry_after<'a>(header: impl Fn(&str) -> Option<&'a str>) -> Option<u64> {
+    header("retry-after")
+        .or_else(|| header("x-ratelimit-reset"))
         .and_then(|value| value.parse::<u64>().ok())
 }
 
@@ -1278,6 +1346,28 @@ fn url_encode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).code, code, "{cause:?}");
+        }
+    }
 
     fn host_response(status: u16, body: &str) -> JimakuHttpResponse {
         JimakuHttpResponse {
@@ -1316,9 +1406,11 @@ mod tests {
     #[test]
     fn a_download_jimaku_no_longer_has_is_item_not_found() {
         let status = 404;
-        let error = download_response(
+        let error = check_download(
             &download_ref(),
-            &host_response(status, r#"{"error":"fixture upstream text"}"#),
+            status,
+            Some("application/json"),
+            r#"{"error":"fixture upstream text"}"#.len(),
         )
         .unwrap_err();
         assert_eq!(error.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
@@ -1331,8 +1423,7 @@ mod tests {
     #[test]
     fn other_download_failures_are_not_item_not_found() {
         for status in [401, 403, 410, 429, 500, 503] {
-            let error =
-                download_response(&download_ref(), &host_response(status, "busy")).unwrap_err();
+            let error = check_download(&download_ref(), status, None, "busy".len()).unwrap_err();
             assert_ne!(
                 error.code,
                 PluginErrorCode::from(codes::ITEM_NOT_FOUND),
@@ -1340,8 +1431,7 @@ mod tests {
             );
         }
         for status in [410, 500] {
-            let error =
-                download_response(&download_ref(), &host_response(status, "busy")).unwrap_err();
+            let error = check_download(&download_ref(), status, None, "busy".len()).unwrap_err();
             assert_eq!(error.code, PluginErrorCode::Temporary, "HTTP {status}");
         }
     }

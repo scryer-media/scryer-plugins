@@ -16,8 +16,10 @@ use std::path::{Path, PathBuf};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use scryer_plugin_conformance::Script;
+use scryer_plugin_conformance::held_store::HeldStore;
 use scryer_plugin_conformance::subtitle::{
-    Check, SubtitleConformance, call_subtitle, instantiate, instantiate_with_wasi,
+    Check, SubtitleConformance, call_subtitle, call_subtitle_with_held, instantiate,
+    instantiate_with_wasi,
 };
 use scryer_plugin_sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_sdk::{
@@ -60,6 +62,7 @@ fn ocr_release_wasm_conforms_to_the_subtitle_host_contract() {
     let suite = suite();
     suite.run();
     assert_cleanup_round_trips(&suite);
+    assert_cleanup_reads_a_held_input(&suite);
     assert_a_missing_model_is_a_typed_refusal(&suite);
 }
 
@@ -71,6 +74,7 @@ fn assert_cleanup_round_trips(suite: &SubtitleConformance) {
         &plugin,
         PluginSubtitleCommand::Cleanup(SubtitlePluginCleanupRequest {
             content_base64: BASE64.encode(input),
+            held_content: None,
             format: "srt".to_string(),
             language: "eng".to_string(),
             source: SubtitleCleanupSource::Download,
@@ -81,11 +85,43 @@ fn assert_cleanup_round_trips(suite: &SubtitleConformance) {
     };
     assert_eq!(response.changes, 1);
     assert_eq!(response.format, "srt");
+    assert!(response.content_base64.is_empty());
     assert_eq!(
-        BASE64.decode(response.content_base64).unwrap(),
+        held_text(&store.data().held, response.held_content),
         b"1\r\n00:00:01,000 --> 00:00:02,000\r\nI know.\r\n"
     );
     assert!(store.data().script.calls.is_empty());
+}
+
+fn assert_cleanup_reads_a_held_input(suite: &SubtitleConformance) {
+    let (mut store, plugin) = instantiate(&suite.wasm_path(), Script::default());
+    let input = b"1\r\n00:00:01,000 --> 00:00:02,000\r\n| know.\r\n".to_vec();
+    let result = call_subtitle_with_held(&mut store, &plugin, input, |number| {
+        PluginSubtitleCommand::Cleanup(SubtitlePluginCleanupRequest {
+            content_base64: String::new(),
+            held_content: Some(number),
+            format: "srt".to_string(),
+            language: "eng".to_string(),
+            source: SubtitleCleanupSource::Download,
+        })
+    });
+    let PluginSubtitleCommandResult::Cleanup(PluginResult::Ok(response)) = result else {
+        panic!("cleanup must answer a cleanup result: {result:?}");
+    };
+    assert_eq!(response.changes, 1);
+    assert!(response.content_base64.is_empty());
+    assert_eq!(
+        held_text(&store.data().held, response.held_content),
+        b"1\r\n00:00:01,000 --> 00:00:02,000\r\nI know.\r\n"
+    );
+}
+
+/// The text a reply left on the host.
+fn held_text(held: &HeldStore, held_content: Option<u32>) -> Vec<u8> {
+    let number = held_content.expect("the reply names its text on the host");
+    held.content(number)
+        .expect("the text the reply names is held")
+        .to_vec()
 }
 
 fn image_request(
@@ -191,7 +227,8 @@ fn recognises_a_synthetic_pgs_stream_inside_the_sandbox() {
         panic!("generate must succeed: {result:?}");
     };
     assert_eq!(response.format, "srt");
-    let srt = String::from_utf8(BASE64.decode(response.content_base64).unwrap()).unwrap();
+    assert!(response.content_base64.is_empty());
+    let srt = String::from_utf8(held_text(&store.data().held, response.held_content)).unwrap();
     assert!(srt.contains("00:00:01,000 --> 00:00:03,000"), "{srt}");
     assert!(srt.to_uppercase().contains("HELLO WORLD"), "{srt}");
     assert!(store.data().script.calls.is_empty());

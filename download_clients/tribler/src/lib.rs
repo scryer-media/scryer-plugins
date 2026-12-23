@@ -14,10 +14,11 @@
 //! honestly (tri-state `can_remove`, richer `DownloadItemState`s, `completed_at`,
 //! rates, content paths) and to execute what the core routes to it.
 
-use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use download_client_common::{RequestFailure, request_failure};
 use scryer_plugin_pdk::json::Answer;
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
+use scryer_plugin_pdk::payload::{Payload, PayloadBody};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -32,9 +33,6 @@ use scryer_plugin_sdk::{
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 
 macro_rules! warn_log {
     ($($argument:tt)*) => {
@@ -546,34 +544,24 @@ fn classify_add_status(response: &TriblerHttpResponse) -> Option<PluginError> {
     classify_http_status(response)
 }
 
-/// The host hands transport failures back as a string, so classification is by
-/// substring. This is the closest this surface gets to the exception Sonarr
-/// turns into its `Host` "Unable to connect" validation failure.
+/// The closest this surface gets to the exception Sonarr turns into its `Host`
+/// "Unable to connect" validation failure. The PDK classifies the host's
+/// transport error; the sentence is this plugin's.
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
-    match error.downcast_ref::<HostCallError>() {
-        // Refused again on every try, so waiting does not help.
-        Some(
-            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
-        ) => {
-            classified.code = PluginErrorCode::Permanent;
+    match request_failure(error) {
+        Some(RequestFailure::Refused) => {
             classified.public_message =
                 "Scryer could not send the request to Tribler; the file may be too large."
                     .to_string();
             return classified;
         }
-        Some(
-            HostCallError::Transport(HostTransportError::Failed)
-            | HostCallError::Unavailable
-            | HostCallError::Decode(_)
-            | HostCallError::ResponseTooLarge(_)
-            | HostCallError::UnexpectedResponse(_),
-        ) => {
+        Some(RequestFailure::Incomplete) => {
             classified.public_message =
                 "Scryer could not complete the request to Tribler.".to_string();
             return classified;
         }
-        Some(HostCallError::Service(_)) | None => {}
+        None => {}
     }
     classified.public_message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to connect to Tribler: certificate validation failed.".to_string()
@@ -672,6 +660,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // nothing to write back after an import. See
                 // `functions`.
                 mark_imported_non_destructive: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -794,16 +783,14 @@ fn add(
     // itself sends no indexer cookies.
     let response: AddDownloadResponse = if let Some(uri) = request.source.magnet_uri.clone() {
         add_uri(&config, uri, destination, safe_seeding, anon_hops)?
-    } else if let Some(encoded) = request.source.torrent_bytes_base64.take() {
-        let bytes = STANDARD.decode(&encoded).map_err(|error| {
-            detailed_error(
-                PluginErrorCode::Permanent,
-                "Scryer sent a torrent file this Tribler plugin could not decode.",
-                error.to_string(),
-            )
-        })?;
-        drop(encoded);
-        add_torrent_bytes(&config, bytes, destination, safe_seeding, anon_hops)?
+    } else if let Some(torrent) = Payload::take(&mut request).map_err(|error| {
+        detailed_error(
+            PluginErrorCode::Permanent,
+            "Scryer sent a torrent file this Tribler plugin could not decode.",
+            error.to_string(),
+        )
+    })? {
+        add_torrent(&config, &torrent, destination, safe_seeding, anon_hops)?
     } else if let Some(uri) = request
         .source
         .torrent_url
@@ -844,19 +831,13 @@ fn add_uri(
     safe_seeding: bool,
     anon_hops: i64,
 ) -> Result<AddDownloadResponse, PluginError> {
-    let payload = encode(&AddDownloadRequest {
+    let body = encode(&AddDownloadRequest {
         destination,
         uri,
         safe_seeding,
         anon_hops,
     })?;
-    let response = send(
-        config,
-        "PUT",
-        "/downloads",
-        Some(payload),
-        "application/json",
-    )?;
+    let response = send(config, "PUT", "/downloads", &body, None, "application/json")?;
     if let Some(error) = classify_add_status(&response) {
         return Err(error);
     }
@@ -871,9 +852,9 @@ fn add_uri(
 /// options have to be percent-encoded into the URL. The content type it matches
 /// is the literal `applications/x-bittorrent` — the misspelling is Tribler's and
 /// has been stable from `v8.0.7` through `v8.4.3`.
-fn add_torrent_bytes(
+fn add_torrent(
     config: &TriblerConfig,
-    bytes: Vec<u8>,
+    torrent: &Payload,
     destination: Option<String>,
     safe_seeding: bool,
     anon_hops: i64,
@@ -890,7 +871,8 @@ fn add_torrent_bytes(
         config,
         "PUT",
         &path,
-        Some(bytes),
+        &PayloadBody::new().payload(),
+        Some(torrent),
         "applications/x-bittorrent",
     )?;
     if let Some(error) = classify_add_status(&response) {
@@ -933,7 +915,7 @@ fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginErro
             let body = encode(&RemoveDownloadRequest {
                 remove_data: request.remove_data,
             })?;
-            request_ignoring_missing(&config, "DELETE", &format!("/downloads/{hash}"), Some(body))?;
+            request_ignoring_missing(&config, "DELETE", &format!("/downloads/{hash}"), &body)?;
             forget_download_state(&hash);
         }
         DownloadControlAction::Pause | DownloadControlAction::Resume => {
@@ -943,7 +925,7 @@ fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginErro
                 "resume"
             };
             let body = encode(&UpdateDownloadRequest { state })?;
-            request_ignoring_missing(&config, "PATCH", &format!("/downloads/{hash}"), Some(body))?;
+            request_ignoring_missing(&config, "PATCH", &format!("/downloads/{hash}"), &body)?;
         }
         DownloadControlAction::ForceStart => {
             return Err(typed_error(
@@ -1378,7 +1360,8 @@ fn send(
     config: &TriblerConfig,
     method: &str,
     path: &str,
-    body: Option<Vec<u8>>,
+    body: &PayloadBody,
+    torrent: Option<&Payload>,
     content_type: &str,
 ) -> Result<TriblerHttpResponse, PluginError> {
     let request = HttpRequest::new(format!(
@@ -1395,7 +1378,8 @@ fn send(
     // the header is the one its own OpenAPI security scheme documents.
     .with_header("X-Api-Key", &config.api_key)
     .with_header("User-Agent", user_agent());
-    let response = http::request::<Vec<u8>>(&request, body)
+    let response = body
+        .send(&request, torrent)
         .map_err(|error| classify_transport_error(&error))?;
     let location = response.header("Location").map(str::to_string);
     let retry_after = response.header("Retry-After").map(str::to_string);
@@ -1412,9 +1396,9 @@ fn request_json<T: DeserializeOwned>(
     config: &TriblerConfig,
     method: &str,
     path: &str,
-    body: Option<Vec<u8>>,
+    body: &PayloadBody,
 ) -> Result<T, PluginError> {
-    let response = send(config, method, path, body, "application/json")?;
+    let response = send(config, method, path, body, None, "application/json")?;
     if let Some(error) = classify_http_status(&response) {
         return Err(error);
     }
@@ -1433,9 +1417,9 @@ fn request_ignoring_missing(
     config: &TriblerConfig,
     method: &str,
     path: &str,
-    body: Option<Vec<u8>>,
+    body: &PayloadBody,
 ) -> Result<(), PluginError> {
-    let response = send(config, method, path, body, "application/json")?;
+    let response = send(config, method, path, body, None, "application/json")?;
     if response.answer.status == 404 {
         warn_log!(
             "Tribler no longer knows about this download; treating {method} {path} as already done."
@@ -1466,23 +1450,27 @@ fn parse_json<T: DeserializeOwned>(answer: &Answer) -> Result<T, PluginError> {
 }
 
 /// A request body.
-fn encode<T: Serialize>(body: &T) -> Result<Vec<u8>, PluginError> {
-    scryer_plugin_pdk::json::to_vec(body).map_err(|error| {
-        detailed_error(
-            PluginErrorCode::Permanent,
-            "Scryer could not encode a request for Tribler.",
-            error.to_string(),
-        )
-    })
+fn encode<T: Serialize>(body: &T) -> Result<PayloadBody, PluginError> {
+    scryer_plugin_pdk::json::to_vec(body)
+        .map(|body| PayloadBody::new().bytes(body))
+        .map_err(|error| {
+            detailed_error(
+                PluginErrorCode::Permanent,
+                "Scryer could not encode a request for Tribler.",
+                error.to_string(),
+            )
+        })
 }
 
 fn get_settings(config: &TriblerConfig) -> Result<TriblerSettings, PluginError> {
-    let response: TriblerSettingsResponse = request_json(config, "GET", "/settings", None)?;
+    let response: TriblerSettingsResponse =
+        request_json(config, "GET", "/settings", &PayloadBody::new())?;
     Ok(response.settings)
 }
 
 fn get_downloads(config: &TriblerConfig) -> Result<Vec<TriblerDownload>, PluginError> {
-    let response: DownloadsResponse = request_json(config, "GET", "/downloads", None)?;
+    let response: DownloadsResponse =
+        request_json(config, "GET", "/downloads", &PayloadBody::new())?;
     Ok(response.downloads)
 }
 
@@ -1494,12 +1482,16 @@ fn get_downloads(config: &TriblerConfig) -> Result<Vec<TriblerDownload>, PluginE
 /// instance without the versioning component simply has no version to show, and
 /// that must not turn a healthy client's status into an error.
 fn server_version(config: &TriblerConfig) -> Option<String> {
-    let response: VersionResponse =
-        request_json(config, "GET", "/versioning/versions/current", None)
-            .inspect_err(|error| {
-                debug_log!("Tribler did not report a version: {}", error.public_message);
-            })
-            .ok()?;
+    let response: VersionResponse = request_json(
+        config,
+        "GET",
+        "/versioning/versions/current",
+        &PayloadBody::new(),
+    )
+    .inspect_err(|error| {
+        debug_log!("Tribler did not report a version: {}", error.public_message);
+    })
+    .ok()?;
     let version = response.version.trim();
     (!version.is_empty() && version != "git").then(|| version.to_string())
 }
@@ -1559,8 +1551,12 @@ fn download_files(config: &TriblerConfig, hash: &str) -> Result<Vec<String>, Plu
     {
         return Ok(cached);
     }
-    let response: FilesResponse =
-        request_json(config, "GET", &format!("/downloads/{hash}/files"), None)?;
+    let response: FilesResponse = request_json(
+        config,
+        "GET",
+        &format!("/downloads/{hash}/files"),
+        &PayloadBody::new(),
+    )?;
     let names = response
         .files
         .into_iter()
@@ -1733,6 +1729,7 @@ fn is_localhost_url(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
     use std::collections::BTreeMap;
 
     fn answer(status: u16, body: &str) -> Answer {
@@ -2711,7 +2708,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -2726,15 +2723,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -2770,7 +2772,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

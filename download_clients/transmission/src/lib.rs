@@ -8,10 +8,11 @@
 //! `DownloadItemState`s, `completed_at`, transfer rates) and to execute what
 //! the core routes to it.
 
-use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use download_client_common::{RequestFailure, request_failure};
 use scryer_plugin_pdk::json::loose::LooseOwned;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
+use scryer_plugin_pdk::payload::{JSON_PLACEHOLDER, JsonPlaceholder, Payload, PayloadBody};
 use std::fmt;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -90,12 +91,12 @@ struct RpcRequest<'a, A> {
     arguments: Option<A>,
 }
 
-/// The `torrent-add` arguments. The torrent is moved in, so that the encoded
-/// request is its only copy.
+/// The `torrent-add` arguments.
 #[derive(Default, Serialize)]
 struct TorrentAdd {
+    /// Base64: the torrent takes the place of [`JSON_PLACEHOLDER`].
     #[serde(skip_serializing_if = "Option::is_none")]
-    metainfo: Option<String>,
+    metainfo: Option<JsonPlaceholder>,
     #[serde(skip_serializing_if = "Option::is_none")]
     filename: Option<String>,
     paused: bool,
@@ -431,6 +432,7 @@ fn build_descriptor() -> PluginDescriptor {
                 mark_imported_non_destructive: true,
                 // Transmission fetches torrents and magnets only.
                 http: None,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -459,8 +461,15 @@ fn add(
         paused: request_paused(&config, &request),
         ..TorrentAdd::default()
     };
-    if let Some(torrent_bytes_base64) = request.source.torrent_bytes_base64.take() {
-        arguments.metainfo = Some(torrent_bytes_base64);
+    let torrent = Payload::take(&mut request).map_err(|error| {
+        detailed_error(
+            PluginErrorCode::Permanent,
+            "Scryer sent torrent bytes Transmission could not accept.",
+            error.to_string(),
+        )
+    })?;
+    if torrent.is_some() {
+        arguments.metainfo = Some(JSON_PLACEHOLDER);
     } else if let Some(source) = source_url(&request) {
         arguments.filename = Some(source);
     } else {
@@ -482,7 +491,11 @@ fn add(
         arguments.labels = labels_for_request(&config, &request);
     }
 
-    let response: ObjectOr<TorrentAddArguments> = rpc(&config, "torrent-add", Some(arguments))?;
+    let response: ObjectOr<TorrentAddArguments> = parse_rpc(
+        "torrent-add",
+        &send_rpc(&config, "torrent-add", Some(arguments), torrent.as_ref())?,
+        UNREADABLE_ANSWER,
+    )?;
     // Sonarr does not distinguish `torrent-duplicate` from `torrent-added`
     // either (`TransmissionProxy.cs:57-97`): a torrent already in the client is
     // the outcome the grab wanted.
@@ -1044,6 +1057,8 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // RPC transport
 // ---------------------------------------------------------------------------
 
+const UNREADABLE_ANSWER: &str = "Transmission returned an answer this plugin could not read.";
+
 fn rpc<T: DeserializeOwned>(
     config: &TransmissionConfig,
     method: &str,
@@ -1052,23 +1067,37 @@ fn rpc<T: DeserializeOwned>(
     parse_rpc(
         method,
         &rpc_answer(config, method, arguments)?,
-        "Transmission returned an answer this plugin could not read.",
+        UNREADABLE_ANSWER,
     )
 }
 
 /// Sends one RPC call and returns the answer once its HTTP status is
-/// acceptable. The arguments are released before the call is sent.
+/// acceptable.
 fn rpc_answer(
     config: &TransmissionConfig,
     method: &str,
     arguments: Option<impl Serialize>,
 ) -> Result<Answer, PluginError> {
-    let encoded = {
-        let request = RpcRequest { method, arguments };
-        scryer_plugin_pdk::json::to_vec(&request).map_err(encode_error)?
-    };
+    send_rpc(config, method, arguments, None)
+}
 
-    let mut response = rpc_once(config, &encoded, cached_var(SESSION_VAR_KEY))?;
+/// [`rpc_answer`] for a call that carries `torrent` where its arguments hold
+/// [`JSON_PLACEHOLDER`].
+fn send_rpc(
+    config: &TransmissionConfig,
+    method: &str,
+    arguments: Option<impl Serialize>,
+    torrent: Option<&Payload>,
+) -> Result<Answer, PluginError> {
+    let request = RpcRequest { method, arguments };
+    let body = match torrent {
+        Some(_) => PayloadBody::new().json(&request),
+        None => scryer_plugin_pdk::json::to_vec(&request)
+            .map(|request| PayloadBody::new().bytes(request)),
+    }
+    .map_err(encode_error)?;
+
+    let mut response = rpc_once(config, &body, torrent, cached_var(SESSION_VAR_KEY))?;
     if response.status_code() == 409 {
         let session_id = extract_session_id(&response).ok_or_else(|| {
             typed_error(
@@ -1077,7 +1106,7 @@ fn rpc_answer(
             )
         })?;
         remember_var(SESSION_VAR_KEY, &session_id);
-        response = rpc_once(config, &encoded, Some(session_id))?;
+        response = rpc_once(config, &body, torrent, Some(session_id))?;
     }
 
     let summary = AnswerSummary::new(
@@ -1259,7 +1288,8 @@ fn classify_http_status(
 
 fn rpc_once(
     config: &TransmissionConfig,
-    body: &[u8],
+    body: &PayloadBody,
+    torrent: Option<&Payload>,
     session_id: Option<String>,
 ) -> Result<HttpResponse, PluginError> {
     let mut request = HttpRequest::new(&config.rpc_url)
@@ -1282,7 +1312,8 @@ fn rpc_once(
     if let Some(session_id) = session_id {
         request = request.with_header("X-Transmission-Session-Id", session_id);
     }
-    http::request_with_body(&request, body).map_err(|error| classify_transport_error(&error))
+    body.send(&request, torrent)
+        .map_err(|error| classify_transport_error(&error))
 }
 
 /// The PDK reads the host's own failure detail — which the error's `Display`
@@ -1295,26 +1326,19 @@ fn rpc_once(
 /// refused again on every try, so it is `Permanent`.
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
-    if let Some(failure) = error.downcast_ref::<HostCallError>() {
+    if let Some(failure) = request_failure(error) {
         match failure {
-            HostCallError::Transport(HostTransportError::InvalidRequest)
-            | HostCallError::Encode(_) => {
-                classified.code = PluginErrorCode::Permanent;
+            RequestFailure::Refused => {
                 classified.public_message =
                     "Scryer could not send the request to Transmission; the file may be too large."
                         .to_string();
                 return classified;
             }
-            HostCallError::Transport(HostTransportError::Failed)
-            | HostCallError::Unavailable
-            | HostCallError::Decode(_)
-            | HostCallError::ResponseTooLarge(_)
-            | HostCallError::UnexpectedResponse(_) => {
+            RequestFailure::Incomplete => {
                 classified.public_message =
                     "Scryer could not complete the request to Transmission.".to_string();
                 return classified;
             }
-            HostCallError::Service(_) => {}
         }
     }
     let code = &classified.code;
@@ -2156,6 +2180,7 @@ mod measure_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
     use std::collections::BTreeMap;
 
     pub(super) fn answer(status: u16, body: &str) -> Answer {
@@ -3558,7 +3583,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -3573,15 +3598,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -3614,7 +3644,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

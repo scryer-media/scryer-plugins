@@ -24,10 +24,11 @@ use scryer_plugin_sdk::command::{
 };
 use scryer_plugin_sdk::host::{PluginHostRequest, PluginHostResponse, PluginHttpRequest};
 use scryer_plugin_sdk::{PluginResult, SubtitlePluginValidateConfigRequest};
-use wasmtime::component::{Component, HasSelf, Linker};
+use wasmtime::component::{Accessor, Component, HasSelf, Linker};
 use wasmtime::{Engine, Store};
 use wasmtime_wasi::{FsPerms, WasiCtxBuilder};
 
+use crate::component::{FamilyComponent, engine, imports, load};
 use crate::{
     ConfigSource, Ctx, DefaultResponder, DescriptorExpectation, HostErrorKind, HostResponder,
     HttpReply, HttpRoute, HttpScript, Script, StateSource, assert_describe_was_pure,
@@ -42,8 +43,27 @@ mod download_client_world {
     });
 }
 
-pub use download_client_world::DownloadClient;
+/// The contract that keeps the file of an add on the host.
+mod held_download_client_world {
+    wasmtime::component::bindgen!({
+        world: "scryer:download-client/download-client@1.1.0",
+        path: ["../scryer-plugin-pdk/wit/host-v1.0.0", "../scryer-plugin-pdk/wit/runtime-v1.0.0", "../scryer-plugin-pdk/wit/download-client-v1.1.0"],
+        with: {
+            "scryer:host/services@1.0.0": super::download_client_world::scryer::host::services,
+        },
+        imports: { default: async },
+        exports: { default: async },
+    });
+}
+
+/// A download-client component of either contract.
+pub type DownloadClient = FamilyComponent;
+
+const PAYLOAD: &str = "scryer:download-client/payload@1.1.0";
+
 use download_client_world::scryer::host::services::{Host as ServicesHost, HostError};
+use held_download_client_world::scryer::download_client::payload;
+use held_download_client_world::scryer::runtime::host as runtime;
 
 impl<R: HostResponder> ServicesHost for Ctx<R> {
     /// The shared host import, standing in for Scryer's `CommandHost`.
@@ -58,6 +78,153 @@ impl<R: HostResponder> ServicesHost for Ctx<R> {
             HostErrorKind::InvalidRequest => HostError::InvalidRequest,
             HostErrorKind::Failed => HostError::Failed,
         })
+    }
+}
+
+/// The typed runtime of the 1.1 world, which the PDK gives a client no way to
+/// call: a client asks through [`ServicesHost::host_call`] in both contracts.
+impl<R: HostResponder> runtime::Host for Ctx<R> {
+    async fn monotonic_now_ms(&mut self) -> u64 {
+        0
+    }
+
+    async fn operation_deadline_monotonic_ms(&mut self) -> u64 {
+        0
+    }
+
+    async fn wall_now_ms(&mut self) -> u64 {
+        0
+    }
+
+    async fn config_get(&mut self, _key: String) -> Option<String> {
+        None
+    }
+
+    async fn provider_profile(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    async fn state_get(&mut self, _key: String) -> Option<Vec<u8>> {
+        None
+    }
+
+    async fn state_cas(
+        &mut self,
+        _key: String,
+        _expected: Option<Vec<u8>>,
+        _replacement: Option<Vec<u8>>,
+    ) -> bool {
+        false
+    }
+
+    async fn log(&mut self, level: runtime::LogLevel, message: String) {
+        eprintln!("[guest {level:?}] {message}");
+    }
+}
+
+impl<R: HostResponder> runtime::HostWithStore<Ctx<R>> for HasSelf<Ctx<R>> {
+    async fn http(
+        _accessor: &Accessor<Ctx<R>, Self>,
+        _request: runtime::HttpRequest,
+    ) -> Result<runtime::HttpResponse, runtime::TransportError> {
+        Err(runtime::TransportError::ForbiddenOrigin)
+    }
+
+    async fn sleep(_accessor: &Accessor<Ctx<R>, Self>, _duration_ms: u64) {}
+}
+
+/// The most one `read` answers with.
+const MAX_PAYLOAD_READ: usize = 1024 * 1024;
+
+/// The file is the script's, and a request built around it goes to the same
+/// responder as every other, with the body the client would have sent itself.
+impl<R: HostResponder> payload::Host for Ctx<R> {
+    async fn info(&mut self) -> Option<payload::PayloadInfo> {
+        let file = self.script.payload.as_ref()?;
+        Some(payload::PayloadInfo {
+            length: file.len() as u64,
+        })
+    }
+
+    async fn read(&mut self, offset: u64, length: u32) -> Vec<u8> {
+        let rest = self
+            .script
+            .payload
+            .as_deref()
+            .zip(usize::try_from(offset).ok())
+            .and_then(|(file, offset)| file.get(offset..))
+            .unwrap_or_default();
+        let wanted = rest.len().min(length as usize).min(MAX_PAYLOAD_READ);
+        // Less than was asked for, which the contract allows and is not the end.
+        rest[..wanted.div_ceil(2)].to_vec()
+    }
+}
+
+impl<R: HostResponder> Ctx<R> {
+    fn send_payload(
+        &mut self,
+        head: payload::HttpHead,
+        parts: Vec<payload::Part>,
+    ) -> Result<payload::HttpResponse, payload::HttpError> {
+        let named = parts
+            .iter()
+            .filter(|part| !matches!(part, payload::Part::Bytes(_)))
+            .count();
+        if named > 1 {
+            return Err(payload::HttpError::RepeatedPayload);
+        }
+        if named == 1 && self.script.payload.is_none() {
+            return Err(payload::HttpError::NoPayload);
+        }
+        let file = self.script.payload.as_deref().unwrap_or_default();
+        let mut body = Vec::new();
+        for part in &parts {
+            match part {
+                payload::Part::Bytes(bytes) => body.extend_from_slice(bytes),
+                payload::Part::Payload => body.extend_from_slice(file),
+                payload::Part::PayloadBase64 => {
+                    body.extend_from_slice(STANDARD.encode(file).as_bytes());
+                }
+            }
+        }
+        self.script.calls.push("payload_http".to_string());
+        let request = PluginHttpRequest {
+            url: head.url,
+            method: Some(head.method),
+            headers: head
+                .headers
+                .into_iter()
+                .map(|header| (header.name, header.value))
+                .collect(),
+            body,
+        };
+        match self.dispatch(PluginHostRequest::Http(request)) {
+            Ok(PluginHostResponse::Http(PluginResult::Ok(response))) => Ok(payload::HttpResponse {
+                status: response.status,
+                headers: response
+                    .headers
+                    .into_iter()
+                    .map(|(name, value)| runtime::Header { name, value })
+                    .collect(),
+                body: response.body,
+            }),
+            Ok(PluginHostResponse::Http(PluginResult::Err(_))) => Err(
+                payload::HttpError::Transport(runtime::TransportError::ForbiddenOrigin),
+            ),
+            Ok(_) | Err(_) => Err(payload::HttpError::Transport(
+                runtime::TransportError::Transport,
+            )),
+        }
+    }
+}
+
+impl<R: HostResponder> payload::HostWithStore<Ctx<R>> for HasSelf<Ctx<R>> {
+    async fn http(
+        accessor: &Accessor<Ctx<R>, Self>,
+        head: payload::HttpHead,
+        body: Vec<payload::Part>,
+    ) -> Result<payload::HttpResponse, payload::HttpError> {
+        accessor.with(|mut access| access.get().send_payload(head, body))
     }
 }
 
@@ -84,9 +251,8 @@ fn instantiate_ctx<R: HostResponder>(
     wasm_path: &Path,
     ctx: Ctx<R>,
 ) -> (Store<Ctx<R>>, DownloadClient) {
-    let engine = Engine::default();
-    let component =
-        Component::from_file(&engine, wasm_path).expect("compile download-client component");
+    let engine = engine();
+    let component = load(&engine, wasm_path);
     let linker = linker::<R>(&engine);
 
     let mut store = Store::new(&engine, ctx);
@@ -98,10 +264,33 @@ fn instantiate_ctx<R: HostResponder>(
 
 fn linker<R: HostResponder>(engine: &Engine) -> Linker<Ctx<R>> {
     let mut linker = Linker::new(engine);
-    wasmtime_wasi::p2::add_to_linker_sync(&mut linker).expect("register WASI Preview 2");
-    DownloadClient::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(&mut linker, |ctx| ctx)
-        .expect("register the shared host services");
+    wasmtime_wasi::p2::add_to_linker_async(&mut linker).expect("register WASI Preview 2");
+    download_client_world::DownloadClient::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(
+        &mut linker,
+        |ctx| ctx,
+    )
+    .expect("register the shared host services");
+    runtime::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(&mut linker, |ctx| ctx)
+        .expect("register the typed runtime");
+    payload::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(&mut linker, |ctx| ctx)
+        .expect("register the payload of an add");
     linker
+}
+
+/// The component satisfies the contract its imports say it was built against.
+fn assert_world(engine: &Engine, component: &Component) {
+    let pre = linker::<DefaultResponder>(engine)
+        .instantiate_pre(component)
+        .expect("every import of the artifact is one the host has");
+    if imports(component, PAYLOAD) {
+        held_download_client_world::DownloadClientPre::new(pre)
+            .map(drop)
+            .expect("the artifact must satisfy scryer:download-client/download-client@1.1.0");
+    } else {
+        download_client_world::DownloadClientPre::new(pre)
+            .map(drop)
+            .expect("the artifact must satisfy scryer:download-client/download-client@1.0.0");
+    }
 }
 
 /// Send one download-client command through `process` and decode the family
@@ -220,6 +409,11 @@ pub fn synthetic_payload(payload: AddPayload, size: usize) -> Vec<u8> {
     }
 }
 
+fn contains(body: &[u8], part: &[u8]) -> bool {
+    // The needle is as long as the file, so only a few places can start it.
+    body.len() >= part.len() && (0..=body.len() - part.len()).any(|at| body[at..].starts_with(part))
+}
+
 // ---------------------------------------------------------------------------
 // The family's default check set
 // ---------------------------------------------------------------------------
@@ -303,63 +497,127 @@ impl DownloadClientConformance {
     where
         F: FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static,
     {
-        let wasm_path = self.wasm_path();
         for size in [10_000_000, 40_000_000] {
-            let payload = STANDARD.encode(synthetic_payload(measurement.payload, size));
-            let source = match measurement.payload {
-                AddPayload::Torrent => serde_json::json!({
-                    "kind": "torrent_bytes",
-                    "torrent_bytes_base64": payload,
-                    "torrent_file_name": "Synthetic.Series.S01E01.torrent",
-                }),
-                AddPayload::Nzb => serde_json::json!({
-                    "kind": "nzb",
-                    "nzb_bytes_base64": payload,
-                    "nzb_file_name": "Synthetic.Series.S01E01.nzb",
-                }),
-            };
-            let add = serde_json::from_value(serde_json::json!({
-                "source": source,
-                "release": {
-                    "release_title": "Synthetic.Series.S01E01",
-                    "info_hash_v1": "0123456789abcdef0123456789abcdef01234567",
-                },
-                "title": {"title_name": "Synthetic Series", "media_facet": "series", "tags": []},
-                "routing": {},
-            }))
-            .expect("an add request");
-
-            let script = Script {
-                config: ConfigSource::Resolved(measurement.config.clone()),
-                state: StateSource::Stored(BTreeMap::new()),
-                ..Default::default()
-            };
-            let mut wasi = WasiCtxBuilder::new();
-            wasi.inherit_stderr();
-            if let Some(folder) = &measurement.folder {
-                std::fs::create_dir_all(folder).expect("create the measurement folder");
-                wasi.preopened_dir(folder, "/folder", FsPerms::ReadWrite)
-                    .expect("open the measurement folder");
-            }
-            let (mut store, plugin) = instantiate_ctx(
-                &wasm_path,
-                Ctx::with_wasi(script, Answering(answers()), wasi.build()),
-            );
-            let result =
-                call_download_client(&mut store, &plugin, PluginDownloadClientCommand::Add(add));
-            assert!(
-                matches!(
-                    result,
-                    PluginDownloadClientCommandResult::Add(PluginResult::Ok(_))
-                ),
-                "{result:?}"
-            );
+            let file = synthetic_payload(measurement.payload, size);
+            let store = self.add_file(measurement, answers(), file);
             println!(
                 "{} add of {size} bytes: {} bytes of linear memory",
                 self.plugin_id,
                 store.data().memory.bytes
             );
         }
+    }
+
+    /// The component leaves the file of an add on the host, and the client
+    /// still gets the whole of it once: in a request, or in the folder.
+    pub fn assert_an_add_leaves_the_file_on_the_host<F>(
+        &self,
+        measurement: &AddMeasurement,
+        answers: F,
+    ) where
+        F: FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static,
+    {
+        assert!(
+            imports(&load(&engine(), &self.wasm_path()), PAYLOAD),
+            "the artifact does not import {PAYLOAD}"
+        );
+        // Longer than one chunk of a payload, and no multiple of one.
+        let file = synthetic_payload(measurement.payload, 700_001);
+        let store = self.add_file(measurement, answers, file.clone());
+        if let Some(folder) = &measurement.folder {
+            let written = std::fs::read_dir(folder)
+                .expect("list the folder")
+                .map(|entry| std::fs::read(entry.expect("an entry").path()).expect("a file"))
+                .collect::<Vec<_>>();
+            assert!(
+                written == [file],
+                "the folder does not hold exactly the file"
+            );
+            return;
+        }
+        let encoded = STANDARD.encode(&file);
+        let script = &store.data().script;
+        let carrying = script
+            .requests
+            .iter()
+            .filter(|request| {
+                contains(&request.body, &file) || contains(&request.body, encoded.as_bytes())
+            })
+            .count();
+        assert_eq!(carrying, 1, "{:?}", script.calls);
+        assert!(script.made_call("payload_http"), "{:?}", script.calls);
+    }
+
+    /// One add of `file`, which the host holds when the contract of the
+    /// artifact says so and the request carries otherwise.
+    fn add_file<F>(
+        &self,
+        measurement: &AddMeasurement,
+        answers: F,
+        file: Vec<u8>,
+    ) -> Store<Ctx<Answering<F>>>
+    where
+        F: FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static,
+    {
+        let wasm_path = self.wasm_path();
+        let held = imports(&load(&engine(), &wasm_path), PAYLOAD);
+        let (mut source, field) = match measurement.payload {
+            AddPayload::Torrent => (
+                serde_json::json!({
+                    "kind": "torrent_bytes",
+                    "torrent_file_name": "Synthetic.Series.S01E01.torrent",
+                }),
+                "torrent_bytes_base64",
+            ),
+            AddPayload::Nzb => (
+                serde_json::json!({
+                    "kind": "nzb",
+                    "nzb_file_name": "Synthetic.Series.S01E01.nzb",
+                }),
+                "nzb_bytes_base64",
+            ),
+        };
+        if !held {
+            source[field] = STANDARD.encode(&file).into();
+        }
+        let add = serde_json::from_value(serde_json::json!({
+            "source": source,
+            "release": {
+                "release_title": "Synthetic.Series.S01E01",
+                "info_hash_v1": "0123456789abcdef0123456789abcdef01234567",
+            },
+            "title": {"title_name": "Synthetic Series", "media_facet": "series", "tags": []},
+            "routing": {},
+        }))
+        .expect("an add request");
+
+        let script = Script {
+            config: ConfigSource::Resolved(measurement.config.clone()),
+            state: StateSource::Stored(BTreeMap::new()),
+            payload: held.then_some(file),
+            ..Default::default()
+        };
+        let mut wasi = WasiCtxBuilder::new();
+        wasi.inherit_stderr();
+        if let Some(folder) = &measurement.folder {
+            std::fs::create_dir_all(folder).expect("create the measurement folder");
+            wasi.preopened_dir(folder, "/folder", FsPerms::ReadWrite)
+                .expect("open the measurement folder");
+        }
+        let (mut store, plugin) = instantiate_ctx(
+            &wasm_path,
+            Ctx::with_wasi(script, Answering(answers), wasi.build()),
+        );
+        let result =
+            call_download_client(&mut store, &plugin, PluginDownloadClientCommand::Add(add));
+        assert!(
+            matches!(
+                result,
+                PluginDownloadClientCommandResult::Add(PluginResult::Ok(_))
+            ),
+            "{result:?}"
+        );
+        store
     }
 
     fn runs(&self, check: Check) -> bool {
@@ -404,14 +662,8 @@ impl DownloadClientConformance {
     /// component that accidentally keeps a live `scryer:indexer/host` import
     /// compiles perfectly and then fails to instantiate under this host.
     pub fn assert_world_conformance(&self) {
-        let engine = Engine::default();
-        let component = Component::from_file(&engine, self.wasm_path())
-            .expect("compile download-client component");
-        let linker = linker::<DefaultResponder>(&engine);
-        linker
-            .instantiate_pre(&component)
-            .and_then(download_client_world::DownloadClientPre::new)
-            .expect("the artifact must satisfy scryer:download-client/download-client@1.0.0");
+        let engine = engine();
+        assert_world(&engine, &load(&engine, &self.wasm_path()));
     }
 
     /// `describe` is a world export now, not a `main` writing to stdout: the
@@ -483,5 +735,31 @@ impl DownloadClientConformance {
             outcome.is_err(),
             "a subtitle command must not produce a download-client response"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use scryer_plugin_sdk::PluginErrorCode;
+
+    use super::*;
+
+    #[test]
+    fn a_component_that_imports_the_payload_of_an_add_is_driven() {
+        let wasm = crate::held::tests::held_world("download_client_v1_1");
+        let engine = engine();
+        let component = load(&engine, &wasm);
+        assert!(imports(&component, PAYLOAD));
+        assert_world(&engine, &component);
+
+        let (mut store, plugin) = instantiate(&wasm, Script::default());
+        let descriptor = descriptor_from(&plugin.call_describe(&mut store).unwrap());
+        assert_eq!(descriptor["id"], "held-download-client");
+        let result =
+            call_download_client(&mut store, &plugin, PluginDownloadClientCommand::ListQueue);
+        let PluginDownloadClientCommandResult::ListQueue(PluginResult::Err(error)) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(error.code, PluginErrorCode::Unsupported);
     }
 }

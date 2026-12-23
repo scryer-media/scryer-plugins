@@ -41,7 +41,9 @@ use list_provider_common::error::{
     Access, auth_failed, check_status, invalid_config, missing_param, not_found, permanent,
     plugin_error, unsupported_source, with_debug,
 };
-use list_provider_common::http::{HostHttp, ListHttp, encode_component, get, json_body};
+use list_provider_common::http::{
+    HostHttp, ListHttp, ListResponse, encode_component, get, json_body,
+};
 use list_provider_common::ids::{
     Ids, build_item, dedupe_and_rank, json_id, json_text, kind_str, year_from_date,
 };
@@ -49,7 +51,7 @@ use list_provider_common::page::{numeric_cursor, single_page};
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
-use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
     ListAccountExchange, ListAccountFlow, ListAccountList, ListAuthBadge, ListCredential,
     ListMediaKind, ListMemberKey, ListMemberKeyUse, ListNoteTone, ListPluginAccountResponse,
@@ -62,12 +64,20 @@ use scryer_plugin_sdk::{
 use serde_json::Value;
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "tmdb-list";
 pub const PROVIDER_TYPE: &str = "tmdb";
@@ -351,6 +361,7 @@ pub fn descriptor() -> PluginDescriptor {
                 // There is no server key to check.
                 health: false,
                 requires_member_credential: true,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -361,7 +372,7 @@ pub fn descriptor() -> PluginDescriptor {
 }
 
 async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
-    run(&HostHttp, command).await
+    run(&HostHttp::for_command(&command), command).await
 }
 
 fn into_result<T>(result: Result<T, PluginError>) -> PluginResult<T> {
@@ -961,13 +972,14 @@ impl<H: ListHttp> Client<'_, H> {
 }
 
 /// TMDb's own `status_code`, carried in an error body.
-fn tmdb_status_code(response: &PluginHttpResponse) -> Option<i64> {
+fn tmdb_status_code(response: &ListResponse) -> Option<i64> {
     scryer_plugin_pdk::json::loose_object! {
         struct Refusal<'a> {
             status_code: Loose<'a> = "status_code",
         }
     }
-    scryer_plugin_pdk::json::from_slice::<ObjectOr<Refusal<'_>>>(&response.body)
+    let body = response.body.read_all().ok()?;
+    scryer_plugin_pdk::json::from_slice::<ObjectOr<Refusal<'_>>>(&body)
         .ok()?
         .into_object()?
         .status_code?
@@ -991,7 +1003,7 @@ fn tmdb_status_code(response: &PluginHttpResponse) -> Option<i64> {
 /// expires the linked account and asks for a reconnect only on that
 /// well-known code. The status reaches the host log only.
 fn check_member_status(
-    response: &PluginHttpResponse,
+    response: &ListResponse,
     what: &str,
     read: MemberRead,
 ) -> Result<(), PluginError> {

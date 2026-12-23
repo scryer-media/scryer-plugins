@@ -165,6 +165,7 @@ fn descriptor_round_trips_and_passes_host_checks() {
             account: true,
             health: false,
             requires_member_credential: true,
+            ..ListProviderCapabilities::default()
         }
     );
     assert!(list.config_fields.is_empty(), "no server key or client id");

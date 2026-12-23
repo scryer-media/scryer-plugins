@@ -1,6 +1,6 @@
 [package]
 name = "scryer-plugin-pdk"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.99.1"
 license = "GPL-3.0-only"
@@ -26,10 +26,46 @@ wit-bindgen = { version = "0.61", features = ["async"] }
 base64 = { version = "0.23", optional = true }
 
 [features]
-# `payload` and the entry macro of `scryer:download-client@1.1.0`. The macro
-# needs `scryer-plugin-sdk` 3.24 in the plugin.
+# `payload`, `held` and the entry macros of the worlds that hold payloads on the
+# host. The macros need `scryer-plugin-sdk` 3.24 in the plugin; this crate does
+# not.
 payload = ["dep:base64"]
+
+[dev-dependencies]
+# `tests/held_imports.rs`: reads the imports of a built component. The version
+# wit-bindgen brings.
+wasmparser = { version = "0.258", default-features = false, features = ["std", "component-model"] }
 
 [[example]]
 name = "component_smoke"
 crate-type = ["cdylib"]
+
+[[example]]
+name = "held_archive"
+crate-type = ["cdylib"]
+required-features = ["payload"]
+
+[[example]]
+name = "held_indexer"
+crate-type = ["cdylib"]
+required-features = ["payload"]
+
+[[example]]
+name = "held_list"
+crate-type = ["cdylib"]
+required-features = ["payload"]
+
+[[example]]
+name = "held_notification"
+crate-type = ["cdylib"]
+required-features = ["payload"]
+
+[[example]]
+name = "held_shared_code"
+crate-type = ["cdylib"]
+required-features = ["payload"]
+
+[[example]]
+name = "held_subtitle"
+crate-type = ["cdylib"]
+required-features = ["payload"]

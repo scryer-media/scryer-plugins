@@ -663,9 +663,10 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scryer-plugin-pdk"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
+ "base64",
  "futures-util",
  "postcard",
  "scryer-plugin-sdk",
@@ -677,9 +678,9 @@ dependencies = [
 
 [[package]]
 name = "scryer-plugin-sdk"
-version = "3.20.0"
+version = "3.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ecff99d3595deebadb6a66bb74f1a8a65b4eb3382dfefec96d9139b743ce240"
+checksum = "6f92d108d63ebc03c26a2a6cbcdcf16d6b347548b0a05236f0b04c1123019f8a"
 dependencies = [
  "base64",
  "schemars",
@@ -893,7 +894,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "torznab-indexer"
-version = "3.2.4"
+version = "3.3.0"
 dependencies = [
  "newznab-common",
  "scryer-plugin-pdk",

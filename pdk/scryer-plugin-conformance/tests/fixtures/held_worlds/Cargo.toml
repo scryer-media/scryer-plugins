@@ -1,0 +1,40 @@
+[package]
+name = "held-worlds-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+description = "One small component per contract that holds payloads on the host."
+
+[dependencies]
+scryer-plugin-pdk = { path = "../../../../scryer-plugin-pdk", features = ["payload"] }
+wit-bindgen = "0.61"
+
+[[example]]
+name = "archive_v1_2"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "download_client_v1_1"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "indexer_v1_2"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "list_v1_1"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "notification_v1_1"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "subtitle_v1_2"
+crate-type = ["cdylib"]
+
+[profile.release]
+debug = false
+panic = "abort"
+strip = true

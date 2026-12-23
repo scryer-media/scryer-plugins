@@ -109,6 +109,17 @@ pub(crate) fn rewrite_document(
     ))
 }
 
+/// `None` for a time that does not fit, like a field that does not.
+fn timestamp_ms(hours: i64, minutes: i64, seconds: i64, millis: i64) -> Option<i64> {
+    hours
+        .checked_mul(60)?
+        .checked_add(minutes)?
+        .checked_mul(60)?
+        .checked_add(seconds)?
+        .checked_mul(1000)?
+        .checked_add(millis)
+}
+
 pub(crate) fn parse_srt_ts(value: &str) -> Option<i64> {
     let (time, millis) = value.trim().split_once([',', '.'])?;
     let parts = time.split(':').collect::<Vec<_>>();
@@ -119,7 +130,7 @@ pub(crate) fn parse_srt_ts(value: &str) -> Option<i64> {
     let minutes = parts[1].parse::<i64>().ok()?;
     let seconds = parts[2].parse::<i64>().ok()?;
     let millis = parse_fractional_ms(millis)?;
-    Some((((hours * 60 + minutes) * 60 + seconds) * 1000) + millis)
+    timestamp_ms(hours, minutes, seconds, millis)
 }
 
 pub(crate) fn format_srt_ts(ms: i64) -> String {
@@ -322,7 +333,7 @@ fn parse_vtt_ts(value: &str) -> Option<i64> {
         _ => return None,
     };
     let millis = parse_fixed_millis(millis)?;
-    Some((((hours * 60 + minutes) * 60 + seconds) * 1000) + millis)
+    timestamp_ms(hours, minutes, seconds, millis)
 }
 
 fn parse_ass_cues(content: &str) -> Vec<SubtitleCue> {
@@ -536,7 +547,7 @@ fn parse_ass_ts(value: &str) -> Option<i64> {
     let minutes = parts[1].parse::<i64>().ok()?;
     let seconds = parts[2].parse::<i64>().ok()?;
     let centiseconds = parse_fractional_ms(fraction)?;
-    Some((((hours * 60 + minutes) * 60 + seconds) * 1000) + centiseconds * 10)
+    timestamp_ms(hours, minutes, seconds, centiseconds.checked_mul(10)?)
 }
 
 fn parse_fractional_ms(value: &str) -> Option<i64> {

@@ -1,8 +1,9 @@
 use super::aligners::{best_candidate, offset_ms};
-use super::subtitles::{SubtitleFormat, parse_document, rewrite_document};
+use super::subtitles::{SubtitleFormat, format_srt_ts, parse_document, rewrite_document};
 use super::transformers::{
-    DEFAULT_MAX_SUBTITLE_MS, Span, SubtitleTransformOptions, filter_reference_spans,
-    max_cue_time_seconds, preprocess_cues, spans_to_timeline, subtitle_speech_spans,
+    DEFAULT_MAX_SUBTITLE_MS, MAX_TIMELINE_MS, Span, SubtitleTransformOptions,
+    filter_reference_spans, max_cue_time_seconds, preprocess_cues, spans_to_timeline,
+    subtitle_speech_spans,
 };
 
 #[derive(Debug, Clone)]
@@ -50,6 +51,11 @@ pub(crate) enum SyncError {
     NotEnoughSubtitleSpans {
         count: usize,
     },
+    /// A subtitle or reference span ends after [`MAX_TIMELINE_MS`].
+    TimeTooLate {
+        time_ms: i64,
+        max_ms: i64,
+    },
     WeakAlignment {
         offset_ms: i64,
         score: f64,
@@ -76,6 +82,12 @@ impl std::fmt::Display for SyncError {
             Self::NotEnoughSubtitleSpans { count } => {
                 write!(f, "parsed only {count} subtitle speech spans")
             }
+            Self::TimeTooLate { time_ms, max_ms } => write!(
+                f,
+                "a time of {} is past the latest one that can be aligned, {}",
+                format_srt_ts(*time_ms),
+                format_srt_ts(*max_ms)
+            ),
             Self::WeakAlignment { .. } => f.write_str("alignment score too weak"),
             Self::OffsetTooSmall { .. } => f.write_str("alignment offset too small to apply"),
             Self::OffsetExceedsMaximum { .. } => {
@@ -113,6 +125,9 @@ pub(crate) fn sync_subtitle(
             count: speech_spans.len(),
         });
     }
+
+    refuse_late_times(&reference_spans, options.start_seconds)?;
+    refuse_late_times(&speech_spans, options.start_seconds)?;
 
     let reference_timeline = spans_to_timeline(&reference_spans, 1.0);
     let Some(best) = best_candidate(
@@ -170,6 +185,21 @@ pub(crate) fn sync_subtitle(
         subtitle_max_time_seconds: max_cue_time_seconds(&processed_cues, options.start_seconds),
         warnings,
     })
+}
+
+/// `spans` start `start_seconds` into the media.
+fn refuse_late_times(spans: &[Span], start_seconds: u32) -> Result<(), SyncError> {
+    let Some(latest) = spans.iter().map(|span| span.end_ms).max() else {
+        return Ok(());
+    };
+    let time_ms = latest.saturating_add(i64::from(start_seconds) * 1000);
+    if time_ms > MAX_TIMELINE_MS {
+        return Err(SyncError::TimeTooLate {
+            time_ms,
+            max_ms: MAX_TIMELINE_MS,
+        });
+    }
+    Ok(())
 }
 
 pub(crate) fn subtitle_reference_spans(
@@ -268,6 +298,100 @@ three
         )
         .expect_err("zero offset should be too small");
         assert!(matches!(zero, SyncError::OffsetTooSmall { .. }));
+    }
+
+    /// [`THREE_CUE_SRT`] with a last cue of one second that ends at `end`.
+    fn with_last_cue(start: &str, end: &str) -> Vec<u8> {
+        let mut srt = THREE_CUE_SRT.to_vec();
+        srt.extend_from_slice(format!("\n4\n{start} --> {end}\nlate\n").as_bytes());
+        srt
+    }
+
+    fn sync_quickly(reference: &[Span], srt: &[u8]) -> Result<SyncOutcome, SyncError> {
+        sync_subtitle(
+            reference,
+            srt,
+            "srt",
+            Some("utf-8"),
+            &SyncOptions {
+                precise_framerate_search: false,
+                ..SyncOptions::default()
+            },
+        )
+    }
+
+    #[test]
+    fn a_time_past_the_longest_media_is_refused() {
+        let srt = with_last_cue("99:59:58,000", "99:59:59,000");
+        let error = sync_quickly(&spans(1_000), &srt).expect_err("a refusal");
+        assert!(
+            matches!(
+                error,
+                SyncError::TimeTooLate {
+                    time_ms: 359_999_000,
+                    max_ms: 86_400_000,
+                }
+            ),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "a time of 99:59:59,000 is past the latest one that can be aligned, 24:00:00,000"
+        );
+
+        // One millisecond past the limit, in the subtitle and in the reference.
+        let srt = with_last_cue("23:59:59,000", "24:00:00,001");
+        assert!(matches!(
+            sync_quickly(&spans(1_000), &srt),
+            Err(SyncError::TimeTooLate {
+                time_ms: 86_400_001,
+                ..
+            })
+        ));
+        let mut reference = spans(1_000);
+        reference.extend(Span::new(86_399_000, 86_400_001));
+        assert!(matches!(
+            sync_quickly(&reference, THREE_CUE_SRT),
+            Err(SyncError::TimeTooLate {
+                time_ms: 86_400_001,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_time_at_the_limit_is_aligned() {
+        let srt = with_last_cue("23:59:59,000", "24:00:00,000");
+        let outcome = sync_quickly(&spans(1_000), &srt).expect("sync");
+        assert_eq!(outcome.offset_ms, 1_000);
+        assert_eq!(outcome.selected_framerate_ratio, 1.0);
+        assert_eq!(outcome.subtitle_span_count, 4);
+        let rewritten = String::from_utf8(outcome.rewritten_content).unwrap();
+        assert!(rewritten.contains("24:00:00,000 --> 24:00:01,000"));
+    }
+
+    #[test]
+    #[ignore = "reports a measurement"]
+    fn measure_a_late_time() {
+        for (start, end) in [
+            ("23:59:59,000", "24:00:00,000"),
+            ("99:59:58,000", "99:59:59,000"),
+        ] {
+            let srt = with_last_cue(start, end);
+            let (result, peak, _) =
+                scryer_plugin_measure::measure_once(|| sync_quickly(&spans(1_000), &srt));
+            println!("a cue that ends at {end}: peak_heap={peak} B");
+            assert_eq!(result.is_ok(), end == "24:00:00,000");
+        }
+    }
+
+    #[test]
+    fn a_time_that_does_not_fit_is_no_cue() {
+        for hours in ["9999999999999999", "99999999999999999999"] {
+            let last = format!("{hours}:00:00,000");
+            let outcome = sync_quickly(&spans(1_000), &with_last_cue(&last, &last)).expect("sync");
+            assert_eq!(outcome.subtitle_span_count, 3);
+        }
     }
 
     #[test]

@@ -10,6 +10,9 @@
 //! * `cleanup` applies Subtitle Edit's OCR fix lists and this repository's
 //!   overlay (`ocr-cleanup`) to an SRT file, changing only cue text.
 //!
+//! Both leave the text they answer with on the host, and cleanup reads its
+//! subtitle from there when the request names one.
+//!
 //! Every other operation answers `unsupported`.
 
 use std::collections::HashMap;
@@ -22,6 +25,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use image_subtitles::cues::CueAssembler;
 use image_subtitles::{Bitmap, DecodeError, Event, Limits, StreamError, pgs, srt, vobsub};
 use ocr_cleanup::Cleaner;
+use scryer_plugin_pdk::held::{HeldError, HeldPayload};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_sdk::{
     PluginDescriptor, PluginError, PluginErrorCode, PluginResource, PluginResult,
@@ -38,16 +42,17 @@ mod tesseract;
 use tesseract::Tesseract;
 
 wit_bindgen::generate!({
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     path: [
         "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
         "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
-        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
     ],
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -93,7 +98,8 @@ pub mod codes {
     pub const CLEANUP_FORMAT_UNSUPPORTED: &str = "cleanup_format_unsupported";
     /// Cleanup has no rules for the language.
     pub const CLEANUP_LANGUAGE_UNSUPPORTED: &str = "cleanup_language_unsupported";
-    /// The subtitle to clean is not base64 of UTF-8 text, or has too many cues.
+    /// The subtitle to clean is too large, is not UTF-8 text (or base64 of
+    /// it), or has too many cues.
     pub const CLEANUP_INPUT_INVALID: &str = "cleanup_input_invalid";
 
     pub const ALL: [&str; 11] = [
@@ -370,9 +376,21 @@ fn generate(
         ));
     }
     Ok(SubtitlePluginGenerateResponse {
-        content_base64: BASE64.encode(srt),
+        content_base64: String::new(),
+        held_content: Some(hold(&srt)?),
         format: "srt".to_string(),
     })
+}
+
+/// Leave the finished text on the host and answer its number for the reply.
+fn hold(text: &str) -> Result<u32, PluginError> {
+    HeldPayload::from_bytes(text.as_bytes())
+        .map(HeldPayload::into_reply)
+        .map_err(not_held)
+}
+
+fn not_held(failure: HeldError) -> PluginError {
+    scryer_plugin_pdk::error::plugin_error_from(&failure.into())
 }
 
 fn read_vobsub_header(path: Option<&Path>) -> Result<vobsub::IdxHeader, PluginError> {
@@ -390,6 +408,16 @@ fn read_vobsub_header(path: Option<&Path>) -> Result<vobsub::IdxHeader, PluginEr
 fn cleanup_command(
     request: &SubtitlePluginCleanupRequest,
 ) -> Result<SubtitlePluginCleanupResponse, PluginError> {
+    let cleaned = clean(request)?;
+    Ok(SubtitlePluginCleanupResponse {
+        content_base64: String::new(),
+        held_content: Some(hold(&cleaned.text)?),
+        format: "srt".to_string(),
+        changes: cleaned.changes,
+    })
+}
+
+fn clean(request: &SubtitlePluginCleanupRequest) -> Result<cleanup::Cleaned, PluginError> {
     if !request.format.trim().eq_ignore_ascii_case("srt") {
         return Err(error(
             codes::CLEANUP_FORMAT_UNSUPPORTED,
@@ -403,27 +431,39 @@ fn cleanup_command(
             format!("cleanup has no rules for language {language}"),
         )
     })?;
-    let invalid = |detail: &str| error(codes::CLEANUP_INPUT_INVALID, detail.to_string());
-    if request.content_base64.len() > MAX_SRT_BYTES / 3 * 4 + 4 {
-        return Err(invalid("the subtitle is too large"));
-    }
-    let bytes = BASE64
-        .decode(request.content_base64.trim())
-        .map_err(|_| invalid("the subtitle is not valid base64"))?;
-    let text = String::from_utf8(bytes).map_err(|_| invalid("the subtitle is not UTF-8 text"))?;
+    let text = String::from_utf8(cleanup_input(request)?)
+        .map_err(|_| cleanup_invalid("the subtitle is not UTF-8 text"))?;
     let cleaned = cleanup::clean_srt(&text, &cleaner, MAX_CLEANUP_CUES)
-        .map_err(|_| invalid("the subtitle has too many cues"))?;
+        .map_err(|_| cleanup_invalid("the subtitle has too many cues"))?;
     if cleaned.text.len() > MAX_SRT_BYTES {
         return Err(error(
             codes::OUTPUT_TOO_LARGE,
             "the cleaned subtitle is too large",
         ));
     }
-    Ok(SubtitlePluginCleanupResponse {
-        content_base64: BASE64.encode(cleaned.text),
-        format: "srt".to_string(),
-        changes: cleaned.changes,
-    })
+    Ok(cleaned)
+}
+
+fn cleanup_invalid(message: &str) -> PluginError {
+    error(codes::CLEANUP_INPUT_INVALID, message)
+}
+
+/// The subtitle to clean: the one the host holds, or the one in the request.
+fn cleanup_input(request: &SubtitlePluginCleanupRequest) -> Result<Vec<u8>, PluginError> {
+    let too_large = || cleanup_invalid("the subtitle is too large");
+    if let Some(number) = request.held_content {
+        let held = HeldPayload::from_request(number).map_err(not_held)?;
+        if held.len() > MAX_SRT_BYTES as u64 {
+            return Err(too_large());
+        }
+        return held.read_all(MAX_SRT_BYTES).map_err(not_held);
+    }
+    if request.content_base64.len() > MAX_SRT_BYTES / 3 * 4 + 4 {
+        return Err(too_large());
+    }
+    BASE64
+        .decode(request.content_base64.trim())
+        .map_err(|_| cleanup_invalid("the subtitle is not valid base64"))
 }
 
 fn descriptor() -> PluginDescriptor {
@@ -469,6 +509,7 @@ fn descriptor() -> PluginDescriptor {
                     .collect(),
                 supports_text_cleanup: true,
                 text_cleanup_languages: ocr_cleanup::languages().map(str::to_string).collect(),
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -610,6 +651,7 @@ mod tests {
     ) -> SubtitlePluginCleanupRequest {
         SubtitlePluginCleanupRequest {
             content_base64: BASE64.encode(content),
+            held_content: None,
             format: format.into(),
             language: language.into(),
             source: Default::default(),
@@ -618,30 +660,29 @@ mod tests {
 
     #[test]
     fn cleanup_repairs_srt_text_and_refuses_what_it_cannot_read() {
-        let response = cleanup_command(&cleanup_request(
+        let cleaned = clean(&cleanup_request(
             "1\n00:00:01,000 --> 00:00:02,000\n| know.\n",
             "SRT",
             "eng",
         ))
         .unwrap();
-        assert_eq!(response.changes, 1);
+        assert_eq!(cleaned.changes, 1);
+        assert_eq!(cleaned.text, "1\n00:00:01,000 --> 00:00:02,000\nI know.\n");
+        let code = |r: Result<cleanup::Cleaned, PluginError>| {
+            r.err().expect("a refusal").code.as_str().to_string()
+        };
         assert_eq!(
-            BASE64.decode(response.content_base64).unwrap(),
-            b"1\n00:00:01,000 --> 00:00:02,000\nI know.\n"
-        );
-        let code = |r: Result<_, PluginError>| r.unwrap_err().code.as_str().to_string();
-        assert_eq!(
-            code(cleanup_command(&cleanup_request("", "ass", "eng"))),
+            code(clean(&cleanup_request("", "ass", "eng"))),
             codes::CLEANUP_FORMAT_UNSUPPORTED
         );
         assert_eq!(
-            code(cleanup_command(&cleanup_request("", "srt", "jpn"))),
+            code(clean(&cleanup_request("", "srt", "jpn"))),
             codes::CLEANUP_LANGUAGE_UNSUPPORTED
         );
         let mut bad = cleanup_request("", "srt", "eng");
         bad.content_base64 = "!!".into();
-        assert_eq!(code(cleanup_command(&bad)), codes::CLEANUP_INPUT_INVALID);
+        assert_eq!(code(clean(&bad)), codes::CLEANUP_INPUT_INVALID);
         bad.content_base64 = BASE64.encode([0xff, 0xfe]);
-        assert_eq!(code(cleanup_command(&bad)), codes::CLEANUP_INPUT_INVALID);
+        assert_eq!(code(clean(&bad)), codes::CLEANUP_INPUT_INVALID);
     }
 }

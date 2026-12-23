@@ -1,6 +1,6 @@
 //! Wizdom Hebrew subtitles, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0`: two
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0`: two
 //! exports carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`,
 //! `process` exchanges a `PluginCommandRequest` for a
 //! `PluginCommandResponse`, and `process` is an `async func` on this world
@@ -12,19 +12,19 @@
 //! ZIP members are extracted by the bounded host archive service. The provider
 //! selects a usable subtitle, preferring UTF-8 over legacy Hebrew encodings.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
-use scryer_plugin_pdk::host::{HostCallError, archive_extract};
+use scryer_plugin_pdk::held::{
+    self, ExtractError, ExtractOptions, HeldBody, HeldPayload, HeldResponse,
+};
 use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
-use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
+use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
-use scryer_plugin_sdk::host::{PluginArchiveExtractRequest, PluginArchiveExtractedFile};
 use scryer_plugin_sdk::{
-    ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource, PluginDescriptor,
-    PluginError, PluginErrorCode, PluginResult, ProviderDescriptor, SDK_VERSION,
+    ArchivePluginFormat, ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource,
+    PluginDescriptor, PluginError, PluginErrorCode, PluginResult, ProviderDescriptor, SDK_VERSION,
     SubtitleCapabilities, SubtitleDescriptor, SubtitleMatchHint, SubtitleMatchHintKind,
     SubtitlePluginCandidate, SubtitlePluginDownloadRequest, SubtitlePluginDownloadResponse,
     SubtitlePluginSearchRequest, SubtitlePluginSearchResponse,
@@ -37,11 +37,16 @@ use serde_json::Value;
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     // Three packages, three paths, matching the host's own bindgen: the shared
     // `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
     // The shared host package lives in its own WIT package, so wit-bindgen
     // asks explicitly whether to generate for it. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
@@ -49,7 +54,7 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -128,7 +133,7 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             })),
         ),
         PluginSubtitleCommand::Download(request) => {
-            PluginSubtitleCommandResult::Download(to_plugin_result(download(&request)))
+            PluginSubtitleCommandResult::Download(to_plugin_result(download(&request).await))
         }
         // Wizdom is a catalog provider: it serves subtitles that already exist
         // upstream and has no generator. The host reads
@@ -144,6 +149,9 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
         PluginSubtitleCommand::Sync(_) => PluginSubtitleCommandResult::Sync(PluginResult::Err(
             unsupported("Wizdom cannot align subtitles"),
         )),
+        PluginSubtitleCommand::Cleanup(_) => PluginSubtitleCommandResult::Cleanup(
+            PluginResult::Err(unsupported("Wizdom cannot repair subtitles")),
+        ),
     }
 }
 
@@ -164,7 +172,7 @@ fn validate_config() -> SubtitlePluginValidateConfigResponse {
     }
 }
 
-fn download(
+async fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> Result<SubtitlePluginDownloadResponse, Failure> {
     let config = WizdomConfig::from_host()?;
@@ -175,7 +183,7 @@ fn download(
                 format!("Wizdom subtitle reference is not valid: {error}"),
             )
         })?;
-    download_subtitle_impl(&config, &reference)
+    download_subtitle_impl(&config, &reference).await
 }
 
 /// The typed counterpart of [`validation_error_response`]: both read the same
@@ -286,7 +294,7 @@ fn descriptor() -> PluginDescriptor {
                 supports_ai_translated: false,
                 supports_machine_translated: false,
                 supported_languages: vec![PROVIDER_LANGUAGE.to_string()],
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -471,7 +479,7 @@ fn fetch_releases(
     allow_missing: bool,
 ) -> Result<WizdomReleases, Failure> {
     let url = format!("{}/api/releases/{imdb_id}", config.base_url);
-    let response = http_get("Wizdom releases", &url, "application/json", None)?;
+    let response = http_get("Wizdom releases", &url)?;
     // The releases endpoint answers with HTTP 500 for an IMDb ID it does not
     // carry, which is a miss rather than a provider fault.
     if allow_missing && response.status_code() == 500 {
@@ -586,7 +594,7 @@ fn build_match_hints(
     match_hints
 }
 
-fn download_subtitle_impl(
+async fn download_subtitle_impl(
     config: &WizdomConfig,
     reference: &WizdomDownloadRef,
 ) -> Result<SubtitlePluginDownloadResponse, Failure> {
@@ -594,15 +602,14 @@ fn download_subtitle_impl(
         "{}/api/files/sub/{}",
         config.base_url, reference.subtitle_id
     );
-    let response = http_get(
-        "Wizdom download",
-        &url,
-        "*/*",
-        reference.page_url.as_deref(),
+    let response = fetch_file(&url, reference.page_url.as_deref()).await?;
+    let retry_after = parse_retry_after(response.header("retry-after"));
+    let size = usize::try_from(response.body.len()).unwrap_or(usize::MAX);
+    map_download_status_details(
+        AnswerSummary::new(response.status, response.header("content-type"), size),
+        retry_after,
     )?;
-    map_download_status(&response)?;
 
-    let size = response.body_len();
     if size == 0 {
         return Err(Failure::new(
             FailureKind::Unsupported,
@@ -616,82 +623,136 @@ fn download_subtitle_impl(
         ));
     }
 
-    let filename = response_header(&response, "content-disposition")
+    let filename = response
+        .header("content-disposition")
         .and_then(content_disposition_filename)
         .or_else(|| normalize_non_empty(&reference.filename))
         .unwrap_or_else(|| format!("{}.zip", reference.subtitle_id));
-    let extracted = archive_extract(PluginArchiveExtractRequest {
-        content: response.into_body(),
-        format: "zip".to_string(),
-        filename: Some(filename),
-        password: None,
+    let mut options = ExtractOptions::new(ArchivePluginFormat::Zip);
+    options.filename = Some(&filename);
+    let files = held::extract(&response.body, options)
+        .await
+        .map_err(|error| {
+            let kind = match &error {
+                ExtractError::Unsupported => FailureKind::MissingCapability,
+                _ => FailureKind::Unsupported,
+            };
+            Failure::new(kind, format!("Wizdom subtitle extraction failed: {error}"))
+        })?;
+    let subtitle = select_subtitle(
+        files
+            .into_iter()
+            .filter(|file| {
+                subtitle_format(&file.path).is_some()
+                    && file.content.len() <= MAX_DOWNLOAD_BYTES as u64
+            })
+            .map(|file| {
+                let content = file
+                    .content
+                    .read_all(MAX_DOWNLOAD_BYTES)
+                    .map_err(not_held)?;
+                Ok((file.path, content))
+            }),
+    )?;
+    let content = HeldPayload::from_bytes(&subtitle.content).map_err(not_held)?;
+    Ok(SubtitlePluginDownloadResponse {
+        content_base64: String::new(),
+        held_content: Some(content.into_reply()),
+        content_type: Some("text/plain".to_string()),
+        filename: Some(subtitle.filename),
+        format: subtitle.format.to_string(),
     })
-    .map_err(|error| {
-        let kind = match &error {
-            HostCallError::Service(error) if error.code == PluginErrorCode::Unsupported => {
-                FailureKind::MissingCapability
-            }
-            _ => FailureKind::Unsupported,
-        };
-        Failure::new(kind, format!("Wizdom subtitle extraction failed: {error}"))
-    })?;
-    select_subtitle(extracted.files)
 }
 
 /// Wizdom may bundle the same subtitle in UTF-8 and Windows-1255. Validate
 /// cue structure before choosing a member, and keep legacy bytes intact for
 /// consumers which detect their encoding. The host owns archive/path limits.
+///
+/// Members are read one at a time, and none after the first UTF-8 one.
 fn select_subtitle(
-    files: Vec<PluginArchiveExtractedFile>,
-) -> Result<SubtitlePluginDownloadResponse, Failure> {
-    let mut candidates = files
-        .into_iter()
-        .filter_map(|file| {
-            let format = file.relative_path.rsplit_once('.')?.1.to_ascii_lowercase();
-            let text = String::from_utf8_lossy(&file.content)
-                .replace("\r\n", "\n")
-                .replace('\r', "\n");
-            if file.content.len() > MAX_DOWNLOAD_BYTES
-                || file.content.contains(&0)
-                || !valid_subtitle(&text, &format)
-            {
-                return None;
-            }
-            Some((file, format))
-        })
-        .collect::<Vec<_>>();
-    // Stable ordering retains the provider's order within each encoding.
-    candidates.sort_by_key(|(file, _)| std::str::from_utf8(&file.content).is_err());
-    let Some((file, format)) = candidates.into_iter().next() else {
-        return Err(Failure::new(
+    members: impl IntoIterator<Item = Result<(String, Vec<u8>), Failure>>,
+) -> Result<SelectedSubtitle, Failure> {
+    let mut legacy = None;
+    for member in members {
+        let (path, content) = member?;
+        let Some(format) = subtitle_format(&path) else {
+            continue;
+        };
+        if content.contains(&0) {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&content);
+        let utf8 = matches!(text, Cow::Borrowed(_));
+        if !utf8 && legacy.is_some() {
+            continue;
+        }
+        if !valid_subtitle(&text.replace("\r\n", "\n").replace('\r', "\n"), format) {
+            continue;
+        }
+        let subtitle = SelectedSubtitle {
+            filename: path
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or("subtitle.srt")
+                .to_string(),
+            format,
+            content: with_line_feeds(content),
+        };
+        if utf8 {
+            return Ok(subtitle);
+        }
+        legacy = Some(subtitle);
+    }
+    legacy.ok_or_else(|| {
+        Failure::new(
             FailureKind::Unsupported,
             "Wizdom archive contained no valid SRT or SUB subtitle",
-        ));
-    };
-    let mut content = Vec::with_capacity(file.content.len());
-    let mut bytes = file.content.into_iter().peekable();
+        )
+    })
+}
+
+#[derive(Debug)]
+struct SelectedSubtitle {
+    filename: String,
+    format: &'static str,
+    content: Vec<u8>,
+}
+
+/// The format a member's name gives it, if it is one this provider reads.
+fn subtitle_format(path: &str) -> Option<&'static str> {
+    let extension = path.rsplit_once('.')?.1;
+    ["srt", "sub"]
+        .into_iter()
+        .find(|format| extension.eq_ignore_ascii_case(format))
+}
+
+/// Every `\r\n` and lone `\r` as `\n`.
+fn with_line_feeds(content: Vec<u8>) -> Vec<u8> {
+    let mut lines = Vec::with_capacity(content.len());
+    let mut bytes = content.into_iter().peekable();
     while let Some(byte) = bytes.next() {
         if byte == b'\r' {
             if bytes.peek() == Some(&b'\n') {
                 bytes.next();
             }
-            content.push(b'\n');
+            lines.push(b'\n');
         } else {
-            content.push(byte);
+            lines.push(byte);
         }
     }
-    Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(content),
-        content_type: Some("text/plain".to_string()),
-        filename: Some(
-            file.relative_path
-                .rsplit(['/', '\\'])
-                .next()
-                .unwrap_or("subtitle.srt")
-                .to_string(),
-        ),
-        format,
-    })
+    lines
+}
+
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> Failure {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let kind = if code == PluginErrorCode::UpstreamUnavailable {
+        FailureKind::Unreachable
+    } else {
+        FailureKind::Unsupported
+    };
+    Failure::new(kind, format!("Wizdom download request failed: {error}")).with_code(code)
 }
 
 fn valid_subtitle(text: &str, format: &str) -> bool {
@@ -767,7 +828,7 @@ fn srt_time(value: &str) -> Option<u64> {
 }
 
 fn http_get_json(label: &str, url: &str) -> Result<Value, Failure> {
-    let response = http_get(label, url, "application/json", None)?;
+    let response = http_get(label, url)?;
     map_http_status(label, &response)?;
     scryer_plugin_pdk::json::from_slice(response.body_bytes()).map_err(|error| {
         Failure::new(
@@ -778,22 +839,46 @@ fn http_get_json(label: &str, url: &str) -> Result<Value, Failure> {
     })
 }
 
-/// One GET with bounded transport retries. Rate limits return to the host. The
-/// status is classified here only to decide whether to retry; callers map it.
-fn http_get(
-    label: &str,
-    url: &str,
-    accept: &str,
-    referer: Option<&str>,
-) -> Result<HttpResponse, Failure> {
-    let mut request = HttpRequest::new(url)
+fn get_request(url: &str, accept: &str) -> HttpRequest {
+    HttpRequest::new(url)
         .with_method("GET")
         .with_header("Accept", accept)
-        .with_header("User-Agent", USER_AGENT);
+        .with_header("User-Agent", USER_AGENT)
+}
+
+/// Whether the same request can succeed a moment later.
+fn may_pass(failure: &Failure) -> bool {
+    matches!(
+        failure.code,
+        Some(PluginErrorCode::UpstreamUnavailable | PluginErrorCode::Temporary)
+    )
+}
+
+/// Fetch a file and leave it on the host. A failure that can pass is retried
+/// as often as [`http_get`] retries.
+async fn fetch_file(url: &str, referer: Option<&str>) -> Result<HeldResponse, Failure> {
+    let mut request = get_request(url, "*/*");
     if let Some(referer) = referer {
         request = request.with_header("Referer", referer);
     }
+    let mut attempt = 1;
+    loop {
+        let failure = match held::http(&request, HeldBody::new(), None).await {
+            Ok(response) => return Ok(response),
+            Err(error) => not_held(error),
+        };
+        if attempt >= RETRY_AMOUNT || !may_pass(&failure) {
+            return Err(failure);
+        }
+        attempt += 1;
+        runtime::sleep(RETRY_TIMEOUT_SECS * 1_000).await;
+    }
+}
 
+/// One GET with bounded transport retries. Rate limits return to the host. The
+/// status is classified here only to decide whether to retry; callers map it.
+fn http_get(label: &str, url: &str) -> Result<HttpResponse, Failure> {
+    let request = get_request(url, "application/json");
     let mut attempt = 1;
     loop {
         let result = http::request::<Vec<u8>>(&request, None)
@@ -830,12 +915,6 @@ fn map_http_status(label: &str, response: &HttpResponse) -> Result<(), Failure> 
     })
 }
 
-/// The subtitle file request's answer status; see
-/// [`map_download_status_details`].
-fn map_download_status(response: &HttpResponse) -> Result<(), Failure> {
-    map_response_status(response, map_download_status_details)
-}
-
 /// A 404 on the file request means Wizdom no longer has the subtitle the
 /// search offered, so it is `item_not_found` and the host stops asking for
 /// it. Every other status, 410 included, maps exactly as any other Wizdom
@@ -854,6 +933,12 @@ fn map_download_status_details(
     map_http_status_details("Wizdom download", answer, retry_after_seconds)
 }
 
+fn parse_retry_after(value: Option<&str>) -> Option<i64> {
+    value
+        .and_then(|value| value.parse::<i64>().ok())
+        .filter(|seconds| *seconds >= 0)
+}
+
 fn map_response_status(
     response: &HttpResponse,
     map: impl FnOnce(AnswerSummary<'_>, Option<i64>) -> Result<(), Failure>,
@@ -864,9 +949,7 @@ fn map_response_status(
     if (200..=299).contains(&status) {
         return Ok(());
     }
-    let retry_after_seconds = response_header(response, "retry-after")
-        .and_then(|value| value.parse::<i64>().ok())
-        .filter(|seconds| *seconds >= 0);
+    let retry_after_seconds = parse_retry_after(response_header(response, "retry-after"));
     map(
         AnswerSummary::new(
             status,
@@ -1029,6 +1112,38 @@ fn url_encode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).into_plugin_error().code, code, "{cause:?}");
+        }
+    }
+
+    #[test]
+    fn a_request_the_host_refuses_is_not_sent_again() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        assert!(may_pass(&not_held(HeldHttpError::Transport)));
+        assert!(may_pass(&not_held(HeldHttpError::RedirectFailed)));
+        assert!(!may_pass(&not_held(HeldHttpError::InvalidRequest)));
+        assert!(!may_pass(&not_held(HeldHttpError::QuotaRefused)));
+    }
 
     fn config() -> WizdomConfig {
         WizdomConfig {
@@ -1446,11 +1561,8 @@ mod tests {
         );
     }
 
-    fn archive_file(name: &str, content: &[u8]) -> PluginArchiveExtractedFile {
-        PluginArchiveExtractedFile {
-            relative_path: name.into(),
-            content: content.to_vec(),
-        }
+    fn archive_file(name: &str, content: &[u8]) -> Result<(String, Vec<u8>), Failure> {
+        Ok((name.to_string(), content.to_vec()))
     }
 
     #[test]
@@ -1463,26 +1575,20 @@ mod tests {
             archive_file("utf8.SRT", utf8.as_bytes()),
         ])
         .unwrap();
-        assert_eq!(selected.filename.as_deref(), Some("utf8.SRT"));
+        assert_eq!(selected.filename, "utf8.SRT");
         assert_eq!(selected.format, "srt");
-        assert_eq!(
-            BASE64.decode(selected.content_base64).unwrap(),
-            utf8.replace("\r\n", "\n").as_bytes()
-        );
+        assert_eq!(selected.content, utf8.replace("\r\n", "\n").as_bytes());
     }
 
     #[test]
     fn archive_selection_preserves_legacy_hebrew_and_sub_files() {
         let legacy = b"1\n00:00:01,000 --> 00:00:02,000\n\xf9\xec\xe5\xed\n";
         let selected = select_subtitle(vec![archive_file("legacy.srt", legacy)]).unwrap();
-        assert_eq!(BASE64.decode(selected.content_base64).unwrap(), legacy);
+        assert_eq!(selected.content, legacy);
         let microdvd = b"{1}{25}hello\r\n{26}{50}world\r\n";
         let selected = select_subtitle(vec![archive_file("subtitle.sub", microdvd)]).unwrap();
         assert_eq!(selected.format, "sub");
-        assert_eq!(
-            BASE64.decode(selected.content_base64).unwrap(),
-            b"{1}{25}hello\n{26}{50}world\n"
-        );
+        assert_eq!(selected.content, b"{1}{25}hello\n{26}{50}world\n");
     }
 
     #[test]
@@ -1531,12 +1637,8 @@ mod tests {
                     archive_file("legacy.srt", legacy),
                 ])
                 .unwrap();
-                assert_eq!(
-                    selected.filename.as_deref(),
-                    Some("legacy.srt"),
-                    "{broken:?}"
-                );
-                assert_eq!(BASE64.decode(selected.content_base64).unwrap(), legacy);
+                assert_eq!(selected.filename, "legacy.srt", "{broken:?}");
+                assert_eq!(selected.content, legacy);
             }
         }
         let missing_separator =

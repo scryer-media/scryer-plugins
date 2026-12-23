@@ -7,10 +7,11 @@
 //! divergence is called out at the site.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use download_client_common::{RequestFailure, request_failure};
 use hmac::{Hmac, KeyInit, Mac};
-use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
 use scryer_plugin_pdk::json::loose::LooseOwned;
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
+use scryer_plugin_pdk::payload::{Payload, PayloadBody};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -416,6 +417,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // table leaves the non-destructive slot empty so the bridge
                 // answers `Ok(())` itself.
                 mark_imported_non_destructive: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -547,13 +549,15 @@ fn add(
         .map(normalize_hash)
         .filter(|value| !value.is_empty());
 
-    let added = if let Some(torrent_base64) = request.source.torrent_bytes_base64.take() {
-        add_file(
-            &config,
-            &torrent_file_name(&request),
-            torrent_base64,
-            &directory,
+    let torrent = Payload::take(&mut request).map_err(|error| {
+        detailed_error(
+            PluginErrorCode::Permanent,
+            "The torrent Scryer supplied was not valid base64.",
+            error.to_string(),
         )
+    })?;
+    let added = if let Some(torrent) = &torrent {
+        add_file(&config, &torrent_file_name(&request), torrent, &directory)
     } else if let Some(source) = source_url(&request) {
         add_url(&config, &source, &directory)
     } else {
@@ -834,7 +838,7 @@ fn add_url(config: &FreeboxConfig, url: &str, directory: &str) -> Result<String,
 fn add_file(
     config: &FreeboxConfig,
     file_name: &str,
-    torrent_base64: String,
+    torrent: &Payload,
     directory: &str,
 ) -> Result<String, ApiError> {
     let form = if directory.is_empty() {
@@ -842,8 +846,7 @@ fn add_file(
     } else {
         vec![("download_dir".to_string(), STANDARD.encode(directory))]
     };
-    let body = RequestBody::multipart(&form, file_name, &torrent_base64)?;
-    drop(torrent_base64);
+    let body = RequestBody::multipart(&form, file_name, torrent);
     added_task_id(api_result(config, "POST", "/downloads/add", body, true)?)
 }
 
@@ -1293,16 +1296,18 @@ const MULTIPART_BOUNDARY: &str = "scryer-freebox-boundary";
 
 /// A body encoded once and kept, because an expired session token makes the
 /// request go out again.
-struct RequestBody {
+struct RequestBody<'a> {
     content_type: String,
-    bytes: Vec<u8>,
+    body: PayloadBody,
+    torrent: Option<&'a Payload>,
 }
 
-impl RequestBody {
+impl<'a> RequestBody<'a> {
     fn none() -> Self {
         Self {
             content_type: "application/json".to_string(),
-            bytes: Vec::new(),
+            body: PayloadBody::new(),
+            torrent: None,
         }
     }
 
@@ -1315,7 +1320,7 @@ impl RequestBody {
             ))
         })?;
         Ok(Self {
-            bytes,
+            body: PayloadBody::new().bytes(bytes),
             ..Self::none()
         })
     }
@@ -1327,27 +1332,17 @@ impl RequestBody {
     fn form(form: &[(String, String)]) -> Self {
         Self {
             content_type: "application/x-www-form-urlencoded".to_string(),
-            bytes: encode_form(form).into_bytes(),
+            body: PayloadBody::new().bytes(encode_form(form)),
+            torrent: None,
         }
     }
 
-    fn multipart(
-        fields: &[(String, String)],
-        file_name: &str,
-        torrent_base64: &str,
-    ) -> Result<Self, ApiError> {
-        let bytes = encode_multipart(MULTIPART_BOUNDARY, fields, file_name, torrent_base64)
-            .map_err(|error| {
-                ApiError::new(detailed_error(
-                    PluginErrorCode::Permanent,
-                    "The torrent Scryer supplied was not valid base64.",
-                    error.to_string(),
-                ))
-            })?;
-        Ok(Self {
+    fn multipart(fields: &[(String, String)], file_name: &str, torrent: &'a Payload) -> Self {
+        Self {
             content_type: format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}"),
-            bytes,
-        })
+            body: multipart_body(MULTIPART_BOUNDARY, fields, file_name),
+            torrent: Some(torrent),
+        }
     }
 }
 
@@ -1355,7 +1350,7 @@ fn api_result<T: DeserializeOwned>(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
-    body: RequestBody,
+    body: RequestBody<'_>,
     auth: bool,
 ) -> Result<T, ApiError> {
     api_envelope::<T>(config, method, path, body, auth)?.ok_or_else(|| {
@@ -1370,7 +1365,7 @@ fn api_unit(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
-    body: RequestBody,
+    body: RequestBody<'_>,
     auth: bool,
 ) -> Result<(), ApiError> {
     // `DELETE /downloads/{id}` answers `{"success": true}` with no `result` at
@@ -1389,7 +1384,7 @@ fn api_envelope<R: DeserializeOwned>(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
-    body: RequestBody,
+    body: RequestBody<'_>,
     auth: bool,
 ) -> Result<Option<R>, ApiError> {
     let mut renewed = false;
@@ -1430,7 +1425,7 @@ fn send(
     config: &FreeboxConfig,
     method: &str,
     path: &str,
-    body: &RequestBody,
+    body: &RequestBody<'_>,
     token: Option<&str>,
 ) -> Result<RawResponse, ApiError> {
     let url = format!(
@@ -1448,7 +1443,9 @@ fn send(
         request = request.with_header("X-Fbx-App-Auth", token);
     }
 
-    let response = http::request_with_body(&request, &body.bytes)
+    let response = body
+        .body
+        .send(&request, body.torrent)
         .map_err(|error| ApiError::new(classify_transport_error(&error)))?;
     let location = header_value(&response, "Location");
     let status = response.status_code();
@@ -1673,29 +1670,19 @@ fn api_error_code(code: &str) -> PluginErrorCode {
 
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
-    match error.downcast_ref::<HostCallError>() {
-        // Refused again on every try, so waiting does not help.
-        Some(
-            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
-        ) => {
-            classified.code = PluginErrorCode::Permanent;
+    match request_failure(error) {
+        Some(RequestFailure::Refused) => {
             classified.public_message =
                 "Scryer could not send the request to the Freebox API; the file may be too large."
                     .to_string();
             return classified;
         }
-        Some(
-            HostCallError::Transport(HostTransportError::Failed)
-            | HostCallError::Unavailable
-            | HostCallError::Decode(_)
-            | HostCallError::ResponseTooLarge(_)
-            | HostCallError::UnexpectedResponse(_),
-        ) => {
+        Some(RequestFailure::Incomplete) => {
             classified.public_message =
                 "Scryer could not complete the request to the Freebox API.".to_string();
             return classified;
         }
-        Some(HostCallError::Service(_)) | None => {}
+        None => {}
     }
     classified.public_message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to reach the Freebox API: certificate validation failed. The Freebox uses its own root CA."
@@ -1885,34 +1872,24 @@ fn encode_form(form: &[(String, String)]) -> String {
         .join("&")
 }
 
-/// The whole upload, with the torrent decoded straight into it.
-fn encode_multipart(
-    boundary: &str,
-    fields: &[(String, String)],
-    file_name: &str,
-    torrent_base64: &str,
-) -> Result<Vec<u8>, base64::DecodeError> {
-    let end = format!("\r\n--{boundary}--\r\n");
-    let mut body = Vec::new();
+/// The whole upload, with a place for the torrent.
+fn multipart_body(boundary: &str, fields: &[(String, String)], file_name: &str) -> PayloadBody {
+    let mut head = String::new();
     for (key, value) in fields {
-        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-        body.extend_from_slice(
-            format!("Content-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n").as_bytes(),
-        );
+        head.push_str(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n"
+        ));
     }
-    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-    body.extend_from_slice(
-        format!(
-            "Content-Disposition: form-data; name=\"download_file\"; filename=\"{}\"\r\n",
-            file_name.replace(['"', '\r', '\n'], "")
-        )
-        .as_bytes(),
-    );
-    body.extend_from_slice(b"Content-Type: application/x-bittorrent\r\n\r\n");
-    body.reserve_exact(base64::decoded_len_estimate(torrent_base64.len()) + end.len());
-    STANDARD.decode_vec(torrent_base64, &mut body)?;
-    body.extend_from_slice(end.as_bytes());
-    Ok(body)
+    head.push_str(&format!(
+        "--{boundary}\r\n\
+         Content-Disposition: form-data; name=\"download_file\"; filename=\"{}\"\r\n\
+         Content-Type: application/x-bittorrent\r\n\r\n",
+        file_name.replace(['"', '\r', '\n'], "")
+    ));
+    PayloadBody::new()
+        .bytes(head)
+        .payload()
+        .bytes(format!("\r\n--{boundary}--\r\n"))
 }
 
 fn header_value(response: &HttpResponse, name: &str) -> Option<String> {
@@ -2097,6 +2074,7 @@ fn is_localhost_host(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
     use std::collections::BTreeMap;
 
     fn answer(status: u16, body: &str) -> Answer {
@@ -3124,23 +3102,21 @@ mod tests {
     #[test]
     fn the_upload_body_carries_the_fields_before_the_file() {
         let fields = [("download_dir".to_string(), "L3NvbWUvcGF0aA==".to_string())];
-        let body = encode_multipart("b", &fields, "release.torrent", "ZDg6YW5ub3VuY2U=")
-            .expect("a valid torrent");
         assert_eq!(
-            String::from_utf8_lossy(&body),
-            concat!(
-                "--b\r\n",
-                "Content-Disposition: form-data; name=\"download_dir\"\r\n\r\n",
-                "L3NvbWUvcGF0aA==\r\n",
-                "--b\r\n",
-                "Content-Disposition: form-data; name=\"download_file\"; ",
-                "filename=\"release.torrent\"\r\n",
-                "Content-Type: application/x-bittorrent\r\n\r\n",
-                "d8:announce\r\n",
-                "--b--\r\n",
-            )
+            multipart_body("b", &fields, "release.torrent"),
+            PayloadBody::new()
+                .bytes(concat!(
+                    "--b\r\n",
+                    "Content-Disposition: form-data; name=\"download_dir\"\r\n\r\n",
+                    "L3NvbWUvcGF0aA==\r\n",
+                    "--b\r\n",
+                    "Content-Disposition: form-data; name=\"download_file\"; ",
+                    "filename=\"release.torrent\"\r\n",
+                    "Content-Type: application/x-bittorrent\r\n\r\n",
+                ))
+                .payload()
+                .bytes("\r\n--b--\r\n")
         );
-        assert!(encode_multipart("b", &fields, "release.torrent", "not base64").is_err());
     }
 
     #[test]
@@ -3177,7 +3153,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -3192,15 +3168,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -3234,7 +3215,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

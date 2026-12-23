@@ -15,13 +15,14 @@
 //!
 //! Read at Flood `master`, release line 4.16.x (v4.16.1, 2026-08-05).
 
-use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use download_client_common::{RequestFailure, request_failure, torrent_info_hash};
 use scryer_plugin_pdk::json::Answer;
+use scryer_plugin_pdk::payload::{
+    JSON_PLACEHOLDER, JsonPlaceholder, Payload, PayloadBody, PayloadError,
+};
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -34,7 +35,6 @@ use scryer_plugin_sdk::{
     PluginErrorCode, PluginResult, PluginTorrentItem, ProviderDescriptor, SDK_VERSION,
 };
 use serde::{Deserialize, Serialize};
-use sha1::{Digest, Sha1};
 
 const COOKIE_VAR_KEY: &str = "flood.cookie";
 const SEED_CONFIG_VAR_PREFIX: &str = "flood.seed_config.";
@@ -251,6 +251,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // non-destructive one (`result_state.rs`), and it is wired
                 // below; the destructive export runs the same body.
                 mark_imported_non_destructive: true,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -272,7 +273,8 @@ fn add(
     // backend actually fills it — the rTorrent gateway returns `[]` and the
     // route answers 202 (`server/services/rTorrent/clientGatewayService.ts:238`,
     // `:277-341`). So derive locally, and prefer whatever Flood reports.
-    let derived = derive_info_hash(&request);
+    let torrent = Payload::take(&mut request).map_err(unusable_torrent)?;
+    let derived = derive_info_hash(&request, torrent.as_ref()).map_err(unusable_torrent)?;
 
     let mut body = AddRequest {
         tags: tags_for_request(&config, &request),
@@ -286,8 +288,8 @@ fn add(
         files: None,
         urls: None,
     };
-    let route = if let Some(torrent_base64) = request.source.torrent_bytes_base64.take() {
-        body.files = Some([torrent_base64]);
+    let route = if torrent.is_some() {
+        body.files = Some([JSON_PLACEHOLDER]);
         "/torrents/add-files"
     } else if let Some(source) = source_url(&request) {
         body.urls = Some([source]);
@@ -298,7 +300,7 @@ fn add(
             "download source is missing",
         ));
     };
-    let response = api_call(&config, "POST", route, Some(body))?;
+    let response = api_call(&config, "POST", route, Some(body), torrent.as_ref())?;
 
     let hash = reported_add_hash(&response.text).or(derived).ok_or_else(|| {
         detailed_error(
@@ -315,6 +317,14 @@ fn add(
         client_item_id: hash.clone(),
         info_hash: Some(hash),
     })
+}
+
+fn unusable_torrent(error: PayloadError) -> PluginError {
+    detailed_error(
+        PluginErrorCode::Permanent,
+        "Scryer sent torrent bytes Flood could not accept.",
+        error.to_string(),
+    )
 }
 
 /// `200`/`202`/`207` all carry `hashesResponseSchema`, an array of strings
@@ -409,6 +419,7 @@ fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginErro
                     delete_data: Some(request.remove_data),
                     ..TorrentsRequest::new(client_hash)
                 }),
+                None,
             )?;
             forget_torrent_state(&hash);
         }
@@ -425,6 +436,7 @@ fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginErro
                 "POST",
                 route,
                 Some(TorrentsRequest::new(client_hash)),
+                None,
             )?;
         }
         DownloadControlAction::ForceStart => {
@@ -503,6 +515,7 @@ fn mark_imported(request: PluginDownloadClientMarkImportedRequest) -> Result<(),
             tags: Some(tags),
             ..TorrentsRequest::new(client_hash)
         }),
+        None,
     )?;
     Ok(())
 }
@@ -831,11 +844,15 @@ fn api_call(
     method: &str,
     path: &str,
     body: Option<impl Serialize>,
+    torrent: Option<&Payload>,
 ) -> Result<Answer, PluginError> {
-    // The typed body goes once it is encoded: it may hold a whole torrent.
     let encoded = body
-        .map(|body| scryer_plugin_pdk::json::to_vec(&body))
-        .transpose()
+        .map_or(Ok(PayloadBody::new()), |body| match torrent {
+            Some(_) => PayloadBody::new().json(&body),
+            None => {
+                scryer_plugin_pdk::json::to_vec(&body).map(|body| PayloadBody::new().bytes(body))
+            }
+        })
         .map_err(|error| {
             detailed_error(
                 PluginErrorCode::Permanent,
@@ -849,7 +866,8 @@ fn api_call(
         method,
         path,
         Some(&authenticate(config, false)?),
-        encoded.as_deref(),
+        &encoded,
+        torrent,
     )?;
     if matches!(response.answer.status, 401 | 403) && !is_path_access_denied(&response) {
         let _ = var::remove(COOKIE_VAR_KEY);
@@ -858,7 +876,8 @@ fn api_call(
             method,
             path,
             Some(&authenticate(config, true)?),
-            encoded.as_deref(),
+            &encoded,
+            torrent,
         )?;
     }
     if let Some(mut error) = classify_response(&response) {
@@ -881,7 +900,7 @@ fn api_call(
 }
 
 fn api_get(config: &FloodConfig, path: &str) -> Result<Answer, PluginError> {
-    api_call(config, "GET", path, None::<()>)
+    api_call(config, "GET", path, None::<()>, None)
 }
 
 /// The body of both add routes.
@@ -893,9 +912,9 @@ struct AddRequest {
     /// Sent explicitly either way, as Sonarr does (`FloodProxy.cs`): leaving
     /// it out would hand the decision to Flood's own default.
     start: bool,
-    /// Base64, as Scryer sent it.
+    /// Base64: the torrent takes the place of [`JSON_PLACEHOLDER`].
     #[serde(skip_serializing_if = "Option::is_none")]
-    files: Option<[String; 1]>,
+    files: Option<[JsonPlaceholder; 1]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     urls: Option<[String; 1]>,
 }
@@ -954,7 +973,14 @@ fn authenticate(config: &FloodConfig, force: bool) -> Result<String, PluginError
             error.to_string(),
         )
     })?;
-    let response = send(config, "POST", "/auth/authenticate", None, Some(&body))?;
+    let response = send(
+        config,
+        "POST",
+        "/auth/authenticate",
+        None,
+        &PayloadBody::new().bytes(body),
+        None,
+    )?;
     if let Some(error) = classify_response(&response) {
         return Err(error);
     }
@@ -981,7 +1007,8 @@ fn send(
     method: &str,
     path: &str,
     cookie: Option<&str>,
-    body: Option<&[u8]>,
+    body: &PayloadBody,
+    torrent: Option<&Payload>,
 ) -> Result<FloodResponse, PluginError> {
     let mut request = HttpRequest::new(api_url(config, path))
         .with_method(method)
@@ -994,7 +1021,8 @@ fn send(
     if let Some(cookie) = cookie {
         request = request.with_header("Cookie", cookie);
     }
-    let response = http::request_with_body(&request, body.unwrap_or_default())
+    let response = body
+        .send(&request, torrent)
         .map_err(|error| classify_transport_error(&error))?;
     let status = response.status_code();
     let headers = response.headers().clone();
@@ -1103,29 +1131,19 @@ fn classify_http_status(
 /// certificate failure and an unreachable host (upstream down).
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
-    match error.downcast_ref::<HostCallError>() {
-        // Refused again on every try, so waiting does not help.
-        Some(
-            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
-        ) => {
-            classified.code = PluginErrorCode::Permanent;
+    match request_failure(error) {
+        Some(RequestFailure::Refused) => {
             classified.public_message =
                 "Scryer could not send the request to Flood; the file may be too large."
                     .to_string();
             return classified;
         }
-        Some(
-            HostCallError::Transport(HostTransportError::Failed)
-            | HostCallError::Unavailable
-            | HostCallError::Decode(_)
-            | HostCallError::ResponseTooLarge(_)
-            | HostCallError::UnexpectedResponse(_),
-        ) => {
+        Some(RequestFailure::Incomplete) => {
             classified.public_message =
                 "Scryer could not complete the request to Flood.".to_string();
             return classified;
         }
-        Some(HostCallError::Service(_)) | None => {}
+        None => {}
     }
     classified.public_message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to connect to Flood: certificate validation failed.".to_string()
@@ -1645,8 +1663,11 @@ fn matches_scope(config: &FloodConfig, torrent: &FloodTorrent) -> bool {
 /// SHA-1 of the bencoded `info` dictionary — the three sources Sonarr's core
 /// resolves before it ever calls the client (`TorrentClientBase.cs`), because
 /// Flood's add routes cannot be relied on to report one.
-fn derive_info_hash(request: &PluginDownloadClientAddRequest) -> Option<String> {
-    request
+fn derive_info_hash(
+    request: &PluginDownloadClientAddRequest,
+    torrent: Option<&Payload>,
+) -> Result<Option<String>, PayloadError> {
+    let known = request
         .release
         .info_hash_v1
         .clone()
@@ -1662,15 +1683,11 @@ fn derive_info_hash(request: &PluginDownloadClientAddRequest) -> Option<String> 
             .into_iter()
             .flatten()
             .find_map(parse_magnet_info_hash)
-        })
-        .or_else(|| {
-            request
-                .source
-                .torrent_bytes_base64
-                .as_deref()
-                .and_then(|value| STANDARD.decode(value).ok())
-                .and_then(|bytes| compute_torrent_info_hash(&bytes))
-        })
+        });
+    match (known, torrent) {
+        (None, Some(torrent)) => torrent_info_hash(torrent),
+        (known, _) => Ok(known),
+    }
 }
 
 fn parse_magnet_info_hash(uri: &str) -> Option<String> {
@@ -1762,83 +1779,6 @@ fn percent_decode(value: &str) -> String {
         idx += 1;
     }
     String::from_utf8_lossy(&out).to_string()
-}
-
-/// SHA-1 over the raw bencoded `info` value, byte for byte as it appeared in
-/// the file.
-fn compute_torrent_info_hash(bytes: &[u8]) -> Option<String> {
-    let (start, end) = find_info_dict_range(bytes)?;
-    let mut hasher = Sha1::new();
-    hasher.update(&bytes[start..end]);
-    Some(to_lower_hex(&hasher.finalize()))
-}
-
-fn find_info_dict_range(bytes: &[u8]) -> Option<(usize, usize)> {
-    if bytes.first().copied() != Some(b'd') {
-        return None;
-    }
-    let mut idx = 1usize;
-    while idx < bytes.len() && bytes[idx] != b'e' {
-        let (key, value_start) = parse_bencoded_string(bytes, idx)?;
-        let value_end = parse_bencoded_value(bytes, value_start)?;
-        if key == b"info" {
-            return Some((value_start, value_end));
-        }
-        idx = value_end;
-    }
-    None
-}
-
-fn parse_bencoded_string(bytes: &[u8], start: usize) -> Option<(&[u8], usize)> {
-    let mut idx = start;
-    while idx < bytes.len() && bytes[idx] != b':' {
-        if !bytes[idx].is_ascii_digit() {
-            return None;
-        }
-        idx += 1;
-    }
-    if idx >= bytes.len() || idx == start {
-        return None;
-    }
-    let len = std::str::from_utf8(&bytes[start..idx])
-        .ok()?
-        .parse::<usize>()
-        .ok()?;
-    let data_start = idx + 1;
-    let data_end = data_start.checked_add(len)?;
-    if data_end > bytes.len() {
-        return None;
-    }
-    Some((&bytes[data_start..data_end], data_end))
-}
-
-fn parse_bencoded_value(bytes: &[u8], start: usize) -> Option<usize> {
-    match bytes.get(start)? {
-        b'i' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx += 1;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'l' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx = parse_bencoded_value(bytes, idx)?;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'd' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                let (_, next) = parse_bencoded_string(bytes, idx)?;
-                idx = parse_bencoded_value(bytes, next)?;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'0'..=b'9' => parse_bencoded_string(bytes, start).map(|(_, end)| end),
-        _ => None,
-    }
 }
 
 fn to_lower_hex(bytes: &[u8]) -> String {
@@ -2103,6 +2043,7 @@ fn connection_field(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
     use std::collections::BTreeMap;
 
     fn answer(status: u16, body: &str) -> Answer {
@@ -3022,6 +2963,10 @@ mod tests {
     // Info-hash derivation
     // -----------------------------------------------------------------------
 
+    fn known_hash(request: &PluginDownloadClientAddRequest) -> Option<String> {
+        derive_info_hash(request, None).expect("nothing to read")
+    }
+
     #[test]
     fn the_release_hash_wins_when_scryer_already_has_one() {
         let request = add_request(
@@ -3030,7 +2975,7 @@ mod tests {
                 "title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
         );
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
+            known_hash(&request).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
     }
@@ -3043,7 +2988,7 @@ mod tests {
                 "release":{},"title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
         );
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
+            known_hash(&request).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
     }
@@ -3055,27 +3000,29 @@ mod tests {
                 "magnet_uri":"magnet:?xt=urn:btih:AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQT"},
                 "release":{},"title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
         );
-        let hash = derive_info_hash(&request).expect("a base32 btih is a hash");
+        let hash = known_hash(&request).expect("a base32 btih is a hash");
         assert_eq!(hash.len(), 40);
         assert_eq!(hash, "000102030405060708090a0b0c0d0e0f10111213");
     }
 
     #[test]
     fn torrent_bytes_are_hashed_over_the_bencoded_info_dictionary() {
-        let bytes = b"d8:announce3:foo4:infod4:name3:bar12:piece lengthi16384eee";
-        let expected = {
-            let mut hasher = Sha1::new();
-            hasher.update(b"d4:name3:bar12:piece lengthi16384ee");
-            to_lower_hex(&hasher.finalize())
-        };
-        let encoded = STANDARD.encode(bytes);
-        let request = add_request(&format!(
-            r#"{{"source":{{"kind":"torrent_file","torrent_bytes_base64":"{encoded}"}},
-                "release":{{}},"title":{{"title_name":"X","media_facet":"tv"}},"routing":{{}}}}"#
-        ));
+        // d8:announce3:foo4:infod4:name3:bar12:piece lengthi16384eee
+        let torrent = Payload::from_base64(
+            "ZDg6YW5ub3VuY2UzOmZvbzQ6aW5mb2Q0Om5hbWUzOmJhcjEyOnBpZWNlIGxlbmd0aGkxNjM4NGVlZQ=="
+                .to_string(),
+        )
+        .expect("base64");
+        let request = add_request(
+            r#"{"source":{"kind":"torrent_file"},
+                "release":{},"title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
+        );
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
-            Some(expected.as_str())
+            derive_info_hash(&request, Some(&torrent))
+                .expect("a readable torrent")
+                .as_deref(),
+            // SHA-1 of d4:name3:bar12:piece lengthi16384ee
+            Some("c871eac3fafb33ef38879ecd2f892012aac6a90d")
         );
     }
 
@@ -3085,7 +3032,7 @@ mod tests {
             r#"{"source":{"kind":"torrent_url","torrent_url":"https://indexer/dl?id=1"},
                 "release":{},"title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
         );
-        assert_eq!(derive_info_hash(&request), None);
+        assert_eq!(known_hash(&request), None);
     }
 
     #[test]
@@ -3213,11 +3160,11 @@ mod tests {
                 tags: vec!["one".to_string()],
                 destination: Some("/data/one".to_string()),
                 start: true,
-                files: Some(["YWJjZA==".to_string()]),
+                files: Some([JSON_PLACEHOLDER]),
                 urls: None,
             })
             .unwrap(),
-            r#"{"tags":["one"],"destination":"/data/one","start":true,"files":["YWJjZA=="]}"#
+            r#"{"tags":["one"],"destination":"/data/one","start":true,"files":["scryer:payload-base64:0"]}"#
         );
         assert_eq!(
             scryer_plugin_pdk::json::to_string(&AddRequest {
@@ -3231,10 +3178,30 @@ mod tests {
             r#"{"tags":["one"],"start":false,"urls":["magnet:?xt=urn:btih:abc"]}"#
         );
     }
+
+    #[test]
+    fn a_tag_is_never_taken_for_the_torrent() {
+        let body = PayloadBody::new()
+            .json(&AddRequest {
+                tags: vec!["scryer:payload-base64:0".to_string()],
+                destination: None,
+                start: true,
+                files: Some([JSON_PLACEHOLDER]),
+                urls: None,
+            })
+            .unwrap();
+        assert_eq!(
+            body,
+            PayloadBody::new()
+                .bytes(r#"{"tags":["scryer:payload-base64:0"],"start":true,"files":[""#)
+                .payload_base64()
+                .bytes(r#""]}"#)
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -3249,15 +3216,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -3290,7 +3262,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

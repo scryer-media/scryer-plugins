@@ -1,6 +1,6 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use download_client_common::{RequestFailure, request_failure, torrent_info_hash};
 use roxmltree::{Document, Node};
-use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+use scryer_plugin_pdk::payload::{Payload, PayloadBody, PayloadError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -12,7 +12,6 @@ use scryer_plugin_sdk::{
     PluginDownloadOutputKind, PluginError, PluginErrorCode, PluginResult, PluginTorrentItem,
     ProviderDescriptor, SDK_VERSION,
 };
-use sha1::{Digest, Sha1};
 
 /// Sonarr's floor for this client (`Aria2.cs:237`). aria2 1.34.0 is also the
 /// first release whose `aria2.tellStatus` this plugin's field set is checked
@@ -190,29 +189,19 @@ fn classify_http_status(
 /// (`Aria2.cs:247-255`).
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
-    match error.downcast_ref::<HostCallError>() {
-        // Refused again on every try, so waiting does not help.
-        Some(
-            HostCallError::Transport(HostTransportError::InvalidRequest) | HostCallError::Encode(_),
-        ) => {
-            classified.code = PluginErrorCode::Permanent;
+    match request_failure(error) {
+        Some(RequestFailure::Refused) => {
             classified.public_message =
                 "Scryer could not send the request to Aria2; the file may be too large."
                     .to_string();
             return classified;
         }
-        Some(
-            HostCallError::Transport(HostTransportError::Failed)
-            | HostCallError::Unavailable
-            | HostCallError::Decode(_)
-            | HostCallError::ResponseTooLarge(_)
-            | HostCallError::UnexpectedResponse(_),
-        ) => {
+        Some(RequestFailure::Incomplete) => {
             classified.public_message =
                 "Scryer could not complete the request to Aria2.".to_string();
             return classified;
         }
-        Some(HostCallError::Service(_)) | None => {}
+        None => {}
     }
     classified.public_message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to connect to Aria2: certificate validation failed.".to_string()
@@ -354,6 +343,7 @@ fn build_descriptor() -> PluginDescriptor {
                 // advertising category-scoped feedback would be a behaviour change, not a
                 // transport one, so it stays off across the component migration.
                 category_scoped_feedback: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
     }
@@ -365,37 +355,37 @@ fn add(
     let config = Aria2Config::from_host();
     let options = add_options(&config, &request);
 
-    let (gid, known_hash) = if let Some(torrent_base64) = request.source.torrent_bytes_base64.take()
-    {
-        let torrent = STANDARD.decode(&torrent_base64).map_err(|error| {
-            detailed_error(
-                PluginErrorCode::Permanent,
-                "Scryer sent torrent bytes Aria2 could not accept.",
-                format!("invalid torrent_bytes_base64: {error}"),
-            )
-        })?;
-        let known_hash = derive_info_hash(&request, Some(&torrent));
-        drop(torrent);
+    let torrent = Payload::take(&mut request).map_err(unusable_torrent)?;
+    let (gid, known_hash) = if let Some(torrent) = &torrent {
+        let known_hash = derive_info_hash(&request, Some(torrent)).map_err(unusable_torrent)?;
         let gid = call_string(
             &config,
             "aria2.addTorrent",
             vec![
-                xml_base64(torrent_base64),
+                Param::Torrent,
                 // aria2's second parameter is an array of URIs and has to be
                 // present whenever options follow it (Sonarr notes the same,
                 // `Aria2Proxy.cs:116-117`).
-                xml_array(Vec::new()),
-                xml_struct(&options),
+                xml_array(Vec::new()).into(),
+                xml_struct(&options).into(),
             ],
+            Some(torrent),
         )?;
         (gid, known_hash)
     } else if let Some(source) = source_url(&request) {
         let gid = call_string(
             &config,
             "aria2.addUri",
-            vec![xml_array(vec![xml_string(&source)]), xml_struct(&options)],
+            vec![
+                xml_array(vec![xml_string(&source)]).into(),
+                xml_struct(&options).into(),
+            ],
+            None,
         )?;
-        (gid, derive_info_hash(&request, None))
+        (
+            gid,
+            derive_info_hash(&request, None).map_err(unusable_torrent)?,
+        )
     } else {
         return Err(typed_error(
             PluginErrorCode::Permanent,
@@ -416,6 +406,14 @@ fn add(
         client_item_id,
         info_hash: hash,
     })
+}
+
+fn unusable_torrent(error: PayloadError) -> PluginError {
+    detailed_error(
+        PluginErrorCode::Permanent,
+        "Scryer sent torrent bytes Aria2 could not accept.",
+        error.to_string(),
+    )
 }
 
 fn list_queue() -> Result<Vec<PluginDownloadItem>, PluginError> {
@@ -464,10 +462,15 @@ fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginErro
 
     match request.action {
         DownloadControlAction::Pause => {
-            call_string(&config, "aria2.pause", vec![xml_string(&gid)])?;
+            call_string(&config, "aria2.pause", vec![xml_string(&gid).into()], None)?;
         }
         DownloadControlAction::Resume => {
-            call_string(&config, "aria2.unpause", vec![xml_string(&gid)])?;
+            call_string(
+                &config,
+                "aria2.unpause",
+                vec![xml_string(&gid).into()],
+                None,
+            )?;
         }
         DownloadControlAction::Remove => {
             remove_download(&config, &gid)?;
@@ -491,7 +494,7 @@ fn remove_download(config: &Aria2Config, gid: &str) -> Result<(), PluginError> {
     } else {
         gid.to_string()
     };
-    let answer = call_string(config, method, vec![xml_string(gid)])?;
+    let answer = call_string(config, method, vec![xml_string(gid).into()], None)?;
     if answer != expected {
         return Err(detailed_error(
             PluginErrorCode::Temporary,
@@ -713,15 +716,16 @@ fn user_agent() -> String {
 fn call_document(
     config: &Aria2Config,
     method: &str,
-    params: Vec<String>,
+    params: Vec<Param>,
+    torrent: Option<&Payload>,
 ) -> Result<String, PluginError> {
     let body = xml_call(method, &config.token_param(), &params);
-    drop(params);
     let request = HttpRequest::new(&config.rpc_url)
         .with_method("POST")
         .with_header("Content-Type", "text/xml")
         .with_header("User-Agent", user_agent());
-    let response = http::request::<Vec<u8>>(&request, Some(body.into_bytes()))
+    let response = body
+        .send(&request, torrent)
         .map_err(|error| classify_transport_error(&error))?;
     let status = response.status_code();
     let retry_after = response
@@ -740,9 +744,10 @@ fn call_document(
 fn call_string(
     config: &Aria2Config,
     method: &str,
-    params: Vec<String>,
+    params: Vec<Param>,
+    torrent: Option<&Payload>,
 ) -> Result<String, PluginError> {
-    let xml = call_document(config, method, params)?;
+    let xml = call_document(config, method, params, torrent)?;
     let doc = parse_document(&xml)?;
     let value = first_response_value(&doc)
         .ok_or_else(|| malformed("the response carried no XML-RPC value"))?;
@@ -768,7 +773,7 @@ fn malformed(detail: &str) -> PluginError {
 }
 
 fn get_version(config: &Aria2Config) -> Result<String, PluginError> {
-    let xml = call_document(config, "aria2.getVersion", vec![])?;
+    let xml = call_document(config, "aria2.getVersion", vec![], None)?;
     let doc = parse_document(&xml)?;
     let value =
         first_response_value(&doc).ok_or_else(|| malformed("the version response was empty"))?;
@@ -780,7 +785,7 @@ fn get_version(config: &Aria2Config) -> Result<String, PluginError> {
 fn get_globals(
     config: &Aria2Config,
 ) -> Result<std::collections::HashMap<String, String>, PluginError> {
-    let xml = call_document(config, "aria2.getGlobalOption", vec![])?;
+    let xml = call_document(config, "aria2.getGlobalOption", vec![], None)?;
     let doc = parse_document(&xml)?;
     let value = first_response_value(&doc)
         .ok_or_else(|| malformed("the global-option response was empty"))?;
@@ -794,17 +799,25 @@ fn status_keys_param() -> String {
 fn list_torrents(config: &Aria2Config) -> Result<Vec<Aria2Status>, PluginError> {
     let mut out = Vec::new();
     for (method, args) in [
-        ("aria2.tellActive", vec![status_keys_param()]),
+        ("aria2.tellActive", vec![status_keys_param().into()]),
         (
             "aria2.tellWaiting",
-            vec![xml_int(0), xml_int(10 * 1024), status_keys_param()],
+            vec![
+                xml_int(0).into(),
+                xml_int(10 * 1024).into(),
+                status_keys_param().into(),
+            ],
         ),
         (
             "aria2.tellStopped",
-            vec![xml_int(0), xml_int(10 * 1024), status_keys_param()],
+            vec![
+                xml_int(0).into(),
+                xml_int(10 * 1024).into(),
+                status_keys_param().into(),
+            ],
         ),
     ] {
-        let xml = call_document(config, method, args)?;
+        let xml = call_document(config, method, args, None)?;
         out.extend(parse_status_array(&xml)?);
     }
     Ok(out)
@@ -814,7 +827,8 @@ fn tell_status(config: &Aria2Config, gid: &str) -> Result<Aria2Status, PluginErr
     let xml = call_document(
         config,
         "aria2.tellStatus",
-        vec![xml_string(gid), status_keys_param()],
+        vec![xml_string(gid).into(), status_keys_param().into()],
+        None,
     )?;
     let doc = parse_document(&xml)?;
     let value =
@@ -1110,9 +1124,9 @@ fn resolve_hash_after_add(config: &Aria2Config, gid: &str) -> Option<String> {
 /// (`TorrentClientBase.cs:208`, `:233`).
 fn derive_info_hash(
     request: &PluginDownloadClientAddRequest,
-    torrent: Option<&[u8]>,
-) -> Option<String> {
-    request
+    torrent: Option<&Payload>,
+) -> Result<Option<String>, PayloadError> {
+    let known = request
         .release
         .info_hash_v1
         .clone()
@@ -1128,8 +1142,11 @@ fn derive_info_hash(
             .into_iter()
             .flatten()
             .find_map(parse_magnet_info_hash)
-        })
-        .or_else(|| torrent.and_then(compute_torrent_info_hash))
+        });
+    match (known, torrent) {
+        (None, Some(torrent)) => torrent_info_hash(torrent),
+        (known, _) => Ok(known),
+    }
 }
 
 fn parse_magnet_info_hash(uri: &str) -> Option<String> {
@@ -1221,83 +1238,6 @@ fn percent_decode(value: &str) -> String {
         idx += 1;
     }
     String::from_utf8_lossy(&out).to_string()
-}
-
-/// SHA-1 over the raw bencoded `info` value, byte for byte as it appeared in
-/// the file.
-fn compute_torrent_info_hash(bytes: &[u8]) -> Option<String> {
-    let (start, end) = find_info_dict_range(bytes)?;
-    let mut hasher = Sha1::new();
-    hasher.update(&bytes[start..end]);
-    Some(to_lower_hex(&hasher.finalize()))
-}
-
-fn find_info_dict_range(bytes: &[u8]) -> Option<(usize, usize)> {
-    if bytes.first().copied() != Some(b'd') {
-        return None;
-    }
-    let mut idx = 1usize;
-    while idx < bytes.len() && bytes[idx] != b'e' {
-        let (key, value_start) = parse_bencoded_string(bytes, idx)?;
-        let value_end = parse_bencoded_value(bytes, value_start)?;
-        if key == b"info" {
-            return Some((value_start, value_end));
-        }
-        idx = value_end;
-    }
-    None
-}
-
-fn parse_bencoded_string(bytes: &[u8], start: usize) -> Option<(&[u8], usize)> {
-    let mut idx = start;
-    while idx < bytes.len() && bytes[idx] != b':' {
-        if !bytes[idx].is_ascii_digit() {
-            return None;
-        }
-        idx += 1;
-    }
-    if idx >= bytes.len() || idx == start {
-        return None;
-    }
-    let len = std::str::from_utf8(&bytes[start..idx])
-        .ok()?
-        .parse::<usize>()
-        .ok()?;
-    let data_start = idx + 1;
-    let data_end = data_start.checked_add(len)?;
-    if data_end > bytes.len() {
-        return None;
-    }
-    Some((&bytes[data_start..data_end], data_end))
-}
-
-fn parse_bencoded_value(bytes: &[u8], start: usize) -> Option<usize> {
-    match bytes.get(start)? {
-        b'i' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx += 1;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'l' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx = parse_bencoded_value(bytes, idx)?;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'd' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                let (_, next) = parse_bencoded_string(bytes, idx)?;
-                idx = parse_bencoded_value(bytes, next)?;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'0'..=b'9' => parse_bencoded_string(bytes, start).map(|(_, end)| end),
-        _ => None,
-    }
 }
 
 fn to_lower_hex(bytes: &[u8]) -> String {
@@ -1637,44 +1577,42 @@ fn xml_int(value: i64) -> String {
     format!("<int>{value}</int>")
 }
 
-/// Wraps text that already is base64, in place.
-fn xml_base64(mut base64: String) -> String {
-    const START: &str = "<base64>";
-    const END: &str = "</base64>";
-    base64.reserve_exact(START.len() + END.len());
-    base64.insert_str(0, START);
-    base64.push_str(END);
-    base64
+/// One parameter of a call.
+enum Param {
+    /// A value that already is XML.
+    Xml(String),
+    /// The torrent of the add, as base64.
+    Torrent,
 }
 
-/// The body of an XML-RPC call, in one buffer of the right size: a parameter
-/// may be a whole torrent.
-fn xml_call(method: &str, token: &str, params: &[String]) -> String {
-    const START: &str = r#"<?xml version="1.0"?><methodCall><methodName>"#;
-    const PARAMS: &str = "</methodName><params>";
-    const PARAM_START: &str = "<param><value>";
-    const PARAM_END: &str = "</value></param>";
-    const END: &str = "</params></methodCall>";
-    let method = xml_escape(method);
-    let params = || std::iter::once(token).chain(params.iter().map(String::as_str));
-    let size = START.len()
-        + method.len()
-        + PARAMS.len()
-        + params()
-            .map(|param| PARAM_START.len() + param.len() + PARAM_END.len())
-            .sum::<usize>()
-        + END.len();
-    let mut xml = String::with_capacity(size);
-    xml.push_str(START);
-    xml.push_str(&method);
-    xml.push_str(PARAMS);
-    for param in params() {
-        xml.push_str(PARAM_START);
-        xml.push_str(param);
-        xml.push_str(PARAM_END);
+impl From<String> for Param {
+    fn from(xml: String) -> Self {
+        Self::Xml(xml)
     }
-    xml.push_str(END);
-    xml
+}
+
+/// The body of an XML-RPC call.
+fn xml_call(method: &str, token: &str, params: &[Param]) -> PayloadBody {
+    let mut body = PayloadBody::new();
+    let mut xml = format!(
+        "<?xml version=\"1.0\"?><methodCall><methodName>{}</methodName><params>\
+         <param><value>{token}</value></param>",
+        xml_escape(method)
+    );
+    for param in params {
+        xml.push_str("<param><value>");
+        match param {
+            Param::Xml(value) => xml.push_str(value),
+            Param::Torrent => {
+                xml.push_str("<base64>");
+                body = body.bytes(std::mem::take(&mut xml)).payload_base64();
+                xml.push_str("</base64>");
+            }
+        }
+        xml.push_str("</value></param>");
+    }
+    xml.push_str("</params></methodCall>");
+    body.bytes(xml)
 }
 
 fn xml_array(values: Vec<String>) -> String {
@@ -1822,6 +1760,7 @@ fn is_localhost_url(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
     use scryer_plugin_sdk::PluginTorrentOptions;
 
     fn status(status: &str, completed: i64) -> Aria2Status {
@@ -2487,7 +2426,7 @@ mod tests {
             "magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=Show".to_string(),
         );
         assert_eq!(
-            derive_info_hash(&request, None).as_deref(),
+            known_hash(&request).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
     }
@@ -2498,24 +2437,30 @@ mod tests {
         let mut request = add_request("magnet_uri");
         request.source.magnet_uri =
             Some("magnet:?xt=urn%3Abtih%3AVXY3YARJRPTZBIMPSVPBJPBMFCXKUKQR".to_string());
-        let hash = derive_info_hash(&request, None).expect("a base32 btih is a hash");
+        let hash = known_hash(&request).expect("a base32 btih is a hash");
         assert_eq!(hash.len(), 40);
         assert!(hash.chars().all(|ch| ch.is_ascii_hexdigit()));
+    }
+
+    fn known_hash(request: &PluginDownloadClientAddRequest) -> Option<String> {
+        derive_info_hash(request, None).expect("nothing to read")
     }
 
     #[test]
     fn torrent_bytes_are_hashed_over_the_bencoded_info_dictionary() {
         // d8:announce3:foo4:infod4:name3:bar6:lengthi1eee
-        let torrent = b"d8:announce3:foo4:infod4:name3:bar6:lengthi1eee";
-        let expected = {
-            let mut hasher = Sha1::new();
-            hasher.update(b"d4:name3:bar6:lengthi1ee");
-            to_lower_hex(&hasher.finalize())
-        };
+        let torrent = Payload::from_base64(
+            "ZDg6YW5ub3VuY2UzOmZvbzQ6aW5mb2Q0Om5hbWUzOmJhcjY6bGVuZ3RoaTFlZWU=".to_string(),
+        )
+        .expect("base64");
+        // SHA-1 of d4:name3:bar6:lengthi1ee
+        let expected = "abf3d67c74a45c372dd2011477d8e73a617e5ce0";
         let request = add_request("torrent_bytes");
         assert_eq!(
-            derive_info_hash(&request, Some(torrent)).as_deref(),
-            Some(expected.as_str())
+            derive_info_hash(&request, Some(&torrent))
+                .expect("a readable torrent")
+                .as_deref(),
+            Some(expected)
         );
     }
 
@@ -2526,7 +2471,7 @@ mod tests {
         request.source.magnet_uri =
             Some("magnet:?xt=urn:btih:1111111111111111111111111111111111111111".to_string());
         assert_eq!(
-            derive_info_hash(&request, None).as_deref(),
+            known_hash(&request).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
     }
@@ -2535,7 +2480,7 @@ mod tests {
     fn a_source_with_no_hash_anywhere_derives_none() {
         let mut request = add_request("torrent_url");
         request.source.torrent_url = Some("http://example.invalid/file.torrent".to_string());
-        assert_eq!(derive_info_hash(&request, None), None);
+        assert_eq!(known_hash(&request), None);
     }
 
     #[test]
@@ -2632,20 +2577,25 @@ mod tests {
     }
 
     #[test]
-    fn a_call_carries_the_torrent_as_the_base64_text_it_was_given() {
+    fn a_call_leaves_a_place_for_the_torrent_as_base64() {
         assert_eq!(
             xml_call(
                 "aria2.addTorrent",
                 &xml_string("token:synthetic"),
-                &[xml_base64("YWJjZA==".to_string()), xml_array(Vec::new())],
+                &[Param::Torrent, xml_array(Vec::new()).into()],
             ),
-            concat!(
-                r#"<?xml version="1.0"?><methodCall><methodName>aria2.addTorrent</methodName><params>"#,
-                "<param><value><string>token:synthetic</string></value></param>",
-                "<param><value><base64>YWJjZA==</base64></value></param>",
-                "<param><value><array><data></data></array></value></param>",
-                "</params></methodCall>",
-            )
+            PayloadBody::new()
+                .bytes(concat!(
+                    r#"<?xml version="1.0"?><methodCall><methodName>aria2.addTorrent</methodName><params>"#,
+                    "<param><value><string>token:synthetic</string></value></param>",
+                    "<param><value><base64>",
+                ))
+                .payload_base64()
+                .bytes(concat!(
+                    "</base64></value></param>",
+                    "<param><value><array><data></data></array></value></param>",
+                    "</params></methodCall>",
+                ))
         );
     }
 
@@ -2742,7 +2692,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -2757,15 +2707,20 @@ mod tests {
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
 fn functions() -> DownloadClientFunctions {
@@ -2800,7 +2755,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

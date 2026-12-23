@@ -1,6 +1,6 @@
 //! OpenSubtitles, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0`: two
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0`: two
 //! exports carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`,
 //! `process` exchanges a `PluginCommandRequest` for a
 //! `PluginCommandResponse`, and `process` is an `async func` on this world
@@ -44,14 +44,14 @@
 //! to route through [`scryer_plugin_pdk::host::archive_extract`] and the
 //! plugin does not enable the PDK's `archive-extract` feature.
 
+use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldPayload};
 use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
@@ -70,11 +70,16 @@ use serde::{Deserialize, Serialize};
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     // Three packages, three paths, matching the host's own bindgen: the shared
     // `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
     // The shared host package lives in its own WIT package, so wit-bindgen
     // asks explicitly whether to generate for it. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
@@ -82,7 +87,7 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -90,6 +95,8 @@ scryer_plugin_pdk::scryer_subtitle_component_main!(
 const DEFAULT_API_BASE: &str = "https://api.opensubtitles.com/api/v1";
 const TOKEN_LIFETIME_SECONDS: u64 = 11 * 60 * 60;
 const DEFAULT_RETRY_AFTER_SECONDS: u64 = 10;
+/// The most of a refusal that is read for what it blames.
+const MAX_REFUSAL_BYTES: usize = 64 * 1024;
 const MAX_RATE_LIMIT_WAIT_SECONDS: u64 = 10;
 const MIN_API_REQUEST_INTERVAL_MILLIS: u64 = 1_500;
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), " v", env!("CARGO_PKG_VERSION"));
@@ -283,7 +290,7 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             PluginSubtitleCommandResult::Search(search(&request))
         }
         PluginSubtitleCommand::Download(request) => {
-            PluginSubtitleCommandResult::Download(download(&request))
+            PluginSubtitleCommandResult::Download(download(&request).await)
         }
         // OpenSubtitles is a catalog provider: it serves subtitles that
         // already exist upstream and has no generator. The host reads
@@ -312,6 +319,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "OpenSubtitles cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -349,14 +366,14 @@ fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginS
     }
 }
 
-fn download(
+async fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
     let config = match OpenSubtitlesConfig::from_host() {
         Ok(config) => config,
         Err(error) => return PluginResult::Err(classify_error(error)),
     };
-    match download_subtitle_impl(&config, request) {
+    match download_subtitle_impl(&config, request).await {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(error),
     }
@@ -547,7 +564,7 @@ fn descriptor() -> PluginDescriptor {
                 supports_ai_translated: true,
                 supports_machine_translated: true,
                 supported_languages: vec![],
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -1206,7 +1223,7 @@ fn append_translation_filter_params(
     }
 }
 
-fn download_subtitle_impl(
+async fn download_subtitle_impl(
     config: &OpenSubtitlesConfig,
     request: &SubtitlePluginDownloadRequest,
 ) -> Result<SubtitlePluginDownloadResponse, PluginError> {
@@ -1215,10 +1232,24 @@ fn download_subtitle_impl(
         .trim()
         .parse::<i64>()
         .map_err(|error| classify_error(format!("invalid OpenSubtitles file id: {error}")))?;
-    download_subtitle_file(config, file_id)
+    download_subtitle_file(config, file_id).await
 }
 
-fn download_subtitle_file(
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> PluginError {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "OpenSubtitles could not be reached."
+    } else {
+        "The OpenSubtitles file could not be fetched."
+    };
+    plugin_error(code, public)
+        .debug(format!("OpenSubtitles download failed: {error}"))
+        .build()
+}
+
+async fn download_subtitle_file(
     config: &OpenSubtitlesConfig,
     file_id: i64,
 ) -> Result<SubtitlePluginDownloadResponse, PluginError> {
@@ -1246,15 +1277,34 @@ fn download_subtitle_file(
         .map_err(|error| classify_error(format!("OpenSubtitles download parse error: {error}")))?;
 
     let content_request = HttpRequest::new(&download.link).with_method("GET");
-    let content = http::request::<Vec<u8>>(&content_request, None)
-        .map_err(|error| classify_error(format!("OpenSubtitles subtitle fetch failed: {error}")))?;
-    if content.status_code() >= 400 {
-        return Err(download_http_error(config, "subtitle fetch", &content));
+    let response = held::http(&content_request, HeldBody::new(), None)
+        .await
+        .map_err(not_held)?;
+    let length = usize::try_from(response.body.len()).unwrap_or(usize::MAX);
+    if response.status >= 400 {
+        let api_key_named = response.status == 401
+            && response
+                .body
+                .read_all(MAX_REFUSAL_BYTES)
+                .is_ok_and(|body| names_api_key(response.status, &body));
+        return Err(download_http_failure(
+            "subtitle fetch",
+            AnswerSummary::new(response.status, response.header("content-type"), length),
+            api_key_named,
+            parse_retry_after(|name| response.header(name)),
+            current_token(config).is_some(),
+            &current_api_host(),
+        ));
     }
 
-    let content = normalize_line_endings(content.body_bytes());
+    let body = response.body.read_all(length).map_err(not_held)?;
+    let content = match normalize_line_endings(&body) {
+        Cow::Borrowed(_) => response.body,
+        Cow::Owned(text) => HeldPayload::from_bytes(text.as_bytes()).map_err(not_held)?,
+    };
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(content),
+        content_base64: String::new(),
+        held_content: Some(content.into_reply()),
         format: "srt".to_string(),
         filename: None,
         content_type: Some("text/plain; charset=utf-8".to_string()),
@@ -1529,10 +1579,12 @@ fn rate_limit_message(retry_after: u64) -> String {
 }
 
 fn retry_after_seconds(response: &HttpResponse) -> Option<u64> {
-    response
-        .headers()
-        .get("retry-after")
-        .or_else(|| response.headers().get("x-retry-after"))
+    parse_retry_after(|name| response.headers().get(name).map(String::as_str))
+}
+
+fn parse_retry_after<'a>(header: impl Fn(&str) -> Option<&'a str>) -> Option<u64> {
+    header("retry-after")
+        .or_else(|| header("x-retry-after"))
         .and_then(|value| value.parse::<u64>().ok())
 }
 
@@ -2053,9 +2105,14 @@ fn encode_query_value(value: &str) -> String {
     encoded
 }
 
-fn normalize_line_endings(body: &[u8]) -> Vec<u8> {
-    let text = String::from_utf8_lossy(body).replace("\r\n", "\n");
-    text.into_bytes()
+/// The file as UTF-8 text with `\n` line endings; borrowed when it already is.
+fn normalize_line_endings(body: &[u8]) -> Cow<'_, str> {
+    let text = String::from_utf8_lossy(body);
+    if text.contains("\r\n") {
+        Cow::Owned(text.replace("\r\n", "\n"))
+    } else {
+        text
+    }
 }
 
 fn config_required_string(key: &str) -> Result<String, String> {
@@ -2102,7 +2159,7 @@ mod tests {
         encode_query, from_opensubtitles_language, is_real_forced, names_api_key,
         to_opensubtitles_language, validate_username,
     };
-    use super::{classify_error, describe_http_failure, download_http_failure};
+    use super::{classify_error, describe_http_failure, download_http_failure, not_held};
     use scryer_plugin_pdk::codes;
     use scryer_plugin_sdk::{
         ConfigFieldValueSource, PluginHostBindingId, ProviderDescriptor, SubtitleMatchHintKind,
@@ -2114,6 +2171,29 @@ mod tests {
 
     fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
         AnswerSummary::new(status, Some("text/html"), body.len())
+    }
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+        use scryer_plugin_sdk::PluginErrorCode;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).code, code, "{cause:?}");
+        }
     }
 
     #[test]

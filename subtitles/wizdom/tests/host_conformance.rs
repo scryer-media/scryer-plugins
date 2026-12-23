@@ -1,7 +1,6 @@
 //! Regression coverage through the release WASI component and scripted host.
-use base64::Engine as _;
 use scryer_plugin_conformance::subtitle::{
-    Check, SubtitleConformance, call_subtitle, instantiate, instantiate_with,
+    Check, SubtitleConformance, call_subtitle, download_content, instantiate, instantiate_with,
 };
 use scryer_plugin_conformance::{
     HostErrorKind, HostResponder, HttpReply, HttpRoute, Script, default_respond, unsupported,
@@ -26,7 +25,7 @@ fn suite() -> SubtitleConformance {
         .validate_reads_config("base_url")
         .validate_url(&format!("{BASE_URL}/api/releases/tt1375666"))
         .download_reference(&download_reference())
-        .refused_expects_code(PluginErrorCode::UpstreamUnavailable)
+        .refused_expects_code(PluginErrorCode::Permanent)
         .without(Check::Download)
 }
 
@@ -153,12 +152,7 @@ fn assert_archive_variants_are_selected(suite: &SubtitleConformance) {
     let PluginSubtitleCommandResult::Download(PluginResult::Ok(response)) = result else {
         panic!("{result:?}")
     };
-    assert_eq!(
-        base64::engine::general_purpose::STANDARD
-            .decode(response.content_base64)
-            .unwrap(),
-        SUBTITLE.as_bytes()
-    );
+    assert_eq!(download_content(&store, &response), SUBTITLE.as_bytes());
     assert_eq!(response.format, "srt");
     assert_eq!(response.filename.as_deref(), Some("utf8.srt"));
     assert!(store.data().script.made_call("archive_extract:zip"));

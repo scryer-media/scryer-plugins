@@ -2,7 +2,7 @@
 //!
 //! # What this crate is
 //!
-//! Every channel is a `scryer:notification/notification@1.0.0` component, and
+//! Every channel is a `scryer:notification/notification@1.1.0` component, and
 //! each one is a thin body: parse config, build a request, render a payload.
 //! Everything those bodies have in common lives here — the config accessors,
 //! the payload and delivery types, the typed error constructors, the retry and
@@ -11,13 +11,14 @@
 //!
 //! # How it reaches Scryer
 //!
-//! A component reaches the host through exactly one import,
+//! A component reaches the host's services through exactly one import,
 //! `scryer:host/services@1.0.0`, which the family entry macro binds to
 //! [`scryer_plugin_pdk::host`]. This crate re-exports the PDK's `config`,
 //! `http` and `var` shapes over that transport, and [`process_exec`] rides the
 //! same door as `PluginHostRequest::ProcessExec` — the family that needs
 //! authority beyond HTTP imports the same one function as the families that do
-//! not.
+//! not. The world's other import, `scryer:payload/held@1.0.0`, is for files a
+//! channel leaves on the host; nothing here uses it.
 //!
 //! # Nothing here names a world
 //!
@@ -90,6 +91,7 @@ pub fn build_notification_descriptor(
                 payload_formats,
                 supported_events: general_notification_events(),
                 event_options: Default::default(),
+                ..NotificationCapabilities::default()
             },
             config_fields,
         }),

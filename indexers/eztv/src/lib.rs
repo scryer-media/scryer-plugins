@@ -72,6 +72,7 @@ fn build_descriptor() -> PluginDescriptor {
                     raw_provider_metadata: true,
                     ..Default::default()
                 }),
+                ..IndexerCapabilities::default()
             },
             scoring_policies: vec![],
             config_fields: vec![ConfigFieldDef {
@@ -754,7 +755,7 @@ async fn action(
 ) -> Result<scryer_plugin_sdk::command::PluginActionResponse, Error> {
     Err(unsupported())
 }
-scryer_plugin_pdk::scryer_indexer_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
     descriptor = build_descriptor,
     search = search,
     action = action,

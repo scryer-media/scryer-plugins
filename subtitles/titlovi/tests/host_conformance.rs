@@ -34,6 +34,6 @@ fn titlovi_release_wasm_conforms_to_the_subtitle_host_contract() {
         .download_expects_format("zip")
         .download_expects_filename("titlovi-900001.zip")
         .download_expects_call("http:https://titlovi.com/download/?type=1&mediaid=900001")
-        .refused_expects_code(PluginErrorCode::UpstreamUnavailable)
+        .refused_expects_code(PluginErrorCode::Permanent)
         .run();
 }

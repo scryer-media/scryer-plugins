@@ -2,7 +2,7 @@
 //!
 //! Subvault (named Gestdown until 2026) is a public REST API over the
 //! Addic7ed TV subtitle catalog. It needs no account. The plugin implements
-//! `scryer:subtitle/subtitle-provider@1.1.0` and uses three documented
+//! `scryer:subtitle/subtitle-provider@1.2.0` and uses three documented
 //! endpoints:
 //!
 //! * `GET /shows/external/tvdb/{tvdbId}` and `GET /shows/search/{name}` to
@@ -24,8 +24,7 @@
 
 use std::collections::BTreeSet;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
 use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, http, plugin_error, runtime};
@@ -41,16 +40,17 @@ use scryer_plugin_sdk::{
 use serde::Deserialize;
 
 wit_bindgen::generate!({
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     path: [
         "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
         "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
-        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
     ],
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -58,6 +58,8 @@ scryer_plugin_pdk::scryer_subtitle_component_main!(
 const PROVIDER_TYPE: &str = "subvault";
 const API_HOST: &str = "api.subvault.tv";
 const API_BASE: &str = "https://api.subvault.tv";
+/// Enough of a file for [`download_format`] to recognise an archive.
+const SIGNATURE_BYTES: usize = 8;
 const USER_AGENT: &str = concat!("Scryer-Subvault/", env!("CARGO_PKG_VERSION"));
 
 /// The show the validation probe looks up by TVDB id. Any id answers `200`
@@ -123,6 +125,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "Subvault cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -153,7 +165,7 @@ fn descriptor() -> PluginDescriptor {
                 supports_ai_translated: false,
                 supports_machine_translated: false,
                 supported_languages: supported_languages(),
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -169,6 +181,12 @@ fn descriptor() -> PluginDescriptor {
 enum Failure {
     /// The host could not complete the request.
     Transport { tls: bool, detail: String },
+    /// The host did not hand the file over, for a reason other than an
+    /// unreachable service.
+    NotFetched {
+        code: PluginErrorCode,
+        detail: String,
+    },
     /// `429`, or the plugin's own pacing could not start a request before the
     /// operation's deadline.
     RateLimited { retry_after_seconds: Option<i64> },
@@ -202,6 +220,11 @@ impl Failure {
             )
             .debug(detail)
             .build(),
+            Self::NotFetched { code, detail } => {
+                plugin_error(code, "The Subvault file could not be fetched.")
+                    .debug(detail)
+                    .build()
+            }
             Self::RateLimited {
                 retry_after_seconds,
             } => {
@@ -255,7 +278,7 @@ impl Failure {
 
     fn validation_status(&self) -> SubtitleValidateConfigStatus {
         match self {
-            Self::Transport { .. } | Self::Upstream { .. } => {
+            Self::Transport { .. } | Self::NotFetched { .. } | Self::Upstream { .. } => {
                 SubtitleValidateConfigStatus::Unreachable
             }
             Self::RateLimited { .. } => SubtitleValidateConfigStatus::RateLimited,
@@ -283,7 +306,7 @@ impl Failure {
 
 async fn validate_config() -> SubtitlePluginValidateConfigResponse {
     let url = format!("{API_BASE}/shows/external/tvdb/{PROBE_TVDB_ID}");
-    let outcome = match get(&url, "application/json").await {
+    let outcome = match get(&url).await {
         Ok(response) => classify_status(&response).map(|_| ()),
         Err(failure) => Err(failure),
     };
@@ -700,20 +723,29 @@ async fn download(
         return Err(Failure::InvalidReference);
     }
     let url = format!("{API_BASE}/subtitles/download/{reference}");
-    let response = get(&url, "*/*").await?;
+    let response = fetch_file(&url).await?;
+    let detail = || {
+        describe_body(
+            response.header("content-type"),
+            usize::try_from(response.body.len()).unwrap_or(usize::MAX),
+        )
+    };
     // A malformed or retired id is a `400`; either way the file is gone.
-    if response.status_code() == 400 {
-        return Err(Failure::NotFound {
-            detail: debug_body(&response),
-        });
+    if response.status == 400 {
+        return Err(Failure::NotFound { detail: detail() });
     }
-    classify_status(&response)?;
-    Ok(download_response(reference, &response))
+    if let Some(failure) = status_failure(response.status, detail) {
+        return Err(failure);
+    }
+    download_response(reference, response)
 }
 
-fn download_response(reference: &str, response: &HttpResponse) -> SubtitlePluginDownloadResponse {
-    let body = response.body_bytes();
-    let content_type = header(response, "content-type")
+fn download_response(
+    reference: &str,
+    response: HeldResponse,
+) -> Result<SubtitlePluginDownloadResponse, Failure> {
+    let content_type = response
+        .header("content-type")
         .map(|value| {
             value
                 .split(';')
@@ -723,16 +755,19 @@ fn download_response(reference: &str, response: &HttpResponse) -> SubtitlePlugin
                 .to_ascii_lowercase()
         })
         .filter(|value| !value.is_empty());
-    let filename = header(response, "content-disposition")
-        .and_then(|value| content_disposition_filename(&value));
-    let format = download_format(body, content_type.as_deref(), filename.as_deref());
+    let filename = response
+        .header("content-disposition")
+        .and_then(content_disposition_filename);
+    let start = response.body.read(0, SIGNATURE_BYTES).map_err(not_held)?;
+    let format = download_format(&start, content_type.as_deref(), filename.as_deref());
     let filename = filename.unwrap_or_else(|| format!("{reference}.{format}"));
-    SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(body),
+    Ok(SubtitlePluginDownloadResponse {
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
         format: format.to_string(),
         filename: Some(filename),
         content_type,
-    }
+    })
 }
 
 /// `zip` for a season pack, else `srt`: the two things Subvault serves.
@@ -809,12 +844,37 @@ fn percent_decode(input: &str) -> Option<String> {
 
 /// One paced GET. The cooldown a `429` left behind is honoured first, then
 /// the start-rate gate.
-async fn get(url: &str, accept: &str) -> Result<HttpResponse, Failure> {
-    pace().await?;
-    let request = HttpRequest::new(url)
+fn get_request(url: &str, accept: &str) -> HttpRequest {
+    HttpRequest::new(url)
         .with_method("GET")
         .with_header("Accept", accept)
-        .with_header("User-Agent", USER_AGENT);
+        .with_header("User-Agent", USER_AGENT)
+}
+
+/// Fetch a file and leave it on the host.
+async fn fetch_file(url: &str) -> Result<HeldResponse, Failure> {
+    pace().await?;
+    let response = held::http(&get_request(url, "*/*"), HeldBody::new(), None)
+        .await
+        .map_err(not_held)?;
+    if response.status == 429 {
+        return Err(rate_limited(response.header("retry-after")));
+    }
+    Ok(response)
+}
+
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> Failure {
+    let error = error.into();
+    let detail = error.to_string();
+    match scryer_plugin_pdk::error::plugin_error_from(&error).code {
+        PluginErrorCode::UpstreamUnavailable => Failure::Transport { tls: false, detail },
+        code => Failure::NotFetched { code, detail },
+    }
+}
+
+async fn get(url: &str) -> Result<HttpResponse, Failure> {
+    pace().await?;
+    let request = get_request(url, "application/json");
     let response = http::request::<Vec<u8>>(&request, None).map_err(|error| {
         let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
             == PluginErrorCode::from(codes::TLS_ERROR);
@@ -824,18 +884,21 @@ async fn get(url: &str, accept: &str) -> Result<HttpResponse, Failure> {
         }
     })?;
     if response.status_code() == 429 {
-        let retry_after_seconds = retry_after_seconds(&response);
-        let cooldown_seconds = retry_after_seconds.unwrap_or(DEFAULT_RATE_LIMIT_SECONDS);
-        runtime::CooldownGate::new(COOLDOWN_KEY).defer_for(
-            u64::try_from(cooldown_seconds)
-                .unwrap_or(0)
-                .saturating_mul(1_000),
-        );
-        return Err(Failure::RateLimited {
-            retry_after_seconds: Some(cooldown_seconds),
-        });
+        return Err(rate_limited(response.header("retry-after")));
     }
     Ok(response)
+}
+
+/// Starts the cooldown the server asked for.
+fn rate_limited(retry_after: Option<&str>) -> Failure {
+    let seconds = retry_after
+        .and_then(parse_retry_after)
+        .unwrap_or(DEFAULT_RATE_LIMIT_SECONDS);
+    runtime::CooldownGate::new(COOLDOWN_KEY)
+        .defer_for(u64::try_from(seconds).unwrap_or(0).saturating_mul(1_000));
+    Failure::RateLimited {
+        retry_after_seconds: Some(seconds),
+    }
 }
 
 async fn pace() -> Result<(), Failure> {
@@ -857,7 +920,7 @@ async fn pace() -> Result<(), Failure> {
 }
 
 async fn get_json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T, Failure> {
-    let response = get(url, "application/json").await?;
+    let response = get(url).await?;
     classify_status(&response)?;
     scryer_plugin_pdk::json::from_slice(response.body_bytes()).map_err(|error| {
         Failure::InvalidResponse {
@@ -891,19 +954,7 @@ fn status_failure(status: u16, detail: impl FnOnce() -> String) -> Option<Failur
     }
 }
 
-fn header(response: &HttpResponse, name: &str) -> Option<String> {
-    response
-        .headers()
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.trim().to_string())
-}
-
 /// Subvault sends `Retry-After` as whole seconds.
-fn retry_after_seconds(response: &HttpResponse) -> Option<i64> {
-    parse_retry_after(header(response, "retry-after").as_deref()?)
-}
-
 fn parse_retry_after(value: &str) -> Option<i64> {
     value
         .trim()
@@ -1095,6 +1146,28 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).into_plugin_error().code, code, "{cause:?}");
+        }
+    }
 
     fn episode_request() -> SubtitlePluginSearchRequest {
         SubtitlePluginSearchRequest {

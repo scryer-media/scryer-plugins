@@ -19,14 +19,15 @@ use scryer_plugin_sdk::command::{
     PluginNotificationCommand, PluginNotificationCommandResult,
 };
 use scryer_plugin_sdk::{
-    NotificationEventType, PluginErrorCode, PluginNotificationApp, PluginNotificationExternalIds,
-    PluginNotificationFile, PluginNotificationMediaFile, PluginNotificationRequest,
-    PluginNotificationTitle, PluginResult,
+    NotificationEventType, PluginErrorCode, PluginNotificationApp, PluginNotificationFile,
+    PluginNotificationMediaFile, PluginNotificationRequest, PluginNotificationTitle, PluginResult,
 };
 use std::collections::BTreeMap;
 use wasmtime::component::{Component, HasSelf, Linker};
 use wasmtime::{Engine, Store};
 
+use crate::component::{FamilyComponent, engine, imports, load};
+use crate::held;
 use crate::{
     ConfigSource, Ctx, DefaultResponder, DescriptorExpectation, HostErrorKind, HostResponder,
     HttpScript, Script, StateSource, assert_describe_was_pure, build_plugin_wasm, descriptor_from,
@@ -40,7 +41,22 @@ mod notification_world {
     });
 }
 
-pub use notification_world::Notification;
+/// The contract that holds payloads on the host.
+mod held_notification_world {
+    wasmtime::component::bindgen!({
+        world: "scryer:notification/notification@1.1.0",
+        path: ["../scryer-plugin-pdk/wit/host-v1.0.0", "../scryer-plugin-pdk/wit/payload-v1.0.0", "../scryer-plugin-pdk/wit/notification-v1.1.0"],
+        with: {
+            "scryer:host/services@1.0.0": super::notification_world::scryer::host::services,
+            "scryer:payload/held@1.0.0": crate::held::held,
+        },
+        imports: { default: async },
+        exports: { default: async },
+    });
+}
+
+/// A notification component of either contract.
+pub type Notification = FamilyComponent;
 use notification_world::scryer::host::services::{Host as ServicesHost, HostError};
 
 impl<R: HostResponder> ServicesHost for Ctx<R> {
@@ -75,9 +91,8 @@ pub fn instantiate_with<R: HostResponder>(
     script: Script,
     responder: R,
 ) -> (Store<Ctx<R>>, Notification) {
-    let engine = Engine::default();
-    let component =
-        Component::from_file(&engine, wasm_path).expect("compile notification component");
+    let engine = engine();
+    let component = load(&engine, wasm_path);
     let linker = linker::<R>(&engine);
 
     let mut store = Store::new(&engine, Ctx::new(script, responder));
@@ -88,10 +103,30 @@ pub fn instantiate_with<R: HostResponder>(
 
 fn linker<R: HostResponder>(engine: &Engine) -> Linker<Ctx<R>> {
     let mut linker = Linker::new(engine);
-    wasmtime_wasi::p2::add_to_linker_sync(&mut linker).expect("register WASI Preview 2");
-    Notification::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(&mut linker, |ctx| ctx)
-        .expect("register the shared host services");
+    wasmtime_wasi::p2::add_to_linker_async(&mut linker).expect("register WASI Preview 2");
+    notification_world::Notification::add_to_linker::<Ctx<R>, HasSelf<Ctx<R>>>(
+        &mut linker,
+        |ctx| ctx,
+    )
+    .expect("register the shared host services");
+    held::add_to_linker(&mut linker);
     linker
+}
+
+/// The component satisfies the contract its imports say it was built against.
+fn assert_world(engine: &Engine, component: &Component) {
+    let pre = linker::<DefaultResponder>(engine)
+        .instantiate_pre(component)
+        .expect("every import of the artifact is one the host has");
+    if imports(component, held::HELD) {
+        held_notification_world::NotificationPre::new(pre)
+            .map(drop)
+            .expect("the artifact must satisfy scryer:notification/notification@1.1.0");
+    } else {
+        notification_world::NotificationPre::new(pre)
+            .map(drop)
+            .expect("the artifact must satisfy scryer:notification/notification@1.0.0");
+    }
 }
 
 /// Send one notification command through `process` and decode the family result
@@ -155,22 +190,15 @@ pub fn test_request(event_type: NotificationEventType) -> PluginNotificationRequ
             name: "Scryer".to_string(),
             version: "test".to_string(),
         },
+        // The fields an SDK minor adds come from the wire defaults here too.
         title: Some(PluginNotificationTitle {
-            id: None,
-            name: "Example Show".to_string(),
-            facet: "tv".to_string(),
             year: Some(2026),
-            slug: None,
             path: Some("/media/TV/Example Show".to_string()),
-            overview: None,
-            sort_title: None,
-            background_url: None,
-            poster_url: None,
-            tags: Vec::new(),
-            aliases: Vec::new(),
-            original_language: None,
-            original_country: None,
-            external_ids: PluginNotificationExternalIds::default(),
+            ..serde_json::from_value(serde_json::json!({
+                "name": "Example Show",
+                "facet": "tv",
+            }))
+            .expect("minimal notification title deserializes")
         }),
         episode: None,
         episodes: Vec::new(),
@@ -431,14 +459,8 @@ impl NotificationConformance {
     /// imports that SDK can still emit, compiles perfectly and then fails to
     /// instantiate under this host.
     pub fn assert_world_conformance(&self) {
-        let engine = Engine::default();
-        let component = Component::from_file(&engine, self.wasm_path())
-            .expect("compile notification component");
-        let linker = linker::<DefaultResponder>(&engine);
-        linker
-            .instantiate_pre(&component)
-            .and_then(notification_world::NotificationPre::new)
-            .expect("the artifact must satisfy scryer:notification/notification@1.0.0");
+        let engine = engine();
+        assert_world(&engine, &load(&engine, &self.wasm_path()));
     }
 
     /// `describe` is a world export now, not a bare exported symbol: the host
@@ -679,6 +701,28 @@ mod tests {
     use scryer_plugin_sdk::{PluginError, PluginNotificationResponse};
 
     use super::*;
+
+    #[test]
+    fn a_component_that_imports_held_payloads_is_driven() {
+        let wasm = held::tests::held_world("notification_v1_1");
+        let engine = engine();
+        let component = load(&engine, &wasm);
+        assert!(imports(&component, held::HELD));
+        assert_world(&engine, &component);
+
+        let (mut store, plugin) = instantiate(&wasm, Script::default());
+        let descriptor = descriptor_from(&plugin.call_describe(&mut store).unwrap());
+        assert_eq!(descriptor["id"], "held-notification");
+        let result = call_notification(
+            &mut store,
+            &plugin,
+            PluginNotificationCommand::Send(test_request(NotificationEventType::Test)),
+        );
+        let PluginNotificationCommandResult::Send(PluginResult::Err(error)) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(error.code, PluginErrorCode::Unsupported);
+    }
 
     fn failed_delivery() -> PluginNotificationCommandResult {
         PluginNotificationCommandResult::Send(PluginResult::Ok(PluginNotificationResponse {
