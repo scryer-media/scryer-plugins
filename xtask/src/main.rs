@@ -4176,32 +4176,80 @@ fn sdk_constraint_floor(constraint: &str) -> Result<(u64, u64)> {
         .with_context(|| format!("SDK constraint '{constraint}' has no lower bound"))
 }
 
+/// A Scryer release and the SDK `(major, minor)` it was the first to ship.
+struct SdkFirstHost {
+    sdk: (u64, u64),
+    scryer: (u64, u64, u64),
+}
+
 /// The Scryer release that first shipped each SDK `(major, minor)`, oldest
 /// first. An SDK minor no release shipped is served by the next entry. Add a
 /// line when a Scryer release ships a new SDK minor.
-const SDK_FIRST_HOST: &[((u64, u64), (u64, u64, u64))] = &[
-    ((3, 0), (0, 16, 0)),
-    ((3, 6), (0, 17, 0)),
-    ((3, 7), (0, 18, 0)),
-    ((3, 8), (0, 18, 21)),
-    ((3, 10), (0, 19, 0)),
-    ((3, 11), (0, 20, 0)),
-    ((3, 12), (0, 21, 11)),
-    ((3, 13), (0, 21, 12)),
-    ((3, 15), (0, 21, 15)),
-    ((3, 16), (0, 21, 17)),
-    ((3, 19), (0, 21, 21)),
-    ((3, 20), (0, 21, 22)),
-    ((3, 22), (0, 24, 0)),
-    ((3, 24), (0, 24, 1)),
+const SDK_FIRST_HOST: &[SdkFirstHost] = &[
+    SdkFirstHost {
+        sdk: (3, 0),
+        scryer: (0, 16, 0),
+    },
+    SdkFirstHost {
+        sdk: (3, 6),
+        scryer: (0, 17, 0),
+    },
+    SdkFirstHost {
+        sdk: (3, 7),
+        scryer: (0, 18, 0),
+    },
+    SdkFirstHost {
+        sdk: (3, 8),
+        scryer: (0, 18, 21),
+    },
+    SdkFirstHost {
+        sdk: (3, 10),
+        scryer: (0, 19, 0),
+    },
+    SdkFirstHost {
+        sdk: (3, 11),
+        scryer: (0, 20, 0),
+    },
+    SdkFirstHost {
+        sdk: (3, 12),
+        scryer: (0, 21, 11),
+    },
+    SdkFirstHost {
+        sdk: (3, 13),
+        scryer: (0, 21, 12),
+    },
+    SdkFirstHost {
+        sdk: (3, 15),
+        scryer: (0, 21, 15),
+    },
+    SdkFirstHost {
+        sdk: (3, 16),
+        scryer: (0, 21, 17),
+    },
+    SdkFirstHost {
+        sdk: (3, 19),
+        scryer: (0, 21, 21),
+    },
+    SdkFirstHost {
+        sdk: (3, 20),
+        scryer: (0, 21, 22),
+    },
+    SdkFirstHost {
+        sdk: (3, 22),
+        scryer: (0, 24, 0),
+    },
+    SdkFirstHost {
+        sdk: (3, 24),
+        scryer: (0, 24, 1),
+    },
 ];
 
 /// The oldest Scryer release whose SDK is at least `sdk`, when one is recorded.
 fn first_host_with_sdk(sdk: (u64, u64)) -> Option<Version> {
     SDK_FIRST_HOST
         .iter()
-        .find(|(shipped, _)| *shipped >= sdk)
-        .map(|(_, (major, minor, patch))| Version::new(*major, *minor, *patch))
+        .find(|entry| entry.sdk >= sdk)
+        .map(|entry| Version::new(entry.scryer.0, entry.scryer.1, entry.scryer.2))
 }
 
 /// A higher SDK floor takes a plugin away from older hosts, so the release has
@@ -11996,7 +12044,7 @@ distribution_base_url = "https://cdn.scryer.media/scryer/plugins-v3/email"
         assert!(
             SDK_FIRST_HOST
                 .windows(2)
-                .all(|pair| pair[0].0 < pair[1].0 && pair[0].1 < pair[1].1),
+                .all(|pair| pair[0].sdk < pair[1].sdk && pair[0].scryer < pair[1].scryer),
             "entries rise in both SDK and Scryer version"
         );
     }
