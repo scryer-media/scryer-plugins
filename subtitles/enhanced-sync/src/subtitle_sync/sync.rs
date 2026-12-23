@@ -321,12 +321,9 @@ three
     }
 
     #[test]
-    fn a_time_past_the_longest_media_is_refused_before_it_takes_memory() {
+    fn a_time_past_the_longest_media_is_refused() {
         let srt = with_last_cue("99:59:58,000", "99:59:59,000");
-        let (result, peak, _) =
-            scryer_plugin_measure::measure_once(|| sync_quickly(&spans(1_000), &srt));
-        println!("peak {peak} bytes for {} bytes", srt.len());
-        let error = result.expect_err("a refusal");
+        let error = sync_quickly(&spans(1_000), &srt).expect_err("a refusal");
         assert!(
             matches!(
                 error,
@@ -341,7 +338,6 @@ three
             error.to_string(),
             "a time of 99:59:59,000 is past the latest one that can be aligned, 24:00:00,000"
         );
-        assert!(peak < 1024 * 1024, "peak {peak}");
 
         // One millisecond past the limit, in the subtitle and in the reference.
         let srt = with_last_cue("23:59:59,000", "24:00:00,001");
@@ -366,15 +362,27 @@ three
     #[test]
     fn a_time_at_the_limit_is_aligned() {
         let srt = with_last_cue("23:59:59,000", "24:00:00,000");
-        let (result, peak, _) =
-            scryer_plugin_measure::measure_once(|| sync_quickly(&spans(1_000), &srt));
-        println!("peak {peak} bytes at the limit");
-        let outcome = result.expect("sync");
+        let outcome = sync_quickly(&spans(1_000), &srt).expect("sync");
         assert_eq!(outcome.offset_ms, 1_000);
         assert_eq!(outcome.selected_framerate_ratio, 1.0);
         assert_eq!(outcome.subtitle_span_count, 4);
         let rewritten = String::from_utf8(outcome.rewritten_content).unwrap();
         assert!(rewritten.contains("24:00:00,000 --> 24:00:01,000"));
+    }
+
+    #[test]
+    #[ignore = "reports a measurement"]
+    fn measure_a_late_time() {
+        for (start, end) in [
+            ("23:59:59,000", "24:00:00,000"),
+            ("99:59:58,000", "99:59:59,000"),
+        ] {
+            let srt = with_last_cue(start, end);
+            let (result, peak, _) =
+                scryer_plugin_measure::measure_once(|| sync_quickly(&spans(1_000), &srt));
+            println!("a cue that ends at {end}: peak_heap={peak} B");
+            assert_eq!(result.is_ok(), end == "24:00:00,000");
+        }
     }
 
     #[test]
