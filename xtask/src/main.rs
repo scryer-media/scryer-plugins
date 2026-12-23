@@ -10804,6 +10804,75 @@ support_tier = "verified_community"
         );
     }
 
+    /// Fanzub is retired. 2.0.4 is its first WASI Preview 2 release, so it and
+    /// every later one can run on a current host and has to be capped.
+    #[test]
+    fn repository_release_constraints_offer_no_fanzub_release_after_scryer_0_19() {
+        let ctx = TaskContext {
+            repo_root: Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .expect("xtask lives in the repository root")
+                .to_path_buf(),
+        };
+        let constraints: CatalogV3ReleaseConstraints = serde_json::from_slice(
+            &fs::read(ctx.path(CATALOG_V3_RELEASE_CONSTRAINTS)).expect("read release constraints"),
+        )
+        .expect("parse release constraints");
+        // Applying the file needs every release it names, so publish those
+        // beside the fanzub component releases.
+        let mut versions_by_plugin = BTreeMap::from([(
+            "fanzub".to_string(),
+            ["2.0.4", "2.1.0", "2.1.1"].map(str::to_string).into(),
+        )]);
+        for constraint in constraints.release_constraints {
+            versions_by_plugin
+                .entry(constraint.plugin_id)
+                .or_insert_with(BTreeSet::new)
+                .insert(constraint.version);
+        }
+        let mut plugins = versions_by_plugin
+            .iter()
+            .map(|(plugin_id, versions)| {
+                catalog_v3_test_entry(
+                    plugin_id,
+                    PluginCatalogStatus::Beta,
+                    versions
+                        .iter()
+                        .map(|version| {
+                            catalog_v3_test_release(plugin_id, version, ">=3.0.0, <4.0.0", None)
+                        })
+                        .collect(),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        apply_catalog_v3_release_constraints(&ctx, &mut plugins)
+            .expect("repository constraints should apply");
+
+        let fanzub = plugins
+            .iter()
+            .find(|plugin| plugin.id == "fanzub")
+            .expect("fanzub entry");
+        for (host, expected) in [
+            ("0.19.8", vec!["2.0.4", "2.1.0", "2.1.1"]),
+            ("0.20.0", vec![]),
+            ("0.24.1", vec![]),
+        ] {
+            let host_version = Version::parse(host).expect("host version");
+            let offered = fanzub
+                .releases
+                .iter()
+                .filter(|release| {
+                    release.max_scryer_version.as_deref().is_none_or(|max| {
+                        host_version <= Version::parse(max).expect("maximum version")
+                    })
+                })
+                .map(|release| release.version.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(offered, expected, "fanzub releases offered to {host}");
+        }
+    }
+
     #[test]
     fn catalog_v3_validation_rejects_an_inverted_scryer_version_range() {
         let mut release =
