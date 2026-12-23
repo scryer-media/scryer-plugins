@@ -4176,17 +4176,69 @@ fn sdk_constraint_floor(constraint: &str) -> Result<(u64, u64)> {
         .with_context(|| format!("SDK constraint '{constraint}' has no lower bound"))
 }
 
+/// The Scryer release that first shipped each SDK `(major, minor)`, oldest
+/// first. An SDK minor no release shipped is served by the next entry. Add a
+/// line when a Scryer release ships a new SDK minor.
+const SDK_FIRST_HOST: &[((u64, u64), (u64, u64, u64))] = &[
+    ((3, 0), (0, 16, 0)),
+    ((3, 6), (0, 17, 0)),
+    ((3, 7), (0, 18, 0)),
+    ((3, 8), (0, 18, 21)),
+    ((3, 10), (0, 19, 0)),
+    ((3, 11), (0, 20, 0)),
+    ((3, 12), (0, 21, 11)),
+    ((3, 13), (0, 21, 12)),
+    ((3, 15), (0, 21, 15)),
+    ((3, 16), (0, 21, 17)),
+    ((3, 19), (0, 21, 21)),
+    ((3, 20), (0, 21, 22)),
+    ((3, 22), (0, 24, 0)),
+    ((3, 24), (0, 24, 1)),
+];
+
+/// The oldest Scryer release whose SDK is at least `sdk`, when one is recorded.
+fn first_host_with_sdk(sdk: (u64, u64)) -> Option<Version> {
+    SDK_FIRST_HOST
+        .iter()
+        .find(|(shipped, _)| *shipped >= sdk)
+        .map(|(_, (major, minor, patch))| Version::new(*major, *minor, *patch))
+}
+
 /// A higher SDK floor takes a plugin away from older hosts, so the release has
-/// to state the host version it now needs.
+/// to state the host version it now needs: the first Scryer release with that
+/// SDK, or a later one. For an SDK no recorded release ships, the host floor
+/// has to rise with it.
 fn check_sdk_floor(plugin_id: &str, released: &HostFloors, built: &HostFloors) -> Result<()> {
-    if built.sdk > released.sdk && built.min_scryer_version <= released.min_scryer_version {
-        bail!(
-            "{plugin_id}: the SDK constraint rose from >={}.{} to >={}.{}, but min_scryer_version did not rise",
-            released.sdk.0,
-            released.sdk.1,
-            built.sdk.0,
-            built.sdk.1
-        );
+    if built.sdk <= released.sdk {
+        return Ok(());
+    }
+    match first_host_with_sdk(built.sdk) {
+        Some(needed) => {
+            if built
+                .min_scryer_version
+                .as_ref()
+                .is_none_or(|stated| *stated < needed)
+            {
+                bail!(
+                    "{plugin_id}: the SDK constraint rose from >={}.{} to >={}.{}, which needs min_scryer_version {needed} or later",
+                    released.sdk.0,
+                    released.sdk.1,
+                    built.sdk.0,
+                    built.sdk.1
+                );
+            }
+        }
+        None => {
+            if built.min_scryer_version <= released.min_scryer_version {
+                bail!(
+                    "{plugin_id}: the SDK constraint rose from >={}.{} to >={}.{}, but min_scryer_version did not rise",
+                    released.sdk.0,
+                    released.sdk.1,
+                    built.sdk.0,
+                    built.sdk.1
+                );
+            }
+        }
     }
     Ok(())
 }
@@ -11714,25 +11766,54 @@ distribution_base_url = "https://cdn.scryer.media/scryer/plugins-v3/email"
         ] {
             check_sdk_floor("example", &released, &accepted).unwrap();
         }
+        // Scryer 0.21.21 ships SDK 3.19, so that floor needs no later host.
+        check_sdk_floor("example", &released, &floors((3, 19), Some("0.21.21"))).unwrap();
         for refused in [
-            floors((3, 19), Some("0.21.21")),
-            floors((3, 19), Some("0.20.0")),
-            floors((3, 19), None),
-            floors((4, 0), Some("0.21.21")),
+            floors((3, 20), Some("0.21.21")),
+            floors((3, 20), Some("0.20.0")),
+            floors((3, 20), None),
         ] {
             assert_eq!(
                 check_sdk_floor("example", &released, &refused)
                     .unwrap_err()
                     .to_string(),
-                format!(
-                    "example: the SDK constraint rose from >=3.18 to >={}.{}, but min_scryer_version did not rise",
-                    refused.sdk.0, refused.sdk.1
-                )
+                "example: the SDK constraint rose from >=3.18 to >=3.20, which needs min_scryer_version 0.21.22 or later"
             );
         }
+        // No recorded release ships SDK 4.0, so the host floor has to rise.
+        assert_eq!(
+            check_sdk_floor("example", &released, &floors((4, 0), Some("0.21.21")))
+                .unwrap_err()
+                .to_string(),
+            "example: the SDK constraint rose from >=3.18 to >=4.0, but min_scryer_version did not rise"
+        );
+        check_sdk_floor("example", &released, &floors((4, 0), Some("0.21.22"))).unwrap();
         let unstated = floors((3, 18), None);
         assert!(check_sdk_floor("example", &unstated, &floors((3, 19), None)).is_err());
         check_sdk_floor("example", &unstated, &floors((3, 19), Some("0.24.1"))).unwrap();
+    }
+
+    #[test]
+    fn a_host_floor_that_already_ships_the_risen_sdk_is_enough() {
+        let floors = |sdk, min: &str| HostFloors {
+            sdk,
+            min_scryer_version: Some(Version::parse(min).unwrap()),
+        };
+        // Released on SDK 3.22 for Scryer 0.24.1; 0.24.1 is also the first
+        // release with SDK 3.24, so there is no later host to name.
+        let released = floors((3, 22), "0.24.1");
+        check_sdk_floor("example", &released, &floors((3, 24), "0.24.1")).unwrap();
+        // An SDK minor no release shipped is served by the next one that did.
+        check_sdk_floor("example", &released, &floors((3, 23), "0.24.1")).unwrap();
+        assert_eq!(first_host_with_sdk((3, 23)), Some(Version::new(0, 24, 1)));
+        assert_eq!(first_host_with_sdk((3, 18)), Some(Version::new(0, 21, 21)));
+        assert_eq!(first_host_with_sdk((3, 25)), None);
+        assert!(
+            SDK_FIRST_HOST
+                .windows(2)
+                .all(|pair| pair[0].0 < pair[1].0 && pair[0].1 < pair[1].1),
+            "entries rise in both SDK and Scryer version"
+        );
     }
 
     #[test]
@@ -11773,7 +11854,7 @@ distribution_base_url = "https://cdn.scryer.media/scryer/plugins-v3/email"
         check((3, 24), Some("0.24.1")).expect("both floors rose");
         assert_eq!(
             check((3, 24), Some("0.21.21")).unwrap_err().to_string(),
-            "example: the SDK constraint rose from >=3.18 to >=3.24, but min_scryer_version did not rise"
+            "example: the SDK constraint rose from >=3.18 to >=3.24, which needs min_scryer_version 0.24.1 or later"
         );
     }
 
