@@ -25,7 +25,7 @@ fn suite() -> SubtitleConformance {
         .validate_reads_config("base_url")
         .validate_url(&format!("{BASE_URL}/api/releases/tt1375666"))
         .download_reference(&download_reference())
-        .refused_expects_code(PluginErrorCode::UpstreamUnavailable)
+        .refused_expects_code(PluginErrorCode::Permanent)
         .without(Check::Download)
 }
 

@@ -1010,9 +1010,9 @@ impl SubtitleConformance {
     /// provider must surface that as a typed plugin error rather than a
     /// world-level invocation failure.
     ///
-    /// This is also the assertion that proves the migration carries
-    /// `FailureKind` to the host: an unreachable upstream arrives as
-    /// `UpstreamUnavailable`, not as a bare message.
+    /// The refusal reaches a plugin on the 1.0 host calls as an unreachable
+    /// upstream, and one that holds the file on the host as a refused address,
+    /// so each provider pins the code it reports.
     pub fn assert_a_refused_host_capability_stays_in_band(&self) {
         // An empty route table makes the scripted host answer
         // `PluginResult::Err` to every request, which is what a Scryer refusing

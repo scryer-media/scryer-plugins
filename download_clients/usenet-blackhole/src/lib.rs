@@ -811,12 +811,8 @@ mod tests {
     #[test]
     fn the_descriptor_requires_the_sdk_that_opens_folders() {
         let descriptor = build_descriptor();
-        assert_eq!(descriptor.sdk_version, "3.22.0");
-        assert!(
-            descriptor.sdk_constraint.starts_with(">=3.22"),
-            "{}",
-            descriptor.sdk_constraint
-        );
+        assert_eq!(descriptor.sdk_version, "3.24.0");
+        assert_eq!(descriptor.sdk_constraint, ">=3.24.0, <4.0.0");
     }
 
     fn report(error: &Error) -> PluginError {

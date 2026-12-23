@@ -2579,9 +2579,12 @@ mod tests {
         );
         assert_eq!(
             refusal(200, b"<form action=\"login.php\">Login</form>"),
-            PluginErrorCode::AuthFailed
+            PluginErrorCode::from("passthepopcorn.invalid_credentials")
         );
-        assert_eq!(refusal(401, b""), PluginErrorCode::AuthFailed);
+        assert_eq!(
+            refusal(401, b""),
+            PluginErrorCode::from("passthepopcorn.invalid_credentials")
+        );
         assert_eq!(refusal(403, b""), PluginErrorCode::RateLimited);
     }
 

@@ -37,7 +37,7 @@ fn subsource_release_wasm_conforms_to_the_subtitle_host_contract() {
         .download_expects_format("zip")
         .download_expects_filename(&format!("subsource-{SUBTITLE_ID}.zip"))
         .download_expects_call(&format!("http:{API_BASE}/subtitles/{SUBTITLE_ID}/download"))
-        // A refused egress is an unreachable upstream, typed.
-        .refused_expects_code(PluginErrorCode::UpstreamUnavailable)
+        // A refused address stays refused, so the failure is permanent.
+        .refused_expects_code(PluginErrorCode::Permanent)
         .run();
 }

@@ -2519,10 +2519,12 @@ mod tests {
                 TaggedAlias {
                     name: "Naruto Shippuden".to_string(),
                     language: "en".to_string(),
+                    country: None,
                 },
                 TaggedAlias {
                     name: "ナルト 疾風伝".to_string(),
                     language: "ja".to_string(),
+                    country: None,
                 },
             ],
             ..SearchRequest::default()
@@ -2541,6 +2543,7 @@ mod tests {
             tagged_aliases: vec![TaggedAlias {
                 name: "Naruto Shippuuden".to_string(),
                 language: "en".to_string(),
+                country: None,
             }],
             context: Some(search_context(
                 PluginSearchRequestKind::Search,

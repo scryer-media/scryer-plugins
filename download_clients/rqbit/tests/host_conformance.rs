@@ -26,7 +26,7 @@ fn add_measurement() -> AddMeasurement {
 fn add_answers() -> impl FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static {
     const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
 
-    { |_: &PluginHttpRequest| HttpReply::ok(&format!(r#"{{"details":{{"info_hash":"{HASH}"}}}}"#)) }
+    |_: &PluginHttpRequest| HttpReply::ok(&format!(r#"{{"details":{{"info_hash":"{HASH}"}}}}"#))
 }
 
 #[test]

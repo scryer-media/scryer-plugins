@@ -32,6 +32,6 @@ fn subsro_release_wasm_conforms_to_the_subtitle_host_contract() {
         .download_expects_format("zip")
         .download_expects_filename("subsro-800001.zip")
         .download_expects_call(&format!("http:{API_BASE}/subtitle/800001/download"))
-        .refused_expects_code(PluginErrorCode::UpstreamUnavailable)
+        .refused_expects_code(PluginErrorCode::Permanent)
         .run();
 }

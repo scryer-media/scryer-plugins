@@ -24,7 +24,11 @@ fn add_measurement(folder: &str) -> AddMeasurement {
         AddPayload::Torrent,
         &[("torrent_folder", "/folder"), ("watch_folder", "/folder")],
     )
-    .folder(&std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder))
+    .folder(
+        &std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(env!("CARGO_PKG_NAME"))
+            .join(folder),
+    )
 }
 
 fn add_answers() -> impl FnMut(&PluginHttpRequest) -> HttpReply + Send + 'static {
