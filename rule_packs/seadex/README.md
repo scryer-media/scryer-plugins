@@ -151,8 +151,9 @@ The source filename must carry the same edge group. Tolerant matching skips
 non-ASCII evidence to avoid collapsing non-Latin titles. It never treats every
 release from a recommended group as recommended.
 
-Batch matching runs after the name matches, and only for a candidate the host
-reports as having no info hash. A release supports a batch match when its
+Batch matching runs after the name matches, and only for a candidate without
+an info hash: one the host reports as having none, or, on a host that predates
+the field, one whose indexer announced no usable hash. A release supports a batch match when its
 episodes share one name template that differs only in episode number, episode
 title and CRC, form one complete run, and carry a resolution, source or codec
 token:
