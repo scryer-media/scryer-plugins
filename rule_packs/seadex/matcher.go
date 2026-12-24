@@ -288,10 +288,7 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 			if release.Best {
 				score = 400
 			}
-			batch := batchSource{entry: entry, release: release, score: score}
-			if release.InfoHash != "" {
-				infoHashBuckets[release.InfoHash] = append(infoHashBuckets[release.InfoHash], batch.candidate())
-			}
+			videos := []File{}
 			candidates := make([]struct {
 				name        string
 				source      string
@@ -303,7 +300,7 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 					appendSkip(entry.ID, release.ID, "non_release_file", file.Name)
 					continue
 				}
-				batch.files = append(batch.files, file)
+				videos = append(videos, file)
 				candidates = append(candidates, struct {
 					name        string
 					source      string
@@ -311,7 +308,11 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 					hasFileSize bool
 				}{file.Name, "file", file.Size, true})
 			}
+			batch := newBatchSource(entry, release, score, videos)
 			batchSources = append(batchSources, batch)
+			if release.InfoHash != "" {
+				infoHashBuckets[release.InfoHash] = append(infoHashBuckets[release.InfoHash], batch.candidate())
+			}
 			for _, alias := range override.Aliases {
 				if strings.TrimSpace(alias) == "" {
 					appendSkip(entry.ID, release.ID, "malformed_alias", "")

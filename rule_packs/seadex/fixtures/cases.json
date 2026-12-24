@@ -467,7 +467,9 @@
       {
         "title": "Mixed.Story.S01.1080p.BluRay.x265-Mx",
         "group": "Mx",
-        "score": 0
+        "score": 400,
+        "code": "seadex_batch_best",
+        "legacy_score": 0
       },
       {
         "title": "Late.Story.S01.1080p.BluRay.x265-Late",
@@ -477,7 +479,9 @@
       {
         "title": "Named.Story.S01.1080p.BluRay.x265-Named",
         "group": "Named",
-        "score": 0
+        "score": 400,
+        "code": "seadex_batch_best",
+        "legacy_score": 0
       },
       {
         "title": "[Range] Plain Story (01-24) (1080p) [Batch]",
@@ -686,5 +690,51 @@
         "group": "Kite",
         "score": 0,
         "is_anime": false
+      },
+      {
+        "title": "[Alder] Copper Tide (01-03) (BD 1080p HEVC)",
+        "group": "Alder",
+        "score": 400,
+        "code": "seadex_batch_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Alder] Copper Tide (01-04) (BD 1080p HEVC)",
+        "group": "Alder",
+        "score": 0
+      },
+      {
+        "title": "[Alder] Copper Tide S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Softsubs (Alder)]",
+        "group": "Alder",
+        "score": 400,
+        "code": "seadex_tracker_listing_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Birch] Quiet Marsh (01-03) [BD 1080p]",
+        "group": "Birch",
+        "score": 200,
+        "code": "seadex_batch_listed",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Birch] Quiet Marsh [BD 1080p]",
+        "group": "Birch",
+        "score": 0
+      },
+      {
+        "title": "[Birch] Signal (51-52) [BD 1080p]",
+        "group": "Birch",
+        "score": 0
+      },
+      {
+        "title": "Broken.Lantern.S01.1080p.BluRay.x265-Cedar",
+        "group": "Cedar",
+        "score": 0
+      },
+      {
+        "title": "Named.Story.S01.720p.BluRay.x265-Named",
+        "group": "Named",
+        "score": 0
       }
     ]

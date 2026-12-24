@@ -1040,6 +1040,127 @@
           ]
         }
       ]
+    },
+    {
+      "id": "zh",
+      "anilist_id": 108,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zh1",
+          "release_group": "Alder",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "animebytes",
+          "files": [
+            {
+              "name": "[Alder] Copper Tide - 01 - Low Water (BD 1080p HEVC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Alder] Copper Tide - 02 - The Ferry (BD 1080p HEVC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Alder] Copper Tide - 03 - Landfall (BD 1080p HEVC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Alder] Copper Tide - NCOP (BD 1080p HEVC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Alder] Copper Tide - S00E01 - Harbor Day (BD 1080p HEVC).mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zi",
+      "anilist_id": 109,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zi1",
+          "release_group": "Birch",
+          "is_best": false,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "files": [
+            {
+              "name": "[Birch] Quiet Marsh 01 [BD 1080p].mkv",
+              "size": 100
+            },
+            {
+              "name": "[Birch] Quiet Marsh 02 [BD 1080p].mkv",
+              "size": 100
+            },
+            {
+              "name": "[Birch] Quiet Marsh 03 [BD 1080p].mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zj",
+      "anilist_id": 110,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zj1",
+          "release_group": "Birch",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "files": [
+            {
+              "name": "[Birch] Signal 51 [BD 1080p].mkv",
+              "size": 100
+            },
+            {
+              "name": "[Birch] Signal 52 [BD 1080p].mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zk",
+      "anilist_id": 111,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zk1",
+          "release_group": "Cedar",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "files": [
+            {
+              "name": "Broken.Lantern.S01E01.Dusk.1080p.BluRay.x265-Cedar.mkv",
+              "size": 100
+            },
+            {
+              "name": "Broken.Lantern.S01E03.Dawn.1080p.BluRay.x265-Cedar.mkv",
+              "size": 100
+            },
+            {
+              "name": "Broken.Lantern.S01.NCED.1080p.BluRay.x265-Cedar.mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
     }
   ]
 }

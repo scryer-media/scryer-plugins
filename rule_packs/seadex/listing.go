@@ -235,7 +235,7 @@ func (file episodeFile) listing() listingShow {
 
 // fileListing also reads a file that names a season but no episode.
 func fileListing(name, group string) (listingShow, bool) {
-	if parsed, ok := parseEpisodeFile(name, group); ok {
+	if parsed, ok := parseAnyEpisodeFile(name, group); ok {
 		return parsed.listing(), true
 	}
 	if !hasEdgeGroup(name, group) || !isASCIITolerantEvidence(name, group) {
@@ -255,17 +255,16 @@ func fileListing(name, group string) (listingShow, bool) {
 type listingSource struct {
 	show      listingShow
 	showKey   string
-	identity  string
+	identity  releaseIdentity
 	candidate sourceCandidate
 }
 
 func deriveListing(source batchSource) (listingShow, string) {
-	derived, reason := deriveBatch(source)
-	if reason != "" {
-		return listingShow{}, reason
+	if source.refusal != "" {
+		return listingShow{}, source.refusal
 	}
-	show := derived.first.listing()
-	if show.season < 1 || derived.lowest > 1 || !asciiLetter.MatchString(show.title) {
+	show := source.derived.first.listing()
+	if show.season < 1 || source.derived.lowest > 1 || !asciiLetter.MatchString(show.title) {
 		return listingShow{}, skippedListingSeason
 	}
 	if !show.consistent {
@@ -301,7 +300,7 @@ func compileListings(sources []batchSource, strictBuckets map[string][]sourceCan
 		key := listingKey(groupKey, show.title, show.season, show.facts)
 		showKey := groupKey + "|" + show.title
 		wanted[showKey] = true
-		listed[key] = append(listed[key], listingSource{show: show, showKey: showKey, identity: source.identity(), candidate: source.candidate()})
+		listed[key] = append(listed[key], listingSource{show: show, showKey: showKey, identity: source.identity, candidate: source.candidate()})
 	}
 	if len(listed) == 0 {
 		return accepted
@@ -311,7 +310,6 @@ func compileListings(sources []batchSource, strictBuckets map[string][]sourceCan
 	for _, source := range sources {
 		groupKey := groupSignature(source.release.Group)
 		seen := map[listingShow]bool{}
-		identity := ""
 		for _, file := range source.files {
 			show, ok := fileListing(file.Name, source.release.Group)
 			showKey := groupKey + "|" + show.title
@@ -319,10 +317,7 @@ func compileListings(sources []batchSource, strictBuckets map[string][]sourceCan
 				continue
 			}
 			seen[show] = true
-			if identity == "" {
-				identity = source.identity()
-			}
-			references[showKey] = append(references[showKey], listingSource{show: show, showKey: showKey, identity: identity, candidate: source.candidate()})
+			references[showKey] = append(references[showKey], listingSource{show: show, showKey: showKey, identity: source.identity, candidate: source.candidate()})
 		}
 	}
 	strictSources := map[string][]sourceCandidate{}

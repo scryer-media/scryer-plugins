@@ -148,17 +148,30 @@ The source filename must carry the same edge group. Tolerant matching skips
 non-ASCII evidence to avoid collapsing non-Latin titles. It never treats every
 release from a recommended group as recommended.
 
-Batch matching runs after the name matches, and only for a candidate the host reports as having
-no info hash. A release supports a batch match when its video files share one
-name template that differs only in episode number and CRC, form one complete run
-of episodes, and carry a resolution, source or codec token. The candidate must
-then show the same edge group, the same title, exactly the same set of other
-tokens, and either that season alone (`S01`, `Season 1`) or, for files without a
-season, that exact episode range (`01-12`). `Batch` and `Complete` are ignored.
-The whole title is compared, so `In/Spectre` equals `InSpectre`. A key receives
-no bonus when releases with different files share it, when a release
-without one file template shares it, or when a strict key equals it. Coverage
-reports these cases.
+Batch matching runs after the name matches, and only for a candidate the host
+reports as having no info hash. A release supports a batch match when its
+episodes share one name template that differs only in episode number, episode
+title and CRC, form one complete run, and carry a resolution, source or codec
+token:
+
+- Creditless openings and endings, menus, previews, PVs, commercials and
+  specials (`S00E01`, `SP01`) that come with a season are set aside first. They
+  still count as evidence that another release's key is shared.
+- An episode title ends at the first bracket or the first resolution, source or
+  codec token. Everything after it must be equal in every file, and either every
+  file has a title or none has. A word that every title repeats joins the other
+  tokens. A version, `REPACK` or `PROPER` on some of the files refuses the
+  release.
+- A number without a dash before it (`Show 05 [1080p]`) is an episode only when
+  every file has the same title before it and the run starts at episode 0 or 1.
+
+The candidate must then show the same edge group, the same title, exactly the
+same set of other tokens, and either that season alone (`S01`, `Season 1`) or,
+for files without a season, that exact episode range (`01-12`). `Batch` and `Complete` are ignored.
+The whole title is compared, so `In/Spectre` equals `InSpectre`. A key
+receives no bonus when releases with different episode files share it, when a
+release without one file template shares it, or when a strict key equals it.
+Coverage reports these cases.
 
 Tracker listing matching runs last, also only for a candidate without an info
 hash. It covers AnimeBytes, whose hashes SeaDex withholds and whose titles the
@@ -183,9 +196,9 @@ one key, taken from the file name template described above:
 
 A key receives no bonus when any other release by that group for the same show
 and season, on any tracker, has different files and does not contradict the
-key's facts. Prowlarr can label any season `S01`, so a season 1
-key is also refused when such a release exists for another season. An alias at a
-different level refuses the key too. Coverage reports refused keys as
+key's facts. Prowlarr can label any season `S01`, so a season 1 key is also
+refused when such a release exists for another season. An alias at a different
+level refuses the key too. Coverage reports refused keys as
 `tracker_listing` ambiguities and releases without a usable season or facts as
 skipped. A snapshot without tracker names produces no tracker listing keys.
 
@@ -224,6 +237,9 @@ original 10–15 estimate; it does not create rules per anime or per release.
 The fetched snapshot contains 2,850 entries, 8,852 unique release IDs, 9,328
 release occurrences, and 140,406 file occurrences. The compressed snapshot is
 2,218,650 bytes.
+
+The figures below describe one generated policy and coverage report. The current
+values are in the `matching` section of `seadex-coverage.json`.
 
 The generated policy retains 54,936 strict and 44,503 tolerant accepted keys.
 Its physical representation contains 20,450 direct records in 350 buckets
