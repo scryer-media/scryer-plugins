@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -14,8 +12,9 @@ import (
 const (
 	templateEscape      = "¦"
 	templatePlaceholder = "§"
-	tupleChunkBytes     = 400
-	jsonWrapColumn      = 500
+	maxFramedName       = 400
+	maxPolicyColumns    = 1024
+	valueLineBytes      = 500
 )
 
 var encodedNumericToken = regexp.MustCompile(`[0-9a-f]{8}|[0-9]+`)
@@ -39,7 +38,6 @@ type EncodingStats struct {
 	SourceLines     int        `json:"source_lines"`
 	TemplateBuckets IndexStats `json:"template_buckets"`
 	TemplateGroups  int        `json:"template_groups"`
-	TupleChunks     int        `json:"tuple_chunks"`
 }
 
 // IndexStats measures the concrete length-indexed maps evaluated by the
@@ -74,10 +72,30 @@ type encodedFrame struct {
 	suffix string
 }
 
+// sharedRecord is the text that names have in common beside their route, with
+// the framed list of what is particular to each of them.
+type sharedRecord struct {
+	code   byte
+	common string
+	values string
+}
+
+// sharedTable holds records by bucket and route. A route is a template's
+// skeleton or a frame's head.
+type sharedTable map[string]map[string][]sharedRecord
+
+func (table sharedTable) add(route string, record sharedRecord) {
+	bucket := bucketIdentifier(route)
+	if table[bucket] == nil {
+		table[bucket] = map[string][]sharedRecord{}
+	}
+	table[bucket][route] = append(table[bucket][route], record)
+}
+
 type encodedTable struct {
 	direct map[string]map[string]string
-	frames map[string]map[string]any
-	routes map[string]map[string]any
+	frames sharedTable
+	routes sharedTable
 }
 
 func renderEncodedPolicy(tables Tables) (string, EncodingStats, error) {
@@ -93,11 +111,11 @@ func renderEncodedPolicy(tables Tables) (string, EncodingStats, error) {
 	if err != nil {
 		return "", EncodingStats{}, err
 	}
-	strictFrames, err := renderRouteBuckets(strict.frames)
+	strictFrames, err := renderSharedBuckets(strict.frames)
 	if err != nil {
 		return "", EncodingStats{}, err
 	}
-	strictRoutes, err := renderRouteBuckets(strict.routes)
+	strictRoutes, err := renderSharedBuckets(strict.routes)
 	if err != nil {
 		return "", EncodingStats{}, err
 	}
@@ -105,11 +123,11 @@ func renderEncodedPolicy(tables Tables) (string, EncodingStats, error) {
 	if err != nil {
 		return "", EncodingStats{}, err
 	}
-	tolerantFrames, err := renderRouteBuckets(tolerant.frames)
+	tolerantFrames, err := renderSharedBuckets(tolerant.frames)
 	if err != nil {
 		return "", EncodingStats{}, err
 	}
-	tolerantRoutes, err := renderRouteBuckets(tolerant.routes)
+	tolerantRoutes, err := renderSharedBuckets(tolerant.routes)
 	if err != nil {
 		return "", EncodingStats{}, err
 	}
@@ -138,7 +156,6 @@ func renderEncodedPolicy(tables Tables) (string, EncodingStats, error) {
 		SourceLines:     strings.Count(policy, "\n") + 1,
 		TemplateBuckets: indexStats(strict.routes, tolerant.routes),
 		TemplateGroups:  strictStats.TemplateGroups + tolerantStats.TemplateGroups,
-		TupleChunks:     strictStats.TupleChunks + tolerantStats.TupleChunks,
 	}
 	return policy, stats, nil
 }
@@ -171,6 +188,9 @@ func encodeTable(valueMaps ...map[string]int) (encodedTable, EncodingStats, erro
 	groups := map[string]*encodedGroup{}
 	for _, values := range valueMaps {
 		for key, value := range values {
+			if strings.Contains(key, "\t") {
+				return encodedTable{}, EncodingStats{}, fmt.Errorf("name %q contains a tab", key)
+			}
 			code := scoreCode(value)
 			skeleton, captures := encodedTemplateKey(key)
 			tuple := strings.Join(captures, ",")
@@ -189,8 +209,8 @@ func encodeTable(valueMaps ...map[string]int) (encodedTable, EncodingStats, erro
 	}
 	result := encodedTable{
 		direct: map[string]map[string]string{},
-		frames: map[string]map[string]any{},
-		routes: map[string]map[string]any{},
+		frames: sharedTable{},
+		routes: sharedTable{},
 	}
 	stats := EncodingStats{}
 	single := []encodedName{}
@@ -208,35 +228,24 @@ func encodeTable(valueMaps ...map[string]int) (encodedTable, EncodingStats, erro
 			continue
 		}
 		stats.TemplateGroups++
-		constants, chunks, err := encodedGroupData(group)
+		constants, tuples, err := encodedGroupData(group)
 		if err != nil {
 			return encodedTable{}, EncodingStats{}, err
 		}
-		routeKey := string(group.code) + "\t" + group.skeleton
-		bucket := bucketIdentifier(routeKey)
-		if result.routes[bucket] == nil {
-			result.routes[bucket] = map[string]any{}
-		}
-		result.routes[bucket][routeKey] = []any{constants, chunks}
-		stats.TupleChunks += len(chunks)
+		result.routes.add(group.skeleton, sharedRecord{
+			code:   group.code,
+			common: strings.Join(constants, ","),
+			values: spacedTuples(tuples),
+		})
 	}
 	stats.RouteBuckets = len(result.routes)
-	frames, direct, err := frameNames(single)
-	if err != nil {
-		return encodedTable{}, EncodingStats{}, err
-	}
+	frames, direct := frameNames(single)
 	for head, group := range frames {
-		bucket := bucketIdentifier(head)
-		if result.frames[bucket] == nil {
-			result.frames[bucket] = map[string]any{}
-		}
-		records := make([]any, 0, len(group))
 		for _, frame := range group {
-			records = append(records, frameRecord(frame))
+			result.frames.add(head, frameRecord(frame))
 			stats.FrameEntries += len(frame.rests)
 			stats.FrameGroups++
 		}
-		result.frames[bucket][head] = records
 	}
 	for _, name := range direct {
 		bucket := bucketIdentifier(name.key)
@@ -252,40 +261,35 @@ func encodeTable(valueMaps ...map[string]int) (encodedTable, EncodingStats, erro
 // frameNames puts names that share a head and an ending into frames, wherever
 // that takes fewer policy bytes than a complete record for each name. It returns
 // the frames by head and the names that stay complete.
-func frameNames(names []encodedName) (map[string][]encodedFrame, []encodedName, error) {
+func frameNames(names []encodedName) (map[string][]encodedFrame, []encodedName) {
 	type headGroup map[byte][]string
 	groups := map[string]headGroup{}
 	direct := []encodedName{}
 	for _, name := range names {
 		head := encodedFrameHead.FindString(name.key)
-		// A frame cannot split a long rest over policy lines.
-		if head == "" || len(name.key) > tupleChunkBytes {
+		// A frame adds text to the policy line of a long name, and puts the rest at
+		// the start of a line.
+		rest := strings.TrimPrefix(name.key, head)
+		if head == "" || len(name.key) > maxFramedName || isPackageLine(rest) {
 			direct = append(direct, name)
 			continue
 		}
 		if groups[head] == nil {
 			groups[head] = headGroup{}
 		}
-		groups[head][name.code] = append(groups[head][name.code], strings.TrimPrefix(name.key, head))
+		groups[head][name.code] = append(groups[head][name.code], rest)
 	}
 	frames := map[string][]encodedFrame{}
 	for _, head := range sortedMapKeys(groups) {
-		headBytes, err := routeJSONBytes(head)
-		if err != nil {
-			return nil, nil, err
-		}
 		group := []encodedFrame{}
-		framed, complete := headBytes+len(":[],"), 0
+		framed, complete := len(routeText(head)), 0
 		left, all := []encodedName{}, []encodedName{}
 		for _, code := range []byte{'B', 'L', 'X'} {
 			rests := groups[head][code]
 			if len(rests) == 0 {
 				continue
 			}
-			split, err := splitFrames(head, code, rests)
-			if err != nil {
-				return nil, nil, err
-			}
+			split := splitFrames(head, code, rests)
 			framed += split.bytes
 			group = append(group, split.frames...)
 			for _, rest := range split.direct {
@@ -303,7 +307,7 @@ func frameNames(names []encodedName) (map[string][]encodedFrame, []encodedName, 
 		direct = append(direct, left...)
 		frames[head] = group
 	}
-	return frames, direct, nil
+	return frames, direct
 }
 
 type frameSplit struct {
@@ -314,13 +318,13 @@ type frameSplit struct {
 
 // splitFrames compares one frame for all rests with separate frames for each
 // longer ending, and returns the smaller form.
-func splitFrames(head string, code byte, rests []string) (frameSplit, error) {
+func splitFrames(head string, code byte, rests []string) frameSplit {
 	complete := frameSplit{direct: rests}
 	for _, rest := range rests {
 		complete.bytes += directBytes(head + rest)
 	}
 	if len(rests) < 2 {
-		return complete, nil
+		return complete
 	}
 	suffix := commonSuffix(rests)
 	frame := encodedFrame{code: code, suffix: suffix}
@@ -335,10 +339,6 @@ func splitFrames(head string, code byte, rests []string) (frameSplit, error) {
 		endings[ending] = append(endings[ending], rest)
 	}
 	sort.Strings(frame.rests)
-	size, err := routeJSONBytes(frameRecord(frame))
-	if err != nil {
-		return frameSplit{}, err
-	}
 	best := complete
 	if len(endings) > 1 {
 		order := make([]rune, 0, len(endings))
@@ -348,37 +348,58 @@ func splitFrames(head string, code byte, rests []string) (frameSplit, error) {
 		sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
 		best = frameSplit{}
 		for _, ending := range order {
-			part, err := splitFrames(head, code, endings[ending])
-			if err != nil {
-				return frameSplit{}, err
-			}
+			part := splitFrames(head, code, endings[ending])
 			best.bytes += part.bytes
 			best.direct = append(best.direct, part.direct...)
 			best.frames = append(best.frames, part.frames...)
 		}
 	}
-	if size+len(",") < best.bytes {
-		return frameSplit{bytes: size + len(","), frames: []encodedFrame{frame}}, nil
+	if size := len(recordText(frameRecord(frame))); size < best.bytes {
+		return frameSplit{bytes: size, frames: []encodedFrame{frame}}
 	}
-	return best, nil
+	return best
 }
 
-func frameRecord(frame encodedFrame) []any {
-	rests := make([]string, len(frame.rests))
-	for index, rest := range frame.rests {
-		rests[index] = blobKey(rest)
+func frameRecord(frame encodedFrame) sharedRecord {
+	var values strings.Builder
+	values.WriteByte('\n')
+	for _, rest := range frame.rests {
+		values.WriteString(blobKey(rest) + "\n")
 	}
-	return []any{string(frame.code), frame.suffix, sharedTupleChunks(rests, tupleChunkBytes)}
+	return sharedRecord{code: frame.code, common: blobKey(frame.suffix), values: values.String()}
+}
+
+// spacedTuples frames each tuple with spaces. A line break stands between two
+// spaces, so it never touches a tuple.
+func spacedTuples(tuples []string) string {
+	var values strings.Builder
+	values.WriteByte(' ')
+	column := 1
+	for _, tuple := range tuples {
+		if column > 1 && column+len(tuple) > valueLineBytes {
+			values.WriteString("\n ")
+			column = 1
+		}
+		values.WriteString(tuple + " ")
+		column += len(tuple) + 1
+	}
+	return values.String()
+}
+
+// routeText starts a route's records and recordText adds one. No name contains
+// a tab, and values start with a space or a line break, so neither text occurs
+// inside another record. The "=" keeps a route from opening its line.
+func routeText(route string) string {
+	return "\t\n\t=" + blobKey(route)
+}
+
+func recordText(record sharedRecord) string {
+	return "\t" + string(record.code) + record.common + "\t" + record.values
 }
 
 // directBytes is the size of a name's own framed record.
 func directBytes(key string) int {
 	return len(blobKey(key)) + len("\nB\n")
-}
-
-func routeJSONBytes(value any) (int, error) {
-	payload, err := encodeRouteJSON(value)
-	return len(payload), err
 }
 
 // commonSuffix returns the longest ending, in whole characters, of all values.
@@ -512,26 +533,7 @@ func encodedGroupData(group *encodedGroup) ([]string, []string, error) {
 		tuples = append(tuples, tuple)
 	}
 	sort.Strings(tuples)
-	return constants, sharedTupleChunks(tuples, tupleChunkBytes), nil
-}
-
-func sharedTupleChunks(tuples []string, maximum int) []string {
-	chunks := make([]string, 0)
-	var chunk strings.Builder
-	chunk.WriteByte('\n')
-	for _, tuple := range tuples {
-		addition := tuple + "\n"
-		if chunk.Len() > 1 && chunk.Len()+len(addition) > maximum {
-			chunks = append(chunks, chunk.String())
-			chunk.Reset()
-			chunk.WriteByte('\n')
-		}
-		chunk.WriteString(addition)
-	}
-	if chunk.Len() > 1 {
-		chunks = append(chunks, chunk.String())
-	}
-	return chunks
+	return constants, tuples, nil
 }
 
 func blobKey(key string) string {
@@ -580,16 +582,9 @@ func renderRawBuckets(values map[string]map[string]string) (string, error) {
 			blob.WriteString(entries[entry])
 			blob.WriteByte('\n')
 		}
-		for _, line := range strings.Split(blob.String(), "\n") {
-			if len(line) > 1024 {
-				return "", fmt.Errorf("raw bucket %s line exceeds 1024 bytes", bucket)
-			}
+		if err := writeBucket(&output, bucket, blob.String()); err != nil {
+			return "", err
 		}
-		output.WriteString("\n  ")
-		output.WriteString(strconv.Quote(bucket))
-		output.WriteString(": `")
-		output.WriteString(blob.String())
-		output.WriteString("`,")
 	}
 	if len(keys) > 0 {
 		output.WriteByte('\n')
@@ -598,30 +593,21 @@ func renderRawBuckets(values map[string]map[string]string) (string, error) {
 	return output.String(), nil
 }
 
-func renderRouteBuckets(values map[string]map[string]any) (string, error) {
-	keys := sortedMapKeys(values)
+func renderSharedBuckets(table sharedTable) (string, error) {
+	keys := sortedMapKeys(table)
 	var output strings.Builder
 	output.WriteString("{")
 	for _, bucket := range keys {
-		payload, err := encodeRouteJSON(values[bucket])
-		if err != nil {
-			return "", err
-		}
-		wrapped, err := wrapRouteJSON(payload, jsonWrapColumn)
-		if err != nil {
-			return "", fmt.Errorf("route bucket %s: %w", bucket, err)
-		}
-		encoded := strings.ReplaceAll(wrapped, "`", `\u0060`)
-		for _, line := range strings.Split(encoded, "\n") {
-			if len(line) > 1024 {
-				return "", fmt.Errorf("route bucket %s line exceeds 1024 bytes", bucket)
+		var blob strings.Builder
+		for _, route := range sortedMapKeys(table[bucket]) {
+			blob.WriteString(routeText(route))
+			for _, record := range table[bucket][route] {
+				blob.WriteString(recordText(record))
 			}
 		}
-		output.WriteString("\n  ")
-		output.WriteString(strconv.Quote(bucket))
-		output.WriteString(": `")
-		output.WriteString(encoded)
-		output.WriteString("`,")
+		if err := writeBucket(&output, bucket, blob.String()); err != nil {
+			return "", err
+		}
 	}
 	if len(keys) > 0 {
 		output.WriteByte('\n')
@@ -630,51 +616,25 @@ func renderRouteBuckets(values map[string]map[string]any) (string, error) {
 	return output.String(), nil
 }
 
-// encodeRouteJSON leaves "&", "<" and ">" as they are: the policy is not HTML.
-func encodeRouteJSON(value any) (string, error) {
-	var output bytes.Buffer
-	encoder := json.NewEncoder(&output)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(value); err != nil {
-		return "", err
-	}
-	return strings.TrimSuffix(output.String(), "\n"), nil
+// isPackageLine reports whether a host that sets the policy's package would take
+// the line for a package declaration. Such a host reads lines, not raw strings.
+func isPackageLine(line string) bool {
+	return strings.HasPrefix(strings.TrimSpace(line), "package ")
 }
 
-func wrapRouteJSON(value string, target int) (string, error) {
-	var output strings.Builder
-	column := 0
-	inString := false
-	escaped := false
-	for index := 0; index < len(value); index++ {
-		character := value[index]
-		output.WriteByte(character)
-		column++
-		if inString {
-			if escaped {
-				escaped = false
-				continue
-			}
-			if character == '\\' {
-				escaped = true
-			} else if character == '"' {
-				inString = false
-			}
-			continue
+// writeBucket refuses a line that the policy lexer rejects or a host rewrites.
+// The lexer counts a tab as four columns.
+func writeBucket(output *strings.Builder, bucket, blob string) error {
+	for _, line := range strings.Split(blob, "\n") {
+		if len(line)+3*strings.Count(line, "\t") > maxPolicyColumns {
+			return fmt.Errorf("bucket %s line exceeds %d columns", bucket, maxPolicyColumns)
 		}
-		if character == '"' {
-			inString = true
-			continue
-		}
-		if column >= target && strings.ContainsRune(",:[{]}", rune(character)) {
-			output.WriteByte('\n')
-			column = 0
+		if isPackageLine(line) {
+			return fmt.Errorf("bucket %s has a line that reads as a package declaration", bucket)
 		}
 	}
-	if inString || escaped {
-		return "", fmt.Errorf("invalid JSON string state")
-	}
-	return output.String(), nil
+	output.WriteString("\n  " + strconv.Quote(bucket) + ": `" + blob + "`,")
+	return nil
 }
 
 func sortedMapKeys[V any](values map[string]V) []string {

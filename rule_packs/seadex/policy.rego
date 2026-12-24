@@ -4,6 +4,8 @@ import rego.v1
 # use framed raw strings; multi-record templates retain each correlated tuple.
 # A frame stores the start and the end that names share once, and the complete
 # text between them for each name.
+# Frames and templates are raw text too: a candidate cuts out only the records of
+# its own head or skeleton, and decodes nothing else in the bucket.
 strict_direct_buckets := __STRICT_DIRECT__
 strict_frames := __STRICT_FRAMES__
 strict_template_routes := __STRICT_ROUTES__
@@ -108,8 +110,8 @@ framed_recommendation(records, key) := 400 if {
     contains(records, sprintf("\nL%s\n", [key]))
 }
 
-# Keys and frame results are rules, not functions, so a candidate computes each
-# of them once for all score codes.
+# Keys, frame results and template results are rules, not functions, so a
+# candidate computes each of them once for all score codes.
 strict_key := key if {
     anime_context
     key := strict_signature(input.release.raw_title)
@@ -132,8 +134,16 @@ strict_frame_code := code if {
     code := frame_code(strict_frames, strict_key)
 }
 
+strict_template_code := code if {
+    code := template_code(strict_template_routes, strict_key)
+}
+
 tolerant_frame_code := code if {
     code := frame_code(tolerant_frames, tolerant_key)
+}
+
+tolerant_template_code := code if {
+    code := template_code(tolerant_template_routes, tolerant_key)
 }
 
 strict_recommendation := 400 if {
@@ -157,7 +167,7 @@ strict_match(code) if {
 }
 
 strict_match(code) if {
-    template_match(strict_template_routes, strict_key, code)
+    strict_template_code == code
 }
 
 tolerant_match(code) if {
@@ -169,7 +179,7 @@ tolerant_match(code) if {
 }
 
 tolerant_match(code) if {
-    template_match(tolerant_template_routes, tolerant_key, code)
+    tolerant_template_code == code
 }
 
 bucket_length(key) := length if {
@@ -188,19 +198,27 @@ direct_match(buckets, key, code) if {
     contains(blob, sprintf("\n%s%s\n", [code, blob_key(key)]))
 }
 
+# A route's records alternate a header, which is a score code and the text its
+# names share, with the framed list of what is particular to each name.
+route_fields(buckets, route) := fields if {
+    parts := split(buckets[bucket_length(route)], sprintf("\t\n\t=%s\t", [blob_key(route)]))
+    records := split(parts[1], "\t\n\t=")
+    fields := split(records[0], "\t")
+}
+
 # The head comes from the key itself. The suffix is taken from what follows the
-# head, so the two never overlap, and the rest must be one complete record.
+# head, so the two never overlap, and the rest must be one complete line.
 frame_code(frames, key) := code if {
     heads := regex.find_n("^(?:.*?s[0-9]+e|.*? - |.*?[^0-9][0-9])", key, 1)
     head := heads[0]
-    frames_for_length := json.unmarshal(frames[bucket_length(head)])
-    tail := trim_prefix(key, head)
-    some frame in frames_for_length[head]
-    endswith(tail, frame[1])
-    record := sprintf("\n%s\n", [blob_key(trim_suffix(tail, frame[1]))])
-    some chunk in frame[2]
-    contains(chunk, record)
-    code := frame[0]
+    fields := route_fields(frames, head)
+    tail := blob_key(trim_prefix(key, head))
+    some index, header in fields
+    index % 2 == 0
+    code := substring(header, 0, 1)
+    suffix := trim_prefix(header, code)
+    endswith(tail, suffix)
+    contains(fields[index + 1], sprintf("\n%s\n", [trim_suffix(tail, suffix)]))
 }
 
 template_escaped(key) := escaped if {
@@ -208,18 +226,18 @@ template_escaped(key) := escaped if {
     escaped := replace(markers, "§", "¦§")
 }
 
-template_match(routes, key, code) if {
+template_code(routes, key) := code if {
     escaped := template_escaped(key)
     captures := regex.find_n("[0-9a-f]{8}|[0-9]+", escaped, -1)
     skeleton := regex.replace(escaped, "[0-9a-f]{8}|[0-9]+", "§")
-    route_key := sprintf("%s\t%s", [code, skeleton])
-    encoded := routes[bucket_length(route_key)]
-    routes_for_length := json.unmarshal(encoded)
-    record := routes_for_length[route_key]
-    constants_match(captures, record[0])
-    tuple := variable_tuple(captures, record[0])
-    some chunk in record[1]
-    contains(chunk, sprintf("\n%s\n", [tuple]))
+    fields := route_fields(routes, skeleton)
+    some index, header in fields
+    index % 2 == 0
+    code := substring(header, 0, 1)
+    constants := split(trim_prefix(header, code), ",")
+    constants_match(captures, constants)
+    tuple := variable_tuple(captures, constants)
+    contains(fields[index + 1], sprintf(" %s ", [tuple]))
 }
 
 constants_match(captures, constants) if {

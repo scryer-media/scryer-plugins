@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"maps"
 	"strconv"
 	"strings"
@@ -52,29 +51,29 @@ func TestEncodedRoutesKeepCorrelatedTuplesAndScoresSeparate(t *testing.T) {
 	}
 
 	strictSkeleton, _ := encodedTemplateKey("show s01e02 v1 1080p x264")
-	strictRoute := "B\t" + strictSkeleton
-	record := table.routes[bucketIdentifier(strictRoute)][strictRoute].([]any)
-	constants := record[0].([]string)
-	if got, want := strings.Join(constants, ","), ",,,1080,264"; got != want {
+	records := table.routes[bucketIdentifier(strictSkeleton)][strictSkeleton]
+	if len(records) != 1 || records[0].code != 'B' {
+		t.Fatalf("unexpected template records: %#v", records)
+	}
+	if got, want := records[0].common, ",,,1080,264"; got != want {
 		t.Fatalf("dense constants = %q, want %q", got, want)
 	}
-	chunks := record[1].([]string)
-	joined := strings.Join(chunks, "")
-	for _, expected := range []string{"\n01,02,1\n", "\n02,01,2\n"} {
+	joined := records[0].values
+	for _, expected := range []string{" 01,02,1 ", " 02,01,2 "} {
 		if !strings.Contains(joined, expected) {
 			t.Fatalf("missing correlated tuple %q in %q", expected, joined)
 		}
 	}
-	if strings.Contains(joined, "\n01,01,2\n") {
+	if strings.Contains(joined, " 01,01,2 ") {
 		t.Fatalf("cross-product tuple was emitted: %q", joined)
 	}
 
 	listedSkeleton, _ := encodedTemplateKey("listed s01e02 v1 1080p x264")
-	if _, exists := table.routes[bucketIdentifier("L\t"+listedSkeleton)]["L\t"+listedSkeleton]; !exists {
+	if records := table.routes[bucketIdentifier(listedSkeleton)][listedSkeleton]; len(records) != 1 || records[0].code != 'L' {
 		t.Fatal("listed route missing or merged with best route")
 	}
 	blockedSkeleton, _ := encodedTemplateKey("blocked s01e02 v1 1080p x264")
-	if _, exists := table.routes[bucketIdentifier("X\t"+blockedSkeleton)]["X\t"+blockedSkeleton]; !exists {
+	if records := table.routes[bucketIdentifier(blockedSkeleton)][blockedSkeleton]; len(records) != 1 || records[0].code != 'X' {
 		t.Fatal("strict collision route missing")
 	}
 }
@@ -162,65 +161,51 @@ func decodeRenderedNames(t *testing.T, policy, table string) map[string]byte {
 			add(key, record[0])
 		}
 	}
-	for bucket, payload := range renderedBuckets(t, policy, table+"_frames") {
-		var heads map[string][][3]json.RawMessage
-		if err := json.Unmarshal([]byte(payload), &heads); err != nil {
-			t.Fatal(err)
-		}
-		for head, frames := range heads {
-			if bucketIdentifier(head) != bucket {
-				t.Fatalf("frame head %q is in bucket %s", head, bucket)
-			}
-			for _, frame := range frames {
-				var code, suffix string
-				var chunks []string
-				for index, target := range []any{&code, &suffix, &chunks} {
-					if err := json.Unmarshal(frame[index], target); err != nil {
-						t.Fatal(err)
-					}
+	shared := func(name string, restore func(route, common, value string) string) {
+		for bucket, blob := range renderedBuckets(t, policy, table+name) {
+			routes := map[string]bool{}
+			for _, record := range strings.Split(blob, "\t\n\t=")[1:] {
+				fields := strings.Split(record, "\t")
+				route := unblobKey(fields[0])
+				if bucketIdentifier(route) != bucket || routes[route] {
+					t.Fatalf("route %q is repeated or misplaced in bucket %s", route, bucket)
 				}
-				for _, chunk := range chunks {
-					for _, rest := range strings.Split(chunk[1:len(chunk)-1], "\n") {
-						key := head + unblobKey(rest) + suffix
-						if encodedFrameHead.FindString(key) != head {
-							t.Fatalf("%q does not lead to frame head %q", key, head)
-						}
-						add(key, code[0])
+				routes[route] = true
+				for index := 1; index < len(fields); index += 2 {
+					code, common, values := fields[index][0], fields[index][1:], fields[index+1]
+					separator := values[:1]
+					values = strings.ReplaceAll(values, " \n ", " ")
+					for _, value := range strings.Split(values[1:len(values)-1], separator) {
+						add(restore(route, common, value), code)
 					}
 				}
 			}
 		}
 	}
-	for bucket, payload := range renderedBuckets(t, policy, table+"_template_routes") {
-		var routes map[string][2][]string
-		if err := json.Unmarshal([]byte(payload), &routes); err != nil {
-			t.Fatal(err)
+	shared("_frames", func(head, suffix, rest string) string {
+		key := head + unblobKey(rest+suffix)
+		if encodedFrameHead.FindString(key) != head {
+			t.Fatalf("%q does not lead to frame head %q", key, head)
 		}
-		for route, record := range routes {
-			if bucketIdentifier(route) != bucket {
-				t.Fatalf("template %q is in bucket %s", route, bucket)
-			}
-			for _, chunk := range record[1] {
-				for _, tuple := range strings.Split(chunk[1:len(chunk)-1], "\n") {
-					variables := strings.Split(tuple, ",")
-					captures := append([]string(nil), record[0]...)
-					for index, constant := range captures {
-						if constant == "" {
-							captures[index], variables = variables[0], variables[1:]
-						}
-					}
-					key, err := restoreEncodedTemplate(route[2:], captures)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if skeleton, _ := encodedTemplateKey(key); skeleton != route[2:] {
-						t.Fatalf("%q does not lead to template %q", key, route)
-					}
-					add(key, route[0])
-				}
+		return key
+	})
+	shared("_template_routes", func(skeleton, constants, tuple string) string {
+		variables := strings.Split(tuple, ",")
+		captures := strings.Split(constants, ",")
+		for index, constant := range captures {
+			if constant == "" {
+				captures[index], variables = variables[0], variables[1:]
 			}
 		}
-	}
+		key, err := restoreEncodedTemplate(skeleton, captures)
+		if err != nil || len(variables) != 0 {
+			t.Fatalf("template %q: tuple %q does not fit: %v", skeleton, tuple, err)
+		}
+		if found, _ := encodedTemplateKey(key); found != skeleton {
+			t.Fatalf("%q does not lead to template %q", key, skeleton)
+		}
+		return key
+	})
 	return names
 }
 
@@ -262,11 +247,39 @@ func TestRenderedPolicyHoldsExactlyTheSnapshotNames(t *testing.T) {
 }
 
 func TestFramesAreUsedOnlyWhereTheySaveBytes(t *testing.T) {
-	short, _, err := encodeTable(map[string]int{"a s01e01 x b": 400, "a s01e02 y c": 400})
+	short, _, err := encodeTable(map[string]int{"a - x": 400, "a - y": 400})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(short.frames) != 0 || len(short.direct) == 0 {
 		t.Fatalf("short names use frames: %#v", short)
+	}
+}
+
+func TestNamesNeverReadAsPackageDeclarations(t *testing.T) {
+	names := map[string]int{}
+	for _, title := range []string{"package for you", "package from home", "package on ice"} {
+		names["[slate] paper comet - "+title+" [1080p bluray remux flac]"] = 400
+	}
+	for _, title := range []string{"red door", "blue window", "green roof"} {
+		names["package fixture - "+title+" [1080p bluray remux flac]"] = 400
+	}
+	policy, stats, err := renderEncodedPolicy(Tables{Strict: names})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.FrameEntries != 3 || stats.DirectEntries != 3 {
+		t.Fatalf("unexpected storage: %#v", stats)
+	}
+	for _, line := range strings.Split(policy, "\n") {
+		if isPackageLine(line) {
+			t.Fatalf("policy line reads as a package declaration: %q", line)
+		}
+	}
+	decoded := decodeRenderedNames(t, policy, "strict")
+	for name := range names {
+		if decoded[name] != 'B' {
+			t.Fatalf("%q was not restored", name)
+		}
 	}
 }
