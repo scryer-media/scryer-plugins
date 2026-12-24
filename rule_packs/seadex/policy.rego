@@ -104,6 +104,13 @@ lacks_info_hash if {
     release_info_hash == null
 }
 
+# A host without the field cannot state the absence. There, a release whose
+# indexer announced no usable hash has none to go by either.
+lacks_info_hash if {
+    release_info_hash == ""
+    not known_info_hash
+}
+
 framed_recommendation(records, key) := 400 if {
     contains(records, sprintf("\nB%s\n", [key]))
 } else := 200 if {

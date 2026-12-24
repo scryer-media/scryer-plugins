@@ -129,7 +129,7 @@ func fullEngineCases(tables Tables) []map[string]any {
 	for i := 0; i < len(batches); i += step(len(batches), 300) {
 		parts := strings.Split(batches[i], "|")
 		title := "[" + parts[0] + "] " + parts[1] + " " + parts[2] + " " + parts[3]
-		cases = append(cases, map[string]any{"title": title, "group": parts[0], "score": tables.Batch[batches[i]], "legacy_score": 0})
+		cases = append(cases, map[string]any{"title": title, "group": parts[0], "score": tables.Batch[batches[i]]})
 	}
 	listings := keys(tables.TrackerListing)
 	for i := 0; i < len(listings); i += step(len(listings), 300) {
@@ -140,7 +140,7 @@ func fullEngineCases(tables Tables) []map[string]any {
 				title += "[" + fact + "]"
 			}
 		}
-		cases = append(cases, map[string]any{"title": title, "group": parts[0], "score": tables.TrackerListing[listings[i]], "legacy_score": 0})
+		cases = append(cases, map[string]any{"title": title, "group": parts[0], "score": tables.TrackerListing[listings[i]]})
 	}
 	hashes := keys(tables.InfoHash)
 	for i := 0; i < len(hashes); i += step(len(hashes), 300) {
