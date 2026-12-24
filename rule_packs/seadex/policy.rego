@@ -14,6 +14,8 @@ tolerant_frames := __TOLERANT_FRAMES__
 tolerant_template_routes := __TOLERANT_ROUTES__
 # Framed records share one newline between neighbours.
 info_hash_buckets := __INFO_HASHES__
+torrent_id_buckets := __TORRENT_IDS__
+torrent_size_buckets := __TORRENT_SIZES__
 batch_buckets := __BATCHES__
 tracker_listing_buckets := __TRACKER_LISTINGS__
 
@@ -23,6 +25,15 @@ default selected_match := []
 selected_match := ["info_hash", score] if {
     anime_context
     score := framed_recommendation(info_hash_buckets[substring(known_info_hash, 0, 1)], known_info_hash)
+} else := ["torrent_id", score] if {
+    # So does the number a tracker gave the torrent.
+    anime_context
+    records := torrent_id_buckets[known_torrent.tracker][substring(known_torrent.id, count(known_torrent.id) - 1, 1)]
+    score := framed_recommendation(records, known_torrent.id)
+} else := ["torrent_size", score] if {
+    anime_context
+    lacks_torrent_identity
+    score := torrent_size_recommendation(torrent_size_keys)
 } else := ["strict", score] if {
     score := strict_recommendation
 } else := [] if {
@@ -31,14 +42,14 @@ selected_match := ["info_hash", score] if {
     score := tolerant_recommendation
 } else := ["batch", score] if {
     anime_context
-    lacks_info_hash
+    lacks_torrent_identity
     release_group := input.release.release_group
     release_group != null
     key := batch_key(input.release.raw_title, release_group)
     score := framed_recommendation(batch_buckets[bucket_length(key)], key)
 } else := ["tracker_listing", score] if {
     anime_context
-    lacks_info_hash
+    lacks_torrent_identity
     keys := tracker_listing_keys(input.release.raw_title)
     score := tracker_listing_recommendation(keys)
 }
@@ -49,6 +60,22 @@ score_entry["seadex_info_hash_best"] := 400 if {
 
 score_entry["seadex_info_hash_listed"] := 200 if {
     selected_match == ["info_hash", 200]
+}
+
+score_entry["seadex_torrent_id_best"] := 400 if {
+    selected_match == ["torrent_id", 400]
+}
+
+score_entry["seadex_torrent_id_listed"] := 200 if {
+    selected_match == ["torrent_id", 200]
+}
+
+score_entry["seadex_torrent_size_best"] := 400 if {
+    selected_match == ["torrent_size", 400]
+}
+
+score_entry["seadex_torrent_size_listed"] := 200 if {
+    selected_match == ["torrent_size", 200]
 }
 
 score_entry["seadex_strict_best"] := 400 if {
@@ -109,6 +136,57 @@ lacks_info_hash if {
 lacks_info_hash if {
     release_info_hash == ""
     not known_info_hash
+}
+
+# Older hosts lack these two fields as well, and read as "" here.
+known_torrent := {"tracker": tracker, "id": id} if {
+    tracker := object.get(input.release, "tracker", "")
+    id := object.get(input.release, "tracker_torrent_id", "")
+    is_string(tracker)
+    is_string(id)
+    regex.match(`^[0-9]+$`, id)
+}
+
+# The size and names of a whole release are weaker evidence. They are asked only
+# when nothing says which torrent this is.
+lacks_torrent_identity if {
+    lacks_info_hash
+    not known_torrent
+}
+
+# A torrent's exact size in bytes, with each group its title names. Two torrents
+# of one group do not share a size by chance, and a size alone proves nothing.
+torrent_size_keys := {key |
+    object.get(input.release, "protocol", "") == "torrent"
+    size := input.release.size_bytes
+    is_number(size)
+    size > 0
+    some group_key in title_groups
+    key := sprintf("%d|%s", [size, group_key])
+}
+
+# The group the host parsed counts only at an edge of the title. The others are
+# the group in front and each one a property credits, such as "Softsubs (Group)".
+title_groups contains group_key if {
+    release_group := input.release.release_group
+    release_group != null
+    has_edge_group(input.release.raw_title, release_group)
+    group_key := group_signature(release_group)
+}
+
+title_groups contains group_key if {
+    pattern := `^\[([^\[\]]+)\]|\[[^\[\]()]*\(([^\[\]()]+)\)`
+    some match in regex.find_all_string_submatch_n(pattern, trim_space(lower(input.release.raw_title)), -1)
+    group_key := group_signature(concat("", [match[1], match[2]]))
+    group_key != ""
+}
+
+torrent_size_recommendation(keys) := 400 if {
+    some key in keys
+    framed_recommendation(torrent_size_buckets[substring(key, 0, 2)], key) == 400
+} else := 200 if {
+    some key in keys
+    framed_recommendation(torrent_size_buckets[substring(key, 0, 2)], key) == 200
 }
 
 framed_recommendation(records, key) := 400 if {
@@ -213,10 +291,17 @@ route_fields(buckets, route) := fields if {
     fields := split(records[0], "\t")
 }
 
+# In order of preference. One pattern with these as its alternatives reports the
+# wrong end of the match on hosts built with regex 1.13.1.
+frame_head_patterns := ["^.*?s[0-9]+e", "^.*? - ", "^.*?[^0-9][0-9]"]
+
 # The head comes from the key itself. The suffix is taken from what follows the
 # head, so the two never overlap, and the rest must be one complete line.
 frame_code(frames, key) := code if {
-    heads := regex.find_n("^(?:.*?s[0-9]+e|.*? - |.*?[^0-9][0-9])", key, 1)
+    heads := [found |
+        some pattern in frame_head_patterns
+        found := regex.find_n(pattern, key, 1)[0]
+    ]
     head := heads[0]
     fields := route_fields(frames, head)
     tail := blob_key(trim_prefix(key, head))

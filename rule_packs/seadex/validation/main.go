@@ -108,6 +108,14 @@ func prepare(scryer, scratch string, experiment bool) error {
 	if err := write(filepath.Join(scratch, "Cargo.lock"), lock); err != nil {
 		return err
 	}
+	// The crate builds with the compiler its checkout pins, not the default one.
+	toolchain, err := read(filepath.Join(scryer, "rust-toolchain.toml"))
+	if err == nil {
+		err = write(filepath.Join(scratch, "rust-toolchain.toml"), toolchain)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	target := filepath.Join(scratch, "crates/scryer-rules")
 	if err := copyTree(crate, target); err != nil {
 		return err
@@ -130,7 +138,7 @@ func prepare(scryer, scratch string, experiment bool) error {
 	if err != nil {
 		return err
 	}
-	harness := strings.NewReplacer("__SYNTHETIC_INPUT__", sample, "__INFO_HASH_SUPPORT__", infoHashSupport(release)).Replace(engineTest)
+	harness := strings.NewReplacer("__SYNTHETIC_INPUT__", sample, "__INFO_HASH_SUPPORT__", infoHashSupport(release), "__TORRENT_ID_SUPPORT__", torrentIDSupport(release), "__PROTOCOL_SUPPORT__", protocolSupport(release)).Replace(engineTest)
 	if err := write(filepath.Join(target, "tests/seadex_pack.rs"), harness); err != nil {
 		return err
 	}
@@ -160,6 +168,24 @@ func infoHashSupport(release string) string {
 		return "const HOST_HAS_INFO_HASH: bool = true;\nfn set_info_hash(input: &mut UserRuleInput, value: Option<&str>) { input.release.info_hash = value.map(str::to_owned); }"
 	}
 	return "const HOST_HAS_INFO_HASH: bool = false;\nfn set_info_hash(input: &mut UserRuleInput, value: Option<&str>) { if let Some(value) = value { input.release.extra.insert(\"info_hash\".into(), serde_json::Value::String(value.to_owned())); } }"
+}
+
+// torrentIDSupport does the same for the tracker and torrent ID fields. A host
+// without them gives a rule nothing in their place.
+func torrentIDSupport(release string) string {
+	if regexp.MustCompile(`(?m)^\s*pub tracker_torrent_id: Option<String>,`).MatchString(release) {
+		return "const HOST_HAS_TORRENT_ID: bool = true;\nfn set_torrent_id(input: &mut UserRuleInput, tracker: Option<&str>, id: Option<&str>) { input.release.tracker = tracker.map(|name| serde_json::from_value(Value::String(name.to_owned())).unwrap()); input.release.tracker_torrent_id = id.map(str::to_owned); }"
+	}
+	return "const HOST_HAS_TORRENT_ID: bool = false;\nfn set_torrent_id(_: &mut UserRuleInput, _: Option<&str>, _: Option<&str>) {}"
+}
+
+// protocolSupport does the same for the protocol, which the oldest supported
+// hosts do not pass to rules.
+func protocolSupport(release string) string {
+	if regexp.MustCompile(`(?m)^\s*pub protocol: Option<ReleaseProtocol>,`).MatchString(release) {
+		return "const HOST_HAS_PROTOCOL: bool = true;\nfn set_protocol(input: &mut UserRuleInput, value: &str) { input.release.protocol = ReleaseProtocol::parse(value); }"
+	}
+	return "const HOST_HAS_PROTOCOL: bool = false;\nfn set_protocol(_: &mut UserRuleInput, _: &str) {}"
 }
 
 // Compare exact package identities after Cargo prunes the copied workspace lock.

@@ -23,7 +23,10 @@ const (
 // Tracker is the lower-cased name of the tracker SeaDex lists a release on.
 type Tracker string
 
-const trackerAnimeBytes Tracker = "animebytes"
+const (
+	trackerAnimeBytes Tracker = "animebytes"
+	trackerNyaa       Tracker = "nyaa"
+)
 
 func normalizeTracker(value string) Tracker {
 	name := strings.ToLower(strings.TrimSpace(value))

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -132,10 +133,14 @@ func renderEncodedPolicy(tables Tables) (string, EncodingStats, error) {
 		return "", EncodingStats{}, err
 	}
 	infoHashes := renderFramedBuckets(func(key string) string { return key[:1] }, tables.InfoHash)
+	torrentIDs := renderTorrentIDs(tables.TorrentID)
+	torrentSizes := renderFramedBuckets(func(key string) string { return key[:2] }, tables.TorrentSize)
 	batches := renderFramedBuckets(bucketIdentifier, tables.Batch)
 	listings := renderFramedBuckets(bucketIdentifier, tables.TrackerListing)
 	policy := strings.NewReplacer(
 		"__INFO_HASHES__", infoHashes,
+		"__TORRENT_IDS__", torrentIDs,
+		"__TORRENT_SIZES__", torrentSizes,
 		"__BATCHES__", batches,
 		"__TRACKER_LISTINGS__", listings,
 		"__STRICT_DIRECT__", strictDirect,
@@ -569,6 +574,22 @@ func renderFramedBuckets(bucket func(string) string, valueMaps ...map[string]int
 	return output.String()
 }
 
+// renderTorrentIDs gives each tracker its own framed buckets, by the last digit
+// of the ID: the first digits of a tracker's IDs are nearly all the same.
+func renderTorrentIDs(tables map[Tracker]map[string]int) string {
+	var output strings.Builder
+	output.WriteString("{")
+	for _, tracker := range sortedMapKeys(tables) {
+		buckets := renderFramedBuckets(func(id string) string { return id[len(id)-1:] }, tables[tracker])
+		output.WriteString("\n" + strconv.Quote(string(tracker)) + ": " + buckets + ",")
+	}
+	if len(tables) > 0 {
+		output.WriteByte('\n')
+	}
+	output.WriteString("}")
+	return output.String()
+}
+
 func renderRawBuckets(values map[string]map[string]string) (string, error) {
 	keys := sortedMapKeys(values)
 	var output strings.Builder
@@ -637,11 +658,11 @@ func writeBucket(output *strings.Builder, bucket, blob string) error {
 	return nil
 }
 
-func sortedMapKeys[V any](values map[string]V) []string {
-	keys := make([]string, 0, len(values))
+func sortedMapKeys[K ~string, V any](values map[K]V) []K {
+	keys := make([]K, 0, len(values))
 	for key := range values {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }

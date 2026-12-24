@@ -716,5 +716,198 @@
         "title": "Named.Story.S01.720p.BluRay.x265-Named",
         "group": "Named",
         "score": 0
+      },
+      {
+          "title": "[Twin] Glass Orchard S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Softsubs (Twin)]",
+          "group": "Twin",
+          "score": 400,
+          "code": "seadex_torrent_id_best",
+          "tracker": "animebytes",
+          "tracker_torrent_id": "1001",
+          "score_without_torrent_id": 0
+      },
+      {
+          "title": "Any Spelling Of The Show",
+          "group": null,
+          "score": 200,
+          "code": "seadex_torrent_id_listed",
+          "tracker": "animebytes",
+          "tracker_torrent_id": "2001",
+          "score_without_torrent_id": 0
+      },
+      {
+          "title": "Any Spelling Of The Show",
+          "group": null,
+          "score": 400,
+          "code": "seadex_torrent_id_best",
+          "tracker": "nyaa",
+          "tracker_torrent_id": "2001",
+          "score_without_torrent_id": 0
+      },
+      {
+          "title": "Any Spelling Of The Show",
+          "group": null,
+          "score": 0,
+          "tracker": "nyaa",
+          "tracker_torrent_id": "1001"
+      },
+      {
+          "title": "Any Spelling Of The Show",
+          "group": null,
+          "score": 0,
+          "tracker": "animebytes",
+          "tracker_torrent_id": "001"
+      },
+      {
+          "title": "Any Spelling Of The Show",
+          "group": null,
+          "score": 0,
+          "tracker": "animebytes",
+          "tracker_torrent_id": "11001"
+      },
+      {
+          "title": "Any Spelling Of The Show",
+          "group": null,
+          "score": 0,
+          "tracker": "animebytes",
+          "tracker_torrent_id": "1001",
+          "is_anime": false
+      },
+      {
+          "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+          "group": "Kite",
+          "score": 0,
+          "tracker": "animebytes",
+          "tracker_torrent_id": "3001",
+          "score_without_torrent_id": 400
+      },
+      {
+          "title": "[Kite] Harbor Lantern - S01E01 (BD 1080p HEVC FLAC)",
+          "group": "Kite",
+          "score": 400,
+          "code": "seadex_strict_best",
+          "tracker": "animebytes",
+          "tracker_torrent_id": "3001"
+      },
+      {
+          "title": "Any Spelling Of The Show",
+          "group": null,
+          "score": 200,
+          "code": "seadex_info_hash_listed",
+          "tracker": "animebytes",
+          "tracker_torrent_id": "1001",
+          "info_hash": "3333333333333333333333333333333333333333"
+      },
+      {
+          "title": "Any Spelling Of The Show",
+          "group": null,
+          "score": 400,
+          "code": "seadex_torrent_id_best",
+          "tracker": "animebytes",
+          "tracker_torrent_id": "1001",
+          "info_hash": "9999999999999999999999999999999999999999",
+          "score_without_torrent_id": 0
+      },
+      {
+          "title": "[Twin] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 300,
+          "score": 400,
+          "code": "seadex_torrent_size_best",
+          "score_without_protocol": 0
+      },
+      {
+          "title": "Unlisted Spelling S01 [Blu-ray][MKV][Softsubs (Twin)]",
+          "group": null,
+          "size_bytes": 270,
+          "score": 400,
+          "code": "seadex_torrent_size_best",
+          "score_without_protocol": 0
+      },
+      {
+          "title": "Unlisted Spelling S01 1080p BluRay-Twin",
+          "group": "Twin",
+          "size_bytes": 300,
+          "score": 400,
+          "code": "seadex_torrent_size_best",
+          "score_without_protocol": 0
+      },
+      {
+          "title": "[Moth] Unlisted Spelling S01 [Web][MKV]",
+          "group": "Moth",
+          "size_bytes": 300,
+          "score": 200,
+          "code": "seadex_torrent_size_listed",
+          "score_without_protocol": 0
+      },
+      {
+          "title": "[Twin] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 301,
+          "score": 0
+      },
+      {
+          "title": "[Twin] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 30,
+          "score": 0
+      },
+      {
+          "title": "[Nobody] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Nobody",
+          "size_bytes": 300,
+          "score": 0
+      },
+      {
+          "title": "Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 300,
+          "score": 0
+      },
+      {
+          "title": "Unlisted Twin Spelling S01 [Blu-ray][MKV]",
+          "group": null,
+          "size_bytes": 300,
+          "score": 0
+      },
+      {
+          "title": "[Twin] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 300,
+          "protocol": "usenet",
+          "score": 0
+      },
+      {
+          "title": "[Twin] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 300,
+          "info_hash": "9999999999999999999999999999999999999999",
+          "score": 0
+      },
+      {
+          "title": "[Twin] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 300,
+          "is_anime": false,
+          "score": 0
+      },
+      {
+          "title": "[Twin] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 300,
+          "tracker": "animebytes",
+          "tracker_torrent_id": "9001",
+          "score": 0,
+          "score_without_torrent_id": 400
+      },
+      {
+          "title": "[Twin] Unlisted Spelling S01 [Blu-ray][MKV]",
+          "group": "Twin",
+          "size_bytes": 300,
+          "tracker": "animebytes",
+          "tracker_torrent_id": "2001",
+          "score": 200,
+          "code": "seadex_torrent_id_listed",
+          "score_without_torrent_id": 400
       }
     ]

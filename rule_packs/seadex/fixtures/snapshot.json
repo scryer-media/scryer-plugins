@@ -853,6 +853,7 @@
           "is_best": false,
           "updated_at": "2026-09-07T00:00:00Z",
           "tracker": "animebytes",
+          "url": "https://animebytes.tv/torrents.php?id=78&torrentid=2001#2001",
           "files": [
             {
               "name": "[Moth] Paper Comet - 01 (WEB 1080p AVC AAC).mkv",
@@ -883,6 +884,7 @@
           "is_best": true,
           "updated_at": "2026-09-07T00:00:00Z",
           "tracker": "animebytes",
+          "url": "/torrents.php?id=77&torrentid=1001",
           "files": [
             {
               "name": "[Twin] Glass Orchard - S01E01 (BD 1080p HEVC FLAC).mkv",
@@ -904,6 +906,7 @@
           "is_best": true,
           "updated_at": "2026-09-07T00:00:00Z",
           "tracker": "animebytes",
+          "url": "/torrents.php?id=77&torrentid=1002",
           "files": [
             {
               "name": "[Twin] Glass Orchard - S01E01 (BD 1080p HEVC Opus).mkv",
@@ -1024,6 +1027,7 @@
           "is_best": true,
           "updated_at": "2026-09-07T00:00:00Z",
           "tracker": "nyaa",
+          "url": "https://nyaa.si/view/2001",
           "files": [
             {
               "name": "[Kite] Salt Window - S01E01 (BD 1080p HEVC FLAC).mkv",

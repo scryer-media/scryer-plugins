@@ -36,12 +36,15 @@ var batchSourceCode []byte
 //go:embed listing.go
 var listingSourceCode []byte
 
+//go:embed torrent.go
+var torrentSourceCode []byte
+
 const (
 	schemaVersion      = 1
 	packID             = "seadex-scoring-pack"
 	defaultPackVersion = "1.0.0"
 	ruleID             = "seadex-preferences"
-	defaultAPIURL      = "https://releases.moe/api/collections/entries/records"
+	defaultAPIURL      = "https://seadex.moe/api/collections/entries/records"
 	defaultPerPage     = 500
 )
 
@@ -55,12 +58,16 @@ type Snapshot struct {
 }
 
 type Entry struct {
-	ID              string    `json:"id"`
-	AniListID       int64     `json:"anilist_id"`
-	UpdatedAt       string    `json:"updated_at"`
-	Notes           string    `json:"notes"`
-	TheoreticalBest *string   `json:"theoretical_best"`
-	Releases        []Release `json:"releases"`
+	ID              string  `json:"id"`
+	AniListID       int64   `json:"anilist_id"`
+	UpdatedAt       string  `json:"updated_at"`
+	Notes           string  `json:"notes"`
+	TheoreticalBest *string `json:"theoretical_best"`
+	// Incomplete marks an entry SeaDex has not finished. It and Comparison are
+	// absent in snapshots written before they were kept.
+	Incomplete bool      `json:"incomplete,omitempty"`
+	Comparison string    `json:"comparison,omitempty"`
+	Releases   []Release `json:"releases"`
 }
 
 type Release struct {
@@ -72,7 +79,14 @@ type Release struct {
 	InfoHash string `json:"info_hash,omitempty"`
 	// Tracker is absent in snapshots written before it was kept.
 	Tracker Tracker `json:"tracker,omitempty"`
-	Files   []File  `json:"files"`
+	// URL is the link SeaDex publishes, which names the torrent on its tracker.
+	// It and the fields below are absent in snapshots written before they were
+	// kept.
+	URL        string   `json:"url,omitempty"`
+	GroupedURL string   `json:"grouped_url,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+	DualAudio  bool     `json:"dual_audio,omitempty"`
+	Files      []File   `json:"files"`
 }
 
 type File struct {
@@ -96,6 +110,8 @@ type rawEntry struct {
 	UpdatedAt       string          `json:"updated"`
 	Notes           string          `json:"notes"`
 	TheoreticalBest *string         `json:"theoreticalBest"`
+	Incomplete      bool            `json:"incomplete"`
+	Comparison      string          `json:"comparison"`
 	TRs             json.RawMessage `json:"trs"`
 	Expand          struct {
 		TRs []rawRelease `json:"trs"`
@@ -103,13 +119,17 @@ type rawEntry struct {
 }
 
 type rawRelease struct {
-	ID        string    `json:"id"`
-	Group     string    `json:"releaseGroup"`
-	Best      bool      `json:"isBest"`
-	UpdatedAt string    `json:"updated"`
-	InfoHash  *string   `json:"infoHash"`
-	Tracker   string    `json:"tracker"`
-	Files     []rawFile `json:"files"`
+	ID         string    `json:"id"`
+	Group      string    `json:"releaseGroup"`
+	Best       bool      `json:"isBest"`
+	UpdatedAt  string    `json:"updated"`
+	InfoHash   *string   `json:"infoHash"`
+	Tracker    string    `json:"tracker"`
+	URL        string    `json:"url"`
+	GroupedURL string    `json:"groupedUrl"`
+	Tags       []string  `json:"tags"`
+	DualAudio  bool      `json:"dualAudio"`
+	Files      []rawFile `json:"files"`
 }
 
 type rawFile struct {
@@ -412,6 +432,40 @@ func wireBool(object map[string]json.RawMessage, field string) error {
 	return nil
 }
 
+type wireCheck func(object map[string]json.RawMessage, field string) error
+
+func wireText(object map[string]json.RawMessage, field string) error {
+	return wireString(object, field, false)
+}
+
+func wireTexts(object map[string]json.RawMessage, field string) error {
+	values, err := wireArray(object[field])
+	if err != nil {
+		return fmt.Errorf("%s: %w", field, err)
+	}
+	for _, value := range values {
+		if err := wireString(map[string]json.RawMessage{field: value}, field, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// optionalWire checks the fields that are present. SeaDex may also send null
+// for a value it does not have; a snapshot never holds one.
+func optionalWire(object map[string]json.RawMessage, nullable bool, checks map[string]wireCheck) error {
+	for _, field := range sortedMapKeys(checks) {
+		value, present := object[field]
+		if !present || nullable && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			continue
+		}
+		if err := checks[field](object, field); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func validateRawEntriesWire(data json.RawMessage) error {
 	entries, err := wireArray(data)
 	if err != nil {
@@ -439,6 +493,9 @@ func validateRawEntryWire(data json.RawMessage) error {
 		return err
 	}
 	if err := wireInt(entry, "alID"); err != nil {
+		return err
+	}
+	if err := optionalWire(entry, true, map[string]wireCheck{"incomplete": wireBool, "comparison": wireText}); err != nil {
 		return err
 	}
 	expandRaw, err := requiredWire(entry, "expand")
@@ -492,15 +549,11 @@ func validateRawReleaseWire(data json.RawMessage) error {
 	if err := wireBool(release, "isBest"); err != nil {
 		return err
 	}
-	if _, present := release["infoHash"]; present {
-		if err := wireString(release, "infoHash", true); err != nil {
-			return err
-		}
-	}
-	if _, present := release["tracker"]; present {
-		if err := wireString(release, "tracker", true); err != nil {
-			return err
-		}
+	if err := optionalWire(release, true, map[string]wireCheck{
+		"infoHash": wireText, "tracker": wireText, "url": wireText, "groupedUrl": wireText,
+		"tags": wireTexts, "dualAudio": wireBool,
+	}); err != nil {
+		return err
 	}
 	filesRaw, err := requiredWire(release, "files")
 	if err != nil {
@@ -557,6 +610,9 @@ func validateNormalizedWire(data []byte) error {
 		if err := wireInt(entry, "anilist_id"); err != nil {
 			return err
 		}
+		if err := optionalWire(entry, false, map[string]wireCheck{"incomplete": wireBool, "comparison": wireText}); err != nil {
+			return err
+		}
 		releasesRaw, err := requiredWire(entry, "releases")
 		if err != nil {
 			return err
@@ -578,15 +634,11 @@ func validateNormalizedWire(data []byte) error {
 			if err := wireBool(release, "is_best"); err != nil {
 				return err
 			}
-			if _, present := release["info_hash"]; present {
-				if err := wireString(release, "info_hash", false); err != nil {
-					return err
-				}
-			}
-			if _, present := release["tracker"]; present {
-				if err := wireString(release, "tracker", false); err != nil {
-					return err
-				}
+			if err := optionalWire(release, false, map[string]wireCheck{
+				"info_hash": wireText, "tracker": wireText, "url": wireText, "grouped_url": wireText,
+				"tags": wireTexts, "dual_audio": wireBool,
+			}); err != nil {
+				return err
 			}
 			filesRaw, err := requiredWire(release, "files")
 			if err != nil {
@@ -779,12 +831,12 @@ func normalizeRawEntries(rawEntries []rawEntry) (Snapshot, error) {
 }
 
 func normalizeRawEntry(raw rawEntry) (Entry, error) {
-	entry := Entry{ID: raw.ID, AniListID: raw.AniListID, UpdatedAt: raw.UpdatedAt, Notes: raw.Notes, TheoreticalBest: raw.TheoreticalBest, Releases: make([]Release, 0, len(raw.Expand.TRs))}
+	entry := Entry{ID: raw.ID, AniListID: raw.AniListID, UpdatedAt: raw.UpdatedAt, Notes: raw.Notes, TheoreticalBest: raw.TheoreticalBest, Incomplete: raw.Incomplete, Comparison: strings.TrimSpace(raw.Comparison), Releases: make([]Release, 0, len(raw.Expand.TRs))}
 	if entry.TheoreticalBest != nil && *entry.TheoreticalBest == "" {
 		entry.TheoreticalBest = nil
 	}
 	for _, rawRelease := range raw.Expand.TRs {
-		release := Release{ID: rawRelease.ID, Group: rawRelease.Group, Best: rawRelease.Best, UpdatedAt: rawRelease.UpdatedAt, InfoHash: normalizeInfoHash(rawRelease.InfoHash), Tracker: normalizeTracker(rawRelease.Tracker), Files: make([]File, 0, len(rawRelease.Files))}
+		release := Release{ID: rawRelease.ID, Group: rawRelease.Group, Best: rawRelease.Best, UpdatedAt: rawRelease.UpdatedAt, InfoHash: normalizeInfoHash(rawRelease.InfoHash), Tracker: normalizeTracker(rawRelease.Tracker), URL: strings.TrimSpace(rawRelease.URL), GroupedURL: strings.TrimSpace(rawRelease.GroupedURL), Tags: uniqueSorted(rawRelease.Tags), DualAudio: rawRelease.DualAudio, Files: make([]File, 0, len(rawRelease.Files))}
 		for _, rawFile := range rawRelease.Files {
 			release.Files = append(release.Files, File{Name: rawFile.Name, Size: rawFile.Size})
 		}
@@ -842,6 +894,12 @@ func validateSnapshot(snapshot *Snapshot) error {
 			if release.Tracker != normalizeTracker(string(release.Tracker)) {
 				return fmt.Errorf("release %q has an invalid tracker", release.ID)
 			}
+			for _, tag := range release.Tags {
+				if strings.TrimSpace(tag) == "" {
+					return fmt.Errorf("release %q has an empty tag", release.ID)
+				}
+			}
+			release.Tags = uniqueSorted(release.Tags)
 			for _, file := range release.Files {
 				if strings.TrimSpace(file.Name) == "" || file.Size < 0 {
 					return fmt.Errorf("release %q has an invalid file", release.ID)
@@ -1112,6 +1170,7 @@ func sourceRevision() string {
 		{"encoding.go", encodingSource},
 		{"batch.go", batchSourceCode},
 		{"listing.go", listingSourceCode},
+		{"torrent.go", torrentSourceCode},
 		{"policy.rego", []byte(policyTemplate)},
 	} {
 		digest.Write([]byte(source.name))
