@@ -146,12 +146,14 @@
       {
         "title": "[G] Level - 01.mkv",
         "group": "G",
-        "score": 0
+        "score": 200,
+        "code": "seadex_strict_listed"
       },
       {
         "title": "Level.01-G",
         "group": "G",
-        "score": 0
+        "score": 200,
+        "code": "seadex_tolerant_listed"
       },
       {
         "title": "Encode.01-G",
@@ -265,7 +267,8 @@
       {
         "title": "[Hash] Split Level - 01.mkv",
         "group": "Hash",
-        "score": 0,
+        "score": 200,
+        "code": "seadex_info_hash_listed",
         "info_hash": "2222222222222222222222222222222222222222"
       },
       {
@@ -307,7 +310,7 @@
         "group": "Hash",
         "score": 400,
         "extra_info_hash": "urn:btih:2222222222222222222222222222222222222222",
-        "legacy_score": 0
+        "legacy_score": 200
       },
       {
         "title": "[Hash] Split Level - 01.mkv",

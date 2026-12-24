@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -279,10 +280,8 @@ func deriveListing(source batchSource) (listingShow, string) {
 // compileListings makes one key for each release SeaDex lists on AnimeBytes
 // without a hash. Every release of the snapshot, on any tracker, can show that
 // such a key does not name one release.
-func compileListings(sources []batchSource, strictBuckets map[string][]sourceCandidate) (map[string]int, []AmbiguousMatch, []SkippedMatch) {
+func compileListings(sources []batchSource, strictBuckets map[string][]sourceCandidate, report *MatchReport) map[string]int {
 	accepted := map[string]int{}
-	ambiguous := []AmbiguousMatch{}
-	skipped := []SkippedMatch{}
 	listed := map[string][]listingSource{}
 	wanted := map[string]bool{}
 	for _, source := range sources {
@@ -294,7 +293,7 @@ func compileListings(sources []batchSource, strictBuckets map[string][]sourceCan
 			// compileBatches already reports a release without a file template.
 			switch reason {
 			case skippedListingSeason, skippedListingConflicts, skippedListingFacts:
-				skipped = append(skipped, SkippedMatch{EntryID: source.entry.ID, ReleaseID: source.release.ID, Reason: reason})
+				report.Skipped = append(report.Skipped, SkippedMatch{EntryID: source.entry.ID, ReleaseID: source.release.ID, Reason: reason})
 			}
 			continue
 		}
@@ -305,7 +304,7 @@ func compileListings(sources []batchSource, strictBuckets map[string][]sourceCan
 		listed[key] = append(listed[key], listingSource{show: show, showKey: showKey, identity: source.identity(), candidate: source.candidate()})
 	}
 	if len(listed) == 0 {
-		return accepted, ambiguous, skipped
+		return accepted
 	}
 
 	references := map[string][]listingSource{}
@@ -342,9 +341,15 @@ func compileListings(sources []batchSource, strictBuckets map[string][]sourceCan
 		for _, source := range bucket {
 			candidates = append(candidates, source.candidate)
 		}
+		same := slices.Clone(candidates)
 		reason := ""
 		for _, reference := range references[first.showKey] {
-			if reference.identity == first.identity || !reference.show.facts.compatible(first.show.facts) {
+			if reference.identity == first.identity {
+				// The same files on another tracker, possibly at another level.
+				same = append(same, reference.candidate)
+				continue
+			}
+			if !reference.show.facts.compatible(first.show.facts) {
 				continue
 			}
 			switch {
@@ -360,8 +365,9 @@ func compileListings(sources []batchSource, strictBuckets map[string][]sourceCan
 			}
 			candidates = append(candidates, reference.candidate)
 		}
+		score := lowestScore(same)
 		for _, candidate := range strictSources[key] {
-			if candidate.score != first.candidate.score {
+			if candidate.score != score {
 				if reason == "" {
 					reason = ambiguousListingStrict
 				}
@@ -369,12 +375,12 @@ func compileListings(sources []batchSource, strictBuckets map[string][]sourceCan
 			}
 		}
 		if reason != "" {
-			ambiguous = append(ambiguous, ambiguousMatch(key, "tracker_listing", reason, uniqueCandidates(candidates)))
+			report.Ambiguous = append(report.Ambiguous, ambiguousMatch(key, "tracker_listing", reason, uniqueCandidates(candidates)))
 			continue
 		}
-		accepted[key] = first.candidate.score
+		accepted[key] = report.lowerScore(key, "tracker_listing", uniqueCandidates(same))
 	}
-	return accepted, ambiguous, skipped
+	return accepted
 }
 
 func uniqueCandidates(candidates []sourceCandidate) []sourceCandidate {

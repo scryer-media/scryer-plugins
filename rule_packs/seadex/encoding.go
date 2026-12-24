@@ -78,7 +78,7 @@ func renderEncodedPolicy(tables Tables) (string, EncodingStats, error) {
 	if err != nil {
 		return "", EncodingStats{}, err
 	}
-	infoHashes := renderFramedBuckets(func(key string) string { return key[:1] }, tables.InfoHash, collisionScores(tables.InfoHashCollisions))
+	infoHashes := renderFramedBuckets(func(key string) string { return key[:1] }, tables.InfoHash)
 	batches := renderFramedBuckets(bucketIdentifier, tables.Batch)
 	listings := renderFramedBuckets(bucketIdentifier, tables.TrackerListing)
 	policy := strings.NewReplacer(

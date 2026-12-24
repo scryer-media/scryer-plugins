@@ -128,6 +128,48 @@ func TestOneReleaseUnderTwoEntriesKeepsItsKeys(t *testing.T) {
 	}
 }
 
+func TestOneReleaseAtBothLevelsAwardsTheLower(t *testing.T) {
+	const named = "[Kite] Harbor Lantern - S01E%02d (BD 1080p HEVC).mkv"
+	best := listingRelease("a", "Kite", true, trackerAnimeBytes, batchFiles(named, 1, 3, 1))
+	for _, tracker := range []Tracker{trackerAnimeBytes, "nyaa"} {
+		tables, report, err := compileSnapshot(twoEntrySnapshot(best, listingRelease("b", "Kite", false, tracker, batchFiles(named, 1, 3, 1))), Overrides{Releases: map[string]Override{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tables.Strict) != 3 || len(tables.Tolerant) != 3 || len(tables.Batch) != 1 || len(tables.TrackerListing) != 1 || len(report.Ambiguous) != 0 {
+			t.Fatalf("keys were dropped: %#v %#v", tables, report.Ambiguous)
+		}
+		for _, table := range []map[string]int{tables.Strict, tables.Tolerant, tables.Batch, tables.TrackerListing} {
+			for key, score := range table {
+				if score != 200 {
+					t.Errorf("%s = %d", key, score)
+				}
+			}
+		}
+		if len(report.LowerLevel) != 8 {
+			t.Fatalf("lowered keys = %#v", report.LowerLevel)
+		}
+		for _, item := range report.LowerLevel {
+			if item.Reason != loweredLevel || len(item.Candidates) != 2 {
+				t.Fatalf("lowered key = %#v", item)
+			}
+		}
+	}
+
+	for name, other := range map[string]Release{
+		"different size":  listingRelease("b", "Kite", false, trackerAnimeBytes, batchFiles(named, 1, 3, 2)),
+		"different group": listingRelease("b", "Ki-te", false, trackerAnimeBytes, batchFiles(named, 1, 3, 1)),
+	} {
+		tables, report, err := compileSnapshot(twoEntrySnapshot(best, other), Overrides{Releases: map[string]Override{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tables.Strict) != 0 || len(report.LowerLevel) != 0 {
+			t.Errorf("%s: %#v %#v", name, tables.Strict, report.LowerLevel)
+		}
+	}
+}
+
 func TestCompilerSuppressesConflictingStrictKey(t *testing.T) {
 	snapshot := twoEntrySnapshot(
 		matcherRelease("a", "Good", true, 1, "[Good] Show - 01.mkv"),

@@ -103,7 +103,6 @@ func TestBatchKeysRefuseWeakOrConflictingEvidence(t *testing.T) {
 		{"later half", skippedBatchEpisodes, []Release{batchRelease("a", "Good", true, batchFiles(named, 13, 24, 1))}},
 		{"specials", skippedBatchEpisodes, []Release{batchRelease("a", "Good", true, batchFiles("Show.S00E%02d.1080p.BluRay-Good.mkv", 1, 3, 1))}},
 		{"no technical token", skippedBatchTechnical, []Release{batchRelease("a", "Good", true, batchFiles("[Good] Show - %02d.mkv", 1, 3, 1))}},
-		{"different levels", ambiguousBatchIdentity, []Release{batchRelease("a", "Good", true, batchFiles(named, 1, 3, 1)), batchRelease("b", "Good", false, batchFiles(named, 1, 3, 1))}},
 		{"different files", ambiguousBatchIdentity, []Release{batchRelease("a", "Good", true, batchFiles(named, 1, 3, 1)), batchRelease("b", "Good", true, batchFiles(named, 1, 3, 2))}},
 		{"unqualified sibling", ambiguousBatchUnqualified, []Release{batchRelease("a", "Good", true, batchFiles(named, 1, 3, 1)), batchRelease("b", "Good", true, extra)}},
 		{"single episode sibling", ambiguousBatchUnqualified, []Release{batchRelease("a", "Good", true, batchFiles(named, 1, 3, 1)), batchRelease("b", "Good", false, batchFiles(named, 4, 4, 1))}},
@@ -122,26 +121,26 @@ func TestBatchKeysRefuseWeakOrConflictingEvidence(t *testing.T) {
 	}
 }
 
-func TestInfoHashesKeepAgreementAndReportConflicts(t *testing.T) {
-	agreed, conflicting := strings.Repeat("a", 40), strings.Repeat("b", 40)
+func TestInfoHashesAwardTheLowerLevel(t *testing.T) {
+	agreed, split := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	release := func(id, hash string, best bool) Release {
 		result := batchRelease(id, "Good", best, []File{})
 		result.InfoHash = hash
 		return result
 	}
 	tables, report := compileBatchFixture(t, release("a", agreed, true), release("b", agreed, true),
-		release("c", conflicting, true), release("d", conflicting, false), release("e", "", true))
-	if len(tables.InfoHash) != 1 || tables.InfoHash[agreed] != 400 || !tables.InfoHashCollisions[conflicting] {
-		t.Fatalf("info hash tables = %#v %#v", tables.InfoHash, tables.InfoHashCollisions)
+		release("c", split, true), release("d", split, false), release("e", "", true))
+	if len(tables.InfoHash) != 2 || tables.InfoHash[agreed] != 400 || tables.InfoHash[split] != 200 {
+		t.Fatalf("info hash table = %#v", tables.InfoHash)
 	}
-	if !batchReasons(report)[ambiguousInfoHash] || report.Provenance.InfoHashKeys != 1 {
-		t.Fatalf("conflict was not reported: %#v", report)
+	if len(report.Ambiguous) != 0 || len(report.LowerLevel) != 1 || report.LowerLevel[0].Key != split || report.Provenance.InfoHashKeys != 2 {
+		t.Fatalf("the lower level was not reported: %#v", report)
 	}
 	policy, stats, err := renderEncodedPolicy(tables)
 	if err != nil || stats.SourceBytes != len(policy) {
 		t.Fatal("info hash table did not render", err)
 	}
-	if !strings.Contains(policy, "\nB"+agreed+"\n") || !strings.Contains(policy, "\nX"+conflicting+"\n") {
+	if !strings.Contains(policy, "\nB"+agreed+"\n") || !strings.Contains(policy, "\nL"+split+"\n") {
 		t.Fatal("info hash records are missing from the policy")
 	}
 }
@@ -281,7 +280,6 @@ func TestTrackerListingsRefuseUncertainEvidence(t *testing.T) {
 		releases     []Release
 	}{
 		{"different files", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", files(named))}},
-		{"different level", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", false, "nyaa", batchFiles(named, 1, 3, 1))}},
 		{"dropped audio", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", files("[Kite] Harbor Lantern - S01E%02d (BD 1080p HEVC Opus).mkv"))}},
 		{"unstated fact", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", files("[Kite] Harbor Lantern - %02d (1080p).mkv"))}},
 		{"no file template", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", []File{{Name: "Harbor.Lantern.S01E01.Dawn.1080p.BluRay-Kite.mkv"}, {Name: "Harbor.Lantern.S01E02.Dusk.1080p.BluRay-Kite.mkv"}})}},

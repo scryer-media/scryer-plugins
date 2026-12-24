@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	ambiguousInfoHash          = "info_hash_has_conflicting_recommendation_levels"
 	ambiguousBatchIdentity     = "batch_key_shared_by_different_releases"
 	ambiguousBatchUnqualified  = "batch_key_shared_with_release_without_one_file_template"
 	ambiguousBatchStrictSource = "batch_key_collides_with_strict_key"
@@ -151,16 +150,14 @@ type batchSource struct {
 }
 
 // identity separates releases that would share a key. Two listings of the same
-// files at the same level, as when one release is on two trackers or under two
-// entries, are equal.
+// files, as when one release is on two trackers or under two entries, are equal.
 func (source batchSource) identity() string {
 	files := make([]string, 0, len(source.files))
 	for _, file := range source.files {
 		files = append(files, fmt.Sprintf("%s\x00%d", strictSignature(file.Name), file.Size))
 	}
 	sort.Strings(files)
-	return fmt.Sprintf("%d\x00%s\x00%s", source.score,
-		strings.TrimSpace(strings.ToLower(source.release.Group)), strings.Join(files, "\x01"))
+	return strings.TrimSpace(strings.ToLower(source.release.Group)) + "\x00" + strings.Join(files, "\x01")
 }
 
 func (source batchSource) candidate() sourceCandidate {
@@ -222,10 +219,8 @@ func deriveBatch(source batchSource) (derivedBatch, string) {
 	return derivedBatch{key: key, base: first.base, first: first, lowest: lowest}, ""
 }
 
-func compileBatches(sources []batchSource, strictBuckets map[string][]sourceCandidate) (map[string]int, []AmbiguousMatch, []SkippedMatch) {
+func compileBatches(sources []batchSource, strictBuckets map[string][]sourceCandidate, report *MatchReport) map[string]int {
 	accepted := map[string]int{}
-	ambiguous := []AmbiguousMatch{}
-	skipped := []SkippedMatch{}
 	buckets := map[string][]batchSource{}
 	bases := map[string]string{}
 	unqualified := map[string][]sourceCandidate{}
@@ -241,7 +236,7 @@ func compileBatches(sources []batchSource, strictBuckets map[string][]sourceCand
 		}
 		derived, reason := deriveBatch(source)
 		if reason != "" {
-			skipped = append(skipped, SkippedMatch{EntryID: source.entry.ID, ReleaseID: source.release.ID, Reason: reason})
+			report.Skipped = append(report.Skipped, SkippedMatch{EntryID: source.entry.ID, ReleaseID: source.release.ID, Reason: reason})
 			seen := map[string]bool{}
 			for _, file := range source.files {
 				if parsed, ok := parseEpisodeFile(file.Name, source.release.Group); ok && !seen[parsed.base] {
@@ -282,30 +277,19 @@ func compileBatches(sources []batchSource, strictBuckets map[string][]sourceCand
 			candidates = append(candidates, others...)
 		}
 		if reason != "" {
-			ambiguous = append(ambiguous, ambiguousMatch(key, "batch", reason, sortedCandidates(candidates)))
+			report.Ambiguous = append(report.Ambiguous, ambiguousMatch(key, "batch", reason, sortedCandidates(candidates)))
 			continue
 		}
-		accepted[key] = bucket[0].score
+		accepted[key] = report.lowerScore(key, "batch", sortedCandidates(candidates))
 	}
-	return accepted, ambiguous, skipped
+	return accepted
 }
 
-func collapseInfoHashes(buckets map[string][]sourceCandidate) (map[string]int, map[string]bool, []AmbiguousMatch) {
+// One hash is one torrent, so its sources can only disagree about the level.
+func collapseInfoHashes(buckets map[string][]sourceCandidate, report *MatchReport) map[string]int {
 	accepted := map[string]int{}
-	collisions := map[string]bool{}
-	ambiguous := []AmbiguousMatch{}
 	for _, key := range sortedCandidateKeys(buckets) {
-		candidates := sortedCandidates(buckets[key])
-		agreed := true
-		for _, candidate := range candidates[1:] {
-			agreed = agreed && candidate.score == candidates[0].score
-		}
-		if agreed {
-			accepted[key] = candidates[0].score
-			continue
-		}
-		collisions[key] = true
-		ambiguous = append(ambiguous, ambiguousMatch(key, "info_hash", ambiguousInfoHash, candidates))
+		accepted[key] = report.lowerScore(key, "info_hash", sortedCandidates(buckets[key]))
 	}
-	return accepted, collisions, ambiguous
+	return accepted
 }

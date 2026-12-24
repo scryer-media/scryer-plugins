@@ -17,9 +17,6 @@ default selected_match := []
 selected_match := ["info_hash", score] if {
     anime_context
     score := framed_recommendation(info_hash_buckets[substring(known_info_hash, 0, 1)], known_info_hash)
-} else := [] if {
-    anime_context
-    contains(info_hash_buckets[substring(known_info_hash, 0, 1)], sprintf("\nX%s\n", [known_info_hash]))
 } else := ["strict", score] if {
     anime_context
     strict_key := strict_signature(input.release.raw_title)

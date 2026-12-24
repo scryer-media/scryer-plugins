@@ -119,7 +119,6 @@ It does not inspect protocol. From `input.release.extra` it reads only
 
 Info hash matching runs first. When the candidate's `info_hash` is one that
 SeaDex lists, that listing's level decides, whatever the title says. A hash
-listed at both levels receives no bonus and also stops name matching. A hash
 SeaDex does not list falls through to strict and tolerant matching.
 
 Strict matching compares lower-cased video basenames after path removal,
@@ -157,7 +156,7 @@ then show the same edge group, the same title, exactly the same set of other
 tokens, and either that season alone (`S01`, `Season 1`) or, for files without a
 season, that exact episode range (`01-12`). `Batch` and `Complete` are ignored.
 The whole title is compared, so `In/Spectre` equals `InSpectre`. A key receives
-no bonus when releases with different files or levels share it, when a release
+no bonus when releases with different files share it, when a release
 without one file template shares it, or when a strict key equals it. Coverage
 reports these cases.
 
@@ -183,8 +182,8 @@ one key, taken from the file name template described above:
   lists one audio format where files can name several or none.
 
 A key receives no bonus when any other release by that group for the same show
-and season, on any tracker, has different files or another level and does not
-contradict the key's facts. Prowlarr can label any season `S01`, so a season 1
+and season, on any tracker, has different files and does not contradict the
+key's facts. Prowlarr can label any season `S01`, so a season 1
 key is also refused when such a release exists for another season. An alias at a
 different level refuses the key too. Coverage reports refused keys as
 `tracker_listing` ambiguities and releases without a usable season or facts as
@@ -200,9 +199,11 @@ reference to a field it does not know.
 
 Samples, extras, trailers, non-video files and generic numeric-only names are
 excluded. Duplicate recommendations can collapse only when raw group spelling,
-score level, signature, and file size agree. The AniList entry does not matter:
-one release listed under several entries is one recommendation, and coverage
-still lists every entry. Conflicts, CRC-only variants, different sizes, and
+signature, and file size agree. The AniList entry does not matter: one release
+listed under several entries is one recommendation, and coverage still lists
+every entry. A recommendation SeaDex lists at both levels receives the lower
+one, `+200`, in every kind of match, and coverage reports its keys under
+`matching.lower_level`. Conflicts, CRC-only variants, different sizes, and
 normalized group ambiguities receive no bonus and are reported. A strict
 collision also prevents tolerant fallback.
 
