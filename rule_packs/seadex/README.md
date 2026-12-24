@@ -9,8 +9,8 @@ host functions.
 
 This directory builds a schema-v1 community rule pack from a SeaDex snapshot.
 It uses only the Go standard library. The generated pack has one installed
-anime ruleset with eight mutually exclusive scoring branches: info hash,
-strict, tolerant and batch, each best or listed.
+anime ruleset with ten mutually exclusive scoring branches: info hash, strict,
+tolerant, batch and tracker listing, each best or listed.
 
 ## Build commands
 
@@ -88,7 +88,7 @@ merge remains a separately authorized operator action.
 
 The normalized snapshot preserves SeaDex entry IDs, AniList IDs, timestamps,
 notes, theoretical-best text, release IDs, release groups, best flags, torrent
-info hashes where SeaDex publishes them, and file names and sizes, including
+info hashes and tracker names where SeaDex publishes them, and file names and sizes, including
 excluded files. A hash SeaDex withholds is left out. Notes and theoretical-best
 text are retained for review only; they are never converted into scoring rules.
 
@@ -149,7 +149,7 @@ The source filename must carry the same edge group. Tolerant matching skips
 non-ASCII evidence to avoid collapsing non-Latin titles. It never treats every
 release from a recommended group as recommended.
 
-Batch matching runs last, and only for a candidate the host reports as having
+Batch matching runs after the name matches, and only for a candidate the host reports as having
 no info hash. A release supports a batch match when its video files share one
 name template that differs only in episode number and CRC, form one complete run
 of episodes, and carry a resolution, source or codec token. The candidate must
@@ -161,11 +161,40 @@ no bonus when releases with different files, levels or AniList entries share it,
 when a release without one file template shares it, or when a strict key equals
 it. Coverage reports these cases.
 
+Tracker listing matching runs last, also only for a candidate without an info
+hash. It covers AnimeBytes, whose hashes SeaDex withholds and whose titles the
+indexer builds from tracker properties, such as
+`[Group] Show S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Softsubs (Group)]`.
+A title qualifies only in that form: the same group in front and in a
+`Softsubs`, `Hardsubs`, `RAW` or `Translated` property, one season, then nothing
+but bracketed properties. Each release SeaDex lists on AnimeBytes gives at most
+one key, taken from the file name template described above:
+
+- Group, show and season must be equal. A season at the end of the show's name
+  (`Show 2nd Season`) counts as the season and must agree with the `S` number.
+  Files without a season count as season 1 when their run starts at episode 1
+  or earlier.
+- Source class, resolution and video codec are compared by meaning, so `BD`
+  equals `Blu-ray` and `HEVC` equals `h265`. The files must state a source or a
+  resolution, and the title must state every one of these facts the files
+  state. `Remux` must be stated by both or by neither. A side that states two
+  values for one fact, or names a disc image, does not match.
+- Container, bit depth, audio and subtitle properties are ignored. A tracker
+  lists one audio format where files can name several or none.
+
+A key receives no bonus when any other release by that group for the same show
+and season, on any tracker, has different files or another level and does not
+contradict the key's facts. Prowlarr can label any season `S01`, so a season 1
+key is also refused when such a release exists for another season. An alias at a
+different level refuses the key too. Coverage reports refused keys as
+`tracker_listing` ambiguities and releases without a usable season or facts as
+skipped. A snapshot without tracker names produces no tracker listing keys.
+
 A host whose rule input has no `info_hash` field passes the indexer's own
 value as `input.release.extra.info_hash`. The policy lower-cases it, drops a
 `urn:btih:` prefix and uses it when 40 hex digits remain; any other value is
 ignored. Such a host never states that a release has no hash, so it runs info
-hash, strict and tolerant matching but not batch matching. The policy reads
+hash, strict and tolerant matching but not batch or tracker listing matching. The policy reads
 both fields through `input.release`, because such a host rejects a direct
 reference to a field it does not know.
 
@@ -184,7 +213,7 @@ An accepted release yields exactly one entry:
 The score codes name the kind of match and its level. Existing
 quality-profile restrictions remain in effect.
 
-The rendered source has one ruleset and eight scoring branches, plus shared
+The rendered source has one ruleset and ten scoring branches, plus shared
 normalization, decoding and collision helpers. The helper count exceeds the
 original 10–15 estimate; it does not create rules per anime or per release.
 

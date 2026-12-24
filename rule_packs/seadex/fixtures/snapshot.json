@@ -809,6 +809,237 @@
           ]
         }
       ]
+    },
+    {
+      "id": "za",
+      "anilist_id": 101,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "za1",
+          "release_group": "Kite",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "animebytes",
+          "files": [
+            {
+              "name": "[Kite] Harbor Lantern - S01E01 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Kite] Harbor Lantern - S01E02 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Kite] Harbor Lantern - S01E03 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zb",
+      "anilist_id": 102,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zb1",
+          "release_group": "Moth",
+          "is_best": false,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "animebytes",
+          "files": [
+            {
+              "name": "[Moth] Paper Comet - 01 (WEB 1080p AVC AAC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Moth] Paper Comet - 02 (WEB 1080p AVC AAC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Moth] Paper Comet - 03 (WEB 1080p AVC AAC).mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zc",
+      "anilist_id": 103,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zc1",
+          "release_group": "Twin",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "animebytes",
+          "files": [
+            {
+              "name": "[Twin] Glass Orchard - S01E01 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Twin] Glass Orchard - S01E02 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Twin] Glass Orchard - S01E03 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            }
+          ]
+        },
+        {
+          "id": "zc2",
+          "release_group": "Twin",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "animebytes",
+          "files": [
+            {
+              "name": "[Twin] Glass Orchard - S01E01 (BD 1080p HEVC Opus).mkv",
+              "size": 90
+            },
+            {
+              "name": "[Twin] Glass Orchard - S01E02 (BD 1080p HEVC Opus).mkv",
+              "size": 90
+            },
+            {
+              "name": "[Twin] Glass Orchard - S01E03 (BD 1080p HEVC Opus).mkv",
+              "size": 90
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zd",
+      "anilist_id": 104,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zd1",
+          "release_group": "Reed",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "animebytes",
+          "files": [
+            {
+              "name": "Ember.Canal.S02E01.1080p.BluRay.Remux.AVC.FLAC-Reed.mkv",
+              "size": 100
+            },
+            {
+              "name": "Ember.Canal.S02E02.1080p.BluRay.Remux.AVC.FLAC-Reed.mkv",
+              "size": 100
+            },
+            {
+              "name": "Ember.Canal.S02E03.1080p.BluRay.Remux.AVC.FLAC-Reed.mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ze",
+      "anilist_id": 105,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "ze1",
+          "release_group": "Fern",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "animebytes",
+          "files": [
+            {
+              "name": "[Fern] Tin Meadow - S01E01 (BD 1080p HEVC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Fern] Tin Meadow - S01E02 (BD 1080p HEVC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Fern] Tin Meadow - S01E03 (BD 1080p HEVC).mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zf",
+      "anilist_id": 106,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zf1",
+          "release_group": "Fern",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "animebytes",
+          "files": [
+            {
+              "name": "[Fern] Tin Meadow - S02E01 (BD 1080p HEVC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Fern] Tin Meadow - S02E02 (BD 1080p HEVC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Fern] Tin Meadow - S02E03 (BD 1080p HEVC).mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zg",
+      "anilist_id": 107,
+      "updated_at": "2026-09-07T00:00:00Z",
+      "notes": "",
+      "theoretical_best": null,
+      "releases": [
+        {
+          "id": "zg1",
+          "release_group": "Kite",
+          "is_best": true,
+          "updated_at": "2026-09-07T00:00:00Z",
+          "tracker": "nyaa",
+          "files": [
+            {
+              "name": "[Kite] Salt Window - S01E01 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Kite] Salt Window - S01E02 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            },
+            {
+              "name": "[Kite] Salt Window - S01E03 (BD 1080p HEVC FLAC).mkv",
+              "size": 100
+            }
+          ]
+        }
+      ]
     }
   ]
 }

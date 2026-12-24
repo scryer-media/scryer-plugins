@@ -9,6 +9,7 @@ tolerant_template_routes := __TOLERANT_ROUTES__
 # Framed records share one newline between neighbours.
 info_hash_buckets := __INFO_HASHES__
 batch_buckets := __BATCHES__
+tracker_listing_buckets := __TRACKER_LISTINGS__
 
 default selected_match := []
 
@@ -46,6 +47,11 @@ selected_match := ["info_hash", score] if {
     release_group != null
     key := batch_key(input.release.raw_title, release_group)
     score := framed_recommendation(batch_buckets[bucket_length(key)], key)
+} else := ["tracker_listing", score] if {
+    anime_context
+    lacks_info_hash
+    keys := tracker_listing_keys(input.release.raw_title)
+    score := tracker_listing_recommendation(keys)
 }
 
 score_entry["seadex_info_hash_best"] := 400 if {
@@ -78,6 +84,14 @@ score_entry["seadex_batch_best"] := 400 if {
 
 score_entry["seadex_batch_listed"] := 200 if {
     selected_match == ["batch", 200]
+}
+
+score_entry["seadex_tracker_listing_best"] := 400 if {
+    selected_match == ["tracker_listing", 400]
+}
+
+score_entry["seadex_tracker_listing_listed"] := 200 if {
+    selected_match == ["tracker_listing", 200]
 }
 
 # Hosts that predate the field have no such key and reject a direct reference to
@@ -324,3 +338,105 @@ technical_key(value) := key if {
     }
     key := concat(" ", sort(tokens))
 }
+
+# A title an indexer builds from tracker properties names its group twice: in
+# front and in a property such as "Softsubs (Group)". Both are read from the
+# title, so the match does not depend on which one the host takes.
+tracker_listing_keys(raw_title) := keys if {
+    regex.match("^[\\x00-\\x7f]*$", raw_title)
+    matches := regex.find_all_string_submatch_n(`^\[([^\[\]]+)\]([^\[\]]*[^a-z0-9\[\]])(?:s|season[ ._]?)0*([0-9]{1,2}) *((?:\[[^\[\]]+\])+)$`, trim_space(lower(raw_title)), 1)
+    listing := matches[0]
+    group_key := group_signature(listing[1])
+    group_key != ""
+    listing_credits_group(listing[4], group_key)
+    season := listing[3]
+    show := listing_show(listing[2])
+    show[1] in {"", season}
+    title := regex.replace(show[0], "[^a-z0-9]+", "")
+    regex.match("[a-z]", title)
+    tokens := listing_tokens(regex.replace(listing[4], `\([^()]*\)`, " "))
+    source := single_fact({fact | some token in tokens; fact := listing_sources[token]})
+    resolution := single_fact({fact | some token in tokens; fact := listing_resolution(token)})
+    codec := single_fact({fact | some token in tokens; fact := listing_codecs[token]})
+    remux := listing_remux(tokens)
+    # A stored key holds only the facts its file names state, so each fact is
+    # looked up kept and left out. Source and resolution are never both left out.
+    keys := {key |
+        some kept in [[source, resolution], [source, ""], ["", resolution]]
+        concat("", kept) != ""
+        some kept_codec in [codec, ""]
+        key := concat("|", [group_key, title, concat("", ["s", season]), kept[0], kept[1], kept_codec, remux])
+    }
+}
+
+tracker_listing_recommendation(keys) := 400 if {
+    some key in keys
+    framed_recommendation(tracker_listing_buckets[bucket_length(key)], key) == 400
+} else := 200 if {
+    some key in keys
+    framed_recommendation(tracker_listing_buckets[bucket_length(key)], key) == 200
+}
+
+listing_credits_group(properties, group_key) if {
+    some credit in regex.find_all_string_submatch_n(`\[(?:softsubs|hardsubs|raw|translated)[^\[\]()]*\(([^\[\]()]*)\)`, properties, -1)
+    group_signature(credit[1]) == group_key
+}
+
+# The show's name without a season at its end, and that season.
+listing_show(name) := [match[1], match[2]] if {
+    matches := regex.find_all_string_submatch_n(`^(.*[^a-z0-9])(?:s|season[ ._]?)0*([0-9]{1,2})[^a-z0-9]*$`, name, 1)
+    match := matches[0]
+} else := [match[1], match[2]] if {
+    matches := regex.find_all_string_submatch_n(`^(.*[^a-z0-9])0*([0-9]{1,2})(?:st|nd|rd|th)[ ._]season[^a-z0-9]*$`, name, 1)
+    match := matches[0]
+} else := [name, ""]
+
+listing_tokens(value) := tokens if {
+    padded := sprintf(" %s ", [trim_space(regex.replace(value, "[^a-z0-9]+", " "))])
+    bluray := replace(padded, " blu ray ", " bluray ")
+    webdl := replace(bluray, " web dl ", " webdl ")
+    webrip := replace(webdl, " web rip ", " webrip ")
+    h264 := replace(webrip, " h 264 ", " h264 ")
+    h265 := replace(h264, " h 265 ", " h265 ")
+    tokens := {token | some token in split(h265, " "); token != ""}
+}
+
+# Two different values contradict each other, so there is no key.
+single_fact(values) := "" if {
+    count(values) == 0
+} else := value if {
+    count(values) == 1
+    some value in values
+}
+
+listing_remux(tokens) := "remux" if {
+    some token in ["remux", "bdremux"]
+    token in tokens
+} else := ""
+
+listing_resolution(token) := token if {
+    regex.match(`^[0-9]{3,4}[pi]$`, token)
+} else := "2160p" if {
+    token == "4k"
+} else := resolution if {
+    matches := regex.find_all_string_submatch_n(`^([0-9]{3,4})x([0-9]{3,4})$`, token, 1)
+    frame := matches[0]
+    resolution := object.get(listing_frame_widths, frame[1], sprintf("%sp", [frame[2]]))
+}
+
+# "disc" is stated beside the disc's own source, so a disc image never matches.
+listing_sources := {
+    "bd": "bd", "bdremux": "bd", "bdrip": "bd", "bluray": "bd", "brrip": "bd", "remux": "bd",
+    "web": "web", "webdl": "web", "webrip": "web",
+    "dvd": "dvd", "dvdrip": "dvd",
+    "hdtv": "tv", "tv": "tv",
+    "iso": "disc", "m2ts": "disc", "vob": "disc"
+}
+
+listing_codecs := {
+    "av1": "av1",
+    "avc": "h264", "h264": "h264", "x264": "h264",
+    "h265": "h265", "hevc": "h265", "x265": "h265"
+}
+
+listing_frame_widths := {"1280": "720p", "1920": "1080p", "3840": "2160p"}

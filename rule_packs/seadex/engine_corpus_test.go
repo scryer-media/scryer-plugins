@@ -131,6 +131,17 @@ func fullEngineCases(tables Tables) []map[string]any {
 		title := "[" + parts[0] + "] " + parts[1] + " " + parts[2] + " " + parts[3]
 		cases = append(cases, map[string]any{"title": title, "group": parts[0], "score": tables.Batch[batches[i]], "legacy_score": 0})
 	}
+	listings := keys(tables.TrackerListing)
+	for i := 0; i < len(listings); i += step(len(listings), 300) {
+		parts := strings.Split(listings[i], "|")
+		title := "[" + parts[0] + "] " + parts[1] + " " + parts[2] + " "
+		for _, fact := range append(parts[3:], "Softsubs ("+parts[0]+")") {
+			if fact != "" {
+				title += "[" + fact + "]"
+			}
+		}
+		cases = append(cases, map[string]any{"title": title, "group": parts[0], "score": tables.TrackerListing[listings[i]], "legacy_score": 0})
+	}
 	hashes := keys(tables.InfoHash)
 	for i := 0; i < len(hashes); i += step(len(hashes), 300) {
 		cases = append(cases, map[string]any{"title": "Never Listed Fixture Galaxy S01", "group": "G", "info_hash": hashes[i], "score": tables.InfoHash[hashes[i]]})

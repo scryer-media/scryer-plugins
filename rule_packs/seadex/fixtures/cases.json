@@ -513,5 +513,173 @@
         "group": "uba",
         "score": 0,
         "facet": "movie"
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 400,
+        "code": "seadex_tracker_listing_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": null,
+        "score": 400,
+        "code": "seadex_tracker_listing_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Kite] Harbor: Lantern Season 1 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 400,
+        "code": "seadex_tracker_listing_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][HEVC][1920x1080][Opus 5.1][Hardsubs (Kite)]",
+        "group": "Kite",
+        "score": 400,
+        "code": "seadex_tracker_listing_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Moth] Paper Comet S01 [Web][MKV][h264][1080p][AAC 2.0][Softsubs (Moth)]",
+        "group": "Moth",
+        "score": 200,
+        "code": "seadex_tracker_listing_listed",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Reed] Ember Canal S02 [Blu-ray][MKV][h264][1080p Remux][FLAC 2.0][RAW (Reed)]",
+        "group": "Reed",
+        "score": 400,
+        "code": "seadex_tracker_listing_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Reed] Ember Canal 2nd Season S02 [Blu-ray][MKV][h264][1080p Remux][FLAC 2.0][Softsubs (Reed)]",
+        "group": "Reed",
+        "score": 400,
+        "code": "seadex_tracker_listing_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Fern] Tin Meadow S02 [Blu-ray][MKV][h265][1080p][FLAC 2.0][Softsubs (Fern)]",
+        "group": "Fern",
+        "score": 400,
+        "code": "seadex_tracker_listing_best",
+        "legacy_score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][720p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Web][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h264 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p Remux][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][ISO][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S02 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern 2nd Season S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01E02 - 02 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Beacon S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Other] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Other)]",
+        "group": "Other",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Other)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][1080p][HEVC][FLAC 2.0]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Salt Window S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0
+      },
+      {
+        "title": "[Twin] Glass Orchard S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Twin)]",
+        "group": "Twin",
+        "score": 0
+      },
+      {
+        "title": "[Fern] Tin Meadow S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Fern)]",
+        "group": "Fern",
+        "score": 0
+      },
+      {
+        "title": "[Reed] Ember Canal S01 [Blu-ray][MKV][h264][1080p Remux][FLAC 2.0][Softsubs (Reed)]",
+        "group": "Reed",
+        "score": 0
+      },
+      {
+        "title": "[Reed] Ember Canal S02 [Blu-ray][MKV][h264][1080p][FLAC 2.0][Softsubs (Reed)]",
+        "group": "Reed",
+        "score": 0
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0,
+        "info_hash": "9999999999999999999999999999999999999999"
+      },
+      {
+        "title": "[Kite] Harbor Lantern S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]",
+        "group": "Kite",
+        "score": 0,
+        "is_anime": false
       }
     ]

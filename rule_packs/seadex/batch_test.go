@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"os"
 	"strings"
 	"testing"
 )
@@ -31,7 +33,7 @@ func compileBatchFixture(t *testing.T, releases ...Release) (Tables, MatchReport
 func batchReasons(report MatchReport) map[string]bool {
 	reasons := map[string]bool{}
 	for _, item := range report.Ambiguous {
-		if item.Kind == "batch" || item.Kind == "info_hash" {
+		if item.Kind == "batch" || item.Kind == "info_hash" || item.Kind == "tracker_listing" {
 			reasons[item.Reason] = true
 		}
 	}
@@ -198,5 +200,229 @@ func TestInfoHashNormalizationFromTheAPI(t *testing.T) {
 	}
 	if _, err := normalizeSnapshot(data); err == nil {
 		t.Fatal("a normalized snapshot must hold lowercase hex")
+	}
+}
+
+const listingProperties = "[Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Dual Audio][Softsubs (Kite)]"
+
+func listingRelease(id, group string, best bool, tracker Tracker, files []File) Release {
+	release := batchRelease(id, group, best, files)
+	release.Tracker = tracker
+	return release
+}
+
+func listingScore(tables Tables, title string) int {
+	score := 0
+	for _, key := range listingKeys(title) {
+		score = max(score, tables.TrackerListing[key])
+	}
+	return score
+}
+
+func TestTrackerListingsGiveOneKeyPerRelease(t *testing.T) {
+	const files = "[Kite] Harbor Lantern - S01E%02d (BD 1080p HEVC FLAC).mkv"
+	// The same files on a public tracker are the same release.
+	tables, report := compileBatchFixture(t,
+		listingRelease("a", "Kite", true, trackerAnimeBytes, batchFiles(files, 1, 3, 1)),
+		listingRelease("b", "Kite", true, "nyaa", batchFiles(files, 1, 3, 1)),
+	)
+	if len(tables.TrackerListing) != 1 || tables.TrackerListing["kite|harborlantern|s1|bd|1080p|h265|"] != 400 {
+		t.Fatalf("tracker listing keys = %#v", tables.TrackerListing)
+	}
+	if report.Provenance.TrackerListingKeys != 1 {
+		t.Fatalf("tracker listing keys were not counted: %#v", report.Provenance)
+	}
+	if got := listingScore(tables, "[Kite] Harbor Lantern S01 "+listingProperties); got != 400 {
+		t.Fatalf("score = %d", got)
+	}
+	policy, _, err := renderEncodedPolicy(tables)
+	if err != nil || !strings.Contains(policy, "\nBkite|harborlantern|s1|bd|1080p|h265|\n") {
+		t.Fatal("the tracker listing key is missing from the policy", err)
+	}
+
+	hashed := listingRelease("a", "Kite", true, trackerAnimeBytes, batchFiles(files, 1, 3, 1))
+	hashed.InfoHash = strings.Repeat("a", 40)
+	for _, release := range []Release{
+		hashed,
+		listingRelease("a", "Kite", true, "nyaa", batchFiles(files, 1, 3, 1)),
+		listingRelease("a", "Kite", true, "", batchFiles(files, 1, 3, 1)),
+	} {
+		if tables, _ := compileBatchFixture(t, release); len(tables.TrackerListing) != 0 {
+			t.Errorf("unexpected keys for tracker %q: %#v", release.Tracker, tables.TrackerListing)
+		}
+	}
+}
+
+func TestTrackerListingKeepsOnlyFactsTheFilesState(t *testing.T) {
+	tables, _ := compileBatchFixture(t, listingRelease("a", "Kite", false, trackerAnimeBytes, batchFiles("[Kite] Harbor Lantern 2nd Season - %02d (1080p).mkv", 1, 3, 1)))
+	if tables.TrackerListing["kite|harborlantern|s2||1080p||"] != 200 {
+		t.Fatalf("tracker listing keys = %#v", tables.TrackerListing)
+	}
+	for title, want := range map[string]int{
+		"[Kite] Harbor Lantern S02 " + listingProperties:            200,
+		"[Kite] Harbor Lantern 2nd Season S02 " + listingProperties: 200,
+		"[Kite] Harbor Lantern S01 " + listingProperties:            0,
+		"[Kite] Harbor Lantern 2nd Season S01 " + listingProperties: 0,
+		"[Kite] Harbor Lantern S00 S02 " + listingProperties:        0,
+		"[Kite] Harbor Lantern S02 [Blu-ray][Softsubs (Kite)]":      0,
+	} {
+		if got := listingScore(tables, title); got != want {
+			t.Errorf("score(%q) = %d, want %d", title, got, want)
+		}
+	}
+}
+
+func TestTrackerListingsRefuseUncertainEvidence(t *testing.T) {
+	const named = "[Kite] Harbor Lantern - S01E%02d (BD 1080p HEVC).mkv"
+	listed := listingRelease("a", "Kite", true, trackerAnimeBytes, batchFiles(named, 1, 3, 1))
+	files := func(template string) []File { return batchFiles(template, 1, 3, 2) }
+	for _, test := range []struct {
+		name, reason string
+		releases     []Release
+	}{
+		{"different files", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", files(named))}},
+		{"different level", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", false, "nyaa", batchFiles(named, 1, 3, 1))}},
+		{"dropped audio", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", files("[Kite] Harbor Lantern - S01E%02d (BD 1080p HEVC Opus).mkv"))}},
+		{"unstated fact", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", files("[Kite] Harbor Lantern - %02d (1080p).mkv"))}},
+		{"no file template", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", []File{{Name: "Harbor.Lantern.S01E01.Dawn.1080p.BluRay-Kite.mkv"}, {Name: "Harbor.Lantern.S01E02.Dusk.1080p.BluRay-Kite.mkv"}})}},
+		{"whole season file", ambiguousListingIdentity, []Release{listed, listingRelease("b", "Kite", true, "nyaa", []File{{Name: "Harbor.Lantern.S01.1080p.BluRay-Kite.mkv"}})}},
+		{"later season", ambiguousListingSeason, []Release{listed, listingRelease("b", "Kite", true, "nyaa", files("[Kite] Harbor Lantern - S02E%02d (BD 1080p HEVC).mkv"))}},
+		{"specials", ambiguousListingSeason, []Release{listed, listingRelease("b", "Kite", true, "nyaa", files("[Kite] Harbor Lantern - S00E%02d (BD 1080p HEVC).mkv"))}},
+		{"later half", skippedListingSeason, []Release{listingRelease("a", "Kite", true, trackerAnimeBytes, batchFiles("[Kite] Harbor Lantern - %02d (1080p).mkv", 13, 24, 1))}},
+		{"two seasons named", skippedListingSeason, []Release{listingRelease("a", "Kite", true, trackerAnimeBytes, files("[Kite] Harbor Lantern 2nd Season - S01E%02d (1080p).mkv"))}},
+		{"codec only", skippedListingFacts, []Release{listingRelease("a", "Kite", true, trackerAnimeBytes, files("[Kite] Harbor Lantern - %02d (HEVC).mkv"))}},
+		{"two sources", skippedListingConflicts, []Release{listingRelease("a", "Kite", true, trackerAnimeBytes, files("[Kite] Harbor Lantern - %02d (BD WEB 1080p).mkv"))}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tables, report := compileBatchFixture(t, test.releases...)
+			if len(tables.TrackerListing) != 0 {
+				t.Fatalf("unexpected keys: %#v", tables.TrackerListing)
+			}
+			if !batchReasons(report)[test.reason] {
+				t.Fatalf("missing reason %q: %#v", test.reason, batchReasons(report))
+			}
+		})
+	}
+
+	// A release whose stated facts differ cannot be the listed one.
+	tables, _ := compileBatchFixture(t, listed, listingRelease("b", "Kite", false, "nyaa", files("[Kite] Harbor Lantern - S01E%02d (WEB 720p AVC).mkv")))
+	if len(tables.TrackerListing) != 1 {
+		t.Fatalf("a distinct release removed the key: %#v", tables.TrackerListing)
+	}
+
+	alias := map[string]Override{"b": {Aliases: []string{"[Kite] Harbor Lantern S01 " + listingProperties}}}
+	tables, report, err := compileSnapshot(matcherSnapshot(listed, batchRelease("b", "Kite", false, []File{})), Overrides{Releases: alias})
+	if err != nil || len(tables.TrackerListing) != 0 || !batchReasons(report)[ambiguousListingStrict] {
+		t.Fatalf("an alias at another level kept the key: %#v %v", tables.TrackerListing, err)
+	}
+}
+
+// The policy cannot run here. This holds its expressions and tables equal to
+// the Go ones; the engine corpus runs the same cases through the policy.
+func TestTrackerListingPolicyMatchesTheGenerator(t *testing.T) {
+	for _, pattern := range []string{
+		listingTitle.String(), listingCredit.String(), listingParenthetical.String(), listingSeasonSuffix.String(),
+		listingSeasonOrdinal.String(), listingScanlines.String(), listingFrameSize.String(),
+	} {
+		if !strings.Contains(policyTemplate, "`"+pattern+"`") {
+			t.Errorf("policy.rego does not use %s", pattern)
+		}
+	}
+	for _, spelling := range listingSpellings {
+		if !strings.Contains(policyTemplate, fmt.Sprintf("%q, %q)", spelling[0], spelling[1])) {
+			t.Errorf("policy.rego does not rewrite %q", spelling[0])
+		}
+	}
+	for name, table := range map[string]map[string]string{
+		"listing_sources": listingSources, "listing_codecs": listingCodecs, "listing_frame_widths": listingFrameWidths,
+	} {
+		_, source, found := strings.Cut(policyTemplate, "\n"+name+" := ")
+		var got map[string]string
+		if !found || json.NewDecoder(strings.NewReader(source)).Decode(&got) != nil || !maps.Equal(got, table) {
+			t.Errorf("%s differs: %#v", name, got)
+		}
+	}
+
+	snapshot, err := loadSnapshot("fixtures/snapshot.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, _, err := compileSnapshot(snapshot, Overrides{Releases: map[string]Override{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("fixtures/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Title    string `json:"title"`
+		Code     string `json:"code"`
+		Score    int    `json:"score"`
+		InfoHash string `json:"info_hash"`
+		IsAnime  *bool  `json:"is_anime"`
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	matched := 0
+	for _, item := range cases {
+		if item.InfoHash != "" || item.IsAnime != nil {
+			continue
+		}
+		want := 0
+		if strings.HasPrefix(item.Code, "seadex_tracker_listing_") {
+			matched++
+			want = item.Score
+		}
+		if got := listingScore(tables, item.Title); got != want {
+			t.Errorf("score(%q) = %d, want %d", item.Title, got, want)
+		}
+	}
+	if matched < 8 {
+		t.Fatalf("only %d tracker listing cases", matched)
+	}
+}
+
+func TestTrackerNormalizationFromTheAPI(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		value   any
+		want    Tracker
+		invalid bool
+	}{
+		{"AnimeBytes", "AB", trackerAnimeBytes, false},
+		{"other", " Nyaa ", "nyaa", false},
+		{"null", nil, "", false},
+		{"wrong type", 42, "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			entry := rawFixture("entry-a", "release-a")
+			entry["expand"].(map[string]any)["trs"].([]any)[0].(map[string]any)["tracker"] = test.value
+			data, err := json.Marshal(map[string]any{"items": []any{entry}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := normalizeSnapshot(data)
+			if (err != nil) != test.invalid {
+				t.Fatalf("error = %v", err)
+			}
+			if test.invalid {
+				return
+			}
+			if got := snapshot.Entries[0].Releases[0].Tracker; got != test.want {
+				t.Fatalf("tracker = %q, want %q", got, test.want)
+			}
+			normalized, err := json.Marshal(snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(normalized), `"tracker"`) != (test.want != "") {
+				t.Fatal("an absent tracker must leave the normalized form unchanged")
+			}
+			if _, err := normalizeSnapshot(normalized); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

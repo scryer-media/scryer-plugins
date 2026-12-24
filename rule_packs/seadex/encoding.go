@@ -80,9 +80,11 @@ func renderEncodedPolicy(tables Tables) (string, EncodingStats, error) {
 	}
 	infoHashes := renderFramedBuckets(func(key string) string { return key[:1] }, tables.InfoHash, collisionScores(tables.InfoHashCollisions))
 	batches := renderFramedBuckets(bucketIdentifier, tables.Batch)
+	listings := renderFramedBuckets(bucketIdentifier, tables.TrackerListing)
 	policy := strings.NewReplacer(
 		"__INFO_HASHES__", infoHashes,
 		"__BATCHES__", batches,
+		"__TRACKER_LISTINGS__", listings,
 		"__STRICT_DIRECT__", strictDirect,
 		"__STRICT_ROUTES__", strictRoutes,
 		"__TOLERANT_DIRECT__", tolerantDirect,

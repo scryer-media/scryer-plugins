@@ -169,23 +169,31 @@ func (source batchSource) candidate() sourceCandidate {
 	}
 }
 
-// deriveBatchKey returns the one key a release's files support, or why there is
+// derivedBatch is the one file name template behind a release's episodes.
+type derivedBatch struct {
+	key    string
+	base   string
+	first  episodeFile
+	lowest int
+}
+
+// deriveBatch returns the template a release's files support, or why there is
 // none. Only a complete run of episodes from one file name template qualifies.
-func deriveBatchKey(source batchSource) (string, string, string) {
+func deriveBatch(source batchSource) (derivedBatch, string) {
 	episodes := map[int]bool{}
 	var first episodeFile
 	for index, file := range source.files {
 		parsed, ok := parseEpisodeFile(file.Name, source.release.Group)
 		if !ok {
-			return "", "", skippedBatchTemplate
+			return derivedBatch{}, skippedBatchTemplate
 		}
 		if index == 0 {
 			first = parsed
 		} else if parsed.template != first.template {
-			return "", "", skippedBatchTemplate
+			return derivedBatch{}, skippedBatchTemplate
 		}
 		if episodes[parsed.episode] {
-			return "", "", skippedBatchEpisodes
+			return derivedBatch{}, skippedBatchEpisodes
 		}
 		episodes[parsed.episode] = true
 	}
@@ -194,22 +202,23 @@ func deriveBatchKey(source batchSource) (string, string, string) {
 		lowest, highest = min(lowest, episode), max(highest, episode)
 	}
 	if len(episodes) < 2 || highest-lowest+1 != len(episodes) {
-		return "", "", skippedBatchEpisodes
+		return derivedBatch{}, skippedBatchEpisodes
 	}
 	// A season title promises the season from its start. An unseasoned range
 	// states its own bounds, so any run is exact.
 	if first.seasoned && (lowest > 1 || first.season == 0) {
-		return "", "", skippedBatchEpisodes
+		return derivedBatch{}, skippedBatchEpisodes
 	}
 	technical := technicalKey(first.tail)
 	if !hasTechnicalEvidence(technical) {
-		return "", "", skippedBatchTechnical
+		return derivedBatch{}, skippedBatchTechnical
 	}
 	span := "s" + strconv.Itoa(first.season)
 	if !first.seasoned {
 		span = fmt.Sprintf("%d-%d", lowest, highest)
 	}
-	return joinBatchKey(groupSignature(source.release.Group), first.title, span, technical), first.base, ""
+	key := joinBatchKey(groupSignature(source.release.Group), first.title, span, technical)
+	return derivedBatch{key: key, base: first.base, first: first, lowest: lowest}, ""
 }
 
 func compileBatches(sources []batchSource, strictBuckets map[string][]sourceCandidate) (map[string]int, []AmbiguousMatch, []SkippedMatch) {
@@ -229,7 +238,7 @@ func compileBatches(sources []batchSource, strictBuckets map[string][]sourceCand
 			}
 			continue
 		}
-		key, base, reason := deriveBatchKey(source)
+		derived, reason := deriveBatch(source)
 		if reason != "" {
 			skipped = append(skipped, SkippedMatch{EntryID: source.entry.ID, ReleaseID: source.release.ID, Reason: reason})
 			seen := map[string]bool{}
@@ -241,8 +250,8 @@ func compileBatches(sources []batchSource, strictBuckets map[string][]sourceCand
 			}
 			continue
 		}
-		buckets[key] = append(buckets[key], source)
-		bases[key] = base
+		buckets[derived.key] = append(buckets[derived.key], source)
+		bases[derived.key] = derived.base
 	}
 	strictSources := map[string][]sourceCandidate{}
 	for _, candidates := range strictBuckets {

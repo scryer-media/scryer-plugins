@@ -50,6 +50,7 @@ type Tables struct {
 	InfoHash           map[string]int  `json:"info_hash"`
 	InfoHashCollisions map[string]bool `json:"info_hash_collisions"`
 	Batch              map[string]int  `json:"batch"`
+	TrackerListing     map[string]int  `json:"tracker_listing"`
 }
 
 type MatchProvenance struct {
@@ -92,10 +93,11 @@ type MatchReport struct {
 }
 
 type MatchTotals struct {
-	BatchKeys    int `json:"batch_keys"`
-	InfoHashKeys int `json:"info_hash_keys"`
-	StrictKeys   int `json:"strict_keys"`
-	TolerantKeys int `json:"tolerant_keys"`
+	BatchKeys          int `json:"batch_keys"`
+	InfoHashKeys       int `json:"info_hash_keys"`
+	StrictKeys         int `json:"strict_keys"`
+	TolerantKeys       int `json:"tolerant_keys"`
+	TrackerListingKeys int `json:"tracker_listing_keys"`
 }
 
 type sourceCandidate struct {
@@ -357,19 +359,22 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 	infoHash, infoHashCollisions, infoHashAmbiguous := collapseInfoHashes(infoHashBuckets)
 	batch, batchAmbiguous, batchSkipped := compileBatches(batchSources, strictBuckets)
 	skipped = append(skipped, batchSkipped...)
+	listing, listingAmbiguous, listingSkipped := compileListings(batchSources, strictBuckets)
+	skipped = append(skipped, listingSkipped...)
 	tables := Tables{
 		Strict: strict, StrictCollisions: strictCollisions, Tolerant: tolerant, TolerantCollisions: tolerantCollisions,
-		InfoHash: infoHash, InfoHashCollisions: infoHashCollisions, Batch: batch,
+		InfoHash: infoHash, InfoHashCollisions: infoHashCollisions, Batch: batch, TrackerListing: listing,
 	}
-	ambiguous := make([]AmbiguousMatch, 0, len(strictAmbiguous)+len(tolerantAmbiguous)+len(infoHashAmbiguous)+len(batchAmbiguous))
+	ambiguous := make([]AmbiguousMatch, 0, len(strictAmbiguous)+len(tolerantAmbiguous)+len(infoHashAmbiguous)+len(batchAmbiguous)+len(listingAmbiguous))
 	ambiguous = append(ambiguous, strictAmbiguous...)
 	ambiguous = append(ambiguous, tolerantAmbiguous...)
 	ambiguous = append(ambiguous, infoHashAmbiguous...)
 	ambiguous = append(ambiguous, batchAmbiguous...)
+	ambiguous = append(ambiguous, listingAmbiguous...)
 	report := MatchReport{
 		Ambiguous:      ambiguous,
 		Included:       includedReleases(strict, tolerant, strictBuckets, tolerantBuckets),
-		Provenance:     MatchTotals{BatchKeys: len(batch), InfoHashKeys: len(infoHash), StrictKeys: len(strict), TolerantKeys: len(tolerant)},
+		Provenance:     MatchTotals{BatchKeys: len(batch), InfoHashKeys: len(infoHash), StrictKeys: len(strict), TolerantKeys: len(tolerant), TrackerListingKeys: len(listing)},
 		Skipped:        skipped,
 		StaleOverrides: []string{},
 	}
