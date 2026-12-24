@@ -12,6 +12,13 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	ambiguousIdentity     = "conflicting_identity_or_recommendation_level"
+	ambiguousTolerantKeys = "tolerant_key_merges_distinct_strict_signatures"
+
+	loweredLevel = "recommended_at_both_levels_awards_the_lower"
+)
+
 //go:embed policy.rego
 var policyTemplate string
 
@@ -48,8 +55,8 @@ type Tables struct {
 	Tolerant           map[string]int  `json:"tolerant"`
 	TolerantCollisions map[string]bool `json:"tolerant_collisions"`
 	InfoHash           map[string]int  `json:"info_hash"`
-	InfoHashCollisions map[string]bool `json:"info_hash_collisions"`
 	Batch              map[string]int  `json:"batch"`
+	TrackerListing     map[string]int  `json:"tracker_listing"`
 }
 
 type MatchProvenance struct {
@@ -86,16 +93,18 @@ type SkippedMatch struct {
 type MatchReport struct {
 	Ambiguous      []AmbiguousMatch  `json:"ambiguous"`
 	Included       []IncludedRelease `json:"included"`
+	LowerLevel     []AmbiguousMatch  `json:"lower_level"`
 	Provenance     MatchTotals       `json:"provenance"`
 	Skipped        []SkippedMatch    `json:"skipped"`
 	StaleOverrides []string          `json:"stale_overrides"`
 }
 
 type MatchTotals struct {
-	BatchKeys    int `json:"batch_keys"`
-	InfoHashKeys int `json:"info_hash_keys"`
-	StrictKeys   int `json:"strict_keys"`
-	TolerantKeys int `json:"tolerant_keys"`
+	BatchKeys          int `json:"batch_keys"`
+	InfoHashKeys       int `json:"info_hash_keys"`
+	StrictKeys         int `json:"strict_keys"`
+	TolerantKeys       int `json:"tolerant_keys"`
+	TrackerListingKeys int `json:"tracker_listing_keys"`
 }
 
 type sourceCandidate struct {
@@ -113,21 +122,19 @@ type sourceCandidate struct {
 	tolerantSignature string
 }
 
+// Neither the entry nor the level is part of any identity: one file listed
+// under several entries, or at both levels, is one recommendation.
 type strictIdentity struct {
-	aniListID       int64
 	fileSize        int64
 	group           string
 	hasFileSize     bool
-	score           int
 	strictSignature string
 }
 
 type tolerantIdentity struct {
-	aniListID         int64
 	fileSize          int64
 	group             string
 	hasFileSize       bool
-	score             int
 	strictSignature   string
 	tolerantSignature string
 }
@@ -281,10 +288,7 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 			if release.Best {
 				score = 400
 			}
-			batch := batchSource{entry: entry, release: release, score: score}
-			if release.InfoHash != "" {
-				infoHashBuckets[release.InfoHash] = append(infoHashBuckets[release.InfoHash], batch.candidate())
-			}
+			videos := []File{}
 			candidates := make([]struct {
 				name        string
 				source      string
@@ -296,7 +300,7 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 					appendSkip(entry.ID, release.ID, "non_release_file", file.Name)
 					continue
 				}
-				batch.files = append(batch.files, file)
+				videos = append(videos, file)
 				candidates = append(candidates, struct {
 					name        string
 					source      string
@@ -304,7 +308,11 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 					hasFileSize bool
 				}{file.Name, "file", file.Size, true})
 			}
+			batch := newBatchSource(entry, release, score, videos)
 			batchSources = append(batchSources, batch)
+			if release.InfoHash != "" {
+				infoHashBuckets[release.InfoHash] = append(infoHashBuckets[release.InfoHash], batch.candidate())
+			}
 			for _, alias := range override.Aliases {
 				if strings.TrimSpace(alias) == "" {
 					appendSkip(entry.ID, release.ID, "malformed_alias", "")
@@ -352,26 +360,19 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 		}
 	}
 
-	strict, strictCollisions, strictAmbiguous := collapseStrict(strictBuckets)
-	tolerant, tolerantCollisions, tolerantAmbiguous := collapseTolerant(tolerantBuckets)
-	infoHash, infoHashCollisions, infoHashAmbiguous := collapseInfoHashes(infoHashBuckets)
-	batch, batchAmbiguous, batchSkipped := compileBatches(batchSources, strictBuckets)
-	skipped = append(skipped, batchSkipped...)
+	report := MatchReport{Ambiguous: []AmbiguousMatch{}, LowerLevel: []AmbiguousMatch{}, Skipped: skipped, StaleOverrides: []string{}}
+	strict, strictCollisions := collapseStrict(strictBuckets, &report)
+	tolerant, tolerantCollisions := collapseTolerant(tolerantBuckets, &report)
 	tables := Tables{
 		Strict: strict, StrictCollisions: strictCollisions, Tolerant: tolerant, TolerantCollisions: tolerantCollisions,
-		InfoHash: infoHash, InfoHashCollisions: infoHashCollisions, Batch: batch,
+		InfoHash:       collapseInfoHashes(infoHashBuckets, &report),
+		Batch:          compileBatches(batchSources, strictBuckets, &report),
+		TrackerListing: compileListings(batchSources, strictBuckets, &report),
 	}
-	ambiguous := make([]AmbiguousMatch, 0, len(strictAmbiguous)+len(tolerantAmbiguous)+len(infoHashAmbiguous)+len(batchAmbiguous))
-	ambiguous = append(ambiguous, strictAmbiguous...)
-	ambiguous = append(ambiguous, tolerantAmbiguous...)
-	ambiguous = append(ambiguous, infoHashAmbiguous...)
-	ambiguous = append(ambiguous, batchAmbiguous...)
-	report := MatchReport{
-		Ambiguous:      ambiguous,
-		Included:       includedReleases(strict, tolerant, strictBuckets, tolerantBuckets),
-		Provenance:     MatchTotals{BatchKeys: len(batch), InfoHashKeys: len(infoHash), StrictKeys: len(strict), TolerantKeys: len(tolerant)},
-		Skipped:        skipped,
-		StaleOverrides: []string{},
+	report.Included = includedReleases(strict, tolerant, strictBuckets, tolerantBuckets)
+	report.Provenance = MatchTotals{
+		BatchKeys: len(tables.Batch), InfoHashKeys: len(tables.InfoHash), StrictKeys: len(strict),
+		TolerantKeys: len(tolerant), TrackerListingKeys: len(tables.TrackerListing),
 	}
 	for releaseID := range overrides.Releases {
 		if !seenReleaseIDs[releaseID] {
@@ -381,6 +382,9 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 	sort.Slice(report.Ambiguous, func(i, j int) bool {
 		return report.Ambiguous[i].Kind+"\x00"+report.Ambiguous[i].Key < report.Ambiguous[j].Kind+"\x00"+report.Ambiguous[j].Key
 	})
+	sort.Slice(report.LowerLevel, func(i, j int) bool {
+		return report.LowerLevel[i].Kind+"\x00"+report.LowerLevel[i].Key < report.LowerLevel[j].Kind+"\x00"+report.LowerLevel[j].Key
+	})
 	sort.Slice(report.Skipped, func(i, j int) bool {
 		left, right := report.Skipped[i], report.Skipped[j]
 		return left.EntryID+"\x00"+left.ReleaseID+"\x00"+left.Reason+"\x00"+left.SourceName < right.EntryID+"\x00"+right.ReleaseID+"\x00"+right.Reason+"\x00"+right.SourceName
@@ -389,50 +393,69 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 	return tables, report, nil
 }
 
-func collapseStrict(buckets map[string][]sourceCandidate) (map[string]int, map[string]bool, []AmbiguousMatch) {
+// lowerScore is the lower of the levels one recommendation is listed at. It
+// reports a key whose sources disagree.
+func (report *MatchReport) lowerScore(key, kind string, candidates []sourceCandidate) int {
+	lowest := lowestScore(candidates)
+	for _, candidate := range candidates {
+		if candidate.score != lowest {
+			report.LowerLevel = append(report.LowerLevel, ambiguousMatch(key, kind, loweredLevel, candidates))
+			break
+		}
+	}
+	return lowest
+}
+
+func lowestScore(candidates []sourceCandidate) int {
+	lowest := candidates[0].score
+	for _, candidate := range candidates {
+		lowest = min(lowest, candidate.score)
+	}
+	return lowest
+}
+
+func collapseStrict(buckets map[string][]sourceCandidate, report *MatchReport) (map[string]int, map[string]bool) {
 	accepted := map[string]int{}
 	collisions := map[string]bool{}
-	ambiguous := []AmbiguousMatch{}
 	for _, key := range sortedCandidateKeys(buckets) {
 		candidates := sortedCandidates(buckets[key])
 		identities := map[strictIdentity]bool{}
 		for _, candidate := range candidates {
-			identities[strictIdentity{candidate.aniListID, candidate.fileSize, candidate.groupIdentity, candidate.hasFileSize, candidate.score, candidate.strictSignature}] = true
+			identities[strictIdentity{candidate.fileSize, candidate.groupIdentity, candidate.hasFileSize, candidate.strictSignature}] = true
 		}
 		if len(identities) == 1 {
-			accepted[key] = candidates[0].score
+			accepted[key] = report.lowerScore(key, "strict", candidates)
 			continue
 		}
 		collisions[key] = true
-		ambiguous = append(ambiguous, ambiguousMatch(key, "strict", "conflicting_identity_or_recommendation_level", candidates))
+		report.Ambiguous = append(report.Ambiguous, ambiguousMatch(key, "strict", ambiguousIdentity, candidates))
 	}
-	return accepted, collisions, ambiguous
+	return accepted, collisions
 }
 
-func collapseTolerant(buckets map[string][]sourceCandidate) (map[string]int, map[string]bool, []AmbiguousMatch) {
+func collapseTolerant(buckets map[string][]sourceCandidate, report *MatchReport) (map[string]int, map[string]bool) {
 	accepted := map[string]int{}
 	collisions := map[string]bool{}
-	ambiguous := []AmbiguousMatch{}
 	for _, key := range sortedCandidateKeys(buckets) {
 		candidates := sortedCandidates(buckets[key])
 		identities := map[tolerantIdentity]bool{}
 		strictSignatures := map[string]bool{}
 		for _, candidate := range candidates {
-			identities[tolerantIdentity{candidate.aniListID, candidate.fileSize, candidate.groupIdentity, candidate.hasFileSize, candidate.score, candidate.strictSignature, candidate.tolerantSignature}] = true
+			identities[tolerantIdentity{candidate.fileSize, candidate.groupIdentity, candidate.hasFileSize, candidate.strictSignature, candidate.tolerantSignature}] = true
 			strictSignatures[candidate.strictSignature] = true
 		}
 		if len(identities) == 1 {
-			accepted[key] = candidates[0].score
+			accepted[key] = report.lowerScore(key, "tolerant", candidates)
 			continue
 		}
 		collisions[key] = true
-		reason := "conflicting_identity_or_recommendation_level"
+		reason := ambiguousIdentity
 		if len(strictSignatures) > 1 {
-			reason = "tolerant_key_merges_distinct_strict_signatures"
+			reason = ambiguousTolerantKeys
 		}
-		ambiguous = append(ambiguous, ambiguousMatch(key, "tolerant", reason, candidates))
+		report.Ambiguous = append(report.Ambiguous, ambiguousMatch(key, "tolerant", reason, candidates))
 	}
-	return accepted, collisions, ambiguous
+	return accepted, collisions
 }
 
 func sortedCandidateKeys(buckets map[string][]sourceCandidate) []string {

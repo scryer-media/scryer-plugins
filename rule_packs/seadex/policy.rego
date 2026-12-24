@@ -2,13 +2,20 @@ import rego.v1
 
 # This template is rendered by the exact numeric/CRC encoder. Direct records
 # use framed raw strings; multi-record templates retain each correlated tuple.
+# A frame stores the start and the end that names share once, and the complete
+# text between them for each name.
+# Frames and templates are raw text too: a candidate cuts out only the records of
+# its own head or skeleton, and decodes nothing else in the bucket.
 strict_direct_buckets := __STRICT_DIRECT__
+strict_frames := __STRICT_FRAMES__
 strict_template_routes := __STRICT_ROUTES__
 tolerant_direct_buckets := __TOLERANT_DIRECT__
+tolerant_frames := __TOLERANT_FRAMES__
 tolerant_template_routes := __TOLERANT_ROUTES__
 # Framed records share one newline between neighbours.
 info_hash_buckets := __INFO_HASHES__
 batch_buckets := __BATCHES__
+tracker_listing_buckets := __TRACKER_LISTINGS__
 
 default selected_match := []
 
@@ -16,29 +23,12 @@ default selected_match := []
 selected_match := ["info_hash", score] if {
     anime_context
     score := framed_recommendation(info_hash_buckets[substring(known_info_hash, 0, 1)], known_info_hash)
-} else := [] if {
-    anime_context
-    contains(info_hash_buckets[substring(known_info_hash, 0, 1)], sprintf("\nX%s\n", [known_info_hash]))
 } else := ["strict", score] if {
-    anime_context
-    strict_key := strict_signature(input.release.raw_title)
-    score := strict_recommendation(strict_key)
+    score := strict_recommendation
 } else := [] if {
-    anime_context
-    strict_key := strict_signature(input.release.raw_title)
-    strict_collision(strict_key)
+    strict_match("X")
 } else := ["tolerant", score] if {
-    anime_context
-    raw_title := input.release.raw_title
-    release_group := input.release.release_group
-    release_group != null
-    group_key := group_signature(release_group)
-    group_key != ""
-    has_title_evidence(raw_title, release_group)
-    ascii_tolerant_evidence(raw_title, release_group)
-    has_edge_group(raw_title, release_group)
-    key := sprintf("%s|%s", [group_key, tolerant_signature(raw_title, release_group)])
-    score := tolerant_recommendation(key)
+    score := tolerant_recommendation
 } else := ["batch", score] if {
     anime_context
     lacks_info_hash
@@ -46,6 +36,11 @@ selected_match := ["info_hash", score] if {
     release_group != null
     key := batch_key(input.release.raw_title, release_group)
     score := framed_recommendation(batch_buckets[bucket_length(key)], key)
+} else := ["tracker_listing", score] if {
+    anime_context
+    lacks_info_hash
+    keys := tracker_listing_keys(input.release.raw_title)
+    score := tracker_listing_recommendation(keys)
 }
 
 score_entry["seadex_info_hash_best"] := 400 if {
@@ -80,6 +75,14 @@ score_entry["seadex_batch_listed"] := 200 if {
     selected_match == ["batch", 200]
 }
 
+score_entry["seadex_tracker_listing_best"] := 400 if {
+    selected_match == ["tracker_listing", 400]
+}
+
+score_entry["seadex_tracker_listing_listed"] := 200 if {
+    selected_match == ["tracker_listing", 200]
+}
+
 # Hosts that predate the field have no such key and reject a direct reference to
 # it, so it is read through its section. There it reads as "", which is neither a
 # known hash nor a stated absence. Such a host passes the indexer's own value in
@@ -107,36 +110,76 @@ framed_recommendation(records, key) := 400 if {
     contains(records, sprintf("\nL%s\n", [key]))
 }
 
-strict_recommendation(key) := 400 if {
-    strict_match(key, "B")
+# Keys, frame results and template results are rules, not functions, so a
+# candidate computes each of them once for all score codes.
+strict_key := key if {
+    anime_context
+    key := strict_signature(input.release.raw_title)
+}
+
+tolerant_key := key if {
+    anime_context
+    raw_title := input.release.raw_title
+    release_group := input.release.release_group
+    release_group != null
+    group_key := group_signature(release_group)
+    group_key != ""
+    has_title_evidence(raw_title, release_group)
+    ascii_tolerant_evidence(raw_title, release_group)
+    has_edge_group(raw_title, release_group)
+    key := sprintf("%s|%s", [group_key, tolerant_signature(raw_title, release_group)])
+}
+
+strict_frame_code := code if {
+    code := frame_code(strict_frames, strict_key)
+}
+
+strict_template_code := code if {
+    code := template_code(strict_template_routes, strict_key)
+}
+
+tolerant_frame_code := code if {
+    code := frame_code(tolerant_frames, tolerant_key)
+}
+
+tolerant_template_code := code if {
+    code := template_code(tolerant_template_routes, tolerant_key)
+}
+
+strict_recommendation := 400 if {
+    strict_match("B")
 } else := 200 if {
-    strict_match(key, "L")
+    strict_match("L")
 }
 
-strict_collision(key) if {
-    strict_match(key, "X")
-}
-
-tolerant_recommendation(key) := 400 if {
-    tolerant_match(key, "B")
+tolerant_recommendation := 400 if {
+    tolerant_match("B")
 } else := 200 if {
-    tolerant_match(key, "L")
+    tolerant_match("L")
 }
 
-strict_match(key, code) if {
-    direct_match(strict_direct_buckets, key, code)
+strict_match(code) if {
+    direct_match(strict_direct_buckets, strict_key, code)
 }
 
-strict_match(key, code) if {
-    template_match(strict_template_routes, key, code)
+strict_match(code) if {
+    strict_frame_code == code
 }
 
-tolerant_match(key, code) if {
-    direct_match(tolerant_direct_buckets, key, code)
+strict_match(code) if {
+    strict_template_code == code
 }
 
-tolerant_match(key, code) if {
-    template_match(tolerant_template_routes, key, code)
+tolerant_match(code) if {
+    direct_match(tolerant_direct_buckets, tolerant_key, code)
+}
+
+tolerant_match(code) if {
+    tolerant_frame_code == code
+}
+
+tolerant_match(code) if {
+    tolerant_template_code == code
 }
 
 bucket_length(key) := length if {
@@ -155,23 +198,46 @@ direct_match(buckets, key, code) if {
     contains(blob, sprintf("\n%s%s\n", [code, blob_key(key)]))
 }
 
+# A route's records alternate a header, which is a score code and the text its
+# names share, with the framed list of what is particular to each name.
+route_fields(buckets, route) := fields if {
+    parts := split(buckets[bucket_length(route)], sprintf("\t\n\t=%s\t", [blob_key(route)]))
+    records := split(parts[1], "\t\n\t=")
+    fields := split(records[0], "\t")
+}
+
+# The head comes from the key itself. The suffix is taken from what follows the
+# head, so the two never overlap, and the rest must be one complete line.
+frame_code(frames, key) := code if {
+    heads := regex.find_n("^(?:.*?s[0-9]+e|.*? - |.*?[^0-9][0-9])", key, 1)
+    head := heads[0]
+    fields := route_fields(frames, head)
+    tail := blob_key(trim_prefix(key, head))
+    some index, header in fields
+    index % 2 == 0
+    code := substring(header, 0, 1)
+    suffix := trim_prefix(header, code)
+    endswith(tail, suffix)
+    contains(fields[index + 1], sprintf("\n%s\n", [trim_suffix(tail, suffix)]))
+}
+
 template_escaped(key) := escaped if {
     markers := replace(key, "¦", "¦¦")
     escaped := replace(markers, "§", "¦§")
 }
 
-template_match(routes, key, code) if {
+template_code(routes, key) := code if {
     escaped := template_escaped(key)
     captures := regex.find_n("[0-9a-f]{8}|[0-9]+", escaped, -1)
     skeleton := regex.replace(escaped, "[0-9a-f]{8}|[0-9]+", "§")
-    route_key := sprintf("%s\t%s", [code, skeleton])
-    encoded := routes[bucket_length(route_key)]
-    routes_for_length := json.unmarshal(encoded)
-    record := routes_for_length[route_key]
-    constants_match(captures, record[0])
-    tuple := variable_tuple(captures, record[0])
-    some chunk in record[1]
-    contains(chunk, sprintf("\n%s\n", [tuple]))
+    fields := route_fields(routes, skeleton)
+    some index, header in fields
+    index % 2 == 0
+    code := substring(header, 0, 1)
+    constants := split(trim_prefix(header, code), ",")
+    constants_match(captures, constants)
+    tuple := variable_tuple(captures, constants)
+    contains(fields[index + 1], sprintf(" %s ", [tuple]))
 }
 
 constants_match(captures, constants) if {
@@ -324,3 +390,105 @@ technical_key(value) := key if {
     }
     key := concat(" ", sort(tokens))
 }
+
+# A title an indexer builds from tracker properties names its group twice: in
+# front and in a property such as "Softsubs (Group)". Both are read from the
+# title, so the match does not depend on which one the host takes.
+tracker_listing_keys(raw_title) := keys if {
+    regex.match("^[\\x00-\\x7f]*$", raw_title)
+    matches := regex.find_all_string_submatch_n(`^\[([^\[\]]+)\]([^\[\]]*[^a-z0-9\[\]])(?:s|season[ ._]?)0*([0-9]{1,2}) *((?:\[[^\[\]]+\])+)$`, trim_space(lower(raw_title)), 1)
+    listing := matches[0]
+    group_key := group_signature(listing[1])
+    group_key != ""
+    listing_credits_group(listing[4], group_key)
+    season := listing[3]
+    show := listing_show(listing[2])
+    show[1] in {"", season}
+    title := regex.replace(show[0], "[^a-z0-9]+", "")
+    regex.match("[a-z]", title)
+    tokens := listing_tokens(regex.replace(listing[4], `\([^()]*\)`, " "))
+    source := single_fact({fact | some token in tokens; fact := listing_sources[token]})
+    resolution := single_fact({fact | some token in tokens; fact := listing_resolution(token)})
+    codec := single_fact({fact | some token in tokens; fact := listing_codecs[token]})
+    remux := listing_remux(tokens)
+    # A stored key holds only the facts its file names state, so each fact is
+    # looked up kept and left out. Source and resolution are never both left out.
+    keys := {key |
+        some kept in [[source, resolution], [source, ""], ["", resolution]]
+        concat("", kept) != ""
+        some kept_codec in [codec, ""]
+        key := concat("|", [group_key, title, concat("", ["s", season]), kept[0], kept[1], kept_codec, remux])
+    }
+}
+
+tracker_listing_recommendation(keys) := 400 if {
+    some key in keys
+    framed_recommendation(tracker_listing_buckets[bucket_length(key)], key) == 400
+} else := 200 if {
+    some key in keys
+    framed_recommendation(tracker_listing_buckets[bucket_length(key)], key) == 200
+}
+
+listing_credits_group(properties, group_key) if {
+    some credit in regex.find_all_string_submatch_n(`\[(?:softsubs|hardsubs|raw|translated)[^\[\]()]*\(([^\[\]()]*)\)`, properties, -1)
+    group_signature(credit[1]) == group_key
+}
+
+# The show's name without a season at its end, and that season.
+listing_show(name) := [match[1], match[2]] if {
+    matches := regex.find_all_string_submatch_n(`^(.*[^a-z0-9])(?:s|season[ ._]?)0*([0-9]{1,2})[^a-z0-9]*$`, name, 1)
+    match := matches[0]
+} else := [match[1], match[2]] if {
+    matches := regex.find_all_string_submatch_n(`^(.*[^a-z0-9])0*([0-9]{1,2})(?:st|nd|rd|th)[ ._]season[^a-z0-9]*$`, name, 1)
+    match := matches[0]
+} else := [name, ""]
+
+listing_tokens(value) := tokens if {
+    padded := sprintf(" %s ", [trim_space(regex.replace(value, "[^a-z0-9]+", " "))])
+    bluray := replace(padded, " blu ray ", " bluray ")
+    webdl := replace(bluray, " web dl ", " webdl ")
+    webrip := replace(webdl, " web rip ", " webrip ")
+    h264 := replace(webrip, " h 264 ", " h264 ")
+    h265 := replace(h264, " h 265 ", " h265 ")
+    tokens := {token | some token in split(h265, " "); token != ""}
+}
+
+# Two different values contradict each other, so there is no key.
+single_fact(values) := "" if {
+    count(values) == 0
+} else := value if {
+    count(values) == 1
+    some value in values
+}
+
+listing_remux(tokens) := "remux" if {
+    some token in ["remux", "bdremux"]
+    token in tokens
+} else := ""
+
+listing_resolution(token) := token if {
+    regex.match(`^[0-9]{3,4}[pi]$`, token)
+} else := "2160p" if {
+    token == "4k"
+} else := resolution if {
+    matches := regex.find_all_string_submatch_n(`^([0-9]{3,4})x([0-9]{3,4})$`, token, 1)
+    frame := matches[0]
+    resolution := object.get(listing_frame_widths, frame[1], sprintf("%sp", [frame[2]]))
+}
+
+# "disc" is stated beside the disc's own source, so a disc image never matches.
+listing_sources := {
+    "bd": "bd", "bdremux": "bd", "bdrip": "bd", "bluray": "bd", "brrip": "bd", "remux": "bd",
+    "web": "web", "webdl": "web", "webrip": "web",
+    "dvd": "dvd", "dvdrip": "dvd",
+    "hdtv": "tv", "tv": "tv",
+    "iso": "disc", "m2ts": "disc", "vob": "disc"
+}
+
+listing_codecs := {
+    "av1": "av1",
+    "avc": "h264", "h264": "h264", "x264": "h264",
+    "h265": "h265", "hevc": "h265", "x265": "h265"
+}
+
+listing_frame_widths := {"1280": "720p", "1920": "1080p", "3840": "2160p"}

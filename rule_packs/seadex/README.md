@@ -9,8 +9,8 @@ host functions.
 
 This directory builds a schema-v1 community rule pack from a SeaDex snapshot.
 It uses only the Go standard library. The generated pack has one installed
-anime ruleset with eight mutually exclusive scoring branches: info hash,
-strict, tolerant and batch, each best or listed.
+anime ruleset with ten mutually exclusive scoring branches: info hash, strict,
+tolerant, batch and tracker listing, each best or listed.
 
 ## Build commands
 
@@ -88,7 +88,7 @@ merge remains a separately authorized operator action.
 
 The normalized snapshot preserves SeaDex entry IDs, AniList IDs, timestamps,
 notes, theoretical-best text, release IDs, release groups, best flags, torrent
-info hashes where SeaDex publishes them, and file names and sizes, including
+info hashes and tracker names where SeaDex publishes them, and file names and sizes, including
 excluded files. A hash SeaDex withholds is left out. Notes and theoretical-best
 text are retained for review only; they are never converted into scoring rules.
 
@@ -119,7 +119,6 @@ It does not inspect protocol. From `input.release.extra` it reads only
 
 Info hash matching runs first. When the candidate's `info_hash` is one that
 SeaDex lists, that listing's level decides, whatever the title says. A hash
-listed at both levels receives no bonus and also stops name matching. A hash
 SeaDex does not list falls through to strict and tolerant matching.
 
 Strict matching compares lower-cased video basenames after path removal,
@@ -136,9 +135,12 @@ eligible.
 The policy stores repeated literal filename text once, with exact correlated
 tuples for numeric tokens and CRCs. Constant captures are checked explicitly;
 season, episode, version, resolution, codec and checksum values cannot be
-recombined across records. Names that do not share a template remain complete
-framed strings. Both name indexes select buckets by Unicode-scalar length, then
-compare exact evidence within that bucket. This is reversible encoding, not a
+recombined across records. Names that share no template but share a start and an
+end, such as episodes with their own titles, store the start and the end once
+and each name's complete text between them as one record, so an episode number
+matches only with its own title. This form is used only where it is smaller.
+Other names remain complete framed strings. All name indexes select buckets by
+Unicode-scalar length, then compare exact evidence within that bucket. This is reversible encoding, not a
 hash or a broadened filename pattern. One cached match result supplies all
 score branches for each candidate.
 
@@ -149,32 +151,77 @@ The source filename must carry the same edge group. Tolerant matching skips
 non-ASCII evidence to avoid collapsing non-Latin titles. It never treats every
 release from a recommended group as recommended.
 
-Batch matching runs last, and only for a candidate the host reports as having
-no info hash. A release supports a batch match when its video files share one
-name template that differs only in episode number and CRC, form one complete run
-of episodes, and carry a resolution, source or codec token. The candidate must
-then show the same edge group, the same title, exactly the same set of other
-tokens, and either that season alone (`S01`, `Season 1`) or, for files without a
-season, that exact episode range (`01-12`). `Batch` and `Complete` are ignored.
-The whole title is compared, so `In/Spectre` equals `InSpectre`. A key receives
-no bonus when releases with different files, levels or AniList entries share it,
-when a release without one file template shares it, or when a strict key equals
-it. Coverage reports these cases.
+Batch matching runs after the name matches, and only for a candidate the host
+reports as having no info hash. A release supports a batch match when its
+episodes share one name template that differs only in episode number, episode
+title and CRC, form one complete run, and carry a resolution, source or codec
+token:
+
+- Creditless openings and endings, menus, previews, PVs, commercials and
+  specials (`S00E01`, `SP01`) that come with a season are set aside first. They
+  still count as evidence that another release's key is shared.
+- An episode title ends at the first bracket or the first resolution, source or
+  codec token. Everything after it must be equal in every file, and either every
+  file has a title or none has. A word that every title repeats joins the other
+  tokens. A version, `REPACK` or `PROPER` on some of the files refuses the
+  release.
+- A number without a dash before it (`Show 05 [1080p]`) is an episode only when
+  every file has the same title before it and the run starts at episode 0 or 1.
+
+The candidate must then show the same edge group, the same title, exactly the
+same set of other tokens, and either that season alone (`S01`, `Season 1`) or,
+for files without a season, that exact episode range (`01-12`). `Batch` and `Complete` are ignored.
+The whole title is compared, so `In/Spectre` equals `InSpectre`. A key
+receives no bonus when releases with different episode files share it, when a
+release without one file template shares it, or when a strict key equals it.
+Coverage reports these cases.
+
+Tracker listing matching runs last, also only for a candidate without an info
+hash. It covers AnimeBytes, whose hashes SeaDex withholds and whose titles the
+indexer builds from tracker properties, such as
+`[Group] Show S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Softsubs (Group)]`.
+A title qualifies only in that form: the same group in front and in a
+`Softsubs`, `Hardsubs`, `RAW` or `Translated` property, one season, then nothing
+but bracketed properties. Each release SeaDex lists on AnimeBytes gives at most
+one key, taken from the file name template described above:
+
+- Group, show and season must be equal. A season at the end of the show's name
+  (`Show 2nd Season`) counts as the season and must agree with the `S` number.
+  Files without a season count as season 1 when their run starts at episode 1
+  or earlier.
+- Source class, resolution and video codec are compared by meaning, so `BD`
+  equals `Blu-ray` and `HEVC` equals `h265`. The files must state a source or a
+  resolution, and the title must state every one of these facts the files
+  state. `Remux` must be stated by both or by neither. A side that states two
+  values for one fact, or names a disc image, does not match.
+- Container, bit depth, audio and subtitle properties are ignored. A tracker
+  lists one audio format where files can name several or none.
+
+A key receives no bonus when any other release by that group for the same show
+and season, on any tracker, has different files and does not contradict the
+key's facts. Prowlarr can label any season `S01`, so a season 1 key is also
+refused when such a release exists for another season. An alias at a different
+level refuses the key too. Coverage reports refused keys as
+`tracker_listing` ambiguities and releases without a usable season or facts as
+skipped. A snapshot without tracker names produces no tracker listing keys.
 
 A host whose rule input has no `info_hash` field passes the indexer's own
 value as `input.release.extra.info_hash`. The policy lower-cases it, drops a
 `urn:btih:` prefix and uses it when 40 hex digits remain; any other value is
 ignored. Such a host never states that a release has no hash, so it runs info
-hash, strict and tolerant matching but not batch matching. The policy reads
+hash, strict and tolerant matching but not batch or tracker listing matching. The policy reads
 both fields through `input.release`, because such a host rejects a direct
 reference to a field it does not know.
 
 Samples, extras, trailers, non-video files and generic numeric-only names are
-excluded. Duplicate recommendations can
-collapse only when AniList ID, raw group spelling, score level, signature, and
-file size agree. Conflicts, CRC-only variants, different sizes, and normalized
-group ambiguities receive no bonus and are reported. A strict collision also
-prevents tolerant fallback.
+excluded. Duplicate recommendations can collapse only when raw group spelling,
+signature, and file size agree. The AniList entry does not matter: one release
+listed under several entries is one recommendation, and coverage still lists
+every entry. A recommendation SeaDex lists at both levels receives the lower
+one, `+200`, in every kind of match, and coverage reports its keys under
+`matching.lower_level`. Conflicts, CRC-only variants, different sizes, and
+normalized group ambiguities receive no bonus and are reported. A strict
+collision also prevents tolerant fallback.
 
 An accepted release yields exactly one entry:
 
@@ -184,7 +231,7 @@ An accepted release yields exactly one entry:
 The score codes name the kind of match and its level. Existing
 quality-profile restrictions remain in effect.
 
-The rendered source has one ruleset and eight scoring branches, plus shared
+The rendered source has one ruleset and ten scoring branches, plus shared
 normalization, decoding and collision helpers. The helper count exceeds the
 original 10–15 estimate; it does not create rules per anime or per release.
 
@@ -193,6 +240,9 @@ original 10–15 estimate; it does not create rules per anime or per release.
 The fetched snapshot contains 2,850 entries, 8,852 unique release IDs, 9,328
 release occurrences, and 140,406 file occurrences. The compressed snapshot is
 2,218,650 bytes.
+
+The figures below describe one generated policy and coverage report. The current
+values are in the `matching` section of `seadex-coverage.json`.
 
 The generated policy retains 54,936 strict and 44,503 tolerant accepted keys.
 Its physical representation contains 20,450 direct records in 350 buckets
