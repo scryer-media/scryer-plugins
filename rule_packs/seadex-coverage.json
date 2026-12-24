@@ -3,7 +3,7 @@
   "pack_id": "seadex-scoring-pack",
   "pack_version": "1.0.78",
   "snapshot_sha256": "0f0c1a4e6112c09596d26b6900e74e0c8f865cfc5ba167ae171596345b180d62",
-  "converter_revision": "8e67beaed9bc5a9078b58d59ba7f66584e6cd49604f2e4e8ac5c107ecf515d10",
+  "converter_revision": "5cf0a89a6b0dbe01b56a69a4d00027d516370a99e330d85f55cf613224e57a89",
   "included": [
     {
       "alias_sources": 0,
@@ -367036,23 +367036,30 @@
   "matching": {
     "encoding": {
       "direct_buckets": {
-        "bucket_count": 352,
-        "key_count": 22528,
-        "max_keys": 231,
-        "mean_keys": 64
+        "bucket_count": 245,
+        "key_count": 4125,
+        "max_keys": 64,
+        "mean_keys": 16.836734693877553
       },
-      "direct_entries": 22528,
+      "direct_entries": 4125,
+      "frame_buckets": {
+        "bucket_count": 153,
+        "key_count": 1801,
+        "max_keys": 45,
+        "mean_keys": 11.77124183006536
+      },
+      "frame_entries": 18403,
+      "frame_groups": 1957,
       "route_buckets": 264,
-      "source_bytes": 3644445,
-      "source_lines": 57655,
+      "source_bytes": 2511479,
+      "source_lines": 48122,
       "template_buckets": {
         "bucket_count": 264,
-        "key_count": 7233,
+        "key_count": 7203,
         "max_keys": 122,
-        "mean_keys": 27.397727272727273
+        "mean_keys": 27.28409090909091
       },
-      "template_groups": 7233,
-      "tuple_chunks": 7449
+      "template_groups": 7233
     },
     "lower_level": [
       {
