@@ -135,9 +135,12 @@ eligible.
 The policy stores repeated literal filename text once, with exact correlated
 tuples for numeric tokens and CRCs. Constant captures are checked explicitly;
 season, episode, version, resolution, codec and checksum values cannot be
-recombined across records. Names that do not share a template remain complete
-framed strings. Both name indexes select buckets by Unicode-scalar length, then
-compare exact evidence within that bucket. This is reversible encoding, not a
+recombined across records. Names that share no template but share a start and an
+end, such as episodes with their own titles, store the start and the end once
+and each name's complete text between them as one record, so an episode number
+matches only with its own title. This form is used only where it is smaller.
+Other names remain complete framed strings. All name indexes select buckets by
+Unicode-scalar length, then compare exact evidence within that bucket. This is reversible encoding, not a
 hash or a broadened filename pattern. One cached match result supplies all
 score branches for each candidate.
 

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"maps"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -110,5 +113,160 @@ func TestEncodedRendererHasBoundedLinesAndPhysicalStats(t *testing.T) {
 		if len(line) > 1024 {
 			t.Fatalf("rendered line exceeds limit: %d bytes", len(line))
 		}
+	}
+}
+
+// renderedBuckets reads one table back from the rendered policy text.
+func renderedBuckets(t *testing.T, policy, name string) map[string]string {
+	t.Helper()
+	_, text, found := strings.Cut(policy, "\n"+name+" := {")
+	if !found {
+		t.Fatalf("policy has no %s table", name)
+	}
+	buckets := map[string]string{}
+	for !strings.HasPrefix(strings.TrimSpace(text), "}") {
+		header, rest, opened := strings.Cut(text, ": `")
+		content, after, closed := strings.Cut(rest, "`,")
+		bucket, err := strconv.Unquote(strings.TrimSpace(header))
+		if !opened || !closed || err != nil {
+			t.Fatalf("%s: malformed bucket near %.80q", name, text)
+		}
+		buckets[bucket] = content
+		text = after
+	}
+	return buckets
+}
+
+func unblobKey(value string) string {
+	return strings.NewReplacer("%0D", "\r", "%0A", "\n", "%60", "`", "%25", "%").Replace(value)
+}
+
+// decodeRenderedNames restores every stored name and its code. It also checks
+// that each name leads to the bucket and route that hold it, because the policy
+// finds a record only from the candidate's own text.
+func decodeRenderedNames(t *testing.T, policy, table string) map[string]byte {
+	t.Helper()
+	names := map[string]byte{}
+	add := func(key string, code byte) {
+		if _, exists := names[key]; exists {
+			t.Fatalf("%s stores %q twice", table, key)
+		}
+		names[key] = code
+	}
+	for bucket, blob := range renderedBuckets(t, policy, table+"_direct_buckets") {
+		for _, record := range strings.Split(strings.Trim(blob, "\n"), "\n\n") {
+			key := unblobKey(record[1:])
+			if bucketIdentifier(key) != bucket {
+				t.Fatalf("%q is in direct bucket %s", key, bucket)
+			}
+			add(key, record[0])
+		}
+	}
+	for bucket, payload := range renderedBuckets(t, policy, table+"_frames") {
+		var heads map[string][][3]json.RawMessage
+		if err := json.Unmarshal([]byte(payload), &heads); err != nil {
+			t.Fatal(err)
+		}
+		for head, frames := range heads {
+			if bucketIdentifier(head) != bucket {
+				t.Fatalf("frame head %q is in bucket %s", head, bucket)
+			}
+			for _, frame := range frames {
+				var code, suffix string
+				var chunks []string
+				for index, target := range []any{&code, &suffix, &chunks} {
+					if err := json.Unmarshal(frame[index], target); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, chunk := range chunks {
+					for _, rest := range strings.Split(chunk[1:len(chunk)-1], "\n") {
+						key := head + unblobKey(rest) + suffix
+						if encodedFrameHead.FindString(key) != head {
+							t.Fatalf("%q does not lead to frame head %q", key, head)
+						}
+						add(key, code[0])
+					}
+				}
+			}
+		}
+	}
+	for bucket, payload := range renderedBuckets(t, policy, table+"_template_routes") {
+		var routes map[string][2][]string
+		if err := json.Unmarshal([]byte(payload), &routes); err != nil {
+			t.Fatal(err)
+		}
+		for route, record := range routes {
+			if bucketIdentifier(route) != bucket {
+				t.Fatalf("template %q is in bucket %s", route, bucket)
+			}
+			for _, chunk := range record[1] {
+				for _, tuple := range strings.Split(chunk[1:len(chunk)-1], "\n") {
+					variables := strings.Split(tuple, ",")
+					captures := append([]string(nil), record[0]...)
+					for index, constant := range captures {
+						if constant == "" {
+							captures[index], variables = variables[0], variables[1:]
+						}
+					}
+					key, err := restoreEncodedTemplate(route[2:], captures)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if skeleton, _ := encodedTemplateKey(key); skeleton != route[2:] {
+						t.Fatalf("%q does not lead to template %q", key, route)
+					}
+					add(key, route[0])
+				}
+			}
+		}
+	}
+	return names
+}
+
+func TestRenderedPolicyHoldsExactlyTheSnapshotNames(t *testing.T) {
+	snapshot, err := loadSnapshot("snapshot.json.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, _, err := compileSnapshot(snapshot, Overrides{SchemaVersion: 1, Releases: map[string]Override{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, stats, err := renderEncodedPolicy(tables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.FrameGroups == 0 || stats.FrameEntries < 2*stats.FrameGroups {
+		t.Fatalf("snapshot names do not use frames: %#v", stats)
+	}
+	codes := func(valueMaps ...map[string]int) map[string]byte {
+		names := map[string]byte{}
+		for _, values := range valueMaps {
+			for key, value := range values {
+				names[key] = scoreCode(value)
+			}
+		}
+		return names
+	}
+	strict := codes(tables.Strict, collisionScores(tables.StrictCollisions))
+	if len(strict) != len(tables.Strict)+len(tables.StrictCollisions) {
+		t.Fatal("a strict name is both accepted and a collision")
+	}
+	if !maps.Equal(decodeRenderedNames(t, policy, "strict"), strict) {
+		t.Fatal("rendered strict names differ from the compiled names")
+	}
+	if !maps.Equal(decodeRenderedNames(t, policy, "tolerant"), codes(tables.Tolerant)) {
+		t.Fatal("rendered tolerant names differ from the compiled names")
+	}
+}
+
+func TestFramesAreUsedOnlyWhereTheySaveBytes(t *testing.T) {
+	short, _, err := encodeTable(map[string]int{"a s01e01 x b": 400, "a s01e02 y c": 400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(short.frames) != 0 || len(short.direct) == 0 {
+		t.Fatalf("short names use frames: %#v", short)
 	}
 }

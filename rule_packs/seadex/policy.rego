@@ -2,9 +2,13 @@ import rego.v1
 
 # This template is rendered by the exact numeric/CRC encoder. Direct records
 # use framed raw strings; multi-record templates retain each correlated tuple.
+# A frame stores the start and the end that names share once, and the complete
+# text between them for each name.
 strict_direct_buckets := __STRICT_DIRECT__
+strict_frames := __STRICT_FRAMES__
 strict_template_routes := __STRICT_ROUTES__
 tolerant_direct_buckets := __TOLERANT_DIRECT__
+tolerant_frames := __TOLERANT_FRAMES__
 tolerant_template_routes := __TOLERANT_ROUTES__
 # Framed records share one newline between neighbours.
 info_hash_buckets := __INFO_HASHES__
@@ -18,25 +22,11 @@ selected_match := ["info_hash", score] if {
     anime_context
     score := framed_recommendation(info_hash_buckets[substring(known_info_hash, 0, 1)], known_info_hash)
 } else := ["strict", score] if {
-    anime_context
-    strict_key := strict_signature(input.release.raw_title)
-    score := strict_recommendation(strict_key)
+    score := strict_recommendation
 } else := [] if {
-    anime_context
-    strict_key := strict_signature(input.release.raw_title)
-    strict_collision(strict_key)
+    strict_match("X")
 } else := ["tolerant", score] if {
-    anime_context
-    raw_title := input.release.raw_title
-    release_group := input.release.release_group
-    release_group != null
-    group_key := group_signature(release_group)
-    group_key != ""
-    has_title_evidence(raw_title, release_group)
-    ascii_tolerant_evidence(raw_title, release_group)
-    has_edge_group(raw_title, release_group)
-    key := sprintf("%s|%s", [group_key, tolerant_signature(raw_title, release_group)])
-    score := tolerant_recommendation(key)
+    score := tolerant_recommendation
 } else := ["batch", score] if {
     anime_context
     lacks_info_hash
@@ -118,36 +108,68 @@ framed_recommendation(records, key) := 400 if {
     contains(records, sprintf("\nL%s\n", [key]))
 }
 
-strict_recommendation(key) := 400 if {
-    strict_match(key, "B")
+# Keys and frame results are rules, not functions, so a candidate computes each
+# of them once for all score codes.
+strict_key := key if {
+    anime_context
+    key := strict_signature(input.release.raw_title)
+}
+
+tolerant_key := key if {
+    anime_context
+    raw_title := input.release.raw_title
+    release_group := input.release.release_group
+    release_group != null
+    group_key := group_signature(release_group)
+    group_key != ""
+    has_title_evidence(raw_title, release_group)
+    ascii_tolerant_evidence(raw_title, release_group)
+    has_edge_group(raw_title, release_group)
+    key := sprintf("%s|%s", [group_key, tolerant_signature(raw_title, release_group)])
+}
+
+strict_frame_code := code if {
+    code := frame_code(strict_frames, strict_key)
+}
+
+tolerant_frame_code := code if {
+    code := frame_code(tolerant_frames, tolerant_key)
+}
+
+strict_recommendation := 400 if {
+    strict_match("B")
 } else := 200 if {
-    strict_match(key, "L")
+    strict_match("L")
 }
 
-strict_collision(key) if {
-    strict_match(key, "X")
-}
-
-tolerant_recommendation(key) := 400 if {
-    tolerant_match(key, "B")
+tolerant_recommendation := 400 if {
+    tolerant_match("B")
 } else := 200 if {
-    tolerant_match(key, "L")
+    tolerant_match("L")
 }
 
-strict_match(key, code) if {
-    direct_match(strict_direct_buckets, key, code)
+strict_match(code) if {
+    direct_match(strict_direct_buckets, strict_key, code)
 }
 
-strict_match(key, code) if {
-    template_match(strict_template_routes, key, code)
+strict_match(code) if {
+    strict_frame_code == code
 }
 
-tolerant_match(key, code) if {
-    direct_match(tolerant_direct_buckets, key, code)
+strict_match(code) if {
+    template_match(strict_template_routes, strict_key, code)
 }
 
-tolerant_match(key, code) if {
-    template_match(tolerant_template_routes, key, code)
+tolerant_match(code) if {
+    direct_match(tolerant_direct_buckets, tolerant_key, code)
+}
+
+tolerant_match(code) if {
+    tolerant_frame_code == code
+}
+
+tolerant_match(code) if {
+    template_match(tolerant_template_routes, tolerant_key, code)
 }
 
 bucket_length(key) := length if {
@@ -164,6 +186,21 @@ blob_key(key) := encoded if {
 direct_match(buckets, key, code) if {
     blob := buckets[bucket_length(key)]
     contains(blob, sprintf("\n%s%s\n", [code, blob_key(key)]))
+}
+
+# The head comes from the key itself. The suffix is taken from what follows the
+# head, so the two never overlap, and the rest must be one complete record.
+frame_code(frames, key) := code if {
+    heads := regex.find_n("^(?:.*?s[0-9]+e|.*? - |.*?[^0-9][0-9])", key, 1)
+    head := heads[0]
+    frames_for_length := json.unmarshal(frames[bucket_length(head)])
+    tail := trim_prefix(key, head)
+    some frame in frames_for_length[head]
+    endswith(tail, frame[1])
+    record := sprintf("\n%s\n", [blob_key(trim_suffix(tail, frame[1]))])
+    some chunk in frame[2]
+    contains(chunk, record)
+    code := frame[0]
 }
 
 template_escaped(key) := escaped if {
