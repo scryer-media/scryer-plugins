@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -145,6 +146,24 @@ func fullEngineCases(tables Tables) []map[string]any {
 	hashes := keys(tables.InfoHash)
 	for i := 0; i < len(hashes); i += step(len(hashes), 300) {
 		cases = append(cases, map[string]any{"title": "Never Listed Fixture Galaxy S01", "group": "G", "info_hash": hashes[i], "score": tables.InfoHash[hashes[i]]})
+	}
+	for _, tracker := range sortedMapKeys(tables.TorrentID) {
+		ids := keys(tables.TorrentID[tracker])
+		for i := 0; i < len(ids); i += step(len(ids), 300) {
+			cases = append(cases, map[string]any{
+				"title": "Never Listed Fixture Galaxy S01", "group": "G", "tracker": tracker, "tracker_torrent_id": ids[i],
+				"score": tables.TorrentID[tracker][ids[i]], "score_without_torrent_id": 0,
+			})
+		}
+	}
+	sizes := keys(tables.TorrentSize)
+	for i := 0; i < len(sizes); i += step(len(sizes), 300) {
+		text, group, _ := strings.Cut(sizes[i], "|")
+		size, _ := strconv.ParseInt(text, 10, 64)
+		title := "[" + group + "] Never Listed Fixture Galaxy S01"
+		cases = append(cases,
+			map[string]any{"title": title, "group": group, "size_bytes": size, "score": tables.TorrentSize[sizes[i]], "score_without_protocol": 0},
+			map[string]any{"title": title, "group": group, "size_bytes": size + 1, "score": tables.TorrentSize[strconv.FormatInt(size+1, 10)+"|"+group]})
 	}
 	for i := 0; i < 100; i++ {
 		cases = append(cases, map[string]any{"title": "Never Listed Fixture Galaxy - 01v2 1080p-G", "group": "G", "score": 0})

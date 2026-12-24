@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.80",
-  "snapshot_sha256": "0f0c1a4e6112c09596d26b6900e74e0c8f865cfc5ba167ae171596345b180d62",
-  "converter_revision": "f30e2fa680233db5e1a7b2cd7dd348f81082df57cd0c3b2779e2d36830db9d86",
+  "pack_version": "1.0.81",
+  "snapshot_sha256": "35593c12f85c8c4d1e4782993ad19c07b1546cc4ddaa1585cd02f967bbd1fc23",
+  "converter_revision": "726adab26e8210225dcdb66d2a84468ea2ffedf392b97f93870dd32e00549d86",
   "included": [
     {
       "alias_sources": 0,
@@ -367013,8 +367013,8 @@
       "frame_entries": 18403,
       "frame_groups": 1957,
       "route_buckets": 264,
-      "source_bytes": 2511692,
-      "source_lines": 48129,
+      "source_bytes": 2686171,
+      "source_lines": 62258,
       "template_buckets": {
         "bucket_count": 264,
         "key_count": 7203,
@@ -370586,6 +370586,8 @@
       "info_hash_keys": 5121,
       "strict_keys": 66414,
       "tolerant_keys": 54889,
+      "torrent_id_keys": 9465,
+      "torrent_size_keys": 4353,
       "tracker_listing_keys": 1626
     },
     "stale_overrides": []

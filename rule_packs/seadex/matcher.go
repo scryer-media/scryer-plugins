@@ -50,13 +50,15 @@ var technicalTokens = map[string]bool{
 // Tables are the compact runtime objects embedded in the rendered Rego policy.
 // All source provenance remains in MatchReport, rather than inflating policies.
 type Tables struct {
-	Strict             map[string]int  `json:"strict"`
-	StrictCollisions   map[string]bool `json:"strict_collisions"`
-	Tolerant           map[string]int  `json:"tolerant"`
-	TolerantCollisions map[string]bool `json:"tolerant_collisions"`
-	InfoHash           map[string]int  `json:"info_hash"`
-	Batch              map[string]int  `json:"batch"`
-	TrackerListing     map[string]int  `json:"tracker_listing"`
+	Strict             map[string]int             `json:"strict"`
+	StrictCollisions   map[string]bool            `json:"strict_collisions"`
+	Tolerant           map[string]int             `json:"tolerant"`
+	TolerantCollisions map[string]bool            `json:"tolerant_collisions"`
+	InfoHash           map[string]int             `json:"info_hash"`
+	TorrentID          map[Tracker]map[string]int `json:"torrent_id"`
+	TorrentSize        map[string]int             `json:"torrent_size"`
+	Batch              map[string]int             `json:"batch"`
+	TrackerListing     map[string]int             `json:"tracker_listing"`
 }
 
 type MatchProvenance struct {
@@ -104,6 +106,8 @@ type MatchTotals struct {
 	InfoHashKeys       int `json:"info_hash_keys"`
 	StrictKeys         int `json:"strict_keys"`
 	TolerantKeys       int `json:"tolerant_keys"`
+	TorrentIDKeys      int `json:"torrent_id_keys"`
+	TorrentSizeKeys    int `json:"torrent_size_keys"`
 	TrackerListingKeys int `json:"tracker_listing_keys"`
 }
 
@@ -268,6 +272,8 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 	strictBuckets := map[string][]sourceCandidate{}
 	tolerantBuckets := map[string][]sourceCandidate{}
 	infoHashBuckets := map[string][]sourceCandidate{}
+	sizeBuckets := map[string][]sourceCandidate{}
+	torrentBuckets := map[torrentKey][]sourceCandidate{}
 	batchSources := []batchSource{}
 	skipped := []SkippedMatch{}
 	seenReleaseIDs := map[string]bool{}
@@ -312,6 +318,15 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 			batchSources = append(batchSources, batch)
 			if release.InfoHash != "" {
 				infoHashBuckets[release.InfoHash] = append(infoHashBuckets[release.InfoHash], batch.candidate())
+			}
+			if id := release.torrentID(); id != "" {
+				key := torrentKey{release.Tracker, id}
+				torrentBuckets[key] = append(torrentBuckets[key], batch.candidate())
+			} else if release.URL != "" && release.Tracker.numbersTorrents() {
+				appendSkip(entry.ID, release.ID, skippedTorrentLink, "")
+			}
+			if key := release.sizeKey(); key != "" {
+				sizeBuckets[key] = append(sizeBuckets[key], batch.candidate())
 			}
 			for _, alias := range override.Aliases {
 				if strings.TrimSpace(alias) == "" {
@@ -366,13 +381,16 @@ func compileSnapshot(snapshot Snapshot, overrides Overrides) (Tables, MatchRepor
 	tables := Tables{
 		Strict: strict, StrictCollisions: strictCollisions, Tolerant: tolerant, TolerantCollisions: tolerantCollisions,
 		InfoHash:       collapseInfoHashes(infoHashBuckets, &report),
+		TorrentID:      collapseTorrentIDs(torrentBuckets, &report),
+		TorrentSize:    collapseTorrentSizes(sizeBuckets, &report),
 		Batch:          compileBatches(batchSources, strictBuckets, &report),
 		TrackerListing: compileListings(batchSources, strictBuckets, &report),
 	}
 	report.Included = includedReleases(strict, tolerant, strictBuckets, tolerantBuckets)
 	report.Provenance = MatchTotals{
 		BatchKeys: len(tables.Batch), InfoHashKeys: len(tables.InfoHash), StrictKeys: len(strict),
-		TolerantKeys: len(tolerant), TrackerListingKeys: len(tables.TrackerListing),
+		TolerantKeys: len(tolerant), TorrentIDKeys: countTorrentIDs(tables.TorrentID),
+		TorrentSizeKeys: len(tables.TorrentSize), TrackerListingKeys: len(tables.TrackerListing),
 	}
 	for releaseID := range overrides.Releases {
 		if !seenReleaseIDs[releaseID] {

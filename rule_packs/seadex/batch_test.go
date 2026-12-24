@@ -453,18 +453,20 @@ func TestTrackerListingPolicyMatchesTheGenerator(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Title    string `json:"title"`
-		Code     string `json:"code"`
-		Score    int    `json:"score"`
-		InfoHash string `json:"info_hash"`
-		IsAnime  *bool  `json:"is_anime"`
+		Title     string `json:"title"`
+		Code      string `json:"code"`
+		Score     int    `json:"score"`
+		InfoHash  string `json:"info_hash"`
+		IsAnime   *bool  `json:"is_anime"`
+		TorrentID string `json:"tracker_torrent_id"`
+		Size      int64  `json:"size_bytes"`
 	}
 	if err := json.Unmarshal(data, &cases); err != nil {
 		t.Fatal(err)
 	}
 	matched := 0
 	for _, item := range cases {
-		if item.InfoHash != "" || item.IsAnime != nil {
+		if item.InfoHash != "" || item.TorrentID != "" || item.Size != 0 || item.IsAnime != nil {
 			continue
 		}
 		want := 0

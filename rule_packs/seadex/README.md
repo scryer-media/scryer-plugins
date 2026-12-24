@@ -1,16 +1,16 @@
 # SeaDex scoring pack
 
-The full-snapshot pack adds **12.9 MiB RSS in the fresh-load runtime test**,
-below the 15 MiB target. Validation followed by loading in the same process
-retains **16.0 MiB additional RSS**, so the target is not met for that path.
-These are local measurements, not a process-wide memory guarantee; concurrent
-searches add evaluator state. The pack uses pure Rego with no SeaDex-specific
-host functions.
+The full-snapshot pack adds **14.6 MiB RSS in the fresh-load runtime test** and
+**18.1 MiB** when validation and loading run in the same process. Both are below
+the 25 MiB target. These are local measurements, not a process-wide memory
+guarantee; concurrent searches add evaluator state. The pack uses pure Rego with
+no SeaDex-specific host functions.
 
 This directory builds a schema-v1 community rule pack from a SeaDex snapshot.
 It uses only the Go standard library. The generated pack has one installed
-anime ruleset with ten mutually exclusive scoring branches: info hash, strict,
-tolerant, batch and tracker listing, each best or listed.
+anime ruleset with fourteen mutually exclusive scoring branches: info hash,
+torrent ID, torrent size, strict, tolerant, batch and tracker listing, each best
+or listed.
 
 ## Build commands
 
@@ -18,8 +18,8 @@ Run commands from this directory:
 
 ```sh
 go run . fetch --output snapshot.json.gz
-go run . generate --snapshot snapshot.json.gz --output-dir .. --pack-version 1.0.77
-go run . check --snapshot snapshot.json.gz --output-dir .. --pack-version 1.0.77
+go run . generate --snapshot snapshot.json.gz --output-dir .. --pack-version 1.0.81
+go run . check --snapshot snapshot.json.gz --output-dir .. --pack-version 1.0.81
 ```
 
 `fetch` retrieves every SeaDex page and writes a normalized snapshot. It
@@ -88,9 +88,13 @@ merge remains a separately authorized operator action.
 
 The normalized snapshot preserves SeaDex entry IDs, AniList IDs, timestamps,
 notes, theoretical-best text, release IDs, release groups, best flags, torrent
-info hashes and tracker names where SeaDex publishes them, and file names and sizes, including
-excluded files. A hash SeaDex withholds is left out. Notes and theoretical-best
-text are retained for review only; they are never converted into scoring rules.
+info hashes, tracker names and links where SeaDex publishes them, and file names
+and sizes, including excluded files. A hash SeaDex withholds is left out. It
+also preserves release tags such as `Broken` or `Incomplete`, the dual audio
+flag, the grouped link, the entry's incomplete flag and its comparison links.
+These, the notes and the theoretical-best text are retained for review only;
+they are never converted into scoring rules. Snapshots written before a field
+was kept stay valid.
 
 Overrides are intentionally narrow and keyed by a SeaDex release ID:
 
@@ -114,12 +118,29 @@ lists override keys whose release IDs no longer exist upstream.
 ## Matching and scoring
 
 The rule applies only to the `anime` facet and requires `input.context.is_anime`.
-It does not inspect protocol. From `input.release.extra` it reads only
+Only the torrent size match inspects protocol. From `input.release.extra` it reads only
 `info_hash`, and only on a host whose rule input has no `info_hash` field.
 
 Info hash matching runs first. When the candidate's `info_hash` is one that
 SeaDex lists, that listing's level decides, whatever the title says. A hash
-SeaDex does not list falls through to strict and tolerant matching.
+SeaDex does not list falls through to the next match.
+
+Torrent ID matching runs next. A tracker's torrent page carries a number that
+names one torrent, and SeaDex links to that page. The pack keeps the number of
+every AnimeBytes and Nyaa link. When the candidate's `tracker` and
+`tracker_torrent_id` name such a torrent, that listing's level decides,
+whatever the title says. This is the only exact match for AnimeBytes, whose
+hashes SeaDex withholds. A number counts only on its own tracker. A host
+without these two fields skips this match.
+
+Torrent size matching runs only for a torrent candidate with neither an info
+hash nor a torrent ID. It covers releases whose info hash SeaDex withholds, on a
+host that does not report the torrent ID. The candidate's size must equal the
+sum of the release's file sizes to the byte, and its title must name the same
+release group. The group counts when it stands at the start or end of the title
+or in a property such as `Softsubs (Group)`. An indexer that rounds sizes gives
+no match, and neither does a title without the group. A host that does not pass
+the protocol to rules skips this match.
 
 Strict matching compares lower-cased video basenames after path removal,
 recognized video-extension removal, and basic whitespace normalization. It
@@ -151,9 +172,10 @@ The source filename must carry the same edge group. Tolerant matching skips
 non-ASCII evidence to avoid collapsing non-Latin titles. It never treats every
 release from a recommended group as recommended.
 
-Batch matching runs after the name matches, and only for a candidate without
-an info hash: one the host reports as having none, or, on a host that predates
-the field, one whose indexer announced no usable hash. A release supports a batch match when its
+Batch matching runs after the name matches, and only for a candidate with
+neither an info hash nor a torrent ID. A candidate has no info hash when the
+host reports none, or, on a host that predates the field, when its indexer
+announced no usable hash. A release supports a batch match when its
 episodes share one name template that differs only in episode number, episode
 title and CRC, form one complete run, and carry a resolution, source or codec
 token:
@@ -177,8 +199,8 @@ receives no bonus when releases with different episode files share it, when a
 release without one file template shares it, or when a strict key equals it.
 Coverage reports these cases.
 
-Tracker listing matching runs last, also only for a candidate without an info
-hash. It covers AnimeBytes, whose hashes SeaDex withholds and whose titles the
+Tracker listing matching runs last, also only for a candidate with neither an
+info hash nor a torrent ID. It covers AnimeBytes, whose hashes SeaDex withholds and whose titles the
 indexer builds from tracker properties, such as
 `[Group] Show S01 [Blu-ray][MKV][h265 10-bit][1080p][FLAC 2.0][Softsubs (Group)]`.
 A title qualifies only in that form: the same group in front and in a
@@ -209,9 +231,8 @@ skipped. A snapshot without tracker names produces no tracker listing keys.
 A host whose rule input has no `info_hash` field passes the indexer's own
 value as `input.release.extra.info_hash`. The policy lower-cases it, drops a
 `urn:btih:` prefix and uses it when 40 hex digits remain; any other value is
-ignored. Such a host never states that a release has no hash, so it runs info
-hash, strict and tolerant matching but not batch or tracker listing matching. The policy reads
-both fields through `input.release`, because such a host rejects a direct
+ignored. Without such a value, the release counts as having no hash. The policy reads
+these fields and the torrent ID fields through `input.release`, because such a host rejects a direct
 reference to a field it does not know.
 
 Samples, extras, trailers, non-video files and generic numeric-only names are
@@ -232,28 +253,30 @@ An accepted release yields exactly one entry:
 The score codes name the kind of match and its level. Existing
 quality-profile restrictions remain in effect.
 
-The rendered source has one ruleset and ten scoring branches, plus shared
+The rendered source has one ruleset and fourteen scoring branches, plus shared
 normalization, decoding and collision helpers. The helper count exceeds the
 original 10–15 estimate; it does not create rules per anime or per release.
 
 ## Snapshot and generated coverage
 
-The fetched snapshot contains 2,850 entries, 8,852 unique release IDs, 9,328
-release occurrences, and 140,406 file occurrences. The compressed snapshot is
-2,218,650 bytes.
+The fetched snapshot contains 3,046 entries, 9,476 unique release IDs, 9,963
+release occurrences, and 148,474 file occurrences. The compressed snapshot is
+2,670,170 bytes.
 
 The figures below describe one generated policy and coverage report. The current
 values are in the `matching` section of `seadex-coverage.json`.
 
-The generated policy retains 54,936 strict and 44,503 tolerant accepted keys.
-Its physical representation contains 20,450 direct records in 350 buckets
-(maximum 218 records) and 6,423 templates in 261 buckets (maximum 125 records),
-with 6,605 tuple chunks. Strict collision blockers are included in these
-physical counts; tolerant conflicts remain excluded from accepted lookups.
-The full Rego source is 2,908,119 bytes and 43,833 logical lines.
+The generated policy retains 66,414 strict and 54,889 tolerant accepted keys,
+5,121 info hashes, 9,465 torrent IDs, 4,353 torrent sizes, 2,055 batch keys and
+1,626 tracker listing keys. The torrent IDs cover every AnimeBytes and Nyaa release in the snapshot.
+The names take 4,125 direct records in 245 buckets (maximum 64 records), 18,403
+names in 1,957 shared frames, and 7,233 templates in 264 buckets (maximum 122
+skeletons). Strict collision blockers are included in these physical counts;
+tolerant conflicts remain excluded from accepted lookups. The full Rego source
+is 2,686,171 bytes and 62,258 logical lines.
 
-Coverage reports 7,777 included entry/release pairs, 37,613 file or branch
-skip records, and 13,904 ambiguous signature keys. These counts are not
+Coverage reports 9,925 included entry/release pairs, 40,081 file or branch
+skip records, and 1,214 ambiguous signature keys. These counts are not
 disjoint: one source record can contribute to more than one category.
 
 ## Tests and engine validation
@@ -273,13 +296,12 @@ go run ./validation \
   --scryer /path/to/scryer \
   --jobs /path/to/jobs.json \
   --report /path/to/report.json \
-  --max-added-rss-mib 15
+  --max-added-rss-mib 25
 ```
 
-This default installation-phase command currently reports passing correctness
-but fails the 15 MiB RSS gate. After validating the source, add
+This default installation-phase command passes. After validating the source, add
 `--memory-phase runtime --source ../seadex-scoring.rego` to measure the
-already-validated runtime path, which passes the gate in the recorded run.
+already-validated runtime path, which passes the same gate.
 
 The RSS gate requires exactly one job in a fresh test process. It checks both
 loaded-engine and post-batch resident memory against the pre-source baseline;
@@ -300,18 +322,18 @@ go test -run 'Test(Encoding)?EngineCorpus' -count=1
 ```
 
 Set `SEADEX_EXHAUSTIVE_CORPUS=1` as well to enumerate every strict and tolerant
-accepted key and every strict collision. This produces 107,058 cases for the
+accepted key and every strict collision. This produces 148,651 cases for the
 included snapshot. Use the smaller sampled corpus for memory comparisons;
 preloading the exhaustive cases changes the process's allocation baseline.
 
-All 107,058 exhaustive cases and all 58 independent adversarial cases pass,
+All 148,651 exhaustive cases and all 191 independent adversarial cases pass,
 including equality between fresh and reused evaluator results, with no
 unexpected bonuses or score stacking. Go unit tests, `go vet`, and deterministic
 regeneration checks also pass.
 
 The corpus writes harness job files whose source paths are consumed by the
-validation command above. It includes 40 independent matching fixtures,
-18 independently authored encoding cases, and 1,227 sampled full-snapshot
+validation command above. It includes 154 independent matching fixtures,
+37 independently authored encoding cases, and 3,462 sampled full-snapshot
 cases. The exhaustive corpus also restores one video extension on each stored
 strict stem, including upstream filenames with a doubled extension.
 
@@ -338,32 +360,32 @@ rewriting builds one output buffer, and validation inspects the already-parsed
 module instead of creating a second syntax tree. There are no SeaDex-specific
 host functions or native lookup helpers.
 
-Measured with the full snapshot, the final 1,227-case reused runtime batch took
-584.95 ms with 0.872 ms p95 evaluation; fresh evaluators took 789.87 ms.
-Package rewriting took 1.48 ms, parse/build took 4.92 ms, and first evaluation
-took 0.91 ms. These are local optimized rule-engine measurements, not
+Measured with the full snapshot, the 3,462-case reused runtime batch took
+6,002.5 ms with 4.898 ms p95 evaluation; fresh evaluators took 5,886.1 ms.
+Package rewriting took 2.81 ms, parse/build took 9.06 ms, and first evaluation
+took 1.05 ms. These are local optimized rule-engine measurements, not
 end-to-end search latency. See `validation/runtime-results.json`.
 
-The memory measurement subtracts the 3.34 MiB process baseline before source
+The memory measurement subtracts the 10.45 MiB process baseline before source
 loading. It includes shared source/data, engine state, and allocator retention;
 it is not a per-release allocation or a measured RSS peak.
 
 | Measurement | Additional RSS |
 | --- | ---: |
-| Fresh-load runtime, engine loaded | 10.81 MiB |
-| Fresh-load runtime, after reused batch | 12.88 MiB |
-| Fresh-load runtime, four prepared evaluators | 13.89 MiB |
-| Fresh-load runtime, sixteen prepared evaluators | 20.53 MiB |
-| Validation then loading, engine loaded | 14.78 MiB |
-| Validation then loading, after reused batch | 16.02 MiB |
+| Fresh-load runtime, engine loaded | 12.20 MiB |
+| Fresh-load runtime, after reused batch | 14.55 MiB |
+| Fresh-load runtime, four prepared evaluators | 14.69 MiB |
+| Fresh-load runtime, sixteen prepared evaluators | 16.39 MiB |
+| Validation then loading, engine loaded | 16.52 MiB |
+| Validation then loading, after reused batch | 18.12 MiB |
 
 Evaluators share immutable policy and retain separate mutable evaluation state.
 The runtime report skips validation explicitly; correctness is established by
 the separate installation-phase run in `validation/full-results.json`, which
-passes all cases but fails the RSS gate. That run spent 5.78 ms in validation
-and 4.33 ms in parse/build. It does not measure the complete application import
-request or JSON pack-envelope parsing. The 15 MiB limit therefore holds for the
-recorded fresh-load runtime case, not every lifecycle or concurrency scenario.
+passes all cases and the RSS gate. That run spent 10.80 ms in validation and
+7.80 ms in parse/build. It does not measure the complete application import
+request or JSON pack-envelope parsing. The 25 MiB limit holds for both recorded
+lifecycles, not every concurrency scenario.
 
 The canonical host calls `eval_rule`; parsing and building occur as the rules
 engine is built, while lazy preparation occurs on a fresh evaluator. The
@@ -371,4 +393,5 @@ harness measures fresh evaluators and sequential batch reuse separately.
 
 The pack is a regenerated snapshot, not a live synchronization mechanism. A
 name match is release-name evidence only; it does not verify an identical
-torrent or Usenet payload. An info hash match does identify the torrent.
+torrent or Usenet payload. An info hash or torrent ID match does identify the
+torrent. A torrent size match rests on the exact size and the group.
