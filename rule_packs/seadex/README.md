@@ -157,9 +157,9 @@ then show the same edge group, the same title, exactly the same set of other
 tokens, and either that season alone (`S01`, `Season 1`) or, for files without a
 season, that exact episode range (`01-12`). `Batch` and `Complete` are ignored.
 The whole title is compared, so `In/Spectre` equals `InSpectre`. A key receives
-no bonus when releases with different files, levels or AniList entries share it,
-when a release without one file template shares it, or when a strict key equals
-it. Coverage reports these cases.
+no bonus when releases with different files or levels share it, when a release
+without one file template shares it, or when a strict key equals it. Coverage
+reports these cases.
 
 Tracker listing matching runs last, also only for a candidate without an info
 hash. It covers AnimeBytes, whose hashes SeaDex withholds and whose titles the
@@ -199,11 +199,12 @@ both fields through `input.release`, because such a host rejects a direct
 reference to a field it does not know.
 
 Samples, extras, trailers, non-video files and generic numeric-only names are
-excluded. Duplicate recommendations can
-collapse only when AniList ID, raw group spelling, score level, signature, and
-file size agree. Conflicts, CRC-only variants, different sizes, and normalized
-group ambiguities receive no bonus and are reported. A strict collision also
-prevents tolerant fallback.
+excluded. Duplicate recommendations can collapse only when raw group spelling,
+score level, signature, and file size agree. The AniList entry does not matter:
+one release listed under several entries is one recommendation, and coverage
+still lists every entry. Conflicts, CRC-only variants, different sizes, and
+normalized group ambiguities receive no bonus and are reported. A strict
+collision also prevents tolerant fallback.
 
 An accepted release yields exactly one entry:
 

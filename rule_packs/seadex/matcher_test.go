@@ -92,12 +92,47 @@ func TestCompilerScoresAndAliases(t *testing.T) {
 	}
 }
 
-func TestCompilerSuppressesConflictingStrictKey(t *testing.T) {
-	snapshot := matcherSnapshot(matcherRelease("a", "Good", true, 1, "[Good] Show - 01.mkv"))
+// twoEntrySnapshot lists one release under each of two AniList entries.
+func twoEntrySnapshot(first, second Release) Snapshot {
+	snapshot := matcherSnapshot(first)
 	snapshot.Entries = append(snapshot.Entries, Entry{
 		ID: "entry-2", AniListID: 99, UpdatedAt: "2026-01-01T00:00:00Z", Notes: "reference",
-		Releases: []Release{matcherRelease("b", "Good", true, 1, "[Good] Show - 01.mkv")},
+		Releases: []Release{second},
 	})
+	return snapshot
+}
+
+func TestOneReleaseUnderTwoEntriesKeepsItsKeys(t *testing.T) {
+	const named = "[Kite] Harbor Lantern - S01E%02d (BD 1080p HEVC).mkv"
+	first := listingRelease("a", "Kite", true, trackerAnimeBytes, batchFiles(named, 1, 3, 1))
+	second := first
+	second.ID = "b"
+	tables, report, err := compileSnapshot(twoEntrySnapshot(first, second), Overrides{Releases: map[string]Override{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tables.Strict) != 3 || len(tables.Tolerant) != 3 || len(tables.Batch) != 1 || len(tables.TrackerListing) != 1 || len(report.Ambiguous) != 0 {
+		t.Fatalf("keys were dropped: %#v %#v", tables, report.Ambiguous)
+	}
+	if len(report.Included) != 2 || report.Included[0].EntryID == report.Included[1].EntryID {
+		t.Fatalf("provenance lost an entry: %#v", report.Included)
+	}
+
+	second.Files = batchFiles(named, 1, 3, 2)
+	tables, _, err = compileSnapshot(twoEntrySnapshot(first, second), Overrides{Releases: map[string]Override{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tables.Strict)+len(tables.Tolerant)+len(tables.Batch)+len(tables.TrackerListing) != 0 {
+		t.Fatalf("different sizes were merged: %#v", tables)
+	}
+}
+
+func TestCompilerSuppressesConflictingStrictKey(t *testing.T) {
+	snapshot := twoEntrySnapshot(
+		matcherRelease("a", "Good", true, 1, "[Good] Show - 01.mkv"),
+		matcherRelease("b", "Good", true, 2, "[Good] Show - 01.mkv"),
+	)
 	tables, report, err := compileSnapshot(snapshot, Overrides{Releases: map[string]Override{}})
 	if err != nil {
 		t.Fatal(err)

@@ -151,14 +151,15 @@ type batchSource struct {
 }
 
 // identity separates releases that would share a key. Two listings of the same
-// files at the same level, as when one release is on two trackers, are equal.
+// files at the same level, as when one release is on two trackers or under two
+// entries, are equal.
 func (source batchSource) identity() string {
 	files := make([]string, 0, len(source.files))
 	for _, file := range source.files {
 		files = append(files, fmt.Sprintf("%s\x00%d", strictSignature(file.Name), file.Size))
 	}
 	sort.Strings(files)
-	return fmt.Sprintf("%d\x00%d\x00%s\x00%s", source.entry.AniListID, source.score,
+	return fmt.Sprintf("%d\x00%s\x00%s", source.score,
 		strings.TrimSpace(strings.ToLower(source.release.Group)), strings.Join(files, "\x01"))
 }
 

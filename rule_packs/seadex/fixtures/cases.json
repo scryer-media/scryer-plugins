@@ -134,12 +134,14 @@
       {
         "title": "[G] Collision - 01 (1080p).mkv",
         "group": "G",
-        "score": 0
+        "score": 400,
+        "code": "seadex_strict_best"
       },
       {
         "title": "Collision.01.1080p-G",
         "group": "G",
-        "score": 0
+        "score": 400,
+        "code": "seadex_tolerant_best"
       },
       {
         "title": "[G] Level - 01.mkv",

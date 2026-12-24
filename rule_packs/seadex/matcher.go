@@ -115,8 +115,9 @@ type sourceCandidate struct {
 	tolerantSignature string
 }
 
+// The entry is not part of any identity: one file listed under several entries
+// is one recommendation.
 type strictIdentity struct {
-	aniListID       int64
 	fileSize        int64
 	group           string
 	hasFileSize     bool
@@ -125,7 +126,6 @@ type strictIdentity struct {
 }
 
 type tolerantIdentity struct {
-	aniListID         int64
 	fileSize          int64
 	group             string
 	hasFileSize       bool
@@ -402,7 +402,7 @@ func collapseStrict(buckets map[string][]sourceCandidate) (map[string]int, map[s
 		candidates := sortedCandidates(buckets[key])
 		identities := map[strictIdentity]bool{}
 		for _, candidate := range candidates {
-			identities[strictIdentity{candidate.aniListID, candidate.fileSize, candidate.groupIdentity, candidate.hasFileSize, candidate.score, candidate.strictSignature}] = true
+			identities[strictIdentity{candidate.fileSize, candidate.groupIdentity, candidate.hasFileSize, candidate.score, candidate.strictSignature}] = true
 		}
 		if len(identities) == 1 {
 			accepted[key] = candidates[0].score
@@ -423,7 +423,7 @@ func collapseTolerant(buckets map[string][]sourceCandidate) (map[string]int, map
 		identities := map[tolerantIdentity]bool{}
 		strictSignatures := map[string]bool{}
 		for _, candidate := range candidates {
-			identities[tolerantIdentity{candidate.aniListID, candidate.fileSize, candidate.groupIdentity, candidate.hasFileSize, candidate.score, candidate.strictSignature, candidate.tolerantSignature}] = true
+			identities[tolerantIdentity{candidate.fileSize, candidate.groupIdentity, candidate.hasFileSize, candidate.score, candidate.strictSignature, candidate.tolerantSignature}] = true
 			strictSignatures[candidate.strictSignature] = true
 		}
 		if len(identities) == 1 {
