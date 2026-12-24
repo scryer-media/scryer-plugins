@@ -177,7 +177,7 @@ impl Fetch for HostFetch {
                 ("Content-Type".to_string(), "text/plain".to_string()),
                 ("User-Agent".to_string(), USER_AGENT.to_string()),
             ]),
-            body: call.body().into_bytes(),
+            body: call.body()?.into_bytes(),
         })
         .await
         .map_err(|error| match error {
@@ -272,6 +272,10 @@ pub(crate) fn plugin_error(error: &MvwError) -> PluginError {
             codes::INVALID_RESPONSE.into(),
             "MediathekViewWeb returned a response that could not be read".into(),
         ),
+        MvwError::Unencodable(_) => (
+            PluginErrorCode::Permanent,
+            "the MediathekViewWeb query could not be encoded".into(),
+        ),
         MvwError::Transport(_) => (
             PluginErrorCode::UpstreamUnavailable,
             "MediathekViewWeb could not be reached".into(),
@@ -300,4 +304,7 @@ pub(crate) fn plugin_error(error: &MvwError) -> PluginError {
     builder.build()
 }
 
-scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+    descriptor = build_descriptor,
+    search = search,
+);

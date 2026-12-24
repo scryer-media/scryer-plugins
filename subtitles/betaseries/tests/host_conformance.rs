@@ -37,6 +37,6 @@ fn betaseries_release_wasm_conforms_to_the_subtitle_host_contract() {
         .download_expects_call(&format!(
             "http:https://www.betaseries.com/srt/{SUBTITLE_ID}"
         ))
-        .refused_expects_code(PluginErrorCode::UpstreamUnavailable)
+        .refused_expects_code(PluginErrorCode::Permanent)
         .run();
 }

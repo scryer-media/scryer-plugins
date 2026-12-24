@@ -99,7 +99,7 @@ fn parse_bool(key: &str, raw: Option<String>) -> Result<bool, MvwError> {
 pub fn parse_channels(raw: &str) -> Result<Vec<String>, MvwError> {
     let raw = raw.trim();
     let parts: Vec<String> = if raw.starts_with('[') {
-        serde_json::from_str::<Vec<String>>(raw).map_err(|_| {
+        scryer_plugin_pdk::json::from_str::<Vec<String>>(raw).map_err(|_| {
             MvwError::InvalidConfig("channels is not a valid list of channel names".into())
         })?
     } else {
@@ -147,20 +147,20 @@ pub struct QueryCall {
 impl QueryCall {
     /// The JSON document the API reads. It is sent as `text/plain`, which is
     /// what the MediathekViewWeb web client sends.
-    pub fn body(&self) -> String {
+    pub fn body(&self) -> Result<String, MvwError> {
         let mut queries = vec![json!({"fields": ["title", "topic"], "query": self.query})];
         if let Some(channel) = &self.channel {
             queries.push(json!({"fields": ["channel"], "query": channel}));
         }
-        json!({
+        scryer_plugin_pdk::json::to_string(&json!({
             "queries": queries,
             "sortBy": "timestamp",
             "sortOrder": "desc",
             "future": false,
             "offset": self.offset,
             "size": self.size.clamp(1, MAX_RESULTS),
-        })
-        .to_string()
+        }))
+        .map_err(|error| MvwError::Unencodable(error.to_string()))
     }
 }
 
@@ -284,6 +284,8 @@ pub enum MvwError {
     Rejected(String),
     /// The body was not the documented JSON.
     Malformed(String),
+    /// The query could not be written as JSON.
+    Unencodable(String),
     Transport(String),
     TimedOut(String),
     Cancelled,
@@ -328,6 +330,9 @@ impl fmt::Display for MvwError {
                     formatter,
                     "MediathekViewWeb sent an unreadable response: {message}"
                 )
+            }
+            Self::Unencodable(message) => {
+                write!(formatter, "the query could not be encoded: {message}")
             }
             Self::Transport(message) => {
                 write!(
@@ -381,7 +386,7 @@ fn sanitize(text: &str) -> String {
 
 /// The API's message from an error body, when it is the documented JSON.
 fn body_message(body: &[u8]) -> Option<String> {
-    serde_json::from_slice::<QueryResponse>(body)
+    scryer_plugin_pdk::json::from_slice::<QueryResponse>(body)
         .ok()
         .and_then(|response| response.err)
         .and_then(|err| error_text(&err))
@@ -436,7 +441,7 @@ pub fn parse_reply(
             });
         }
     }
-    let response: QueryResponse = serde_json::from_slice(body)
+    let response: QueryResponse = scryer_plugin_pdk::json::from_slice(body)
         .map_err(|error| MvwError::Malformed(format!("query response: {error}")))?;
     if let Some(message) = response.err.as_ref().and_then(error_text) {
         return Err(MvwError::Rejected(message));

@@ -9,6 +9,10 @@ const MIN_FRAMERATE_RATIO: f64 = 0.9;
 const MAX_FRAMERATE_RATIO: f64 = 1.1;
 const GSS_TOLERANCE: f64 = 1e-4;
 const RATIO_EPSILON: f64 = 1e-6;
+/// Subtitle timelines up to six hours are correlated whole. A longer one ends
+/// where no allowed offset brings it over the reference: what is after that
+/// adds nothing to a score, and the transform is sized by the sum of both.
+const WHOLE_TIMELINE_SAMPLES: usize = 6 * 60 * 60 * SAMPLE_RATE as usize;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Alignment {
@@ -28,17 +32,20 @@ pub(crate) fn best_candidate(
     max_offset_seconds: i64,
     precise_framerate_search: bool,
 ) -> Option<Candidate> {
-    let max_offset_samples = Some(max_offset_seconds.saturating_abs() * i64::from(SAMPLE_RATE));
+    let max_offset_samples = Some(
+        max_offset_seconds
+            .saturating_abs()
+            .saturating_mul(i64::from(SAMPLE_RATE)),
+    );
     let mut ratios = vec![1.0];
     for ratio in FRAMERATE_RATIOS {
         ratios.push(ratio);
         ratios.push(1.0 / ratio);
     }
 
-    let base_subtitle_timeline = subtitle_spans_to_timeline(subtitle_spans, 1.0);
     if let (Some(reference_frames), Some(subtitle_frames)) = (
         nonzero_frame_span(reference_timeline),
-        nonzero_frame_span(&base_subtitle_timeline),
+        spans_frame_span(subtitle_spans),
     ) && subtitle_frames > 0
     {
         ratios.push(reference_frames as f64 / subtitle_frames as f64);
@@ -73,7 +80,12 @@ pub(crate) fn best_candidate(
     choose_best(candidates)
 }
 
-pub(crate) fn subtitle_spans_to_timeline(spans: &[Span], ratio: f64) -> Vec<f64> {
+/// The timeline of `spans`, cut after `max_samples`.
+pub(crate) fn subtitle_spans_to_timeline(
+    spans: &[Span],
+    ratio: f64,
+    max_samples: usize,
+) -> Vec<f64> {
     let max_sample = spans
         .iter()
         .map(|span| {
@@ -83,7 +95,7 @@ pub(crate) fn subtitle_spans_to_timeline(spans: &[Span], ratio: f64) -> Vec<f64>
         })
         .max()
         .unwrap_or(0);
-    let mut timeline = vec![0.0; max_sample + 2];
+    let mut timeline = vec![0.0; (max_sample + 2).min(max_samples)];
     for span in spans {
         let start = ms_to_sample(scale_ms(span.start_ms, ratio)).min(timeline.len());
         let duration = ms_to_sample(scale_ms(span.end_ms - span.start_ms, ratio));
@@ -228,7 +240,13 @@ fn score_candidate(
     if !(MIN_FRAMERATE_RATIO..=MAX_FRAMERATE_RATIO).contains(&ratio) {
         return None;
     }
-    let timeline = subtitle_spans_to_timeline(subtitle_spans, ratio);
+    let reach = max_offset_samples
+        .and_then(|offset| usize::try_from(offset).ok())
+        .map_or(usize::MAX, |offset| {
+            reference_timeline.len().saturating_add(offset)
+        });
+    let timeline =
+        subtitle_spans_to_timeline(subtitle_spans, ratio, reach.max(WHOLE_TIMELINE_SAMPLES));
     let alignment = fft_align(reference_timeline, &timeline, max_offset_samples);
     alignment
         .score
@@ -268,6 +286,20 @@ fn dedupe_ratios(ratios: Vec<f64>) -> Vec<f64> {
         }
     }
     deduped
+}
+
+/// [`nonzero_frame_span`] of the uncut timeline of `spans` at their own rate.
+fn spans_frame_span(spans: &[Span]) -> Option<usize> {
+    let frames = || {
+        spans.iter().filter_map(|span| {
+            let start = ms_to_sample(span.start_ms);
+            let duration = ms_to_sample(span.end_ms - span.start_ms);
+            (duration > 0).then(|| (start, start + duration - 1))
+        })
+    };
+    let first = frames().map(|(first, _)| first).min()?;
+    let last = frames().map(|(_, last)| last).max()?;
+    Some(last - first)
 }
 
 fn nonzero_frame_span(timeline: &[f64]) -> Option<usize> {
@@ -339,6 +371,49 @@ mod tests {
         let constrained = best_candidate(&reference, &subtitle_spans, 1, false).expect("candidate");
 
         assert!(constrained.alignment.offset_samples.abs() <= i64::from(SAMPLE_RATE));
+    }
+
+    #[test]
+    fn the_frame_span_of_spans_is_that_of_their_timeline() {
+        for spans in [
+            vec![],
+            vec![Span::new(0, 4).unwrap()],
+            vec![Span::new(178, 2_416).unwrap()],
+            vec![
+                Span::new(9_004, 9_996).unwrap(),
+                Span::new(1_828, 4_549).unwrap(),
+                Span::new(20_000, 20_004).unwrap(),
+                Span::new(4_653, 6_062).unwrap(),
+            ],
+        ] {
+            let timeline = subtitle_spans_to_timeline(&spans, 1.0, usize::MAX);
+            assert_eq!(spans_frame_span(&spans), nonzero_frame_span(&timeline));
+        }
+    }
+
+    #[test]
+    fn a_tail_out_of_reach_does_not_change_the_alignment() {
+        let hour = 60 * 60 * 1_000;
+        let mut subtitle_spans = [(1_000, 1_700), (4_000, 4_800), (9_000, 9_900)]
+            .into_iter()
+            .filter_map(|(start, end)| Span::new(start, end))
+            .collect::<Vec<_>>();
+        let shifted = subtitle_spans
+            .iter()
+            .filter_map(|span| Span::new(span.start_ms + 2_500, span.end_ms + 2_500))
+            .collect::<Vec<_>>();
+        let reference = super::super::transformers::spans_to_timeline(&shifted, 1.0);
+        subtitle_spans.extend(Span::new(7 * hour, 7 * hour + 5_000));
+
+        let whole = subtitle_spans_to_timeline(&subtitle_spans, 1.0, usize::MAX);
+        let whole = fft_align(&reference, &whole, Some(6_000));
+        let cut = score_candidate(&reference, &subtitle_spans, Some(6_000), 1.0)
+            .expect("candidate")
+            .alignment;
+
+        assert_eq!(cut.offset_samples, 250);
+        assert_eq!(whole.offset_samples, 250);
+        assert!((cut.score - whole.score).abs() < 1e-6);
     }
 
     #[test]

@@ -4,4 +4,11 @@ version = 4
 
 [[package]]
 name = "image-subtitles"
+version = "0.2.0"
+dependencies = [
+ "scryer-plugin-measure",
+]
+
+[[package]]
+name = "scryer-plugin-measure"
 version = "0.1.0"

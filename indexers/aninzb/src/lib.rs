@@ -228,6 +228,7 @@ fn build_descriptor() -> PluginDescriptor {
                     raw_provider_metadata: true,
                     ..IndexerResponseFeatures::default()
                 }),
+                ..Capabilities::default()
             },
             scoring_policies: vec![],
             config_fields: legacy_config_fields(),
@@ -713,7 +714,7 @@ fn is_api_error_body(body: &[u8]) -> bool {
         error: String,
     }
     body.len() <= MAX_API_ERROR_BODY_BYTES
-        && serde_json::from_slice::<ApiErrorBody>(body)
+        && scryer_plugin_pdk::json::from_slice::<ApiErrorBody>(body)
             .is_ok_and(|body| !body.error.trim().is_empty())
 }
 
@@ -765,7 +766,7 @@ fn incomplete_search_error(
 
 fn parse_api_response(body: &str) -> Result<AniNzbApiResponse, Error> {
     validate_api_response_size(body.len())?;
-    serde_json::from_str(body).or_plugin_error(
+    scryer_plugin_pdk::json::from_str(body).or_plugin_error(
         codes::INVALID_RESPONSE,
         "AniNZB returned a response that could not be read",
     )
@@ -1067,7 +1068,10 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-scryer_plugin_pdk::scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+    descriptor = build_descriptor,
+    search = search,
+);
 
 #[cfg(test)]
 mod tests {

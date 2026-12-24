@@ -134,6 +134,67 @@ fn empty_lookup_may_omit_torrents_but_nonempty_or_null_envelopes_may_not() {
     }
 }
 
+#[test]
+fn envelope_shapes_read_as_before() {
+    fn kind(body: &[u8]) -> IndexerSearchInvalidResponseKind {
+        match details(&parse_page(body).err().expect("refused")) {
+            IndexerSearchPluginError::InvalidResponse { kind } => kind,
+            other => panic!("unexpected details {other:?}"),
+        }
+    }
+    // Repeated members keep their last value; rows keep every member,
+    // unknown and nested ones included, in the order sent.
+    let page = parse_page(
+        br#"{"page":9,"page":"2","limit":"30","torrents_count":5,"torrents":[{"id":3,"z":[1,{"a":null}],"a":"x","id":"4"},7,"s"]}"#,
+    )
+    .unwrap();
+    assert_eq!((page.total, page.page, page.limit), (5, 2, 30));
+    assert_eq!(
+        serde_json::to_string(&page.rows).unwrap(),
+        r#"[{"id":"4","z":[1,{"a":null}],"a":"x"},7,"s"]"#
+    );
+    for (body, expected) in [
+        (
+            b"[]".as_slice(),
+            IndexerSearchInvalidResponseKind::InvalidRoot,
+        ),
+        (b"12", IndexerSearchInvalidResponseKind::InvalidRoot),
+        (b"null", IndexerSearchInvalidResponseKind::InvalidRoot),
+        (
+            br#"{"torrents_count":1.0,"limit":1,"page":1,"torrents":[]}"#,
+            IndexerSearchInvalidResponseKind::InvalidRoot,
+        ),
+        (
+            br#"{"torrents_count":-1,"limit":1,"page":1,"torrents":[]}"#,
+            IndexerSearchInvalidResponseKind::InvalidRoot,
+        ),
+        (
+            br#"{"torrents_count":1,"limit":0,"page":1,"torrents":[]}"#,
+            IndexerSearchInvalidResponseKind::InvalidRoot,
+        ),
+        (
+            br#"{"torrents_count":1,"limit":1,"page":" 1","torrents":[]}"#,
+            IndexerSearchInvalidResponseKind::InvalidRoot,
+        ),
+        (
+            br#"{"torrents_count":1,"limit":1,"page":1,"torrents":{}}"#,
+            IndexerSearchInvalidResponseKind::InvalidRoot,
+        ),
+        (b"{", IndexerSearchInvalidResponseKind::MalformedBody),
+        (b"", IndexerSearchInvalidResponseKind::MalformedBody),
+    ] {
+        assert_eq!(kind(body), expected, "{}", String::from_utf8_lossy(body));
+    }
+    let many = format!(
+        r#"{{"torrents_count":101,"limit":100,"page":1,"torrents":[{}]}}"#,
+        vec!["{}"; 101].join(",")
+    );
+    assert_eq!(
+        kind(many.as_bytes()),
+        IndexerSearchInvalidResponseKind::InvalidRoot
+    );
+}
+
 mod host {
     use super::*;
     use scryer_plugin_pdk::runtime::{

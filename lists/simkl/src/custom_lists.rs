@@ -1,5 +1,6 @@
 //! Authenticated custom-list discovery and bounded, complete list pagination.
 
+use list_provider_common::http::json_body;
 use scryer_plugin_sdk::ListAccountList;
 
 use scryer_plugin_pdk::error::codes;
@@ -285,7 +286,7 @@ impl<H: ListHttp> Client<'_, H> {
             .page_cursor
             .as_deref()
             .map(|cursor| {
-                serde_json::from_str(cursor)
+                scryer_plugin_pdk::json::from_str(cursor)
                     .map_err(|_| invalid_config("Invalid Simkl custom-list page cursor"))
             })
             .transpose()?;
@@ -347,7 +348,14 @@ impl<H: ListHttp> Client<'_, H> {
         let next_cursor = paging
             .next
             .map(|next| {
-                serde_json::to_string(&(next, &id, &stamp, paging.total, paging.limit, media))
+                scryer_plugin_pdk::json::to_string(&(
+                    next,
+                    &id,
+                    &stamp,
+                    paging.total,
+                    paging.limit,
+                    media,
+                ))
             })
             .transpose()
             .map_err(|_| malformed())?;

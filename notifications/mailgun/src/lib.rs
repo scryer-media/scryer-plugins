@@ -80,6 +80,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -87,21 +88,20 @@ use scryer_plugin_sdk::{
 use serde_json::Value;
 
 wit_bindgen::generate!({
-    // Fully qualified: `path` resolves two packages, so a bare world name is
+    // Fully qualified: `path` resolves several packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:notification/notification@1.0.0",
-    // Two packages, two paths, matching the host's own bindgen: the shared
-    // `scryer:host` package is listed first so the family package's
-    // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.0.0"],
-    // The shared host package lives in its own WIT package, so wit-bindgen
-    // asks explicitly whether to generate for it. Yes: the PDK holds only a
+    world: "scryer:notification/notification@1.1.0",
+    // The shared `scryer:host` and `scryer:payload` packages are listed first
+    // so the family package's imports resolve against them.
+    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.1.0"],
+    // The shared packages are WIT packages of their own, so wit-bindgen
+    // asks explicitly whether to generate for them. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_notification_component_main!(
+scryer_plugin_pdk::scryer_notification_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_notification_command,
 );
@@ -192,6 +192,7 @@ fn build_descriptor() -> PluginDescriptor {
                     supports_delete_for_upgrade_filter: true,
                     supports_health_warning_filter: true,
                 },
+                ..NotificationCapabilities::default()
             },
             config_fields: config_fields(),
         }),
@@ -844,6 +845,7 @@ fn detail_lines(
         | NotificationEventType::ListTitleLeft
         | NotificationEventType::ListSyncFailed
         | NotificationEventType::ListUnfollowed
+        | NotificationEventType::LifecycleRuleNotified
         | NotificationEventType::Test => {}
     }
 
@@ -1388,7 +1390,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             &settings,
             warnings,
         ),
@@ -1432,11 +1434,12 @@ struct MailgunBody {
     id: Option<String>,
     message: Option<String>,
     is_json: bool,
-    raw: Option<String>,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl MailgunBody {
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         if let Some(message) = self
             .message
             .as_deref()
@@ -1445,10 +1448,7 @@ impl MailgunBody {
         {
             return ellipsize(message, 300);
         }
-        match self.raw.as_deref().map(str::trim) {
-            Some(raw) if !raw.is_empty() => ellipsize(raw, 300),
-            _ => format!("HTTP {status}"),
-        }
+        self.described.clone()
     }
 
     fn mentions(&self, needles: &[&str]) -> bool {
@@ -1460,11 +1460,11 @@ impl MailgunBody {
     }
 }
 
-fn parse_mailgun_body(body: &[u8]) -> MailgunBody {
-    let text = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+fn parse_mailgun_body(headers: &BTreeMap<String, String>, body: &[u8]) -> MailgunBody {
+    let described = describe_body(content_type(headers), body.len());
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return MailgunBody {
-            raw: Some(text),
+            described,
             ..MailgunBody::default()
         };
     };
@@ -1481,7 +1481,7 @@ fn parse_mailgun_body(body: &[u8]) -> MailgunBody {
             .and_then(Value::as_str)
             .map(str::to_string),
         is_json: true,
-        raw: Some(text),
+        described,
     }
 }
 
@@ -1498,8 +1498,8 @@ fn classify_response(
     settings: &Settings,
     mut warnings: Vec<String>,
 ) -> PluginResult<PluginNotificationResponse> {
-    let answer = parse_mailgun_body(body);
-    let detail = answer.detail(status);
+    let answer = parse_mailgun_body(headers, body);
+    let detail = answer.detail();
     let debug = format!("HTTP {status}: {detail}");
 
     if (200..300).contains(&status) {
@@ -1706,8 +1706,8 @@ fn probe_domain(settings: &Settings) -> Vec<String> {
         return warnings;
     }
 
-    let body = response.body();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&body) else {
+    let body = response.body_bytes();
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return warnings;
     };
     let state = map
@@ -1756,7 +1756,7 @@ fn plugin_error(
 /// one here and the arm answers **in-band** with `Unsupported` rather than
 /// trapping. A trap under a component costs the whole instance and replaces the
 /// plugin's own diagnosis with a generic ABI failure.
-fn handle_notification_command(
+async fn handle_notification_command(
     command: PluginNotificationCommand,
 ) -> PluginNotificationCommandResult {
     match command {
@@ -1829,6 +1829,7 @@ mod tests {
             manual_interaction: None,
             media_request: None,
             title_move: None,
+            quality_profile_name: None,
         }
     }
 
@@ -1849,6 +1850,11 @@ mod tests {
             original_language: None,
             original_country: None,
             external_ids: PluginNotificationExternalIds::default(),
+            release_date: None,
+            runtime_minutes: None,
+            studio: None,
+            network: None,
+            content_status: None,
         }
     }
 

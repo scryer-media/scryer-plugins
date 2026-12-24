@@ -3,6 +3,12 @@ use super::{simd, subtitles::SubtitleCue};
 pub(crate) const SAMPLE_RATE: u32 = 100;
 pub(crate) const DEFAULT_MAX_SUBTITLE_MS: i64 = 10_000;
 
+/// The latest time a timeline may cover: 24 hours. The longest films in
+/// distribution run 14 to 15 hours in one file, and a recording stamped with
+/// the time of day stays under it. A timeline has a sample per 10 ms however
+/// few spans it holds, so a later time is refused before one is built.
+pub(crate) const MAX_TIMELINE_MS: i64 = 24 * 60 * 60 * 1000;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Span {
     pub start_ms: i64,
@@ -51,9 +57,10 @@ pub(crate) fn preprocess_cues(
         .filter(|cue| cue.start_ms >= start_ms)
         .map(|cue| {
             let mut cue = cue.clone();
-            cue.end_ms = cue
-                .end_ms
-                .min(cue.start_ms + options.max_subtitle_duration_ms.max(1));
+            cue.end_ms = cue.end_ms.min(
+                cue.start_ms
+                    .saturating_add(options.max_subtitle_duration_ms.max(1)),
+            );
             cue
         })
         .collect()

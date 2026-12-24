@@ -1,5 +1,7 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use download_client_common::{name_refusal, torrent_info_hash};
 use roxmltree::{Document, Node};
+use scryer_plugin_pdk::payload::{Payload, PayloadBody, PayloadError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -9,17 +11,16 @@ use scryer_plugin_sdk::{
     PluginDescriptor, PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
     PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
     PluginDownloadClientStatus, PluginDownloadFeedbackScope, PluginDownloadItem,
-    PluginDownloadListRecentCompletedRequest, PluginDownloadOutputKind,
-    PluginDownloadScopedListRequest, PluginDownloadScopedListResponse,
-    PluginDownloadScopedRecentCompletedRequest, PluginErrorCode, PluginResult, PluginTorrentItem,
+    PluginDownloadOutputKind, PluginDownloadScopedListResponse, PluginErrorCode, PluginTorrentItem,
     ProviderDescriptor, SDK_VERSION,
 };
 use serde::{Deserialize, Serialize};
-use sha1::{Digest, Sha1};
 
 const IMPORTED_VIEW: &str = "scryer_imported";
 const ROUTING_CATEGORY_CUSTOM_KEY: &str = "scryer.routing_category";
 const SEED_CONFIG_VAR_PREFIX: &str = "rtorrent.seed_config.";
+
+const UNUSABLE_TORRENT: &str = "Scryer sent torrent bytes rTorrent could not accept.";
 
 #[derive(Debug, Clone)]
 struct RTorrentConfig {
@@ -72,14 +73,8 @@ struct RTorrentSeedConfig {
 #[derive(Debug, Clone)]
 enum XmlValue {
     String(String),
-    Base64(Vec<u8>),
-}
-
-fn error_result<T>(
-    code: impl Into<PluginErrorCode>,
-    public_message: impl Into<String>,
-) -> PluginResult<T> {
-    PluginResult::Err(plugin_error(code, public_message).build())
+    /// The torrent of the add, as base64.
+    Torrent,
 }
 
 /// A failure the bridge delivers with its own code instead of `Temporary`.
@@ -87,8 +82,8 @@ fn rtorrent_error(code: impl Into<PluginErrorCode>, public_message: &str) -> Err
     plugin_error(code, public_message).into_error()
 }
 
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "rtorrent".to_string(),
         name: "rTorrent".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -159,14 +154,22 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                     reports_content_paths: true,
                     ..DownloadTorrentCapabilities::default()
                 }),
+                ..DownloadClientCapabilities::default()
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientAddRequest = serde_json::from_str(&input)?;
+fn scoped_response<T>(items: Vec<T>) -> PluginDownloadScopedListResponse<T> {
+    PluginDownloadScopedListResponse {
+        items,
+        failures: Vec::new(),
+    }
+}
+
+fn add(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, Error> {
     let config = RTorrentConfig::from_config()?;
     let category = request
         .routing
@@ -186,18 +189,21 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
         config.older_priority
     };
     let mut args = vec![XmlValue::String(String::new())];
-    let method = if let Some(bytes) = request.source.torrent_bytes_base64.as_deref() {
-        let decoded = STANDARD.decode(bytes).or_plugin_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent torrent bytes rTorrent could not accept.",
-        )?;
-        args.push(XmlValue::Base64(decoded));
+    let hash;
+    let torrent = Payload::take(&mut request)
+        .or_plugin_error(PluginErrorCode::Permanent, UNUSABLE_TORRENT)?;
+    let method = if let Some(torrent) = &torrent {
+        hash = derive_info_hash(&request, Some(torrent))
+            .or_plugin_error(PluginErrorCode::Permanent, UNUSABLE_TORRENT)?;
+        args.push(XmlValue::Torrent);
         if config.add_stopped {
             "load.raw"
         } else {
             "load.raw_start"
         }
     } else if let Some(source) = source_url(&request) {
+        hash = derive_info_hash(&request, None)
+            .or_plugin_error(PluginErrorCode::Permanent, UNUSABLE_TORRENT)?;
         args.push(XmlValue::String(source));
         if config.add_stopped {
             "load.normal"
@@ -205,19 +211,14 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
             "load.start"
         }
     } else {
-        return Ok(serde_json::to_string(&error_result::<
-            PluginDownloadClientAddResponse,
-        >(
-            PluginErrorCode::Permanent,
-            "download source is missing",
-        ))?);
+        return plugin_error(PluginErrorCode::Permanent, "download source is missing").err();
     };
     args.extend(
         command_list(&category, priority, &directory)
             .into_iter()
             .map(XmlValue::String),
     );
-    let response = call_document(&config, method, &args)?;
+    let response = call_with_torrent(&config, method, args, torrent.as_ref())?;
     if int_response(&response)? != 0 {
         return Err(rtorrent_error(
             codes::DOWNLOAD_REJECTED,
@@ -228,129 +229,64 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
     // would leave the daemon downloading something Scryer has no handle on.
     // Fall back to the magnet's btih and then to the torrent itself before
     // giving up.
-    let hash = derive_info_hash(&request).ok_or_else(|| {
+    let hash = hash.ok_or_else(|| {
         rtorrent_error(
             PluginErrorCode::Temporary,
             "rTorrent add could not determine the torrent's info hash",
         )
     })?;
     store_seed_config(&hash, &request)?;
-    Ok(serde_json::to_string(&PluginResult::Ok(
-        PluginDownloadClientAddResponse {
-            client_item_id: hash.clone(),
-            info_hash: Some(hash),
-        },
-    ))?)
+    Ok(PluginDownloadClientAddResponse {
+        client_item_id: hash.clone(),
+        info_hash: Some(hash),
+    })
 }
 
-pub fn scryer_download_list_queue(input: String) -> FnResult<String> {
+fn list_queue(
+    scope: Option<&PluginDownloadFeedbackScope>,
+) -> Result<Vec<PluginDownloadItem>, Error> {
     let config = RTorrentConfig::from_config()?;
-    if let Some(scope) = scoped_feedback_scope(&input) {
-        let items = feedback_torrents(&config, Some(&scope))?
-            .into_iter()
-            .map(torrent_to_item)
-            .collect::<Vec<_>>();
-        return Ok(serde_json::to_string(&PluginResult::Ok(
-            PluginDownloadScopedListResponse {
-                items,
-                failures: Vec::new(),
-            },
-        ))?);
-    }
-    let items = feedback_torrents(&config, None)?
+    Ok(feedback_torrents(&config, scope)?
         .into_iter()
         .map(torrent_to_item)
-        .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
+        .collect())
 }
 
-pub fn scryer_download_list_history(input: String) -> FnResult<String> {
+fn list_history() -> Result<Vec<PluginDownloadItem>, Error> {
     let config = RTorrentConfig::from_config()?;
-    if let Some(scope) = scoped_feedback_scope(&input) {
-        let mut torrents = feedback_torrents(&config, Some(&scope))?;
-        sort_torrents_by_completion(&mut torrents);
-        let items = torrents
-            .into_iter()
-            .map(torrent_to_item)
-            .collect::<Vec<_>>();
-        return Ok(serde_json::to_string(&PluginResult::Ok(
-            PluginDownloadScopedListResponse {
-                items,
-                failures: Vec::new(),
-            },
-        ))?);
-    }
     let mut torrents = feedback_torrents(&config, None)?;
     sort_torrents_by_completion(&mut torrents);
-    let items = torrents
-        .into_iter()
-        .map(torrent_to_item)
-        .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
+    Ok(torrents.into_iter().map(torrent_to_item).collect())
 }
 
-pub fn scryer_download_list_completed(input: String) -> FnResult<String> {
+/// The newest completions first, at most `limit` of them.
+fn list_completed(
+    scope: Option<&PluginDownloadFeedbackScope>,
+    limit: Option<usize>,
+) -> Result<Vec<PluginCompletedDownload>, Error> {
     let config = RTorrentConfig::from_config()?;
-    if let Some(scope) = scoped_feedback_scope(&input) {
-        let downloads = completed_feedback_torrents(&config, Some(&scope))?
-            .into_iter()
-            .map(torrent_to_completed)
-            .collect::<Vec<_>>();
-        return Ok(serde_json::to_string(&PluginResult::Ok(
-            PluginDownloadScopedListResponse {
-                items: downloads,
-                failures: Vec::new(),
-            },
-        ))?);
-    }
-    let downloads = completed_feedback_torrents(&config, None)?
+    Ok(completed_feedback_torrents(&config, scope)?
         .into_iter()
+        .take(limit.unwrap_or(usize::MAX))
         .map(torrent_to_completed)
-        .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(downloads))?)
+        .collect())
 }
 
-pub fn scryer_download_list_recent_completed(input: String) -> FnResult<String> {
-    let config = RTorrentConfig::from_config()?;
-    let value: serde_json::Value = serde_json::from_str(&input)?;
-    if value.get("scope").is_some() {
-        let request: PluginDownloadScopedRecentCompletedRequest = serde_json::from_value(value)?;
-        let mut items = completed_feedback_torrents(&config, Some(&request.scope))?
-            .into_iter()
-            .map(torrent_to_completed)
-            .collect::<Vec<_>>();
-        items.truncate(request.limit);
-        return Ok(serde_json::to_string(&PluginResult::Ok(
-            PluginDownloadScopedListResponse {
-                items,
-                failures: Vec::new(),
-            },
-        ))?);
-    }
-    let request: PluginDownloadListRecentCompletedRequest = serde_json::from_value(value)?;
-    let mut items = completed_feedback_torrents(&config, None)?
-        .into_iter()
-        .map(torrent_to_completed)
-        .collect::<Vec<_>>();
-    items.truncate(request.limit);
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
-}
-
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientControlRequest = serde_json::from_str(&input)?;
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), Error> {
     let config = RTorrentConfig::from_config()?;
     match request.action {
         DownloadControlAction::Remove => {
             if request.remove_data {
-                return Ok(serde_json::to_string(&error_result::<()>(
+                return plugin_error(
                     PluginErrorCode::Unsupported,
                     "Scryer deletes rTorrent data through host filesystem access; this ABI only supports d.erase",
-                ))?);
+                )
+                .err();
             }
             let response = call_document(
                 &config,
                 "d.erase",
-                &[XmlValue::String(normalize_hash(&request.client_item_id))],
+                vec![XmlValue::String(normalize_hash(&request.client_item_id))],
             )?;
             if int_response(&response)? != 0 {
                 return Err(rtorrent_error(
@@ -362,17 +298,17 @@ pub fn scryer_download_control(input: String) -> FnResult<String> {
         DownloadControlAction::Pause
         | DownloadControlAction::Resume
         | DownloadControlAction::ForceStart => {
-            return Ok(serde_json::to_string(&error_result::<()>(
+            return plugin_error(
                 PluginErrorCode::Unsupported,
                 "rTorrent control action is not implemented by Scryer's rTorrent client",
-            ))?);
+            )
+            .err();
         }
     }
-    Ok(serde_json::to_string(&PluginResult::Ok(()))?)
+    Ok(())
 }
 
-pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientMarkImportedRequest = serde_json::from_str(&input)?;
+fn mark_imported(request: PluginDownloadClientMarkImportedRequest) -> Result<(), Error> {
     let config = RTorrentConfig::from_config()?;
     let hash = normalize_hash(
         &request
@@ -381,7 +317,7 @@ pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
             .unwrap_or_else(|| request.client_item_id.clone()),
     );
     if !config.post_import_category.is_empty() && config.post_import_category != config.category {
-        let response = call_document(&config, "d.custom1", &[XmlValue::String(hash.clone())])?;
+        let response = call_document(&config, "d.custom1", vec![XmlValue::String(hash.clone())])?;
         let routing_category = decode_category(&string_response(&response)?);
         if !routing_category.trim().is_empty()
             && !routing_category.eq_ignore_ascii_case(&config.post_import_category)
@@ -389,7 +325,7 @@ pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
             let response = call_document(
                 &config,
                 "d.custom.set",
-                &[
+                vec![
                     XmlValue::String(hash.clone()),
                     XmlValue::String(ROUTING_CATEGORY_CUSTOM_KEY.to_string()),
                     XmlValue::String(routing_category),
@@ -405,7 +341,7 @@ pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
         let response = call_document(
             &config,
             "d.custom1.set",
-            &[
+            vec![
                 XmlValue::String(hash.clone()),
                 XmlValue::String(config.post_import_category.clone()),
             ],
@@ -420,7 +356,7 @@ pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
     let response = call_document(
         &config,
         "d.views.push_back_unique",
-        &[
+        vec![
             XmlValue::String(hash),
             XmlValue::String(IMPORTED_VIEW.to_string()),
         ],
@@ -431,14 +367,13 @@ pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
             "rTorrent did not add the imported torrent to the imported view",
         ));
     }
-    Ok(serde_json::to_string(&PluginResult::Ok(()))?)
+    Ok(())
 }
 
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
+fn status() -> Result<PluginDownloadClientStatus, Error> {
     let config = RTorrentConfig::from_config()?;
     let version = get_version(&config)?;
-    Ok(serde_json::to_string(&PluginResult::Ok(
-        PluginDownloadClientStatus {
+    Ok(PluginDownloadClientStatus {
             version: Some(version),
             is_localhost: Some(is_localhost_url(&config.rpc_url)),
             remote_output_roots: if config.directory.is_empty() {
@@ -454,21 +389,21 @@ pub fn scryer_download_status(_input: String) -> FnResult<String> {
                 "Remove with data is unavailable because Scryer's rTorrent implementation deletes files through the host filesystem".to_string(),
                 format!("Imported torrents are also pushed into the {IMPORTED_VIEW} view"),
             ],
-        },
-    ))?)
+    })
 }
 
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
+fn test_connection() -> Result<String, Error> {
     let config = RTorrentConfig::from_config()?;
     let version = get_version(&config)?;
     if version_lt(&version, "0.9.0") {
-        return Ok(serde_json::to_string(&error_result::<String>(
+        return plugin_error(
             PluginErrorCode::Permanent,
             format!("rTorrent {version} is older than Scryer's required 0.9.0"),
-        ))?);
+        )
+        .err();
     }
     let _ = list_torrents(&config)?;
-    Ok(serde_json::to_string(&PluginResult::Ok(version))?)
+    Ok(version)
 }
 
 impl RTorrentConfig {
@@ -620,7 +555,7 @@ fn priority_field(key: &str, label: &str) -> ConfigFieldDef {
 }
 
 fn get_version(config: &RTorrentConfig) -> Result<String, Error> {
-    let response = call_document(config, "system.client_version", &[])?;
+    let response = call_document(config, "system.client_version", vec![])?;
     Ok(string_response(&response)?.if_empty("0.0.0"))
 }
 
@@ -628,7 +563,7 @@ fn list_torrents(config: &RTorrentConfig) -> Result<Vec<RTorrentTorrent>, Error>
     let response = call_document(
         config,
         "d.multicall2",
-        &[
+        vec![
             XmlValue::String(String::new()),
             XmlValue::String(String::new()),
             XmlValue::String("d.name=".to_string()),
@@ -654,17 +589,19 @@ fn list_torrents(config: &RTorrentConfig) -> Result<Vec<RTorrentTorrent>, Error>
 fn call_document(
     config: &RTorrentConfig,
     method: &str,
-    params: &[XmlValue],
+    params: Vec<XmlValue>,
 ) -> Result<String, Error> {
-    let body = format!(
-        r#"<?xml version="1.0"?><methodCall><methodName>{}</methodName><params>{}</params></methodCall>"#,
-        xml_escape(method),
-        params
-            .iter()
-            .map(|param| format!("<param><value>{}</value></param>", xml_value(param)))
-            .collect::<Vec<_>>()
-            .join("")
-    );
+    call_with_torrent(config, method, params, None)
+}
+
+/// [`call_document`] for a call whose [`XmlValue::Torrent`] is `torrent`.
+fn call_with_torrent(
+    config: &RTorrentConfig,
+    method: &str,
+    params: Vec<XmlValue>,
+    torrent: Option<&Payload>,
+) -> Result<String, Error> {
+    let body = xml_call(method, &params);
     let mut request = HttpRequest::new(&config.rpc_url)
         .with_method("POST")
         .with_header("Content-Type", "text/xml")
@@ -673,16 +610,22 @@ fn call_document(
         let auth = STANDARD.encode(format!("{}:{}", config.username, config.password));
         request = request.with_header("Authorization", format!("Basic {auth}"));
     }
-    let response = http::request::<Vec<u8>>(&request, Some(body.into_bytes()))
-        .map_err(|error| error.context("rTorrent XML-RPC request failed"))?;
+    let response = body.send(&request, torrent).map_err(|error| {
+        name_refusal(
+            error,
+            "Scryer could not send the request to rTorrent; the file may be too large.",
+        )
+        .context("rTorrent XML-RPC request failed")
+    })?;
     let status = response.status_code();
-    let text = String::from_utf8_lossy(&response.body()).to_string();
+    let retry_after = response
+        .headers()
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("retry-after"))
+        .map(|(_, value)| value.clone());
+    let text = String::from_utf8(response.into_body())
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
     if status >= 300 {
-        let retry_after = response
-            .headers()
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case("retry-after"))
-            .map(|(_, value)| value.clone());
         return Err(http_failure(config, status, retry_after.as_deref(), &text));
     }
     check_fault(method, &text)?;
@@ -841,19 +784,6 @@ fn torrent_to_item(torrent: RTorrentTorrent) -> PluginDownloadItem {
     }
 }
 
-fn scoped_feedback_scope(input: &str) -> Option<PluginDownloadFeedbackScope> {
-    let value = serde_json::from_str::<serde_json::Value>(input).ok()?;
-    value.get("scope")?;
-    if let Ok(request) =
-        serde_json::from_value::<PluginDownloadScopedRecentCompletedRequest>(value.clone())
-    {
-        return Some(request.scope);
-    }
-    serde_json::from_value::<PluginDownloadScopedListRequest>(value)
-        .ok()
-        .map(|request| request.scope)
-}
-
 fn feedback_scope_allows(scope: &PluginDownloadFeedbackScope, actual: &str) -> bool {
     let actual = actual.trim();
     let configured = scope
@@ -926,7 +856,7 @@ fn torrent_matches_scope(config: &RTorrentConfig, torrent: &RTorrentTorrent) -> 
 
 /// The post-import label is a marker, never a reason to drop a torrent from a listing.
 ///
-/// `scryer_download_mark_imported` relabels `d.custom1` to the configured post-import category
+/// `mark_imported` relabels `d.custom1` to the configured post-import category
 /// and pushes the torrent into the `scryer_imported` view. `feedback_category` normally papers
 /// over the relabel because the pre-import routing category was stashed in
 /// `d.custom.scryer.routing_category` at add time — but when that stash is missing (a torrent
@@ -947,7 +877,7 @@ fn is_post_import_label(config: &RTorrentConfig, torrent: &RTorrentTorrent) -> b
 /// client can legitimately hold `movies`, `tv` and `anime` at once. Matching the
 /// queue against one configured value made every other facet's downloads
 /// invisible: they were never listed, never tracked, and so never imported,
-/// while `scryer_download_add` had happily tagged them. An empty setting still
+/// while `add` had happily tagged them. An empty setting still
 /// matches everything, and a single value behaves exactly as before.
 fn category_allowed(configured: &str, actual: &str) -> bool {
     let actual = actual.trim();
@@ -1049,10 +979,7 @@ fn store_seed_config(hash: &str, request: &PluginDownloadClientAddRequest) -> Re
     };
 
     if seed_config.ratio.is_some() || seed_config.seed_time_seconds.is_some() {
-        var::set(
-            seed_config_var_key(hash),
-            serde_json::to_string(&seed_config)?,
-        )?;
+        var::set(seed_config_var_key(hash), json::to_string(&seed_config)?)?;
     }
 
     Ok(())
@@ -1063,7 +990,7 @@ fn seed_config(hash: &str) -> Option<RTorrentSeedConfig> {
     var::get::<String>(&key)
         .ok()
         .flatten()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .and_then(|raw| json::from_str(&raw).ok())
 }
 
 fn seed_config_var_key(hash: &str) -> String {
@@ -1207,11 +1134,31 @@ fn parse_i64(node: Node<'_, '_>) -> i64 {
         .unwrap_or_default()
 }
 
-fn xml_value(value: &XmlValue) -> String {
-    match value {
-        XmlValue::String(value) => format!("<string>{}</string>", xml_escape(value)),
-        XmlValue::Base64(bytes) => format!("<base64>{}</base64>", STANDARD.encode(bytes)),
+/// The body of an XML-RPC call.
+fn xml_call(method: &str, params: &[XmlValue]) -> PayloadBody {
+    let mut body = PayloadBody::new();
+    let mut xml = format!(
+        "<?xml version=\"1.0\"?><methodCall><methodName>{}</methodName><params>",
+        xml_escape(method)
+    );
+    for param in params {
+        xml.push_str("<param><value>");
+        match param {
+            XmlValue::String(value) => {
+                xml.push_str("<string>");
+                xml.push_str(&xml_escape(value));
+                xml.push_str("</string>");
+            }
+            XmlValue::Torrent => {
+                xml.push_str("<base64>");
+                body = body.bytes(std::mem::take(&mut xml)).payload_base64();
+                xml.push_str("</base64>");
+            }
+        }
+        xml.push_str("</value></param>");
     }
+    xml.push_str("</params></methodCall>");
+    body.bytes(xml)
 }
 
 fn xml_escape(value: &str) -> String {
@@ -1252,8 +1199,11 @@ fn decode_category(value: &str) -> String {
 /// The release's hash first, then the magnet's `btih` (hex or base32), then
 /// SHA-1 of the bencoded `info` dictionary. The same three sources, in the same
 /// order, that the aria2, flood, and qBittorrent plugins resolve.
-fn derive_info_hash(request: &PluginDownloadClientAddRequest) -> Option<String> {
-    request
+fn derive_info_hash(
+    request: &PluginDownloadClientAddRequest,
+    torrent: Option<&Payload>,
+) -> Result<Option<String>, PayloadError> {
+    let known = request
         .release
         .info_hash_v1
         .clone()
@@ -1269,15 +1219,11 @@ fn derive_info_hash(request: &PluginDownloadClientAddRequest) -> Option<String> 
             .into_iter()
             .flatten()
             .find_map(parse_magnet_info_hash)
-        })
-        .or_else(|| {
-            request
-                .source
-                .torrent_bytes_base64
-                .as_deref()
-                .and_then(|value| STANDARD.decode(value).ok())
-                .and_then(|bytes| compute_torrent_info_hash(&bytes))
-        })
+        });
+    match (known, torrent) {
+        (None, Some(torrent)) => torrent_info_hash(torrent),
+        (known, _) => Ok(known),
+    }
 }
 
 fn parse_magnet_info_hash(uri: &str) -> Option<String> {
@@ -1369,83 +1315,6 @@ fn percent_decode(value: &str) -> String {
         idx += 1;
     }
     String::from_utf8_lossy(&out).to_string()
-}
-
-/// SHA-1 over the raw bencoded `info` value, byte for byte as it appeared in
-/// the file.
-fn compute_torrent_info_hash(bytes: &[u8]) -> Option<String> {
-    let (start, end) = find_info_dict_range(bytes)?;
-    let mut hasher = Sha1::new();
-    hasher.update(&bytes[start..end]);
-    Some(to_lower_hex(&hasher.finalize()))
-}
-
-fn find_info_dict_range(bytes: &[u8]) -> Option<(usize, usize)> {
-    if bytes.first().copied() != Some(b'd') {
-        return None;
-    }
-    let mut idx = 1usize;
-    while idx < bytes.len() && bytes[idx] != b'e' {
-        let (key, value_start) = parse_bencoded_string(bytes, idx)?;
-        let value_end = parse_bencoded_value(bytes, value_start)?;
-        if key == b"info" {
-            return Some((value_start, value_end));
-        }
-        idx = value_end;
-    }
-    None
-}
-
-fn parse_bencoded_string(bytes: &[u8], start: usize) -> Option<(&[u8], usize)> {
-    let mut idx = start;
-    while idx < bytes.len() && bytes[idx] != b':' {
-        if !bytes[idx].is_ascii_digit() {
-            return None;
-        }
-        idx += 1;
-    }
-    if idx >= bytes.len() || idx == start {
-        return None;
-    }
-    let len = std::str::from_utf8(&bytes[start..idx])
-        .ok()?
-        .parse::<usize>()
-        .ok()?;
-    let data_start = idx + 1;
-    let data_end = data_start.checked_add(len)?;
-    if data_end > bytes.len() {
-        return None;
-    }
-    Some((&bytes[data_start..data_end], data_end))
-}
-
-fn parse_bencoded_value(bytes: &[u8], start: usize) -> Option<usize> {
-    match bytes.get(start)? {
-        b'i' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx += 1;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'l' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx = parse_bencoded_value(bytes, idx)?;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'd' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                let (_, next) = parse_bencoded_string(bytes, idx)?;
-                idx = parse_bencoded_value(bytes, next)?;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'0'..=b'9' => parse_bencoded_string(bytes, start).map(|(_, end)| end),
-        _ => None,
-    }
 }
 
 fn to_lower_hex(bytes: &[u8]) -> String {
@@ -1611,9 +1480,8 @@ mod tests {
 
     #[test]
     fn descriptor_advertises_non_destructive_import_marking() {
-        let output = scryer_describe(String::new()).expect("descriptor");
-        let descriptor: PluginDescriptor = serde_json::from_str(&output).expect("descriptor JSON");
-        let ProviderDescriptor::DownloadClient(download_client) = descriptor.provider else {
+        let ProviderDescriptor::DownloadClient(download_client) = build_descriptor().provider
+        else {
             panic!("rTorrent descriptor must be a download client");
         };
 
@@ -1642,7 +1510,7 @@ mod tests {
         request.source.magnet_uri =
             Some("magnet:?xt=urn:btih:1111111111111111111111111111111111111111".to_string());
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
+            known_hash(&request).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
     }
@@ -1655,7 +1523,7 @@ mod tests {
                 .to_string(),
         );
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
+            known_hash(&request).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
     }
@@ -1667,9 +1535,13 @@ mod tests {
         request.source.magnet_uri =
             Some("magnet:?xt=urn%3Abtih%3A3D4V6M7RB4YS5E6FIACUC6RJOPXIWKJW".to_string());
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
+            known_hash(&request).as_deref(),
             Some("d8f95f33f10f312e93c54005417a2973ee8b2936")
         );
+    }
+
+    fn known_hash(request: &PluginDownloadClientAddRequest) -> Option<String> {
+        derive_info_hash(request, None).expect("nothing to read")
     }
 
     #[test]
@@ -1677,11 +1549,15 @@ mod tests {
         // A synthetic single-file torrent. Its `info` value is
         // `d6:lengthi12345e4:name14:synthetic.file12:piece lengthi16384e6:pieces20:01234567890123456789e`
         // and `shasum -a 1` over exactly those 93 bytes gives the hash below.
-        let torrent = b"d8:announce22:http://tracker.invalid4:infod6:lengthi12345e4:name14:synthetic.file12:piece lengthi16384e6:pieces20:01234567890123456789ee";
-        let mut request = add_request("torrent_bytes");
-        request.source.torrent_bytes_base64 = Some(STANDARD.encode(torrent));
+        let torrent = Payload::from_base64(STANDARD.encode(
+            "d8:announce22:http://tracker.invalid4:infod6:lengthi12345e4:name14:synthetic.file12:piece lengthi16384e6:pieces20:01234567890123456789ee",
+        ))
+        .expect("base64");
+        let request = add_request("torrent_bytes");
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
+            derive_info_hash(&request, Some(&torrent))
+                .expect("a readable torrent")
+                .as_deref(),
             Some("d8f95f33f10f312e93c54005417a2973ee8b2936")
         );
     }
@@ -1690,7 +1566,33 @@ mod tests {
     fn a_url_only_source_derives_no_hash() {
         let mut request = add_request("torrent_url");
         request.source.torrent_url = Some("http://tracker.invalid/file.torrent".to_string());
-        assert_eq!(derive_info_hash(&request), None);
+        assert_eq!(known_hash(&request), None);
+    }
+
+    #[test]
+    fn a_call_leaves_a_place_for_the_torrent_as_base64() {
+        assert_eq!(
+            xml_call(
+                "load.raw_start",
+                &[
+                    XmlValue::String(String::new()),
+                    XmlValue::Torrent,
+                    XmlValue::String("d.custom1.set=a&b".to_string()),
+                ],
+            ),
+            PayloadBody::new()
+                .bytes(concat!(
+                    r#"<?xml version="1.0"?><methodCall><methodName>load.raw_start</methodName><params>"#,
+                    "<param><value><string></string></value></param>",
+                    "<param><value><base64>",
+                ))
+                .payload_base64()
+                .bytes(concat!(
+                    "</base64></value></param>",
+                    "<param><value><string>d.custom1.set=a&amp;b</string></value></param>",
+                    "</params></methodCall>",
+                ))
+        );
     }
 
     fn finished_torrent(ratio_per_mille: i64) -> RTorrentTorrent {
@@ -1826,7 +1728,7 @@ mod tests {
             ..completed_torrent("f00dbabe", "scryer-done", NOW)
         };
 
-        // Queue listing (unscoped): `scryer_download_list_queue` keeps it, which is what the
+        // Queue listing (unscoped): `list_queue` keeps it, which is what the
         // seeding hold reads and what the tracker treats as authoritative.
         assert!(torrent_matches_scope(&config, &imported));
         assert!(torrent_matches_feedback_scope(&config, None, &imported));
@@ -2143,7 +2045,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -2151,43 +2053,57 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
-        list_recent_completed: Some(scryer_download_list_recent_completed),
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
-        mark_imported_non_destructive: Some(scryer_download_mark_imported),
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| to_plugin_result(add(request)),
+        list_queue: || to_plugin_result(list_queue(None)),
+        list_history: || to_plugin_result(list_history()),
+        list_completed: || to_plugin_result(list_completed(None, None)),
+        list_recent_completed: Some(|request| {
+            to_plugin_result(list_completed(None, Some(request.limit)))
+        }),
+        scoped: Some(ScopedDownloadListings {
+            list_queue: |request| {
+                to_plugin_result(list_queue(Some(&request.scope)).map(scoped_response))
+            },
+            list_completed: |request| {
+                to_plugin_result(list_completed(Some(&request.scope), None).map(scoped_response))
+            },
+            list_recent_completed: |request| {
+                to_plugin_result(
+                    list_completed(Some(&request.scope), Some(request.limit)).map(scoped_response),
+                )
+            },
+        }),
+        control: |request| to_plugin_result(control(request)),
+        mark_imported: |request| to_plugin_result(mark_imported(request)),
+        mark_imported_non_destructive: Some(|request| to_plugin_result(mark_imported(request))),
+        status: || to_plugin_result(status()),
+        test_connection: || to_plugin_result(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(
@@ -2196,7 +2112,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

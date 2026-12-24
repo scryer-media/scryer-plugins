@@ -15,11 +15,14 @@
 //!
 //! Read at Flood `master`, release line 4.16.x (v4.16.1, 2026-08-05).
 
+use download_client_common::{RequestFailure, request_failure, torrent_info_hash};
+use scryer_plugin_pdk::json::Answer;
+use scryer_plugin_pdk::payload::{
+    JSON_PLACEHOLDER, JsonPlaceholder, Payload, PayloadBody, PayloadError,
+};
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -32,7 +35,6 @@ use scryer_plugin_sdk::{
     PluginErrorCode, PluginResult, PluginTorrentItem, ProviderDescriptor, SDK_VERSION,
 };
 use serde::{Deserialize, Serialize};
-use sha1::{Digest, Sha1};
 
 const COOKIE_VAR_KEY: &str = "flood.cookie";
 const SEED_CONFIG_VAR_PREFIX: &str = "flood.seed_config.";
@@ -161,26 +163,15 @@ fn detailed_error(
         .build()
 }
 
-fn respond<T: serde::Serialize>(result: Result<T, PluginError>) -> FnResult<String> {
-    let result = match result {
+fn respond<T>(result: Result<T, PluginError>) -> PluginResult<T> {
+    match result {
         Ok(value) => PluginResult::Ok(value),
         Err(error) => PluginResult::Err(error),
-    };
-    Ok(serde_json::to_string(&result)?)
+    }
 }
 
-fn parse_request<T: serde::de::DeserializeOwned>(input: &str) -> Result<T, PluginError> {
-    serde_json::from_str(input).map_err(|error| {
-        detailed_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent a request this plugin could not read.",
-            error.to_string(),
-        )
-    })
-}
-
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "flood".to_string(),
         name: "Flood".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -260,22 +251,19 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 // non-destructive one (`result_state.rs`), and it is wired
                 // below; the destructive export runs the same body.
                 mark_imported_non_destructive: true,
+                ..DownloadClientCapabilities::default()
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
 // ---------------------------------------------------------------------------
 // Add
 // ---------------------------------------------------------------------------
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    respond(add(&input))
-}
-
-fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
-    let request: PluginDownloadClientAddRequest = parse_request(input)?;
+fn add(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, PluginError> {
     let config = FloodConfig::from_host();
 
     // Sonarr's core resolves the hash before it ever reaches the client
@@ -285,68 +273,42 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
     // backend actually fills it — the rTorrent gateway returns `[]` and the
     // route answers 202 (`server/services/rTorrent/clientGatewayService.ts:238`,
     // `:277-341`). So derive locally, and prefer whatever Flood reports.
-    let derived = derive_info_hash(&request);
+    let torrent = Payload::take(&mut request).map_err(unusable_torrent)?;
+    let derived = derive_info_hash(&request, torrent.as_ref()).map_err(unusable_torrent)?;
 
-    let mut body = serde_json::Map::new();
-    body.insert(
-        "tags".to_string(),
-        serde_json::Value::Array(
-            tags_for_request(&config, &request)
-                .into_iter()
-                .map(serde_json::Value::String)
-                .collect(),
-        ),
-    );
-    if let Some(destination) = request
-        .routing
-        .download_directory
-        .clone()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .or_else(|| (!config.destination.is_empty()).then(|| config.destination.clone()))
-    {
-        body.insert(
-            "destination".to_string(),
-            serde_json::Value::String(destination),
-        );
-    }
-    // Sent explicitly either way, as Sonarr does (`FloodProxy.cs`): leaving it
-    // out would hand the decision to Flood's own default.
-    body.insert(
-        "start".to_string(),
-        serde_json::Value::Bool(config.start_on_add),
-    );
-
-    let response = if let Some(bytes) = request.source.torrent_bytes_base64.as_deref() {
-        body.insert("files".to_string(), serde_json::json!([bytes]));
-        api_call(
-            &config,
-            "POST",
-            "/torrents/add-files",
-            Some(serde_json::Value::Object(body)),
-        )?
+    let mut body = AddRequest {
+        tags: tags_for_request(&config, &request),
+        destination: request
+            .routing
+            .download_directory
+            .as_deref()
+            .and_then(trimmed_non_empty)
+            .or_else(|| (!config.destination.is_empty()).then(|| config.destination.clone())),
+        start: config.start_on_add,
+        files: None,
+        urls: None,
+    };
+    let route = if torrent.is_some() {
+        body.files = Some([JSON_PLACEHOLDER]);
+        "/torrents/add-files"
     } else if let Some(source) = source_url(&request) {
-        body.insert("urls".to_string(), serde_json::json!([source]));
-        api_call(
-            &config,
-            "POST",
-            "/torrents/add-urls",
-            Some(serde_json::Value::Object(body)),
-        )?
+        body.urls = Some([source]);
+        "/torrents/add-urls"
     } else {
         return Err(typed_error(
             PluginErrorCode::Permanent,
             "download source is missing",
         ));
     };
+    let response = api_call(&config, "POST", route, Some(body), torrent.as_ref())?;
 
-    let hash = reported_add_hash(&response).or(derived).ok_or_else(|| {
+    let hash = reported_add_hash(&response.text).or(derived).ok_or_else(|| {
         detailed_error(
             PluginErrorCode::Permanent,
             "Flood accepted the release but neither the release nor Flood reported an info hash, \
              so Scryer cannot track it. Remove it in Flood and re-grab from an indexer that \
              publishes a magnet link or a torrent file.",
-            format!("add response: {}", truncate(&response)),
+            response.describe(),
         )
     })?;
 
@@ -357,11 +319,19 @@ fn add(input: &str) -> Result<PluginDownloadClientAddResponse, PluginError> {
     })
 }
 
+fn unusable_torrent(error: PayloadError) -> PluginError {
+    detailed_error(
+        PluginErrorCode::Permanent,
+        "Scryer sent torrent bytes Flood could not accept.",
+        error.to_string(),
+    )
+}
+
 /// `200`/`202`/`207` all carry `hashesResponseSchema`, an array of strings
 /// (`server/routes/api/torrents.ts:104`). Anything else — an older Flood that
 /// answered `{}` or an empty body — leaves the hash to local derivation.
 fn reported_add_hash(body: &str) -> Option<String> {
-    serde_json::from_str::<Vec<String>>(body)
+    scryer_plugin_pdk::json::from_str::<Vec<String>>(body)
         .ok()?
         .into_iter()
         .map(|value| normalize_hash(&value))
@@ -371,10 +341,6 @@ fn reported_add_hash(body: &str) -> Option<String> {
 // ---------------------------------------------------------------------------
 // Listing
 // ---------------------------------------------------------------------------
-
-pub fn scryer_download_list_queue(_input: String) -> FnResult<String> {
-    respond(list_queue())
-}
 
 fn list_queue() -> Result<Vec<PluginDownloadItem>, PluginError> {
     let config = FloodConfig::from_host();
@@ -399,19 +365,6 @@ fn client_hash_of(key: &str, torrent: &FloodTorrent) -> String {
         .as_deref()
         .and_then(trimmed_non_empty)
         .unwrap_or_else(|| key.to_string())
-}
-
-/// Flood keeps no failed-download history: `/api/torrents` is the whole world,
-/// and the bridge only ever reads `Failed`/`Error` rows out of this call
-/// (`pdk/scryer-plugin-pdk/src/download_client_bridge.rs:173-196`), which this
-/// client's status table never produces. Re-fetching the full list here bought
-/// nothing but a second `/torrents` round trip on every queue poll.
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    respond(Ok::<Vec<PluginDownloadItem>, PluginError>(Vec::new()))
-}
-
-pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
-    respond(list_completed())
 }
 
 fn list_completed() -> Result<Vec<PluginCompletedDownload>, PluginError> {
@@ -442,12 +395,7 @@ fn list_completed() -> Result<Vec<PluginCompletedDownload>, PluginError> {
 // Control
 // ---------------------------------------------------------------------------
 
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    respond(control(&input))
-}
-
-fn control(input: &str) -> Result<(), PluginError> {
-    let request: PluginDownloadClientControlRequest = parse_request(input)?;
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginError> {
     let config = FloodConfig::from_host();
     let hash = normalize_hash(&request.client_item_id);
     if hash.is_empty() {
@@ -467,10 +415,11 @@ fn control(input: &str) -> Result<(), PluginError> {
                 &config,
                 "POST",
                 "/torrents/delete",
-                Some(serde_json::json!({
-                    "hashes": [client_hash],
-                    "deleteData": request.remove_data,
-                })),
+                Some(TorrentsRequest {
+                    delete_data: Some(request.remove_data),
+                    ..TorrentsRequest::new(client_hash)
+                }),
+                None,
             )?;
             forget_torrent_state(&hash);
         }
@@ -486,7 +435,8 @@ fn control(input: &str) -> Result<(), PluginError> {
                 &config,
                 "POST",
                 route,
-                Some(serde_json::json!({ "hashes": [client_hash] })),
+                Some(TorrentsRequest::new(client_hash)),
+                None,
             )?;
         }
         DownloadControlAction::ForceStart => {
@@ -515,24 +465,12 @@ fn control_route(action: DownloadControlAction) -> Option<&'static str> {
 // Post-import handoff
 // ---------------------------------------------------------------------------
 
-/// The destructive mark has no core caller, and removing a finished torrent at
-/// import time is what Scryer's seeding gate exists to prevent, so it runs the
-/// same non-destructive body.
-pub fn scryer_download_mark_imported(input: String) -> FnResult<String> {
-    respond(mark_imported(&input))
-}
-
-pub fn scryer_download_mark_imported_non_destructive(input: String) -> FnResult<String> {
-    respond(mark_imported(&input))
-}
-
 /// `Flood.MarkItemAsImported` (`Flood.cs:224-237`) in Scryer's shape: union the
 /// configured post-import tags onto the torrent's existing tags, never remove
 /// anything, and treat a torrent that is gone as a warning rather than a
 /// failure. Adding the tags is what takes the torrent out of `matches_scope`,
 /// which is Flood's equivalent of a category swap.
-fn mark_imported(input: &str) -> Result<(), PluginError> {
-    let request: PluginDownloadClientMarkImportedRequest = parse_request(input)?;
+fn mark_imported(request: PluginDownloadClientMarkImportedRequest) -> Result<(), PluginError> {
     let config = FloodConfig::from_host();
     let hash = normalize_hash(
         request
@@ -573,7 +511,11 @@ fn mark_imported(input: &str) -> Result<(), PluginError> {
         &config,
         "PATCH",
         "/torrents/tags",
-        Some(serde_json::json!({ "hashes": [client_hash], "tags": tags })),
+        Some(TorrentsRequest {
+            tags: Some(tags),
+            ..TorrentsRequest::new(client_hash)
+        }),
+        None,
     )?;
     Ok(())
 }
@@ -659,23 +601,19 @@ fn same_tag_set(left: &[String], right: &[String]) -> bool {
 // Status and test
 // ---------------------------------------------------------------------------
 
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
-    respond(status())
-}
-
 fn status() -> Result<PluginDownloadClientStatus, PluginError> {
     let config = FloodConfig::from_host();
-    let settings: FloodClientSettings =
-        serde_json::from_str(&api_call(&config, "GET", "/client/settings", None)?).map_err(
-            |error| {
-                detailed_error(
-                    PluginErrorCode::InvalidConfig,
-                    "The configured URL did not answer with Flood client settings; check host, \
+    let settings: FloodClientSettings = scryer_plugin_pdk::json::from_str(
+        &api_get(&config, "/client/settings")?.text,
+    )
+    .map_err(|error| {
+        detailed_error(
+            PluginErrorCode::InvalidConfig,
+            "The configured URL did not answer with Flood client settings; check host, \
                      port and URL base.",
-                    error.to_string(),
-                )
-            },
-        )?;
+            error.to_string(),
+        )
+    })?;
     let root = if config.destination.is_empty() {
         settings.directory_default
     } else {
@@ -711,10 +649,6 @@ fn status() -> Result<PluginDownloadClientStatus, PluginError> {
     })
 }
 
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
-    respond(test_connection())
-}
-
 fn test_connection() -> Result<String, PluginError> {
     let config = FloodConfig::from_host();
     if let Some(problem) = validate_config(&config) {
@@ -724,7 +658,7 @@ fn test_connection() -> Result<String, PluginError> {
     // re-runs the login because the proxy is built per request. Drop the cached
     // cookie so a test really exercises the credentials.
     let _ = var::remove(COOKIE_VAR_KEY);
-    api_call(&config, "GET", "/auth/verify", None)?;
+    api_get(&config, "/auth/verify")?;
     Ok("ok".to_string())
 }
 
@@ -893,8 +827,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // ---------------------------------------------------------------------------
 
 struct FloodResponse {
-    status: u16,
-    body: String,
+    answer: Answer,
     headers: Vec<(String, String)>,
 }
 
@@ -910,12 +843,16 @@ fn api_call(
     config: &FloodConfig,
     method: &str,
     path: &str,
-    body: Option<serde_json::Value>,
-) -> Result<String, PluginError> {
+    body: Option<impl Serialize>,
+    torrent: Option<&Payload>,
+) -> Result<Answer, PluginError> {
     let encoded = body
-        .as_ref()
-        .map(serde_json::to_vec)
-        .transpose()
+        .map_or(Ok(PayloadBody::new()), |body| match torrent {
+            Some(_) => PayloadBody::new().json(&body),
+            None => {
+                scryer_plugin_pdk::json::to_vec(&body).map(|body| PayloadBody::new().bytes(body))
+            }
+        })
         .map_err(|error| {
             detailed_error(
                 PluginErrorCode::Permanent,
@@ -929,16 +866,18 @@ fn api_call(
         method,
         path,
         Some(&authenticate(config, false)?),
-        encoded.as_deref(),
+        &encoded,
+        torrent,
     )?;
-    if matches!(response.status, 401 | 403) && !is_path_access_denied(&response) {
+    if matches!(response.answer.status, 401 | 403) && !is_path_access_denied(&response) {
         let _ = var::remove(COOKIE_VAR_KEY);
         response = send(
             config,
             method,
             path,
             Some(&authenticate(config, true)?),
-            encoded.as_deref(),
+            &encoded,
+            torrent,
         )?;
     }
     if let Some(mut error) = classify_response(&response) {
@@ -949,7 +888,7 @@ fn api_call(
         }
         // Fastify's schema rejection on an add route is Flood refusing the item.
         if error.code == PluginErrorCode::Permanent
-            && matches!(response.status, 400 | 422)
+            && matches!(response.answer.status, 400 | 422)
             && path.starts_with("/torrents/add-")
         {
             error.code = codes::DOWNLOAD_REJECTED.into();
@@ -957,7 +896,61 @@ fn api_call(
         }
         return Err(error);
     }
-    Ok(response.body)
+    Ok(response.answer)
+}
+
+fn api_get(config: &FloodConfig, path: &str) -> Result<Answer, PluginError> {
+    api_call(config, "GET", path, None::<()>, None)
+}
+
+/// The body of both add routes.
+#[derive(Serialize)]
+struct AddRequest {
+    tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    destination: Option<String>,
+    /// Sent explicitly either way, as Sonarr does (`FloodProxy.cs`): leaving
+    /// it out would hand the decision to Flood's own default.
+    start: bool,
+    /// Base64: the torrent takes the place of [`JSON_PLACEHOLDER`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    files: Option<[JsonPlaceholder; 1]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    urls: Option<[String; 1]>,
+}
+
+/// The body of the routes that act on torrents Flood already has.
+#[derive(Default, Serialize)]
+struct TorrentsRequest {
+    hashes: [String; 1],
+    #[serde(rename = "deleteData", skip_serializing_if = "Option::is_none")]
+    delete_data: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tags: Option<Vec<String>>,
+}
+
+impl TorrentsRequest {
+    fn new(client_hash: String) -> Self {
+        Self {
+            hashes: [client_hash],
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct LoginRequest<'a> {
+    username: &'a str,
+    password: &'a str,
+}
+
+impl<'a> LoginRequest<'a> {
+    fn new(config: &'a FloodConfig) -> Self {
+        Self {
+            username: &config.username,
+            password: &config.password,
+        }
+    }
 }
 
 /// `POST /api/auth/authenticate` (`server/routes/api/auth.ts:70-118`): a JSON
@@ -973,18 +966,21 @@ fn authenticate(config: &FloodConfig, force: bool) -> Result<String, PluginError
     {
         return Ok(cookie);
     }
-    let body = serde_json::to_vec(&serde_json::json!({
-        "username": config.username,
-        "password": config.password,
-    }))
-    .map_err(|error| {
+    let body = scryer_plugin_pdk::json::to_vec(&LoginRequest::new(config)).map_err(|error| {
         detailed_error(
             PluginErrorCode::Permanent,
             "Failed to encode the Flood login request.",
             error.to_string(),
         )
     })?;
-    let response = send(config, "POST", "/auth/authenticate", None, Some(&body))?;
+    let response = send(
+        config,
+        "POST",
+        "/auth/authenticate",
+        None,
+        &PayloadBody::new().bytes(body),
+        None,
+    )?;
     if let Some(error) = classify_response(&response) {
         return Err(error);
     }
@@ -993,7 +989,7 @@ fn authenticate(config: &FloodConfig, force: bool) -> Result<String, PluginError
             PluginErrorCode::InvalidConfig,
             "Flood accepted the login but returned no session cookie; check that the URL base \
              points at Flood and not at a proxy that strips cookies.",
-            truncate(&response.body),
+            response.answer.describe(),
         )
     })?;
     var::set(COOKIE_VAR_KEY, cookie.clone()).map_err(|error| {
@@ -1011,7 +1007,8 @@ fn send(
     method: &str,
     path: &str,
     cookie: Option<&str>,
-    body: Option<&[u8]>,
+    body: &PayloadBody,
+    torrent: Option<&Payload>,
 ) -> Result<FloodResponse, PluginError> {
     let mut request = HttpRequest::new(api_url(config, path))
         .with_method(method)
@@ -1024,16 +1021,14 @@ fn send(
     if let Some(cookie) = cookie {
         request = request.with_header("Cookie", cookie);
     }
-    let response = http::request::<Vec<u8>>(&request, body.map(<[u8]>::to_vec))
+    let response = body
+        .send(&request, torrent)
         .map_err(|error| classify_transport_error(&error))?;
+    let status = response.status_code();
+    let headers = response.headers().clone();
     Ok(FloodResponse {
-        status: response.status_code(),
-        body: String::from_utf8_lossy(&response.body()).to_string(),
-        headers: response
-            .headers()
-            .iter()
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect(),
+        answer: Answer::new(status, &headers, response.into_body()),
+        headers: headers.into_iter().collect(),
     })
 }
 
@@ -1044,7 +1039,7 @@ fn send(
 /// authentication failure (`FloodProxy.cs:70-75`); the current API says
 /// otherwise, and a re-login cannot fix a denied path.
 fn is_path_access_denied(response: &FloodResponse) -> bool {
-    response.status == 403 && response.body.contains("EACCES")
+    response.answer.status == 403 && response.answer.text.contains("EACCES")
 }
 
 fn classify_response(response: &FloodResponse) -> Option<PluginError> {
@@ -1053,25 +1048,24 @@ fn classify_response(response: &FloodResponse) -> Option<PluginError> {
             codes::PATH_NOT_WRITABLE,
             "Flood refused the download destination: the path is outside the directories Flood is \
              allowed to write to. Fix Destination, or add the path to Flood's allowedPaths.",
-            truncate(&response.body),
+            response.answer.describe(),
         ));
     }
     classify_http_status(
-        response.status,
         header_value(response, "location").as_deref(),
         header_value(response, "retry-after")
             .and_then(|value| value.trim().parse::<i64>().ok())
             .filter(|seconds| *seconds >= 0),
-        &response.body,
+        &response.answer,
     )
 }
 
 fn classify_http_status(
-    status: u16,
     location: Option<&str>,
     retry_after: Option<i64>,
-    body: &str,
+    answer: &Answer,
 ) -> Option<PluginError> {
+    let status = answer.status;
     match status {
         200..=299 => None,
         // The host runs plugin HTTP with `redirect::Policy::none()`, so a login
@@ -1088,24 +1082,24 @@ fn classify_http_status(
         401 => Some(detailed_error(
             codes::INVALID_USERNAME_PASSWORD,
             "Failed to authenticate with Flood. Check the username and password.",
-            truncate(body),
+            answer.describe(),
         )),
         // `AdminRequiredError` — `FLOOD_ADMIN_REQUIRED` (`server/errors.ts:4`).
         403 => Some(detailed_error(
             PluginErrorCode::AuthFailed,
             "Flood refused the request for this user. Check the account's permissions in Flood.",
-            truncate(body),
+            answer.describe(),
         )),
         404 => Some(detailed_error(
             codes::ENDPOINT_NOT_FOUND,
             "Flood's API was not found at the configured address; check the URL base.",
-            truncate(body),
+            answer.describe(),
         )),
         // Fastify rejects a body that fails the route's zod schema.
         400 | 422 => Some(detailed_error(
             PluginErrorCode::Permanent,
             "Flood rejected the request as malformed.",
-            truncate(body),
+            answer.describe(),
         )),
         // `/api/auth/*` is rate limited to 200 requests per 5 minutes
         // (`server/routes/api/auth.ts:63-66`).
@@ -1114,19 +1108,19 @@ fn classify_http_status(
                 PluginErrorCode::RateLimited,
                 "Flood is rate limiting Scryer.",
             )
-            .debug(truncate(body))
+            .debug(answer.describe())
             .retry_after_seconds(retry_after.unwrap_or(60))
             .build(),
         ),
         500..=599 => Some(detailed_error(
             PluginErrorCode::UpstreamUnavailable,
             format!("Flood returned HTTP {status}."),
-            truncate(body),
+            answer.describe(),
         )),
         _ => Some(detailed_error(
             PluginErrorCode::Permanent,
             format!("Flood returned HTTP {status}."),
-            truncate(body),
+            answer.describe(),
         )),
     }
 }
@@ -1137,12 +1131,27 @@ fn classify_http_status(
 /// certificate failure and an unreachable host (upstream down).
 fn classify_transport_error(error: &Error) -> PluginError {
     let mut classified = scryer_plugin_pdk::error::plugin_error_from(error);
+    match request_failure(error) {
+        Some(RequestFailure::Refused) => {
+            classified.public_message =
+                "Scryer could not send the request to Flood; the file may be too large."
+                    .to_string();
+            return classified;
+        }
+        Some(RequestFailure::Incomplete) => {
+            classified.public_message =
+                "Scryer could not complete the request to Flood.".to_string();
+            return classified;
+        }
+        None => {}
+    }
     classified.public_message = if classified.code == PluginErrorCode::from(codes::TLS_ERROR) {
         "Unable to connect to Flood: certificate validation failed.".to_string()
     } else if classified.code == PluginErrorCode::UpstreamUnavailable {
         "Unable to connect to Flood, please check your settings.".to_string()
     } else {
-        "Flood did not answer in time.".to_string()
+        // Only the PDK knows whether this was a timeout; it says so itself.
+        format!("Flood did not answer: {}", classified.public_message)
     };
     classified
 }
@@ -1153,15 +1162,6 @@ fn header_value(response: &FloodResponse, name: &str) -> Option<String> {
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.clone())
-}
-
-fn truncate(value: &str) -> String {
-    const LIMIT: usize = 512;
-    let trimmed = value.trim();
-    if trimmed.chars().count() <= LIMIT {
-        return trimmed.to_string();
-    }
-    trimmed.chars().take(LIMIT).collect::<String>() + "…"
 }
 
 fn api_url(config: &FloodConfig, path: &str) -> String {
@@ -1201,19 +1201,20 @@ fn extract_cookie(response: &FloodResponse) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 fn list_torrents(config: &FloodConfig) -> Result<HashMap<String, FloodTorrent>, PluginError> {
-    let body = api_call(config, "GET", "/torrents", None)?;
-    let summary: TorrentListSummary = serde_json::from_str(&body).map_err(|error| {
-        detailed_error(
-            if body.trim_start().starts_with('<') {
-                codes::ENDPOINT_NOT_FOUND
-            } else {
-                codes::INVALID_RESPONSE
-            },
-            "The configured URL did not answer with a Flood torrent list; check host, port and \
+    let answer = api_get(config, "/torrents")?;
+    let summary: TorrentListSummary =
+        scryer_plugin_pdk::json::from_str(&answer.text).map_err(|error| {
+            detailed_error(
+                if answer.text.trim_start().starts_with('<') {
+                    codes::ENDPOINT_NOT_FOUND
+                } else {
+                    codes::INVALID_RESPONSE
+                },
+                "The configured URL did not answer with a Flood torrent list; check host, port and \
              URL base.",
-            format!("{error}: {}", truncate(&body)),
-        )
-    })?;
+                answer.unreadable(&error),
+            )
+        })?;
     Ok(summary.torrents)
 }
 
@@ -1237,19 +1238,15 @@ fn resolve_client_hash(config: &FloodConfig, hash: &str) -> Result<Option<String
 }
 
 fn get_contents(config: &FloodConfig, client_hash: &str) -> Result<Vec<String>, PluginError> {
-    let body = api_call(
-        config,
-        "GET",
-        &format!("/torrents/{client_hash}/contents"),
-        None,
-    )?;
-    let contents: Vec<TorrentContent> = serde_json::from_str(&body).map_err(|error| {
-        detailed_error(
-            codes::INVALID_RESPONSE,
-            "Flood returned an unreadable torrent content list.",
-            format!("{error}: {}", truncate(&body)),
-        )
-    })?;
+    let answer = api_get(config, &format!("/torrents/{client_hash}/contents"))?;
+    let contents: Vec<TorrentContent> =
+        scryer_plugin_pdk::json::from_str(&answer.text).map_err(|error| {
+            detailed_error(
+                codes::INVALID_RESPONSE,
+                "Flood returned an unreadable torrent content list.",
+                answer.unreadable(&error),
+            )
+        })?;
     Ok(contents
         .into_iter()
         .map(|content| content.path)
@@ -1666,8 +1663,11 @@ fn matches_scope(config: &FloodConfig, torrent: &FloodTorrent) -> bool {
 /// SHA-1 of the bencoded `info` dictionary — the three sources Sonarr's core
 /// resolves before it ever calls the client (`TorrentClientBase.cs`), because
 /// Flood's add routes cannot be relied on to report one.
-fn derive_info_hash(request: &PluginDownloadClientAddRequest) -> Option<String> {
-    request
+fn derive_info_hash(
+    request: &PluginDownloadClientAddRequest,
+    torrent: Option<&Payload>,
+) -> Result<Option<String>, PayloadError> {
+    let known = request
         .release
         .info_hash_v1
         .clone()
@@ -1683,15 +1683,11 @@ fn derive_info_hash(request: &PluginDownloadClientAddRequest) -> Option<String> 
             .into_iter()
             .flatten()
             .find_map(parse_magnet_info_hash)
-        })
-        .or_else(|| {
-            request
-                .source
-                .torrent_bytes_base64
-                .as_deref()
-                .and_then(|value| STANDARD.decode(value).ok())
-                .and_then(|bytes| compute_torrent_info_hash(&bytes))
-        })
+        });
+    match (known, torrent) {
+        (None, Some(torrent)) => torrent_info_hash(torrent),
+        (known, _) => Ok(known),
+    }
 }
 
 fn parse_magnet_info_hash(uri: &str) -> Option<String> {
@@ -1785,83 +1781,6 @@ fn percent_decode(value: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
-/// SHA-1 over the raw bencoded `info` value, byte for byte as it appeared in
-/// the file.
-fn compute_torrent_info_hash(bytes: &[u8]) -> Option<String> {
-    let (start, end) = find_info_dict_range(bytes)?;
-    let mut hasher = Sha1::new();
-    hasher.update(&bytes[start..end]);
-    Some(to_lower_hex(&hasher.finalize()))
-}
-
-fn find_info_dict_range(bytes: &[u8]) -> Option<(usize, usize)> {
-    if bytes.first().copied() != Some(b'd') {
-        return None;
-    }
-    let mut idx = 1usize;
-    while idx < bytes.len() && bytes[idx] != b'e' {
-        let (key, value_start) = parse_bencoded_string(bytes, idx)?;
-        let value_end = parse_bencoded_value(bytes, value_start)?;
-        if key == b"info" {
-            return Some((value_start, value_end));
-        }
-        idx = value_end;
-    }
-    None
-}
-
-fn parse_bencoded_string(bytes: &[u8], start: usize) -> Option<(&[u8], usize)> {
-    let mut idx = start;
-    while idx < bytes.len() && bytes[idx] != b':' {
-        if !bytes[idx].is_ascii_digit() {
-            return None;
-        }
-        idx += 1;
-    }
-    if idx >= bytes.len() || idx == start {
-        return None;
-    }
-    let len = std::str::from_utf8(&bytes[start..idx])
-        .ok()?
-        .parse::<usize>()
-        .ok()?;
-    let data_start = idx + 1;
-    let data_end = data_start.checked_add(len)?;
-    if data_end > bytes.len() {
-        return None;
-    }
-    Some((&bytes[data_start..data_end], data_end))
-}
-
-fn parse_bencoded_value(bytes: &[u8], start: usize) -> Option<usize> {
-    match bytes.get(start)? {
-        b'i' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx += 1;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'l' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                idx = parse_bencoded_value(bytes, idx)?;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'd' => {
-            let mut idx = start + 1;
-            while idx < bytes.len() && bytes[idx] != b'e' {
-                let (_, next) = parse_bencoded_string(bytes, idx)?;
-                idx = parse_bencoded_value(bytes, next)?;
-            }
-            (idx < bytes.len()).then_some(idx + 1)
-        }
-        b'0'..=b'9' => parse_bencoded_string(bytes, start).map(|(_, end)| end),
-        _ => None,
-    }
-}
-
 fn to_lower_hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -1897,7 +1816,7 @@ fn store_seed_config(
     };
 
     if seed_config.ratio.is_some() || seed_config.seed_time_seconds.is_some() {
-        let encoded = serde_json::to_string(&seed_config).map_err(|error| {
+        let encoded = scryer_plugin_pdk::json::to_string(&seed_config).map_err(|error| {
             detailed_error(
                 PluginErrorCode::Permanent,
                 "Failed to encode the seeding goal for this download.",
@@ -1920,7 +1839,7 @@ fn seed_config(hash: &str) -> Option<FloodSeedConfig> {
     var::get::<String>(seed_config_var_key(hash))
         .ok()
         .flatten()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .and_then(|raw| scryer_plugin_pdk::json::from_str(&raw).ok())
 }
 
 fn seed_config_var_key(hash: &str) -> String {
@@ -2124,6 +2043,116 @@ fn connection_field(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::host::{HostCallError, HostTransportError};
+    use std::collections::BTreeMap;
+
+    fn answer(status: u16, body: &str) -> Answer {
+        Answer::new(status, &BTreeMap::new(), body.as_bytes().to_vec())
+    }
+
+    #[test]
+    fn a_request_scryer_refuses_is_permanent_and_is_not_a_timeout() {
+        let classify = |failure: HostCallError| {
+            let error = classify_transport_error(&Error::new(failure));
+            (error.code, error.public_message)
+        };
+        assert_eq!(
+            classify(HostCallError::Transport(HostTransportError::InvalidRequest)),
+            (
+                PluginErrorCode::Permanent,
+                "Scryer could not send the request to Flood; the file may be too large."
+                    .to_string()
+            )
+        );
+        for failure in [
+            HostCallError::Transport(HostTransportError::Failed),
+            HostCallError::Unavailable,
+            HostCallError::ResponseTooLarge(17),
+            HostCallError::UnexpectedResponse("http"),
+        ] {
+            assert_eq!(
+                classify(failure),
+                (
+                    PluginErrorCode::Temporary,
+                    "Scryer could not complete the request to Flood.".to_string()
+                )
+            );
+        }
+        for (detail, reason) in [
+            ("operation timed out", "timed out"),
+            ("the body ended early", "failed"),
+        ] {
+            assert_eq!(
+                classify(HostCallError::Service(
+                    plugin_error(PluginErrorCode::Temporary, "plugin HTTP request failed")
+                        .debug(detail)
+                        .build(),
+                )),
+                (
+                    PluginErrorCode::Temporary,
+                    format!("Flood did not answer: the request to the service {reason}")
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn flood_answers_read_as_before() {
+        let summary = |body: &str| {
+            scryer_plugin_pdk::json::from_str::<TorrentListSummary>(body).map(|summary| {
+                let mut rows: Vec<(String, String)> = summary
+                    .torrents
+                    .into_iter()
+                    .map(|(key, torrent)| (key, torrent.name))
+                    .collect();
+                rows.sort();
+                rows
+            })
+        };
+        assert_eq!(
+            summary(r#"{"id":1,"torrents":{"B":{"name":"Synthetic.B","extra":[{}]},"A":{}}}"#)
+                .unwrap(),
+            [
+                ("A".to_string(), String::new()),
+                ("B".to_string(), "Synthetic.B".to_string()),
+            ]
+        );
+        // A torrent key repeated keeps its last torrent.
+        assert_eq!(
+            summary(r#"{"torrents":{"A":{"name":"Old"},"A":{"name":"New"}}}"#).unwrap(),
+            [("A".to_string(), "New".to_string())]
+        );
+        assert_eq!(summary("{}").unwrap(), []);
+        // As before, an empty array reads as an empty listing (serde reads a
+        // struct from an array by position), and a member repeated inside one
+        // torrent, a null map and a string root are refused.
+        assert_eq!(summary("[]").unwrap(), []);
+        assert!(summary(r#"{"torrents":{"A":{"name":"a","name":"b"}}}"#).is_err());
+        assert!(summary(r#"{"torrents":null}"#).is_err());
+        assert!(summary(r#""torrents""#).is_err());
+        assert!(summary("<html>").is_err());
+
+        let contents = scryer_plugin_pdk::json::from_str::<Vec<TorrentContent>>(
+            r#"[{"path":"a/b.mkv","index":0},{}]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            contents
+                .iter()
+                .map(|content| content.path.as_str())
+                .collect::<Vec<_>>(),
+            ["a/b.mkv", ""]
+        );
+
+        let hash = "ABCDEF0123456789ABCDEF0123456789ABCDEF01";
+        assert_eq!(
+            reported_add_hash(&format!(r#"["short","{hash}"]"#)).as_deref(),
+            Some("abcdef0123456789abcdef0123456789abcdef01")
+        );
+        assert_eq!(reported_add_hash("{}"), None);
+        assert_eq!(reported_add_hash(""), None);
+        assert_eq!(reported_add_hash("[1]"), None);
+    }
 
     const NOW: i64 = 1_700_000_000;
 
@@ -2516,7 +2545,7 @@ mod tests {
         // (`server/services/rTorrent/constants/methodCallConfigs/torrentList.ts:127-146`),
         // and Deluge's gateway returns `dateAdded`/`dateFinished` and `eta` as raw
         // floats (`server/services/Deluge/clientGatewayService.ts:389-424`).
-        let summary: TorrentListSummary = serde_json::from_str(
+        let summary: TorrentListSummary = scryer_plugin_pdk::json::from_str(
             r#"{"id":1700000000000,"torrents":{"ABC":{
                 "bytesDone":1503238553.6,
                 "dateAdded":1700000000.25,
@@ -2549,7 +2578,7 @@ mod tests {
 
     #[test]
     fn rates_and_totals_come_from_floods_own_counters() {
-        let parsed: FloodTorrent = serde_json::from_str(
+        let parsed: FloodTorrent = scryer_plugin_pdk::json::from_str(
             r#"{"name":"n","status":["downloading"],"upTotal":4096,"downTotal":8192,
                 "upRate":10,"downRate":20}"#,
         )
@@ -2564,7 +2593,7 @@ mod tests {
     #[test]
     fn is_private_maps_present_true_present_false_and_absent() {
         let map = |raw: &str| {
-            let parsed: FloodTorrent = serde_json::from_str(raw).unwrap();
+            let parsed: FloodTorrent = scryer_plugin_pdk::json::from_str(raw).unwrap();
             torrent_to_item("ABC", parsed, NOW)
                 .torrent
                 .unwrap()
@@ -2787,8 +2816,7 @@ mod tests {
             Some("/torrents/start")
         );
         assert_eq!(control_route(DownloadControlAction::ForceStart), None);
-        let raw = scryer_describe(String::new()).expect("descriptor");
-        let value: serde_json::Value = serde_json::from_str(&raw).expect("json");
+        let value = serde_json::to_value(build_descriptor()).expect("json");
         assert_eq!(value["provider"]["capabilities"]["pause"], true);
         assert_eq!(value["provider"]["capabilities"]["resume"], true);
         assert_eq!(value["provider"]["capabilities"]["force_start"], false);
@@ -2829,16 +2857,18 @@ mod tests {
             (418, PluginErrorCode::Permanent),
         ];
         for (status, expected) in cases {
-            let error = classify_http_status(status, None, None, "{}").expect("{status} must fail");
+            let error = classify_http_status(None, None, &answer(status, "{}"))
+                .expect("{status} must fail");
             assert_eq!(error.code, expected, "status {status}");
         }
-        assert!(classify_http_status(200, None, None, "{}").is_none());
-        assert!(classify_http_status(202, None, None, "[]").is_none());
-        assert!(classify_http_status(207, None, None, "[]").is_none());
-        let limited = classify_http_status(429, None, Some(7), "{}").expect("429");
+        assert!(classify_http_status(None, None, &answer(200, "{}")).is_none());
+        assert!(classify_http_status(None, None, &answer(202, "[]")).is_none());
+        assert!(classify_http_status(None, None, &answer(207, "[]")).is_none());
+        let limited = classify_http_status(None, Some(7), &answer(429, "{}")).expect("429");
         assert_eq!(limited.retry_after_seconds, Some(7));
         let redirect =
-            classify_http_status(302, Some("https://login.test.invalid/"), None, "").expect("302");
+            classify_http_status(Some("https://login.test.invalid/"), None, &answer(302, ""))
+                .expect("302");
         assert!(!redirect.public_message.contains("login.test.invalid"));
     }
 
@@ -2847,8 +2877,7 @@ mod tests {
     #[test]
     fn a_failed_login_names_the_username_and_password() {
         let refused = FloodResponse {
-            status: 401,
-            body: r#"{"message":"Failed login."}"#.to_string(),
+            answer: answer(401, r#"{"message":"Failed login."}"#),
             headers: Vec::new(),
         };
         let error = classify_response(&refused).expect("a 401 is an error");
@@ -2857,6 +2886,10 @@ mod tests {
             PluginErrorCode::from(codes::INVALID_USERNAME_PASSWORD)
         );
         assert!(!error.public_message.contains("Failed login"));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HTTP 401, no content type, 27 bytes")
+        );
     }
 
     #[test]
@@ -2866,8 +2899,7 @@ mod tests {
         // every 403 to "Failed to authenticate with Flood"
         // (`FloodProxy.cs:70-75`); a re-login cannot fix a denied path.
         let denied = FloodResponse {
-            status: 403,
-            body: r#"{"code":"EACCES","message":"Permission denied"}"#.to_string(),
+            answer: answer(403, r#"{"code":"EACCES","message":"Permission denied"}"#),
             headers: Vec::new(),
         };
         assert!(is_path_access_denied(&denied));
@@ -2877,8 +2909,7 @@ mod tests {
         );
 
         let forbidden = FloodResponse {
-            status: 403,
-            body: r#"{"message":"User is not admin."}"#.to_string(),
+            answer: answer(403, r#"{"message":"User is not admin."}"#),
             headers: Vec::new(),
         };
         assert!(!is_path_access_denied(&forbidden));
@@ -2916,8 +2947,7 @@ mod tests {
     #[test]
     fn the_jwt_cookie_is_picked_by_name() {
         let response = FloodResponse {
-            status: 200,
-            body: String::new(),
+            answer: answer(200, ""),
             headers: vec![(
                 "set-cookie".to_string(),
                 "proxy_session=abc; Path=/\njwt=token-value; Path=/; HttpOnly".to_string(),
@@ -2933,6 +2963,10 @@ mod tests {
     // Info-hash derivation
     // -----------------------------------------------------------------------
 
+    fn known_hash(request: &PluginDownloadClientAddRequest) -> Option<String> {
+        derive_info_hash(request, None).expect("nothing to read")
+    }
+
     #[test]
     fn the_release_hash_wins_when_scryer_already_has_one() {
         let request = add_request(
@@ -2941,7 +2975,7 @@ mod tests {
                 "title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
         );
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
+            known_hash(&request).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
     }
@@ -2954,7 +2988,7 @@ mod tests {
                 "release":{},"title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
         );
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
+            known_hash(&request).as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
     }
@@ -2966,27 +3000,29 @@ mod tests {
                 "magnet_uri":"magnet:?xt=urn:btih:AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQT"},
                 "release":{},"title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
         );
-        let hash = derive_info_hash(&request).expect("a base32 btih is a hash");
+        let hash = known_hash(&request).expect("a base32 btih is a hash");
         assert_eq!(hash.len(), 40);
         assert_eq!(hash, "000102030405060708090a0b0c0d0e0f10111213");
     }
 
     #[test]
     fn torrent_bytes_are_hashed_over_the_bencoded_info_dictionary() {
-        let bytes = b"d8:announce3:foo4:infod4:name3:bar12:piece lengthi16384eee";
-        let expected = {
-            let mut hasher = Sha1::new();
-            hasher.update(b"d4:name3:bar12:piece lengthi16384ee");
-            to_lower_hex(&hasher.finalize())
-        };
-        let encoded = STANDARD.encode(bytes);
-        let request = add_request(&format!(
-            r#"{{"source":{{"kind":"torrent_file","torrent_bytes_base64":"{encoded}"}},
-                "release":{{}},"title":{{"title_name":"X","media_facet":"tv"}},"routing":{{}}}}"#
-        ));
+        // d8:announce3:foo4:infod4:name3:bar12:piece lengthi16384eee
+        let torrent = Payload::from_base64(
+            "ZDg6YW5ub3VuY2UzOmZvbzQ6aW5mb2Q0Om5hbWUzOmJhcjEyOnBpZWNlIGxlbmd0aGkxNjM4NGVlZQ=="
+                .to_string(),
+        )
+        .expect("base64");
+        let request = add_request(
+            r#"{"source":{"kind":"torrent_file"},
+                "release":{},"title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
+        );
         assert_eq!(
-            derive_info_hash(&request).as_deref(),
-            Some(expected.as_str())
+            derive_info_hash(&request, Some(&torrent))
+                .expect("a readable torrent")
+                .as_deref(),
+            // SHA-1 of d4:name3:bar12:piece lengthi16384ee
+            Some("c871eac3fafb33ef38879ecd2f892012aac6a90d")
         );
     }
 
@@ -2996,7 +3032,7 @@ mod tests {
             r#"{"source":{"kind":"torrent_url","torrent_url":"https://indexer/dl?id=1"},
                 "release":{},"title":{"title_name":"X","media_facet":"tv"},"routing":{}}"#,
         );
-        assert_eq!(derive_info_hash(&request), None);
+        assert_eq!(known_hash(&request), None);
     }
 
     #[test]
@@ -3066,8 +3102,7 @@ mod tests {
 
     #[test]
     fn the_descriptor_declares_the_non_destructive_handoff_it_implements() {
-        let descriptor: serde_json::Value =
-            serde_json::from_str(&scryer_describe(String::new()).unwrap()).unwrap();
+        let descriptor = serde_json::to_value(build_descriptor()).unwrap();
         assert_eq!(
             descriptor["provider"]["capabilities"]["mark_imported_non_destructive"],
             serde_json::Value::Bool(true)
@@ -3077,8 +3112,7 @@ mod tests {
 
     #[test]
     fn the_client_never_removes_a_finished_download_on_its_own() {
-        let descriptor: serde_json::Value =
-            serde_json::from_str(&scryer_describe(String::new()).unwrap()).unwrap();
+        let descriptor = serde_json::to_value(build_descriptor()).unwrap();
         assert_eq!(
             descriptor["provider"]["capabilities"]["mark_imported"],
             serde_json::Value::Bool(true)
@@ -3091,10 +3125,83 @@ mod tests {
                 .any(|field| field.key == "post_import_action")
         );
     }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let config = FloodConfig {
+            password: TEXT.to_string(),
+            ..base_config()
+        };
+
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&LoginRequest::new(&config)).unwrap(),
+            r#"{"username":"user","password":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"}"#
+        );
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&TorrentsRequest {
+                delete_data: Some(true),
+                ..TorrentsRequest::new("ABC".to_string())
+            })
+            .unwrap(),
+            r#"{"hashes":["ABC"],"deleteData":true}"#
+        );
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&TorrentsRequest {
+                tags: Some(vec!["one".to_string(), TEXT.to_string()]),
+                ..TorrentsRequest::new("ABC".to_string())
+            })
+            .unwrap(),
+            r#"{"hashes":["ABC"],"tags":["one","Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"]}"#
+        );
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&AddRequest {
+                tags: vec!["one".to_string()],
+                destination: Some("/data/one".to_string()),
+                start: true,
+                files: Some([JSON_PLACEHOLDER]),
+                urls: None,
+            })
+            .unwrap(),
+            r#"{"tags":["one"],"destination":"/data/one","start":true,"files":["scryer:payload-base64:0"]}"#
+        );
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&AddRequest {
+                tags: vec!["one".to_string()],
+                destination: None,
+                start: false,
+                files: None,
+                urls: Some(["magnet:?xt=urn:btih:abc".to_string()]),
+            })
+            .unwrap(),
+            r#"{"tags":["one"],"start":false,"urls":["magnet:?xt=urn:btih:abc"]}"#
+        );
+    }
+
+    #[test]
+    fn a_tag_is_never_taken_for_the_torrent() {
+        let body = PayloadBody::new()
+            .json(&AddRequest {
+                tags: vec!["scryer:payload-base64:0".to_string()],
+                destination: None,
+                start: true,
+                files: Some([JSON_PLACEHOLDER]),
+                urls: None,
+            })
+            .unwrap();
+        assert_eq!(
+            body,
+            PayloadBody::new()
+                .bytes(r#"{"tags":["scryer:payload-base64:0"],"start":true,"files":[""#)
+                .payload_base64()
+                .bytes(r#""]}"#)
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -3102,43 +3209,51 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| respond(add(request)),
+        list_queue: || respond(list_queue()),
+        // Flood keeps no failed-download history: `/api/torrents` is the whole
+        // world, and the bridge only ever reads `Failed`/`Error` rows out of
+        // this call, which this client's status table never produces.
+        // Re-fetching the full list here bought nothing but a second
+        // `/torrents` round trip on every queue poll.
+        list_history: || PluginResult::Ok(Vec::new()),
+        list_completed: || respond(list_completed()),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
-        mark_imported_non_destructive: Some(scryer_download_mark_imported_non_destructive),
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        scoped: None,
+        control: |request| respond(control(request)),
+        // The destructive mark has no core caller, and removing a finished
+        // torrent at import time is what Scryer's seeding gate exists to
+        // prevent, so it runs the same non-destructive body.
+        mark_imported: |request| respond(mark_imported(request)),
+        mark_imported_non_destructive: Some(|request| respond(mark_imported(request))),
+        status: || respond(status()),
+        test_connection: || respond(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(
@@ -3147,7 +3262,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

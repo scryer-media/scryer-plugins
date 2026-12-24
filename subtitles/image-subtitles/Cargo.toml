@@ -1,6 +1,6 @@
 [package]
 name = "image-subtitles"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Streaming decoders for image subtitle streams (Blu-ray PGS, DVD VobSub) and an SRT writer"
@@ -10,3 +10,6 @@ publish = false
 # it. The OCR subtitle plugin depends on it by path.
 
 [dependencies]
+
+[dev-dependencies]
+scryer-plugin-measure = { path = "../../pdk/scryer-plugin-measure" }

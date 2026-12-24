@@ -22,9 +22,11 @@ mod filters;
 #[cfg(test)]
 mod gate;
 mod info_text;
+mod json_doc;
 #[cfg(test)]
 mod risk;
 mod runtime;
+mod step_cache;
 mod template;
 
 use baked::CUSTOM_DEFINITION_ID;
@@ -291,7 +293,7 @@ fn engine_error(error: runtime::EngineError) -> Error {
 /// obtains an artifact a tracker will not serve to an unauthenticated fetch.
 /// Anything else is reported as unsupported so the host can keep its own
 /// fallbacks.
-async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> {
+async fn action(request: PluginActionRequest) -> FnResult<component::ActionReply> {
     if request.action == CONFIG_FIELDS_ACTION {
         let request: ConfigFieldsRequest =
             serde_json::from_value(request.payload).map_err(|error| {
@@ -305,7 +307,8 @@ async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> 
         let response = dynamic_config_fields(&request)?;
         return Ok(PluginActionResponse {
             payload: serde_json::to_value(response)?,
-        });
+        }
+        .into());
     }
     if request.action == "resolve_network_endpoints" {
         let (definition, config) = load_definition_and_config()?;
@@ -313,7 +316,8 @@ async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> 
             runtime::resolve_network_endpoints(&definition, &config).map_err(endpoint_error)?;
         return Ok(PluginActionResponse {
             payload: serde_json::json!({ "origins": origins }),
-        });
+        }
+        .into());
     }
     let action = match request.action.as_str() {
         "checkCaptcha" | "check_captcha" => EngineAction::CheckCaptcha,
@@ -332,11 +336,9 @@ async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> 
         }
     };
     let (definition, config) = load_definition_and_config()?;
-    Ok(PluginActionResponse {
-        payload: runtime::action(definition, action, config)
-            .await
-            .map_err(engine_error)?,
-    })
+    runtime::action(definition, action, config)
+        .await
+        .map_err(engine_error)
 }
 
 /// Static setting keys a definition setting can never reuse as a dynamic
@@ -1007,7 +1009,7 @@ search:
         assert_eq!(indexer.provider_type, "cardigann");
         assert!(indexer.allowed_hosts.is_empty());
         assert!(indexer.capabilities.search);
-        let wire: Value = serde_json::from_slice(&descriptor_bytes()).unwrap();
+        let wire = serde_json::to_value(build_descriptor()).unwrap();
         assert_eq!(wire["sdk_version"], sdk::SDK_VERSION);
         assert_eq!(wire["sdk_constraint"], sdk::current_sdk_constraint());
         assert_eq!(
@@ -1356,40 +1358,8 @@ search:
     }
 }
 
-fn descriptor_bytes() -> Vec<u8> {
-    serde_json::to_vec(&build_descriptor()).expect("JSON descriptor")
-}
-
-fn install_component_runtime() {
-    component::install_config_get();
-    component::install_log();
-    component::install_indexer_runtime();
-}
-
-struct CardigannComponent;
-
-impl component::Guest for CardigannComponent {
-    fn describe() -> Vec<u8> {
-        install_component_runtime();
-        descriptor_bytes()
-    }
-
-    async fn search(request: Vec<u8>) -> Result<Vec<u8>, component::InvocationError> {
-        install_component_runtime();
-        component::dispatch_search(request, search).await
-    }
-
-    async fn search_plan(request: Vec<u8>) -> Result<Vec<u8>, component::InvocationError> {
-        install_component_runtime();
-        let parallelism = component::strategy_plan_parallelism(&build_descriptor())
-            .ok_or(component::InvocationError::InvalidResponse)?;
-        component::dispatch_search_plan(request, parallelism, search).await
-    }
-
-    async fn action(request: Vec<u8>) -> Result<Vec<u8>, component::InvocationError> {
-        install_component_runtime();
-        component::dispatch_action(request, action).await
-    }
-}
-
-component::export!(CardigannComponent with_types_in component);
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+    descriptor = build_descriptor,
+    search = search,
+    action = action,
+);

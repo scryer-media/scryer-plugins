@@ -6,8 +6,12 @@ use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 
 pub type ScalarMap = BTreeMap<String, serde_yaml::Value>;
 
+/// The serialized form [`crate::runtime::begin`] reads in tests and in the
+/// sync gate; the component hands the engine a parsed definition directly.
+#[cfg(test)]
 pub const COMPILED_IR_VERSION: u16 = 1;
 
+#[cfg(test)]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct CompiledIr {
     pub ir_version: u16,

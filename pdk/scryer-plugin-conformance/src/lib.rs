@@ -45,8 +45,13 @@ use scryer_plugin_sdk::{PluginError, PluginErrorCode, PluginResult};
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
+#[cfg(any(feature = "download-client", feature = "notification"))]
+pub mod component;
 #[cfg(feature = "download-client")]
 pub mod download_client;
+#[cfg(any(feature = "notification", feature = "subtitle", test))]
+mod held;
+pub mod held_store;
 #[cfg(feature = "notification")]
 pub mod notification;
 #[cfg(feature = "subtitle")]
@@ -353,6 +358,9 @@ pub struct Script {
     /// and a gate spinning on it has to read back the value it just wrote.
     pub runtime_state: BTreeMap<String, Vec<u8>>,
     pub http: HttpScript,
+    /// The torrent or NZB of the add, for a component whose contract leaves it
+    /// on the host.
+    pub payload: Option<Vec<u8>>,
     /// Whether the `http:` call-log entry carries the request method. A client
     /// whose contract distinguishes `POST /auth/login` from a `GET` of the same
     /// path needs it; a channel that only ever POSTs does not, and its
@@ -593,6 +601,38 @@ pub struct Ctx<R: HostResponder = DefaultResponder> {
     pub wasi: WasiCtx,
     pub script: Script,
     pub responder: R,
+    /// The most linear memory the component has held.
+    pub memory: MemoryPeak,
+    /// The files an operation of a contract with held payloads left here.
+    pub held: held_store::HeldStore,
+}
+
+/// Records how far a component's linear memory grew. Linear memory never
+/// shrinks, so this is the peak the host has to back.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MemoryPeak {
+    pub bytes: usize,
+}
+
+impl wasmtime::ResourceLimiter for MemoryPeak {
+    fn memory_growing(
+        &mut self,
+        _current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        self.bytes = self.bytes.max(desired);
+        Ok(true)
+    }
+
+    fn table_growing(
+        &mut self,
+        _current: usize,
+        _desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        Ok(true)
+    }
 }
 
 impl<R: HostResponder> Ctx<R> {
@@ -620,6 +660,8 @@ impl<R: HostResponder> Ctx<R> {
             wasi,
             script,
             responder,
+            memory: MemoryPeak::default(),
+            held: held_store::HeldStore::default(),
         }
     }
 

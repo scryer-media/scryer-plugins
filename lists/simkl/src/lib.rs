@@ -47,13 +47,17 @@ use list_provider_common::error::{
     invalid_response, permanent, plugin_error, quota_exceeded, rate_limited, retry_after_seconds,
     unavailable, unsupported_source, with_debug,
 };
-use list_provider_common::http::{HostHttp, ListHttp, encode_component, get, json_body};
+use list_provider_common::http::{
+    HostHttp, ListHttp, ListResponse, encode_component, get, json_bytes,
+};
 use list_provider_common::ids::{
     Ids, dedupe_and_rank, external_ids, item_key, json_id, json_text, json_year, kind_str,
 };
 use list_provider_common::page::single_page;
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
-use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{ConfigFieldDef, ConfigFieldType};
 use scryer_plugin_sdk::{
     ListAccountExchange, ListAccountFlow, ListAccountStatus, ListAuthBadge, ListCredential,
@@ -68,12 +72,20 @@ use serde_json::Value;
 mod custom_lists;
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "simkl-list";
 pub const PROVIDER_TYPE: &str = "simkl";
@@ -438,6 +450,7 @@ pub fn descriptor() -> PluginDescriptor {
                 account: true,
                 health: false,
                 requires_member_credential: true,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -457,7 +470,7 @@ async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
             .flatten()
     });
     run_with(
-        &HostHttp,
+        &HostHttp::for_command(&command),
         client_id(configured.as_deref(), SIMKL_CLIENT_ID),
         command,
         scope,
@@ -603,10 +616,11 @@ impl<'a, H: ListHttp> Client<'a, H> {
     async fn get_json(&self, path: &str, query: &str, what: &str) -> Result<Value, PluginError> {
         let response = self.http.send(self.request(path, query)).await?;
         check_simkl_status(&response, what)?;
-        if response.body.iter().all(u8::is_ascii_whitespace) {
+        let body = response.body.read_all()?;
+        if body.iter().all(u8::is_ascii_whitespace) {
             return Ok(Value::Null);
         }
-        json_body(&response)
+        json_bytes(&body)
     }
 
     async fn fetch(
@@ -700,7 +714,11 @@ impl<'a, H: ListHttp> Client<'a, H> {
 /// nothing else from the body reaches a message. Simkl's tokens all start
 /// with `simkl_`, so nothing shaped like one is kept.
 fn error_name(body: &Value) -> Option<&str> {
-    let name = body.get("error")?.as_str()?.trim();
+    plain_error_name(body.get("error")?.as_str()?)
+}
+
+fn plain_error_name(name: &str) -> Option<&str> {
+    let name = name.trim();
     let plain = !name.is_empty()
         && !name.starts_with("simkl_")
         && name.len() <= MAX_ERROR_NAME_LEN
@@ -710,9 +728,17 @@ fn error_name(body: &Value) -> Option<&str> {
     plain.then_some(name)
 }
 
-fn response_error_name(response: &PluginHttpResponse) -> Option<String> {
-    let body: Value = serde_json::from_slice(&response.body).ok()?;
-    error_name(&body).map(str::to_string)
+fn response_error_name(response: &ListResponse) -> Option<String> {
+    scryer_plugin_pdk::json::loose_object! {
+        struct Refusal<'a> {
+            error: Loose<'a> = "error",
+        }
+    }
+    let body = response.body.read_all().ok()?;
+    let refusal = scryer_plugin_pdk::json::from_slice::<ObjectOr<Refusal<'_>>>(&body)
+        .ok()?
+        .into_object()?;
+    plain_error_name(refusal.error?.as_str()?).map(str::to_string)
 }
 
 /// Map a Simkl failure onto the host's classes.
@@ -746,8 +772,11 @@ fn response_error_name(response: &PluginHttpResponse) -> Option<String> {
 /// host log only. A rejected token stays `auth_failed` rather than
 /// `invalid_api_key`: the host expires the linked account and asks for a
 /// reconnect only on that well-known code.
-fn check_simkl_status(response: &PluginHttpResponse, what: &str) -> Result<(), PluginError> {
+fn check_simkl_status(response: &ListResponse, what: &str) -> Result<(), PluginError> {
     let status = response.status;
+    if (200..=299).contains(&status) {
+        return Ok(());
+    }
     let name = response_error_name(response);
     let detail = match &name {
         Some(name) => format!("{what}: HTTP {status}, {name}"),
@@ -780,7 +809,7 @@ fn check_simkl_status(response: &PluginHttpResponse, what: &str) -> Result<(), P
 
 /// Simkl's daily allowances are a quota: the host pauses the list that hit
 /// one until `Retry-After`, the seconds until Simkl's midnight reset.
-fn simkl_rate_limited(response: &PluginHttpResponse, name: Option<&str>) -> PluginError {
+fn simkl_rate_limited(response: &ListResponse, name: Option<&str>) -> PluginError {
     let daily = |whose: &str| {
         let seconds = retry_after_seconds(response)
             .filter(|seconds| *seconds > 0)

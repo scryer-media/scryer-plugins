@@ -1,6 +1,6 @@
 [package]
 name = "archive-extraction-archive-extractor"
-version = "1.3.2"
+version = "1.4.0"
 edition = "2024"
 autolib = false
 license-file = "LICENSE"
@@ -10,7 +10,9 @@ description = "Optional archive extraction plugin for RAR, ZIP, 7z, and XZ with 
 official = true
 plugin_id = "archive-extraction"
 catalog_versions = ["v3"]
-min_scryer_version = "0.21.21"
+# 0.24.1 is the first host of world 1.2 of `scryer:archive`. Earlier hosts
+# cannot instantiate this artifact.
+min_scryer_version = "0.24.1"
 feature_sets = [{ required_features = [] }, { required_features = ["simd128", "relaxed-simd"] }]
 docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/archive_extractors/archive-extraction"
 source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/archive_extractors/archive-extraction"
@@ -27,8 +29,8 @@ path = "src/lib.rs"
 # toolchain for it.
 lzma-turbo = { version = "0.12.1", default-features = false, features = ["std", "asm", "crc", "crc-host", "native-crypto", "xz"] }
 par2-rs = { version = "0.14.0", default-features = false, features = ["crypto-rust"] }
-scryer-plugin-sdk = "3.20.0"
-serde_json = "1"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
+scryer-plugin-sdk = "3.24.0"
 # `crypto-host` hands 7z's bulk AES-256-CBC decrypt to the world's `crypto`
 # import, the same seam unrar-rs uses. It is inert off wasm32, so native builds
 # take the RustCrypto backend below instead.
@@ -42,7 +44,7 @@ sevenz-turbo = { version = "0.31.0", default-features = false, features = ["nati
 
 [dev-dependencies]
 aws-lc-sys = "0.47"
-# The conformance harness serves the 1.1.0 catalog `crc` import with the same
+# The conformance harness serves the catalog `crc` import with the same
 # backend the Scryer host uses.
 crc-fast = { version = "1.10.0", default-features = false, features = ["std"] }
 crc32fast = "1"
@@ -50,6 +52,8 @@ par2-rs = "0.14.0"
 lzma-turbo = { version = "0.12.1", default-features = false, features = ["enc"] }
 sevenz-turbo = { version = "0.31.0", default-features = false, features = ["compress"] }
 tempfile = "3"
+# Drives the harness's store, which the world's `async` import makes async.
+tokio = { version = "1", features = ["rt", "time"] }
 # wasmtime's defaults minus `cache`: nothing here uses the on-disk compile
 # cache, and it pulls in zstd 0.13, which RustSec flags.
 wasmtime = { version = "~51.0.1", default-features = false, features = [
@@ -80,6 +84,7 @@ wasmtime = { version = "~51.0.1", default-features = false, features = [
     "wit-parser",
 ] }
 wasmtime-wasi = "~51.0.1"
+serde_json = "1"
 
 [profile.plugin-release]
 inherits = "release"

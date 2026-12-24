@@ -1,6 +1,6 @@
 [package]
 name = "mailgun-notification"
-version = "1.2.2"
+version = "1.3.0"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Mailgun notification plugin"
@@ -10,13 +10,10 @@ official = true
 plugin_id = "mailgun"
 status = "beta"
 catalog_versions = ["v3"]
-# Scryer 0.20.0 is the first release whose notification backing is the
-# `scryer:notification/notification@1.0.0` component host. Earlier releases
-# run the Preview 1 command runtime and cannot instantiate this artifact at
-# all, so the floor is load-bearing, not advisory. Scryer 0.21.11 is the
-# first release that sends the `title_moved` event this version handles, and
-# Scryer 0.21.21 the first that decodes the open error codes this version sends.
-min_scryer_version = "0.21.21"
+# 0.24.1 is the first host of `scryer:notification/notification@1.1.0`, whose
+# `scryer:payload/held` import and async `process` an earlier host does not
+# have. Earlier hosts cannot instantiate this artifact at all.
+min_scryer_version = "0.24.1"
 docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/mailgun"
 source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/mailgun"
 
@@ -26,9 +23,9 @@ crate-type = ["cdylib"]
 [dependencies]
 notify-common = { path = "../notify-common" }
 serde_json = "1"
-scryer-plugin-pdk = "0.8.0"
-scryer-plugin-sdk = "3.18.0"
-wit-bindgen = "0.61"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
+scryer-plugin-sdk = "3.24.0"
+wit-bindgen = { version = "0.61", features = ["async"] }
 
 [dev-dependencies]
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [

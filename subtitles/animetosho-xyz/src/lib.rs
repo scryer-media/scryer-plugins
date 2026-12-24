@@ -1,6 +1,6 @@
 //! AnimeTosho.net subtitles, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0`: two
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0`: two
 //! exports carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`,
 //! `process` exchanges a `PluginCommandRequest` for a
 //! `PluginCommandResponse`, and `process` is an `async func` on this world
@@ -30,17 +30,15 @@
 //!
 //! AnimeTosho serves XZ-compressed attachments, but this provider has never
 //! decompressed them: it verifies the XZ magic and hands the container to
-//! Scryer as `application/x-xz`. There is therefore nothing to route through
-//! [`scryer_plugin_pdk::host::archive_extract`], and the plugin does not enable
-//! the PDK's `archive-extract` feature.
+//! Scryer as `application/x-xz`. There is therefore nothing to extract, and the
+//! file never leaves the host.
 
 use std::collections::HashSet;
-use std::time::Duration;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldResponse};
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
-use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
+use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error, runtime};
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource, PluginDescriptor,
@@ -56,11 +54,16 @@ use serde::{Deserialize, Serialize};
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     // Three packages, three paths, matching the host's own bindgen: the shared
     // `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
     // The shared host package lives in its own WIT package, so wit-bindgen
     // asks explicitly whether to generate for it. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
@@ -68,7 +71,7 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -137,13 +140,15 @@ struct AnimeToshoDownloadRef {
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
     match command {
         PluginSubtitleCommand::ValidateConfig(request) => {
-            PluginSubtitleCommandResult::ValidateConfig(PluginResult::Ok(validate_config(&request)))
+            PluginSubtitleCommandResult::ValidateConfig(PluginResult::Ok(
+                validate_config(&request).await,
+            ))
         }
         PluginSubtitleCommand::Search(request) => {
-            PluginSubtitleCommandResult::Search(search(&request))
+            PluginSubtitleCommandResult::Search(search(&request).await)
         }
         PluginSubtitleCommand::Download(request) => {
-            PluginSubtitleCommandResult::Download(download(&request))
+            PluginSubtitleCommandResult::Download(download(&request).await)
         }
         // AnimeTosho is a catalog provider: it serves subtitles that already
         // exist upstream and has no generator. The host reads
@@ -172,15 +177,26 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "AnimeTosho.net cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
-fn validate_config(
+async fn validate_config(
     _request: &SubtitlePluginValidateConfigRequest,
 ) -> SubtitlePluginValidateConfigResponse {
     match AnimeToshoConfig::from_host() {
         Ok(config) => {
-            match get_json::<Vec<ReleaseSummary>>(&config, "/json/v1/search?q=naruto&limit=1") {
+            match get_json::<Vec<ReleaseSummary>>(&config, "/json/v1/search?q=naruto&limit=1").await
+            {
                 Ok(_) => SubtitlePluginValidateConfigResponse {
                     status: SubtitleValidateConfigStatus::Valid,
                     message: None,
@@ -205,33 +221,36 @@ fn validate_config(
 /// migration; they are the SDK's typed [`PluginResult::Err`] now. Same
 /// meaning, typed channel — the host keeps this provider's own diagnosis
 /// instead of a generic ABI fault.
-fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginSearchResponse> {
+async fn search(
+    request: &SubtitlePluginSearchRequest,
+) -> PluginResult<SubtitlePluginSearchResponse> {
     let config = match AnimeToshoConfig::from_host() {
         Ok(config) => config,
         Err(error) => return PluginResult::Err(classify_error(error)),
     };
-    match search_subtitles_impl(&config, request) {
+    match search_subtitles_impl(&config, request).await {
         Ok(results) => PluginResult::Ok(SubtitlePluginSearchResponse { results }),
         Err(error) => PluginResult::Err(classify_error(error)),
     }
 }
 
-fn download(
+async fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
     let config = match AnimeToshoConfig::from_host() {
         Ok(config) => config,
         Err(error) => return PluginResult::Err(classify_error(error)),
     };
-    let reference: AnimeToshoDownloadRef = match serde_json::from_str(&request.provider_file_id) {
-        Ok(reference) => reference,
-        Err(error) => {
-            return PluginResult::Err(classify_error(format!(
-                "AnimeTosho subtitle reference is not valid: {error}"
-            )));
-        }
-    };
-    match download_subtitle_impl(&config, &reference) {
+    let reference: AnimeToshoDownloadRef =
+        match scryer_plugin_pdk::json::from_str(&request.provider_file_id) {
+            Ok(reference) => reference,
+            Err(error) => {
+                return PluginResult::Err(classify_error(format!(
+                    "AnimeTosho subtitle reference is not valid: {error}"
+                )));
+            }
+        };
+    match download_subtitle_impl(&config, &reference).await {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(error),
     }
@@ -365,7 +384,7 @@ fn descriptor() -> PluginDescriptor {
                     "spa".to_string(),
                     "zho".to_string(),
                 ],
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -428,7 +447,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
     ]
 }
 
-fn search_subtitles_impl(
+async fn search_subtitles_impl(
     config: &AnimeToshoConfig,
     request: &SubtitlePluginSearchRequest,
 ) -> Result<Vec<SubtitlePluginCandidate>, String> {
@@ -439,15 +458,15 @@ fn search_subtitles_impl(
     }
 
     let releases = if let Some(anidb_episode_id) = external_id(request, "anidb_episode") {
-        episode_releases(config, anidb_episode_id)?
+        episode_releases(config, anidb_episode_id).await?
     } else {
-        search_releases(config, request)?
+        search_releases(config, request).await?
     };
 
     let mut seen = HashSet::new();
     let mut results = Vec::new();
     for release in releases.into_iter().take(config.search_threshold) {
-        for link in release_subtitle_links(config, release.id)? {
+        for link in release_subtitle_links(config, release.id).await? {
             if !requested_language_matches(&request.languages, &link.language) {
                 continue;
             }
@@ -462,16 +481,16 @@ fn search_subtitles_impl(
     Ok(results)
 }
 
-fn episode_releases(
+async fn episode_releases(
     config: &AnimeToshoConfig,
     anidb_episode_id: &str,
 ) -> Result<Vec<ReleaseSummary>, String> {
     let path = format!("/json/v1/episodes/{}", url_encode(anidb_episode_id));
-    let episode: EpisodeResponse = get_json(config, &path)?;
+    let episode: EpisodeResponse = get_json(config, &path).await?;
     Ok(episode.releases)
 }
 
-fn search_releases(
+async fn search_releases(
     config: &AnimeToshoConfig,
     request: &SubtitlePluginSearchRequest,
 ) -> Result<Vec<ReleaseSummary>, String> {
@@ -483,7 +502,7 @@ fn search_releases(
             url_encode(&query),
             config.search_threshold
         );
-        let releases: Vec<ReleaseSummary> = get_json(config, &path)?;
+        let releases: Vec<ReleaseSummary> = get_json(config, &path).await?;
         for release in releases {
             if release.is_multisub_release && seen.insert(release.id) {
                 out.push(release);
@@ -496,7 +515,7 @@ fn search_releases(
     Ok(out)
 }
 
-fn release_subtitle_links(
+async fn release_subtitle_links(
     config: &AnimeToshoConfig,
     release_id: i64,
 ) -> Result<Vec<SubtitleLink>, String> {
@@ -504,11 +523,11 @@ fn release_subtitle_links(
         "{}/view/{release_id}",
         config.site_url.trim_end_matches('/')
     );
-    let response = http_get_follow(&url, "text/html, */*")?;
+    let response: HttpResponse = http_get_follow(&url, "text/html, */*").await?;
     if response.status_code() >= 400 {
         return Err(http_error("AnimeTosho page", &response));
     }
-    let html = String::from_utf8_lossy(&response.body()).to_string();
+    let html = String::from_utf8_lossy(response.body_bytes()).into_owned();
     Ok(parse_subtitle_links(
         &html,
         release_id,
@@ -522,7 +541,7 @@ fn candidate_for_link(
     link: SubtitleLink,
 ) -> Result<SubtitlePluginCandidate, String> {
     let filename = subtitle_filename(release.id, &link);
-    let provider_file_id = serde_json::to_string(&AnimeToshoDownloadRef {
+    let provider_file_id = scryer_plugin_pdk::json::to_string(&AnimeToshoDownloadRef {
         url: link.url.clone(),
         filename,
         language: link.language.clone(),
@@ -569,7 +588,7 @@ fn candidate_for_link(
     })
 }
 
-fn download_subtitle_impl(
+async fn download_subtitle_impl(
     config: &AnimeToshoConfig,
     reference: &AnimeToshoDownloadRef,
 ) -> Result<SubtitlePluginDownloadResponse, PluginError> {
@@ -582,30 +601,32 @@ fn download_subtitle_impl(
         ));
     }
 
-    let response =
-        http_get_follow(&url, "application/octet-stream, */*").map_err(classify_error)?;
+    let response: HeldResponse = http_get_follow(&url, "application/octet-stream, */*").await?;
     check_download_status(
-        response.status_code(),
+        AnswerSummary::new(
+            response.status,
+            response.header("content-type"),
+            usize::try_from(response.body.len()).unwrap_or(usize::MAX),
+        ),
         retry_after_seconds(&response),
-        String::from_utf8_lossy(&response.body()).trim(),
     )?;
-    let bytes = response.body();
-    if !bytes.starts_with(XZ_MAGIC) {
+    let start = response.body.read(0, XZ_MAGIC.len()).map_err(not_held)?;
+    if start != XZ_MAGIC {
         return Err(classify_error(
             "AnimeTosho subtitle is not an XZ stream".to_string(),
         ));
     }
 
+    let content_type = response
+        .header("content-type")
+        .map(ToString::to_string)
+        .or_else(|| Some("application/x-xz".to_string()));
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(bytes),
+        content_base64: String::new(),
+        held_content: Some(response.body.into_reply()),
         format: reference.format.clone(),
         filename: Some(reference.filename.clone()),
-        content_type: response
-            .headers()
-            .get("content-type")
-            .or_else(|| response.headers().get("Content-Type"))
-            .map(ToString::to_string)
-            .or_else(|| Some("application/x-xz".to_string())),
+        content_type,
     })
 }
 
@@ -615,41 +636,41 @@ fn download_subtitle_impl(
 /// it is `item_not_found` and the host stops asking for it. Every other error
 /// status, 410 included, keeps the classification it always had.
 fn check_download_status(
-    status: u16,
+    answer: AnswerSummary<'_>,
     retry_after: Option<u64>,
-    body: &str,
 ) -> Result<(), PluginError> {
+    let status = answer.status;
     if status == 404 {
         return Err(plugin_error(
             codes::ITEM_NOT_FOUND,
             "The AnimeTosho subtitle file no longer exists.",
         )
         .debug(format_args!(
-            "AnimeTosho subtitle download returned HTTP {status}: {body}"
+            "AnimeTosho subtitle download returned {}",
+            answer.describe()
         ))
         .build());
     }
     if status >= 400 {
         return Err(classify_error(describe_http_failure(
             "AnimeTosho subtitle",
-            status,
+            answer,
             retry_after,
-            body,
         )));
     }
     Ok(())
 }
 
-fn get_json<T: for<'de> Deserialize<'de>>(
+async fn get_json<T: for<'de> Deserialize<'de>>(
     config: &AnimeToshoConfig,
     path: &str,
 ) -> Result<T, String> {
     let url = api_url(config, path);
-    let response = http_get_follow(&url, "application/json")?;
+    let response: HttpResponse = http_get_follow(&url, "application/json").await?;
     if response.status_code() >= 400 {
         return Err(http_error("AnimeTosho JSON API", &response));
     }
-    let envelope: ApiEnvelope<T> = serde_json::from_slice(&response.body())
+    let envelope: ApiEnvelope<T> = scryer_plugin_pdk::json::from_slice(response.body_bytes())
         .map_err(|error| format!("AnimeTosho JSON parse error: {error}"))?;
     Ok(envelope.data)
 }
@@ -672,28 +693,118 @@ fn api_url(config: &AnimeToshoConfig, path: &str) -> String {
     url
 }
 
-fn http_get_follow(url: &str, accept: &str) -> Result<HttpResponse, String> {
+/// Why a request got no answer.
+#[derive(Debug)]
+enum NoAnswer {
+    /// Text [`classify_error`] reads.
+    Described(String),
+    /// The host's own cause, classified.
+    Classified(PluginError),
+}
+
+impl From<String> for NoAnswer {
+    fn from(error: String) -> Self {
+        Self::Described(error)
+    }
+}
+
+impl From<NoAnswer> for String {
+    fn from(error: NoAnswer) -> Self {
+        match error {
+            NoAnswer::Described(error) => error,
+            NoAnswer::Classified(error) => error.public_message,
+        }
+    }
+}
+
+impl From<NoAnswer> for PluginError {
+    fn from(error: NoAnswer) -> Self {
+        match error {
+            NoAnswer::Described(error) => classify_error(error),
+            NoAnswer::Classified(error) => error,
+        }
+    }
+}
+
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> PluginError {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "AnimeTosho could not be reached."
+    } else {
+        "The AnimeTosho file could not be fetched."
+    };
+    plugin_error(code, public)
+        .debug(format!("AnimeTosho download failed: {error}"))
+        .build()
+}
+
+/// A response in the plugin's memory, or with its body left on the host.
+trait Answer: Sized {
+    async fn fetch(request: &HttpRequest) -> Result<Self, NoAnswer>;
+    fn status(&self) -> u16;
+    fn field(&self, name: &str) -> Option<&str>;
+}
+
+impl Answer for HttpResponse {
+    async fn fetch(request: &HttpRequest) -> Result<Self, NoAnswer> {
+        http::request::<Vec<u8>>(request, None).map_err(|error| {
+            let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
+                == PluginErrorCode::from(codes::TLS_ERROR);
+            if tls {
+                NoAnswer::Described(format!("AnimeTosho {TLS_FAILED}: {error}"))
+            } else {
+                NoAnswer::Described(format!("AnimeTosho request failed: {error}"))
+            }
+        })
+    }
+
+    fn status(&self) -> u16 {
+        self.status_code()
+    }
+
+    fn field(&self, name: &str) -> Option<&str> {
+        self.header(name)
+    }
+}
+
+impl Answer for HeldResponse {
+    async fn fetch(request: &HttpRequest) -> Result<Self, NoAnswer> {
+        held::http(request, HeldBody::new(), None)
+            .await
+            .map_err(|error| NoAnswer::Classified(not_held(error)))
+    }
+
+    fn status(&self) -> u16 {
+        self.status
+    }
+
+    fn field(&self, name: &str) -> Option<&str> {
+        self.header(name)
+    }
+}
+
+async fn http_get_follow<A: Answer>(url: &str, accept: &str) -> Result<A, NoAnswer> {
     let mut current = migrate_animetosho_url(url);
     for _ in 0..=MAX_REDIRECTS {
-        let response = http_get_with_rate_limit_retry(&current, accept)?;
-        if !matches!(response.status_code(), 300..=399) {
+        let response = http_get_with_rate_limit_retry::<A>(&current, accept).await?;
+        if !matches!(response.status(), 300..=399) {
             return Ok(response);
         }
-        let Some(location) = response
-            .headers()
-            .get("location")
-            .or_else(|| response.headers().get("Location"))
-        else {
+        let Some(location) = response.field("location") else {
             return Ok(response);
         };
         current = migrate_animetosho_url(&resolve_location(&current, location)?);
-        std::thread::sleep(Duration::from_millis(100));
+        runtime::sleep(100).await;
     }
-    Err("AnimeTosho request exceeded redirect limit".to_string())
+    Err("AnimeTosho request exceeded redirect limit"
+        .to_string()
+        .into())
 }
 
-fn http_get_with_rate_limit_retry(url: &str, accept: &str) -> Result<HttpResponse, String> {
-    let mut next_delay = 0;
+async fn http_get_with_rate_limit_retry<A: Answer>(url: &str, accept: &str) -> Result<A, NoAnswer> {
+    let mut next_delay = 0_u64;
     let fallback_delay = RATE_LIMIT_BACKOFF_SECONDS.last().copied().unwrap_or(1);
     for (attempt, default_delay) in RATE_LIMIT_BACKOFF_SECONDS
         .iter()
@@ -703,7 +814,7 @@ fn http_get_with_rate_limit_retry(url: &str, accept: &str) -> Result<HttpRespons
         .enumerate()
     {
         if next_delay > 0 {
-            std::thread::sleep(Duration::from_secs(next_delay));
+            runtime::sleep(next_delay.saturating_mul(1_000)).await;
         }
 
         let request = HttpRequest::new(url)
@@ -711,16 +822,8 @@ fn http_get_with_rate_limit_retry(url: &str, accept: &str) -> Result<HttpRespons
             .with_header("Accept", accept)
             .with_header("Accept-Language", "en-US,en;q=0.9")
             .with_header("User-Agent", USER_AGENT);
-        let response = http::request::<Vec<u8>>(&request, None).map_err(|error| {
-            let tls = scryer_plugin_pdk::error::plugin_error_from(&error).code
-                == PluginErrorCode::from(codes::TLS_ERROR);
-            if tls {
-                format!("AnimeTosho {TLS_FAILED}: {error}")
-            } else {
-                format!("AnimeTosho request failed: {error}")
-            }
-        })?;
-        if response.status_code() != 429 {
+        let response = A::fetch(&request).await?;
+        if response.status() != 429 {
             return Ok(response);
         }
         if attempt >= RATE_LIMIT_BACKOFF_SECONDS.len() {
@@ -734,25 +837,28 @@ fn http_get_with_rate_limit_retry(url: &str, accept: &str) -> Result<HttpRespons
         };
     }
 
-    Err("AnimeTosho request exhausted retries".to_string())
+    Err("AnimeTosho request exhausted retries".to_string().into())
 }
 
 fn http_error(provider: &str, response: &HttpResponse) -> String {
-    let body = String::from_utf8_lossy(&response.body()).trim().to_string();
     describe_http_failure(
         provider,
-        response.status_code(),
+        AnswerSummary::new(
+            response.status_code(),
+            content_type(response.headers()),
+            response.body_len(),
+        ),
         retry_after_seconds(response),
-        &body,
     )
 }
 
 fn describe_http_failure(
     provider: &str,
-    status: u16,
+    answer: AnswerSummary<'_>,
     retry_after: Option<u64>,
-    body: &str,
 ) -> String {
+    let status = answer.status;
+    let described = answer.describe();
     if status == 429 {
         return format!(
             "{provider} rate limited; retry after {}s",
@@ -760,25 +866,18 @@ fn describe_http_failure(
         );
     }
     if matches!(status, 401 | 403) {
-        return format!("{provider} {AUTH_REJECTED} with HTTP {status}: {body}");
+        return format!("{provider} {AUTH_REJECTED}: {described}");
     }
     if status >= 500 {
-        return format!("{provider} returned HTTP {status} ({SERVER_ERROR}): {body}");
+        return format!("{provider} returned {described} ({SERVER_ERROR})");
     }
-    if body.is_empty() {
-        format!("{provider} returned HTTP {status}")
-    } else {
-        format!("{provider} returned HTTP {status}: {body}")
-    }
+    format!("{provider} returned {described}")
 }
 
-fn retry_after_seconds(response: &HttpResponse) -> Option<u64> {
+fn retry_after_seconds(response: &impl Answer) -> Option<u64> {
     response
-        .headers()
-        .get("retry-after")
-        .or_else(|| response.headers().get("Retry-After"))
-        .or_else(|| response.headers().get("x-retry-after"))
-        .or_else(|| response.headers().get("X-Retry-After"))
+        .field("retry-after")
+        .or_else(|| response.field("x-retry-after"))
         .and_then(|value| value.parse::<u64>().ok())
 }
 
@@ -1041,20 +1140,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).code, code, "{cause:?}");
+        }
+    }
+
+    fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
+        AnswerSummary::new(status, Some("text/html"), body.len())
+    }
+
+    #[test]
     fn a_download_animetosho_no_longer_has_is_item_not_found() {
         let status = 404;
-        let error = check_download_status(status, None, "fixture upstream text").unwrap_err();
+        let error =
+            check_download_status(answer(status, "fixture upstream text"), None).unwrap_err();
         assert_eq!(error.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
         assert!(!error.public_message.contains("fixture upstream text"));
         let debug = error.debug_message.as_deref().unwrap();
         assert!(debug.contains(&format!("HTTP {status}")));
-        assert!(debug.contains("fixture upstream text"));
+        assert!(!debug.contains("fixture upstream text"), "{debug}");
     }
 
     #[test]
     fn other_download_failures_are_not_item_not_found() {
         for status in [401, 403, 410, 429, 500, 503] {
-            let error = check_download_status(status, None, "busy").unwrap_err();
+            let error = check_download_status(answer(status, "busy"), None).unwrap_err();
             assert_ne!(
                 error.code,
                 PluginErrorCode::from(codes::ITEM_NOT_FOUND),
@@ -1062,40 +1188,47 @@ mod tests {
             );
         }
         assert_eq!(
-            check_download_status(500, None, "busy").unwrap_err().code,
+            check_download_status(answer(500, "busy"), None)
+                .unwrap_err()
+                .code,
             PluginErrorCode::UpstreamUnavailable
         );
         assert_eq!(
-            check_download_status(410, None, "busy").unwrap_err().code,
+            check_download_status(answer(410, "busy"), None)
+                .unwrap_err()
+                .code,
             PluginErrorCode::Temporary
         );
-        assert!(check_download_status(200, None, "").is_ok());
+        assert!(check_download_status(answer(200, ""), None).is_ok());
     }
 
     #[test]
     fn http_failures_carry_their_codes_without_upstream_text() {
         let refused = classify_error(describe_http_failure(
             "AnimeTosho JSON API",
-            403,
+            answer(403, "fixture upstream text"),
             None,
-            "fixture upstream text",
         ));
         assert_eq!(refused.code, PluginErrorCode::AuthFailed);
         assert!(!refused.public_message.contains("fixture upstream text"));
         assert!(
-            refused
+            !refused
                 .debug_message
                 .as_deref()
                 .unwrap()
                 .contains("fixture upstream text")
         );
 
-        let limited = classify_error(describe_http_failure("AnimeTosho", 429, Some(40), ""));
+        let limited = classify_error(describe_http_failure(
+            "AnimeTosho",
+            answer(429, ""),
+            Some(40),
+        ));
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
         assert_eq!(limited.retry_after_seconds, Some(40));
 
         assert_eq!(
-            classify_error(describe_http_failure("AnimeTosho", 502, None, "")).code,
+            classify_error(describe_http_failure("AnimeTosho", answer(502, ""), None)).code,
             PluginErrorCode::UpstreamUnavailable
         );
         assert_eq!(

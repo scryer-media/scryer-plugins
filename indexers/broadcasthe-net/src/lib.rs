@@ -3,6 +3,7 @@ use std::future::Future;
 
 use chrono::DateTime;
 use scryer_plugin_pdk::component::StructuredPluginError;
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -110,6 +111,7 @@ fn build_descriptor() -> PluginDescriptor {
                     raw_provider_metadata: true,
                     ..IndexerResponseFeatures::default()
                 }),
+                ..Capabilities::default()
             },
             scoring_policies: vec![],
             config_fields: config_fields(),
@@ -531,18 +533,22 @@ fn build_queries(req: &SearchRequest) -> Vec<BtnQuery> {
     queries
 }
 
+fn query_body(api_key: &str, query: &BtnQuery, offset: usize) -> serde_json::Value {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "method": "getTorrents",
+        "params": [api_key, query, PAGE_SIZE, offset],
+        "id": "scryer"
+    })
+}
+
 async fn execute_query(
     base_url: &str,
     api_key: &str,
     query: &BtnQuery,
     offset: usize,
 ) -> Result<BtnTorrents, Error> {
-    let body = serde_json::json!({
-        "jsonrpc": "2.0",
-        "method": "getTorrents",
-        "params": [api_key, query, PAGE_SIZE, offset],
-        "id": "scryer"
-    });
+    let body = query_body(api_key, query, offset);
     component::StartRateGate::new("broadcasthe-net.request-start", 1, 5_000)
         .acquire()
         .await
@@ -561,12 +567,11 @@ async fn execute_query(
                 "Scryer BroadcasTheNet Indexer/0.1".to_string(),
             ),
         ]),
-        body: serde_json::to_vec(&body)?,
+        body: scryer_plugin_pdk::json::to_vec(&body)?,
     })
     .await
     .map_err(|error| Error::new(error).context("BTN request failed"))?;
     let status = response.status;
-    let body_text = String::from_utf8_lossy(&response.body).to_string();
     match status {
         200 => {}
         401 => {
@@ -589,10 +594,14 @@ async fn execute_query(
                 PluginErrorCode::Temporary,
                 "BTN answered with an unexpected status",
             )
-            .debug(format!("BTN API returned HTTP {status}: {body_text}"))
+            .debug(format!(
+                "BTN API returned {}",
+                describe_answer(status, content_type(&response.headers), response.body.len())
+            ))
             .err();
         }
     }
+    let body_text = String::from_utf8_lossy(&response.body);
     if body_text.contains("Call Limit Exceeded") {
         return quota_exceeded("BTN API answered Call Limit Exceeded");
     }
@@ -605,10 +614,11 @@ async fn execute_query(
         .err();
     }
 
-    let rpc: JsonRpcResponse<BtnTorrents> = serde_json::from_str(&body_text).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "BTN returned a response that could not be read",
-    )?;
+    let rpc: JsonRpcResponse<BtnTorrents> = scryer_plugin_pdk::json::from_str(&body_text)
+        .or_plugin_error(
+            codes::INVALID_RESPONSE,
+            "BTN returned a response that could not be read",
+        )?;
     if let Some(error) = rpc.error {
         return rpc_error(&error);
     }
@@ -640,10 +650,17 @@ fn rpc_error<T>(error: &serde_json::Value) -> Result<T, Error> {
     let message = error
         .get("message")
         .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| error.to_string());
-    let lowered = message.to_ascii_lowercase();
-    let detail = format!("BTN API returned an error: {error}");
+        .unwrap_or("no message");
+    // An error that is not the documented object is still read for its cause.
+    let lowered = error
+        .get("message")
+        .and_then(serde_json::Value::as_str)
+        .map_or_else(|| error.to_string(), str::to_string)
+        .to_ascii_lowercase();
+    let detail = match code {
+        Some(code) => format!("BTN API returned error {code}: {message}"),
+        None => format!("BTN API returned an error without a code: {message}"),
+    };
     if code == Some(-32001) || lowered.contains("api key") {
         return plugin_error(codes::INVALID_API_KEY, "BTN rejected the API key")
             .debug(detail)
@@ -1014,7 +1031,10 @@ where
     }
 }
 
-scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+    descriptor = build_descriptor,
+    search = search,
+);
 
 #[cfg(test)]
 mod tests {
@@ -1619,6 +1639,26 @@ mod tests {
     }
 
     #[test]
+    fn an_error_states_its_code_and_message_and_nothing_else() {
+        let error = query_error(
+            200,
+            r#"{"error":{"code":-32603,"message":"Internal error","data":"synthetic-secret"}}"#,
+        );
+        assert_eq!(error.code, PluginErrorCode::Temporary);
+        let debug = error.debug_message.as_deref().unwrap_or_default();
+        assert!(
+            debug.contains("BTN API returned error -32603: Internal error"),
+            "{debug}"
+        );
+        assert!(!debug.contains("synthetic-secret"), "{debug}");
+
+        let error = query_error(200, r#"{"error":"Invalid API Key"}"#);
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
+        let debug = error.debug_message.as_deref().unwrap_or_default();
+        assert!(!debug.contains("Invalid API Key"), "{debug}");
+    }
+
+    #[test]
     fn the_hourly_call_limit_is_quota_exceeded() {
         let error = query_error(503, "");
         assert_eq!(error.code, PluginErrorCode::from(codes::QUOTA_EXCEEDED));
@@ -1648,5 +1688,21 @@ mod tests {
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::InvalidConfig);
         assert!(error.public_message.contains("api_key"));
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let query = BtnQuery {
+            category: Some("Episode".to_string()),
+            name: Some(TEXT.to_string()),
+            tvdb: Some("78901".to_string()),
+            ..BtnQuery::default()
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&query_body("key", &query, 100)).unwrap(),
+            r#"{"jsonrpc":"2.0","method":"getTorrents","params":["key",{"Category":"Episode","Name":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","Tvdb":"78901"},100,100],"id":"scryer"}"#
+        );
     }
 }

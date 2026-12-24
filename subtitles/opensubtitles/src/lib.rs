@@ -1,6 +1,6 @@
 //! OpenSubtitles, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:subtitle/subtitle-provider@1.1.0`: two
+//! The plugin implements `scryer:subtitle/subtitle-provider@1.2.0`: two
 //! exports carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`,
 //! `process` exchanges a `PluginCommandRequest` for a
 //! `PluginCommandResponse`, and `process` is an `async func` on this world
@@ -44,14 +44,15 @@
 //! to route through [`scryer_plugin_pdk::host::archive_extract`] and the
 //! plugin does not enable the PDK's `archive-extract` feature.
 
+use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use scryer_plugin_pdk::held::{self, HeldBody, HeldPayload};
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginSubtitleCommand, PluginSubtitleCommandResult};
 use scryer_plugin_pdk::{HttpRequest, HttpResponse, codes, config, http, plugin_error};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -69,11 +70,16 @@ use serde::{Deserialize, Serialize};
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:subtitle/subtitle-provider@1.1.0",
+    world: "scryer:subtitle/subtitle-provider@1.2.0",
     // Three packages, three paths, matching the host's own bindgen: the shared
     // `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.1.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/subtitle-v1.2.0",
+    ],
     // The shared host package lives in its own WIT package, so wit-bindgen
     // asks explicitly whether to generate for it. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
@@ -81,7 +87,7 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_subtitle_component_main!(
+scryer_plugin_pdk::scryer_subtitle_v1_2_component_main!(
     descriptor = descriptor,
     handler = handle_subtitle_command,
 );
@@ -89,6 +95,8 @@ scryer_plugin_pdk::scryer_subtitle_component_main!(
 const DEFAULT_API_BASE: &str = "https://api.opensubtitles.com/api/v1";
 const TOKEN_LIFETIME_SECONDS: u64 = 11 * 60 * 60;
 const DEFAULT_RETRY_AFTER_SECONDS: u64 = 10;
+/// The most of a refusal that is read for what it blames.
+const MAX_REFUSAL_BYTES: usize = 64 * 1024;
 const MAX_RATE_LIMIT_WAIT_SECONDS: u64 = 10;
 const MIN_API_REQUEST_INTERVAL_MILLIS: u64 = 1_500;
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), " v", env!("CARGO_PKG_VERSION"));
@@ -282,7 +290,7 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             PluginSubtitleCommandResult::Search(search(&request))
         }
         PluginSubtitleCommand::Download(request) => {
-            PluginSubtitleCommandResult::Download(download(&request))
+            PluginSubtitleCommandResult::Download(download(&request).await)
         }
         // OpenSubtitles is a catalog provider: it serves subtitles that
         // already exist upstream and has no generator. The host reads
@@ -311,6 +319,16 @@ async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtit
             .debug("SubtitleCapabilities::sync is None for this provider")
             .build(),
         )),
+        PluginSubtitleCommand::Cleanup(_) => {
+            PluginSubtitleCommandResult::Cleanup(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "OpenSubtitles cannot repair subtitles",
+                )
+                .debug("SubtitleCapabilities::supports_text_cleanup is false for this provider")
+                .build(),
+            ))
+        }
     }
 }
 
@@ -348,14 +366,14 @@ fn search(request: &SubtitlePluginSearchRequest) -> PluginResult<SubtitlePluginS
     }
 }
 
-fn download(
+async fn download(
     request: &SubtitlePluginDownloadRequest,
 ) -> PluginResult<SubtitlePluginDownloadResponse> {
     let config = match OpenSubtitlesConfig::from_host() {
         Ok(config) => config,
         Err(error) => return PluginResult::Err(classify_error(error)),
     };
-    match download_subtitle_impl(&config, request) {
+    match download_subtitle_impl(&config, request).await {
         Ok(response) => PluginResult::Ok(response),
         Err(error) => PluginResult::Err(error),
     }
@@ -546,7 +564,7 @@ fn descriptor() -> PluginDescriptor {
                 supports_ai_translated: true,
                 supports_machine_translated: true,
                 supported_languages: vec![],
-                sync: None,
+                ..SubtitleCapabilities::default()
             },
         }),
     }
@@ -597,7 +615,7 @@ impl SearchTransport for ApiTransport<'_> {
         if response.status_code() >= 400 {
             return Err(http_error(self.config, "search", &response));
         }
-        let body: SearchResponse = serde_json::from_slice(&response.body())
+        let body: SearchResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
             .map_err(|error| format!("OpenSubtitles search parse error: {error}"))?;
         Ok(body
             .data
@@ -614,8 +632,9 @@ impl SearchTransport for ApiTransport<'_> {
         if response.status_code() >= 400 {
             return Err(http_error(self.config, "feature lookup", &response));
         }
-        let body: FeatureLookupResponse = serde_json::from_slice(&response.body())
-            .map_err(|error| format!("OpenSubtitles feature lookup parse error: {error}"))?;
+        let body: FeatureLookupResponse =
+            scryer_plugin_pdk::json::from_slice(response.body_bytes())
+                .map_err(|error| format!("OpenSubtitles feature lookup parse error: {error}"))?;
         Ok(body.data)
     }
 }
@@ -1204,7 +1223,7 @@ fn append_translation_filter_params(
     }
 }
 
-fn download_subtitle_impl(
+async fn download_subtitle_impl(
     config: &OpenSubtitlesConfig,
     request: &SubtitlePluginDownloadRequest,
 ) -> Result<SubtitlePluginDownloadResponse, PluginError> {
@@ -1213,10 +1232,24 @@ fn download_subtitle_impl(
         .trim()
         .parse::<i64>()
         .map_err(|error| classify_error(format!("invalid OpenSubtitles file id: {error}")))?;
-    download_subtitle_file(config, file_id)
+    download_subtitle_file(config, file_id).await
 }
 
-fn download_subtitle_file(
+/// A file the host did not hand over, by the host's own cause.
+fn not_held(error: impl Into<scryer_plugin_pdk::Error>) -> PluginError {
+    let error = error.into();
+    let code = scryer_plugin_pdk::error::plugin_error_from(&error).code;
+    let public = if code == PluginErrorCode::UpstreamUnavailable {
+        "OpenSubtitles could not be reached."
+    } else {
+        "The OpenSubtitles file could not be fetched."
+    };
+    plugin_error(code, public)
+        .debug(format!("OpenSubtitles download failed: {error}"))
+        .build()
+}
+
+async fn download_subtitle_file(
     config: &OpenSubtitlesConfig,
     file_id: i64,
 ) -> Result<SubtitlePluginDownloadResponse, PluginError> {
@@ -1226,7 +1259,7 @@ fn download_subtitle_file(
         "download",
         None,
         Some(
-            serde_json::to_vec(&DownloadRequestBody {
+            scryer_plugin_pdk::json::to_vec(&DownloadRequestBody {
                 file_id,
                 sub_format: "srt",
             })
@@ -1240,19 +1273,38 @@ fn download_subtitle_file(
         return Err(download_http_error(config, "download", &response));
     }
 
-    let download: DownloadResponse = serde_json::from_slice(&response.body())
+    let download: DownloadResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
         .map_err(|error| classify_error(format!("OpenSubtitles download parse error: {error}")))?;
 
     let content_request = HttpRequest::new(&download.link).with_method("GET");
-    let content = http::request::<Vec<u8>>(&content_request, None)
-        .map_err(|error| classify_error(format!("OpenSubtitles subtitle fetch failed: {error}")))?;
-    if content.status_code() >= 400 {
-        return Err(download_http_error(config, "subtitle fetch", &content));
+    let response = held::http(&content_request, HeldBody::new(), None)
+        .await
+        .map_err(not_held)?;
+    let length = usize::try_from(response.body.len()).unwrap_or(usize::MAX);
+    if response.status >= 400 {
+        let api_key_named = response.status == 401
+            && response
+                .body
+                .read_all(MAX_REFUSAL_BYTES)
+                .is_ok_and(|body| names_api_key(response.status, &body));
+        return Err(download_http_failure(
+            "subtitle fetch",
+            AnswerSummary::new(response.status, response.header("content-type"), length),
+            api_key_named,
+            parse_retry_after(|name| response.header(name)),
+            current_token(config).is_some(),
+            &current_api_host(),
+        ));
     }
 
-    let content = normalize_line_endings(content.body());
+    let body = response.body.read_all(length).map_err(not_held)?;
+    let content = match normalize_line_endings(&body) {
+        Cow::Borrowed(_) => response.body,
+        Cow::Owned(text) => HeldPayload::from_bytes(text.as_bytes()).map_err(not_held)?,
+    };
     Ok(SubtitlePluginDownloadResponse {
-        content_base64: BASE64.encode(content),
+        content_base64: String::new(),
+        held_content: Some(content.into_reply()),
         format: "srt".to_string(),
         filename: None,
         content_type: Some("text/plain; charset=utf-8".to_string()),
@@ -1342,7 +1394,7 @@ fn ensure_authenticated(config: &OpenSubtitlesConfig) -> Result<(), String> {
         .with_header("Accept", "application/json")
         .with_header("Api-Key", &config.api_key)
         .with_header("Content-Type", "application/json");
-    let body = serde_json::to_vec(&LoginRequestBody {
+    let body = scryer_plugin_pdk::json::to_vec(&LoginRequestBody {
         username: &config.username,
         password: &config.password,
     })
@@ -1353,7 +1405,7 @@ fn ensure_authenticated(config: &OpenSubtitlesConfig) -> Result<(), String> {
         return Err(http_error(config, "login", &response));
     }
 
-    let login: LoginResponse = serde_json::from_slice(&response.body())
+    let login: LoginResponse = scryer_plugin_pdk::json::from_slice(response.body_bytes())
         .map_err(|error| format!("OpenSubtitles login parse error: {error}"))?;
     let mut state = runtime_state()
         .lock()
@@ -1527,10 +1579,12 @@ fn rate_limit_message(retry_after: u64) -> String {
 }
 
 fn retry_after_seconds(response: &HttpResponse) -> Option<u64> {
-    response
-        .headers()
-        .get("retry-after")
-        .or_else(|| response.headers().get("x-retry-after"))
+    parse_retry_after(|name| response.headers().get(name).map(String::as_str))
+}
+
+fn parse_retry_after<'a>(header: impl Fn(&str) -> Option<&'a str>) -> Option<u64> {
+    header("retry-after")
+        .or_else(|| header("x-retry-after"))
         .and_then(|value| value.parse::<u64>().ok())
 }
 
@@ -1589,11 +1643,15 @@ fn download_http_error(
     action: &str,
     response: &HttpResponse,
 ) -> PluginError {
-    let body = String::from_utf8_lossy(&response.body()).trim().to_string();
+    let body = response.body_bytes();
     download_http_failure(
         action,
-        response.status_code(),
-        &body,
+        AnswerSummary::new(
+            response.status_code(),
+            content_type(response.headers()),
+            body.len(),
+        ),
+        names_api_key(response.status_code(), body),
         retry_after_seconds(response),
         current_token(config).is_some(),
         &current_api_host(),
@@ -1609,27 +1667,27 @@ fn download_http_error(
 /// classification it always had.
 fn download_http_failure(
     action: &str,
-    status: u16,
-    body: &str,
+    answer: AnswerSummary<'_>,
+    api_key_named: bool,
     retry_after: Option<u64>,
     bearer_present: bool,
     api_host: &str,
 ) -> PluginError {
-    if status == 404 {
+    if answer.status == 404 {
         return plugin_error(
             codes::ITEM_NOT_FOUND,
             "The OpenSubtitles subtitle file no longer exists.",
         )
         .debug(format_args!(
-            "OpenSubtitles {action} returned HTTP {status}: {}",
-            compact_error_body(body)
+            "OpenSubtitles {action} returned {}",
+            answer.describe()
         ))
         .build();
     }
     classify_error(describe_http_failure(
         action,
-        status,
-        body,
+        answer,
+        api_key_named,
         retry_after,
         bearer_present,
         api_host,
@@ -1637,15 +1695,31 @@ fn download_http_failure(
 }
 
 fn http_error(config: &OpenSubtitlesConfig, action: &str, response: &HttpResponse) -> String {
-    let body = String::from_utf8_lossy(&response.body()).trim().to_string();
+    let body = response.body_bytes();
     describe_http_failure(
         action,
-        response.status_code(),
-        &body,
+        AnswerSummary::new(
+            response.status_code(),
+            content_type(response.headers()),
+            body.len(),
+        ),
+        names_api_key(response.status_code(), body),
         retry_after_seconds(response),
         current_token(config).is_some(),
         &current_api_host(),
     )
+}
+
+/// Whether a 401 blames the `Api-Key` rather than the login. No other status
+/// needs its body read.
+fn names_api_key(status: u16, body: &[u8]) -> bool {
+    status == 401
+        && ["api key", "apikey", "api-key", "consume this service"]
+            .iter()
+            .any(|phrase| {
+                body.windows(phrase.len())
+                    .any(|window| window.eq_ignore_ascii_case(phrase.as_bytes()))
+            })
 }
 
 /// The message for a failed OpenSubtitles call, worded so `classify_error`
@@ -1656,34 +1730,30 @@ fn http_error(config: &OpenSubtitlesConfig, action: &str, response: &HttpRespons
 /// bearer token it no longer accepts after the one re-login retry.
 fn describe_http_failure(
     action: &str,
-    status: u16,
-    body: &str,
+    answer: AnswerSummary<'_>,
+    api_key_named: bool,
     retry_after: Option<u64>,
     bearer_present: bool,
     api_host: &str,
 ) -> String {
-    let lowered = body.to_ascii_lowercase();
-    let names_api_key = lowered.contains("api key")
-        || lowered.contains("apikey")
-        || lowered.contains("api-key")
-        || lowered.contains("consume this service");
+    let status = answer.status;
     match status {
-        401 | 403 if names_api_key || status == 403 => format!(
+        401 | 403 if api_key_named || status == 403 => format!(
             "OpenSubtitles {action} authentication failed: {API_KEY_REJECTED} on {api_host}: {}",
-            compact_error_body(body)
+            answer.describe()
         ),
         401 if action == "login" => format!(
             "OpenSubtitles {action} authentication failed: {CREDENTIALS_REJECTED} on {api_host}: {}",
-            compact_error_body(body)
+            answer.describe()
         ),
         401 => format!(
             "OpenSubtitles {action} authentication failed on {api_host} (bearer={}): {}",
             if bearer_present { "present" } else { "missing" },
-            compact_error_body(body)
+            answer.describe()
         ),
         406 => format!(
             "OpenSubtitles {QUOTA_REACHED} during {action}: {}",
-            compact_error_body(body)
+            answer.describe()
         ),
         410 => format!("OpenSubtitles {action} link expired"),
         429 => {
@@ -1691,13 +1761,10 @@ fn describe_http_failure(
             format!("OpenSubtitles rate limited — retry after {retry_after}s")
         }
         500..=599 => format!(
-            "OpenSubtitles {action} failed with HTTP {status} ({SERVER_ERROR}): {}",
-            compact_error_body(body)
+            "OpenSubtitles {action} failed ({SERVER_ERROR}): {}",
+            answer.describe()
         ),
-        _ => format!(
-            "OpenSubtitles {action} returned HTTP {status}: {}",
-            compact_error_body(body)
-        ),
+        _ => format!("OpenSubtitles {action} returned {}", answer.describe()),
     }
 }
 
@@ -2038,27 +2105,13 @@ fn encode_query_value(value: &str) -> String {
     encoded
 }
 
-fn normalize_line_endings(body: Vec<u8>) -> Vec<u8> {
-    let text = String::from_utf8_lossy(&body).replace("\r\n", "\n");
-    text.into_bytes()
-}
-
-const ERROR_BODY_PREVIEW_LIMIT: usize = 240;
-
-fn compact_error_body(body: &str) -> String {
-    let trimmed = body.trim();
-    if trimmed.is_empty() {
-        "empty response".to_string()
-    } else if trimmed.len() > ERROR_BODY_PREVIEW_LIMIT {
-        let preview_end = trimmed
-            .char_indices()
-            .map(|(index, _)| index)
-            .take_while(|index| *index <= ERROR_BODY_PREVIEW_LIMIT)
-            .last()
-            .unwrap_or(0);
-        format!("{}...", &trimmed[..preview_end])
+/// The file as UTF-8 text with `\n` line endings; borrowed when it already is.
+fn normalize_line_endings(body: &[u8]) -> Cow<'_, str> {
+    let text = String::from_utf8_lossy(body);
+    if text.contains("\r\n") {
+        Cow::Owned(text.replace("\r\n", "\n"))
     } else {
-        trimmed.to_string()
+        text
     }
 }
 
@@ -2100,13 +2153,13 @@ fn config_bool(key: &str, default: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        ERROR_BODY_PREVIEW_LIMIT, FeatureDetails, FeatureLookupResponse, FeatureLookupResult,
+        AnswerSummary, FeatureDetails, FeatureLookupResponse, FeatureLookupResult,
         MAX_SEARCH_REQUESTS, OpenSubtitlesConfig, SearchAttributes, SearchResult, SearchTransport,
-        SubtitleSearch, append_translation_filter_params, compact_error_body,
-        config_auth_fingerprint, descriptor, encode_query, from_opensubtitles_language,
-        is_real_forced, to_opensubtitles_language, validate_username,
+        SubtitleSearch, append_translation_filter_params, config_auth_fingerprint, descriptor,
+        encode_query, from_opensubtitles_language, is_real_forced, names_api_key,
+        to_opensubtitles_language, validate_username,
     };
-    use super::{classify_error, describe_http_failure, download_http_failure};
+    use super::{classify_error, describe_http_failure, download_http_failure, not_held};
     use scryer_plugin_pdk::codes;
     use scryer_plugin_sdk::{
         ConfigFieldValueSource, PluginHostBindingId, ProviderDescriptor, SubtitleMatchHintKind,
@@ -2116,31 +2169,31 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    #[test]
-    fn compact_error_body_truncates_ascii_body() {
-        let body = format!("{}tail", "a".repeat(ERROR_BODY_PREVIEW_LIMIT));
-
-        assert_eq!(
-            compact_error_body(&body),
-            format!("{}...", "a".repeat(ERROR_BODY_PREVIEW_LIMIT))
-        );
+    fn answer(status: u16, body: &str) -> AnswerSummary<'static> {
+        AnswerSummary::new(status, Some("text/html"), body.len())
     }
 
     #[test]
-    fn compact_error_body_truncates_utf8_body_on_char_boundary() {
-        let body = format!("{}\u{00e9}x", "a".repeat(239));
+    fn a_file_that_was_not_fetched_keeps_the_host_s_cause() {
+        use scryer_plugin_pdk::held::HeldHttpError;
+        use scryer_plugin_sdk::PluginErrorCode;
 
-        assert_eq!(compact_error_body(&body), format!("{}...", "a".repeat(239)));
-    }
-
-    #[test]
-    fn compact_error_body_reports_empty_body() {
-        assert_eq!(compact_error_body(" \n\t "), "empty response");
-    }
-
-    #[test]
-    fn compact_error_body_preserves_short_utf8_body() {
-        assert_eq!(compact_error_body("  café  "), "café");
+        for (cause, code) in [
+            (
+                HeldHttpError::Transport,
+                PluginErrorCode::UpstreamUnavailable,
+            ),
+            (HeldHttpError::RedirectFailed, PluginErrorCode::Temporary),
+            (HeldHttpError::RouteUnavailable, PluginErrorCode::Temporary),
+            (HeldHttpError::Timeout, PluginErrorCode::Temporary),
+            (HeldHttpError::InvalidRequest, PluginErrorCode::Permanent),
+            (
+                HeldHttpError::ResponseTooLarge(5),
+                PluginErrorCode::Permanent,
+            ),
+        ] {
+            assert_eq!(not_held(cause).code, code, "{cause:?}");
+        }
     }
 
     #[test]
@@ -2231,11 +2284,42 @@ mod tests {
         assert!(structured.retry_after_seconds.is_none());
     }
 
+    fn refused_login(page: &[u8]) -> String {
+        describe_http_failure(
+            "login",
+            AnswerSummary::new(401, Some("text/html"), page.len()),
+            names_api_key(401, page),
+            None,
+            false,
+            "api.fixture.invalid",
+        )
+    }
+
+    #[test]
+    fn a_large_error_page_is_described_by_status_type_and_size() {
+        let failure = refused_login(&vec![b'x'; 4 * 1024 * 1024]);
+        assert!(
+            failure.ends_with("HTTP 401, content type text/html, 4194304 bytes"),
+            "{failure}"
+        );
+    }
+
+    #[test]
+    #[ignore = "measurement; run explicitly in release"]
+    fn measure_a_large_error_page() {
+        let page = vec![b'x'; 4 * 1024 * 1024];
+        let (_failure, peak, _) = scryer_plugin_measure::measure(1, || refused_login(&page));
+        eprintln!(
+            "measure opensubtitles error page: body={} B peak_heap={peak} B",
+            page.len()
+        );
+    }
+
     fn verdict(action: &str, status: u16, body: &str) -> PluginError {
         classify_error(describe_http_failure(
             action,
-            status,
-            body,
+            answer(status, body),
+            names_api_key(status, body.as_bytes()),
             Some(120),
             true,
             "api.fixture.invalid",
@@ -2260,7 +2344,7 @@ mod tests {
                 .contains("invalid username/password")
         );
         assert!(
-            password
+            !password
                 .debug_message
                 .as_deref()
                 .unwrap()
@@ -2281,7 +2365,14 @@ mod tests {
     }
 
     fn download_verdict(action: &str, status: u16, body: &str) -> PluginError {
-        download_http_failure(action, status, body, Some(120), true, "api.fixture.invalid")
+        download_http_failure(
+            action,
+            answer(status, body),
+            names_api_key(status, body.as_bytes()),
+            Some(120),
+            true,
+            "api.fixture.invalid",
+        )
     }
 
     #[test]
@@ -2292,7 +2383,7 @@ mod tests {
             assert!(!error.public_message.contains("fixture upstream text"));
             let debug = error.debug_message.as_deref().unwrap();
             assert!(debug.contains("HTTP 404"));
-            assert!(debug.contains("fixture upstream text"));
+            assert!(!debug.contains("fixture upstream text"), "{debug}");
         }
     }
 
@@ -2855,5 +2946,28 @@ mod tests {
         assert!(is_real_forced(true, false));
         assert!(!is_real_forced(true, true));
         assert!(!is_real_forced(false, false));
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        use crate::{DownloadRequestBody, LoginRequestBody};
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&LoginRequestBody {
+                username: "user",
+                password: TEXT
+            })
+            .unwrap(),
+            r#"{"username":"user","password":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀"}"#
+        );
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&DownloadRequestBody {
+                file_id: 1234567,
+                sub_format: "srt"
+            })
+            .unwrap(),
+            r#"{"file_id":1234567,"sub_format":"srt"}"#
+        );
     }
 }

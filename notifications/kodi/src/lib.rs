@@ -91,6 +91,7 @@
 //! (both `endpoint_not_found`).
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, NotificationMediaUpdateType,
     NotificationSeverity, PluginNotificationRequest as Request, PluginNotificationTargetResult,
@@ -99,21 +100,20 @@ use scryer_plugin_sdk::{
 use serde_json::{Map, Value, json};
 
 wit_bindgen::generate!({
-    // Fully qualified: `path` resolves two packages, so a bare world name is
+    // Fully qualified: `path` resolves several packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:notification/notification@1.0.0",
-    // Two packages, two paths, matching the host's own bindgen: the shared
-    // `scryer:host` package is listed first so the family package's
-    // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.0.0"],
-    // The shared host package lives in its own WIT package, so wit-bindgen
-    // asks explicitly whether to generate for it. Yes: the PDK holds only a
+    world: "scryer:notification/notification@1.1.0",
+    // The shared `scryer:host` and `scryer:payload` packages are listed first
+    // so the family package's imports resolve against them.
+    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.1.0"],
+    // The shared packages are WIT packages of their own, so wit-bindgen
+    // asks explicitly whether to generate for them. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_notification_component_main!(
+scryer_plugin_pdk::scryer_notification_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_notification_command,
 );
@@ -146,11 +146,6 @@ const KODI_MIN_DISPLAY_TIME_MS: i64 = 1500;
 /// is not shown, so it is truncated here — visibly, and with a warning — rather
 /// than being silently cut by the skin.
 const MAX_MESSAGE_CHARS: usize = 256;
-
-/// The bound on upstream text quoted back into `public_message`: a web server
-/// that answers with a whole HTML page must not turn one failed notification
-/// into a wall of markup.
-const MAX_QUOTED_ERROR: usize = 300;
 
 /// `uniqueid` on `Video.Fields.TVShow`/`Video.Fields.Movie` — Kodi 17 Krypton.
 const JSONRPC_UNIQUEID_MAJOR: i64 = 8;
@@ -212,6 +207,7 @@ fn build_descriptor() -> PluginDescriptor {
                     supports_delete_for_upgrade_filter: true,
                     supports_health_warning_filter: true,
                 },
+                ..NotificationCapabilities::default()
             },
             config_fields: config_fields(),
         }),
@@ -791,7 +787,8 @@ fn library_plan(req: &Request) -> LibraryPlan {
         | NotificationEventType::ListItemHeld
         | NotificationEventType::ListTitleLeft
         | NotificationEventType::ListSyncFailed
-        | NotificationEventType::ListUnfollowed => notify_only,
+        | NotificationEventType::ListUnfollowed
+        | NotificationEventType::LifecycleRuleNotified => notify_only,
         // Scryer-only events with no library consequence, plus Sonarr's
         // notify-only set.
         NotificationEventType::ImportRejected
@@ -908,6 +905,7 @@ fn header_suffix(event_type: NotificationEventType) -> &'static str {
         | NotificationEventType::ListTitleLeft
         | NotificationEventType::ListSyncFailed
         | NotificationEventType::ListUnfollowed => "List Update",
+        NotificationEventType::LifecycleRuleNotified => "Lifecycle Rule",
         NotificationEventType::PostProcessingCompleted => "Post-processing",
         NotificationEventType::SubtitleDownloaded => "Subtitles Downloaded",
         NotificationEventType::SubtitleSearchFailed => "Subtitle Search Failed",
@@ -1389,14 +1387,17 @@ impl CallOutcome {
     }
 }
 
-fn json_rpc(settings: &Settings, method: &str, params: Value, strict: bool) -> CallOutcome {
-    let body = json!({
+fn rpc_body(method: &str, params: Value) -> Value {
+    json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": method,
         "params": params,
-    });
-    let body = match serde_json::to_vec(&body) {
+    })
+}
+
+fn json_rpc(settings: &Settings, method: &str, params: Value, strict: bool) -> CallOutcome {
+    let body = match scryer_plugin_pdk::json::to_vec(&rpc_body(method, params)) {
         Ok(body) => body,
         Err(error) => {
             return CallOutcome::Misconfigured(plugin_error(
@@ -1420,7 +1421,8 @@ fn json_rpc(settings: &Settings, method: &str, params: Value, strict: bool) -> C
         Ok(response) => classify_response(
             response.status_code(),
             retry_after(response.headers()),
-            &response.body(),
+            content_type(response.headers()),
+            response.body_bytes(),
             method,
             settings,
         ),
@@ -1474,16 +1476,18 @@ fn transport_failure(
 fn classify_response(
     status: u16,
     retry_after_seconds: Option<i64>,
+    media_type: Option<&str>,
     body: &[u8],
     method: &str,
     settings: &Settings,
 ) -> CallOutcome {
-    let raw = String::from_utf8_lossy(body).to_string();
-    let parsed: Option<Value> = serde_json::from_slice::<Value>(body)
+    let parsed: Option<Value> = scryer_plugin_pdk::json::from_slice::<Value>(body)
         .ok()
         .filter(Value::is_object);
-    let quoted = quoted_body(&raw, status);
-    let debug = format!("{method} → HTTP {status}: {quoted}");
+    let debug = format!(
+        "{method} → {}",
+        describe_answer(status, media_type, body.len())
+    );
 
     // Kodi's web server answers these as HTML, so they are decided before the
     // "did not answer JSON" branch that would otherwise swallow them.
@@ -1546,7 +1550,7 @@ fn classify_response(
             PluginErrorCode::Permanent,
             format!("Kodi refused the {method} call"),
             Some(format!(
-                "Kodi JSON error. Code = {code}, Message: {message} (method {method}) :: {debug} :: {error}"
+                "Kodi JSON error. Code = {code}, Message: {message} (method {method}) :: {debug}"
             )),
         ));
     }
@@ -1560,22 +1564,6 @@ fn classify_response(
     }
 
     CallOutcome::Ok(parsed.get("result").cloned().unwrap_or(Value::Null))
-}
-
-fn quoted_body(raw: &str, status: u16) -> String {
-    match raw.trim() {
-        "" => format!("HTTP {status} with an empty body"),
-        body => ellipsize(&collapse_whitespace(body), MAX_QUOTED_ERROR),
-    }
-}
-
-fn ellipsize(text: &str, budget: usize) -> String {
-    if text.chars().count() <= budget {
-        return text.to_string();
-    }
-    let mut out: String = text.chars().take(budget.saturating_sub(1)).collect();
-    out.push('…');
-    out
 }
 
 fn retry_after(headers: &std::collections::BTreeMap<String, String>) -> Option<i64> {
@@ -1905,7 +1893,7 @@ fn finish(calls: Vec<Call>, warnings: Vec<String>) -> PluginResult<PluginNotific
 /// does not route one here and the arm answers **in-band** with `Unsupported`
 /// rather than trapping. A trap under a component costs the whole instance and
 /// replaces the plugin's own diagnosis with a generic ABI failure.
-fn handle_notification_command(
+async fn handle_notification_command(
     command: PluginNotificationCommand,
 ) -> PluginNotificationCommandResult {
     match command {
@@ -1974,6 +1962,7 @@ mod tests {
             manual_interaction: None,
             media_request: None,
             title_move: None,
+            quality_profile_name: None,
         }
     }
 
@@ -1994,6 +1983,11 @@ mod tests {
             original_language: None,
             original_country: None,
             external_ids: PluginNotificationExternalIds::default(),
+            release_date: None,
+            runtime_minutes: None,
+            studio: None,
+            network: None,
+            content_status: None,
         }
     }
 
@@ -2892,6 +2886,7 @@ mod tests {
         classify_response(
             status,
             None,
+            None,
             body.as_bytes(),
             "GUI.ShowNotification",
             &settings(),
@@ -2923,7 +2918,12 @@ mod tests {
             PluginErrorCode::from(codes::INVALID_USERNAME_PASSWORD)
         );
         assert!(error.public_message.contains("username or password"));
-        assert!(error.debug_message.unwrap().contains("Unauthorized"));
+        let debug = error.debug_message.unwrap();
+        assert!(
+            debug.contains("HTTP 401, no content type, 25 bytes"),
+            "{debug}"
+        );
+        assert!(!debug.contains("Unauthorized"), "{debug}");
     }
 
     #[test]
@@ -2990,6 +2990,7 @@ mod tests {
         let outcome = classify_response(
             503,
             Some(30),
+            None,
             b"upstream exploded",
             "VideoLibrary.Scan",
             &settings(),
@@ -3006,7 +3007,7 @@ mod tests {
         assert_eq!(error.retry_after_seconds, None);
 
         let CallOutcome::Rejected { error, .. } =
-            classify_response(429, Some(30), b"", "VideoLibrary.Scan", &settings())
+            classify_response(429, Some(30), None, b"", "VideoLibrary.Scan", &settings())
         else {
             panic!("a 429 must be a refused call");
         };
@@ -3106,6 +3107,7 @@ mod tests {
             outcome: classify_response(
                 401,
                 None,
+                None,
                 b"<html>Unauthorized</html>",
                 "GUI.ShowNotification",
                 &settings(),
@@ -3121,7 +3123,14 @@ mod tests {
 
         let calls = vec![Call {
             method: "GUI.ShowNotification",
-            outcome: classify_response(429, Some(20), b"", "GUI.ShowNotification", &settings()),
+            outcome: classify_response(
+                429,
+                Some(20),
+                None,
+                b"",
+                "GUI.ShowNotification",
+                &settings(),
+            ),
         }];
         let PluginResult::Err(error) = finish(calls, Vec::new()) else {
             panic!("expected a typed error");
@@ -3179,5 +3188,25 @@ mod tests {
         };
         assert!(response.success);
         assert_eq!(response.warnings, vec!["heads up".to_string()]);
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let req = {
+            let mut req = request(NotificationEventType::Test);
+            req.summary_title = TEXT.to_string();
+            req.summary_message = TEXT.to_string();
+            req
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&rpc_body(
+                "GUI.ShowNotification",
+                show_notification_params(&req, &settings(), &req.summary_message)
+            ))
+            .unwrap(),
+            r#"{"jsonrpc":"2.0","id":1,"method":"GUI.ShowNotification","params":{"title":"Scryer - Test Notification","message":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","image":"info","displaytime":5000}}"#
+        );
     }
 }

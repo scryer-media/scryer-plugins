@@ -1,6 +1,6 @@
 [package]
 name = "webhook-notification"
-version = "1.2.2"
+version = "1.3.0"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Generic webhook notification plugin — POSTs JSON payloads to a configured URL"
@@ -9,14 +9,10 @@ description = "Generic webhook notification plugin — POSTs JSON payloads to a 
 official = true
 plugin_id = "webhook"
 catalog_versions = ["v3"]
-# Scryer 0.20.0 is the first release whose notification backing is the
-# `scryer:notification/notification@1.0.0` component host. Earlier releases
-# run the Preview 1 command runtime and cannot instantiate this artifact at
-# all, so the floor is load-bearing, not advisory. Scryer 0.21.11 is the
-# first release that sends the `title_moved` event this version handles.
-# Scryer 0.21.21 is the first release that decodes the open error codes
-# (`invalid_api_key`, `endpoint_not_found`, ...) this version sends.
-min_scryer_version = "0.21.21"
+# 0.24.1 is the first host of `scryer:notification/notification@1.1.0`, whose
+# `scryer:payload/held` import and async `process` an earlier host does not
+# have. Earlier hosts cannot instantiate this artifact at all.
+min_scryer_version = "0.24.1"
 docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/webhook"
 source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/webhook"
 
@@ -24,16 +20,16 @@ source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/notifica
 crate-type = ["cdylib"]
 
 [dependencies]
-scryer-plugin-pdk = "0.8.0"
-scryer-plugin-sdk = "3.18.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
+scryer-plugin-sdk = "3.24.0"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-wit-bindgen = "0.61"
+wit-bindgen = { version = "0.61", features = ["async"] }
 
 [dev-dependencies]
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [
     "notification",
 ] }
+serde_json = "1"
 
 [profile.plugin-release]
 inherits = "release"

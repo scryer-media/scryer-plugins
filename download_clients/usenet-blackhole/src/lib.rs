@@ -3,18 +3,18 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use download_client_common::{CopyError, copy_payload};
+use scryer_plugin_pdk::payload::{Payload, PayloadError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldType, ConfigFolderAccess, DownloadClientCapabilities,
     DownloadClientDescriptor, DownloadControlAction, DownloadInputKind, DownloadIsolationMode,
-    DownloadItemState, PluginCompletedDownload, PluginDescriptor, PluginDownloadClientAddResponse,
-    PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
+    DownloadItemState, PluginCompletedDownload, PluginDescriptor, PluginDownloadClientAddRequest,
+    PluginDownloadClientAddResponse, PluginDownloadClientControlRequest,
     PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginErrorCode,
     PluginResult, ProviderDescriptor, SDK_VERSION,
 };
-use serde::Deserialize;
 
 const WATCH_FOLDER_GRACE_PERIOD: Duration = Duration::from_secs(30);
 
@@ -22,39 +22,6 @@ const WATCH_FOLDER_GRACE_PERIOD: Duration = Duration::from_secs(30);
 struct BlackholeConfig {
     nzb_folder: String,
     watch_folder: String,
-}
-
-#[derive(Default, Deserialize)]
-struct AddRequest {
-    #[serde(default)]
-    source: AddSource,
-    #[serde(default)]
-    release: AddRelease,
-}
-
-#[derive(Default, Deserialize)]
-struct AddSource {
-    #[serde(default)]
-    download_url: Option<String>,
-    #[serde(default)]
-    nzb_bytes_base64: Option<String>,
-    #[serde(default)]
-    nzb_file_name: Option<String>,
-    #[serde(default)]
-    source_title: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-struct AddRelease {
-    #[serde(default)]
-    release_title: Option<String>,
-}
-
-fn error_result<T>(
-    code: impl Into<PluginErrorCode>,
-    public_message: impl Into<String>,
-) -> PluginResult<T> {
-    PluginResult::Err(plugin_error(code, public_message).build())
 }
 
 /// A filesystem failure: permission and read-only answers are a folder Scryer
@@ -77,8 +44,8 @@ fn unwritable(error: &std::io::Error, public_message: &str) -> Error {
         .into_error()
 }
 
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "usenet-blackhole".to_string(),
         name: "Usenet Blackhole".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -122,14 +89,15 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 // `mark_imported_non_destructive: None`, so the bridge has nothing to
                 // route a non-destructive handoff to.
                 mark_imported_non_destructive: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    let request: AddRequest = serde_json::from_str(&input)?;
+fn add(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, Error> {
     let config = BlackholeConfig::from_config()?;
     fs::create_dir_all(&config.nzb_folder)
         .map_err(|error| unwritable(&error, "Scryer cannot create the NZB Folder."))?;
@@ -143,64 +111,53 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
             .or(request.source.source_title.as_deref())
             .unwrap_or("download"),
     );
-    let bytes = nzb_payload(&request)?;
     let path = Path::new(&config.nzb_folder).join(format!("{title}.nzb"));
-    write_file(&path, &bytes)?;
+    match Payload::take(&mut request).map_err(unusable_nzb)? {
+        Some(nzb) => write_payload(&path, &nzb)?,
+        None => write_file(&path, &nzb_from_url(&request)?)?,
+    }
     let id = path.to_string_lossy().to_string();
-    Ok(serde_json::to_string(&PluginResult::Ok(
-        PluginDownloadClientAddResponse {
-            client_item_id: id,
-            info_hash: None,
-        },
-    ))?)
+    Ok(PluginDownloadClientAddResponse {
+        client_item_id: id,
+        info_hash: None,
+    })
 }
 
-pub fn scryer_download_list_queue(_input: String) -> FnResult<String> {
+fn list_items() -> Result<Vec<PluginDownloadItem>, Error> {
     let config = BlackholeConfig::from_config()?;
     let items = scan_watch_folder(&config)
         .into_iter()
         .map(|entry| entry_to_item(&config, entry))
         .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
+    Ok(items)
 }
 
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    scryer_download_list_queue_inner()
-}
-
-fn scryer_download_list_queue_inner() -> FnResult<String> {
-    let config = BlackholeConfig::from_config()?;
-    let items = scan_watch_folder(&config)
-        .into_iter()
-        .map(|entry| entry_to_item(&config, entry))
-        .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
-}
-
-pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
+fn list_completed() -> Result<Vec<PluginCompletedDownload>, Error> {
     let config = BlackholeConfig::from_config()?;
     let downloads = scan_watch_folder(&config)
         .into_iter()
         .filter(WatchFolderEntry::is_completed)
         .map(entry_to_completed)
         .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(downloads))?)
+    Ok(downloads)
 }
 
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    let config = BlackholeConfig::from_config()?;
-    control_download(&config, &input)
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), Error> {
+    control_download(&BlackholeConfig::from_config()?, request)
 }
 
-fn control_download(config: &BlackholeConfig, input: &str) -> FnResult<String> {
-    let request: PluginDownloadClientControlRequest = serde_json::from_str(input)?;
+fn control_download(
+    config: &BlackholeConfig,
+    request: PluginDownloadClientControlRequest,
+) -> Result<(), Error> {
     match request.action {
         DownloadControlAction::Remove => {
             if !request.remove_data {
-                return Ok(serde_json::to_string(&error_result::<()>(
+                return plugin_error(
                     PluginErrorCode::Unsupported,
                     "Blackhole cannot remove a download item without deleting data",
-                ))?);
+                )
+                .err();
             }
             remove_watch_folder_item(
                 &config.watch_folder,
@@ -211,43 +168,37 @@ fn control_download(config: &BlackholeConfig, input: &str) -> FnResult<String> {
         DownloadControlAction::Pause
         | DownloadControlAction::Resume
         | DownloadControlAction::ForceStart => {
-            return Ok(serde_json::to_string(&error_result::<()>(
+            return plugin_error(
                 PluginErrorCode::Unsupported,
                 "Usenet Blackhole does not support active control actions",
-            ))?);
+            )
+            .err();
         }
     }
-    Ok(serde_json::to_string(&PluginResult::Ok(()))?)
+    Ok(())
 }
 
-pub fn scryer_download_mark_imported(_input: String) -> FnResult<String> {
-    let _request: PluginDownloadClientMarkImportedRequest = serde_json::from_str(&_input)?;
-    Ok(serde_json::to_string(&PluginResult::Ok(()))?)
-}
-
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
+fn status() -> Result<PluginDownloadClientStatus, Error> {
     let config = BlackholeConfig::from_config()?;
-    Ok(serde_json::to_string(&PluginResult::Ok(
-        PluginDownloadClientStatus {
-            version: None,
-            is_localhost: Some(true),
-            remote_output_roots: if config.watch_folder.is_empty() {
-                Vec::new()
-            } else {
-                vec![config.watch_folder]
-            },
-            removes_completed_downloads: Some(true),
-            sorting_mode: Some("watch-folder".to_string()),
-            warnings: Vec::new(),
+    Ok(PluginDownloadClientStatus {
+        version: None,
+        is_localhost: Some(true),
+        remote_output_roots: if config.watch_folder.is_empty() {
+            Vec::new()
+        } else {
+            vec![config.watch_folder]
         },
-    ))?)
+        removes_completed_downloads: Some(true),
+        sorting_mode: Some("watch-folder".to_string()),
+        warnings: Vec::new(),
+    })
 }
 
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
+fn test_connection() -> Result<String, Error> {
     let config = BlackholeConfig::from_config()?;
     ensure_directory(&config.nzb_folder, "nzb_folder", "NZB Folder")?;
     ensure_directory(&config.watch_folder, "watch_folder", "Watch Folder")?;
-    Ok(serde_json::to_string(&PluginResult::Ok("ok".to_string()))?)
+    Ok("ok".to_string())
 }
 
 impl BlackholeConfig {
@@ -288,19 +239,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
     ]
 }
 
-fn nzb_payload(request: &AddRequest) -> Result<Vec<u8>, Error> {
-    if let Some(raw) = request
-        .source
-        .nzb_bytes_base64
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-    {
-        return STANDARD.decode(raw).or_plugin_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent NZB bytes that could not be decoded.",
-        );
-    }
-
+fn nzb_from_url(request: &PluginDownloadClientAddRequest) -> Result<Vec<u8>, Error> {
     let Some(url) = request
         .source
         .download_url
@@ -316,6 +255,28 @@ fn nzb_payload(request: &AddRequest) -> Result<Vec<u8>, Error> {
     get_external_bytes(url)
 }
 
+/// The media type a `Content-Type` header names, or that it names none: the
+/// header is the server's text, so nothing else of it is repeated.
+fn described_content_type(header: Option<&str>) -> String {
+    let Some(header) = header else {
+        return "no content type".to_string();
+    };
+    let media_type = header.split(';').next().unwrap_or_default().trim();
+    let readable = media_type.len() <= 64
+        && media_type.split('/').count() == 2
+        && media_type.split('/').all(|part| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "!#$&-^_.+".contains(c))
+        });
+    if readable {
+        format!("content type {media_type}")
+    } else {
+        "unreadable content type".to_string()
+    }
+}
+
 fn get_external_bytes(url: &str) -> Result<Vec<u8>, Error> {
     let request = HttpRequest::new(url)
         .with_method("GET")
@@ -323,26 +284,28 @@ fn get_external_bytes(url: &str) -> Result<Vec<u8>, Error> {
     let response = http::request::<Vec<u8>>(&request, None)
         .map_err(|error| error.context("NZB URL request failed"))?;
     let status = response.status_code();
-    let body = response.body();
-    let retry_after = response
-        .headers()
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case("retry-after"))
-        .map(|(_, value)| value.clone());
-    check_http_status(status, retry_after.as_deref()).map_err(|error| {
+    let header = |name: &str| {
+        response
+            .headers()
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    };
+    check_http_status(status, header("retry-after")).map_err(|error| {
         error.context(format!(
-            "NZB URL returned HTTP {status}: {}",
-            String::from_utf8_lossy(&body)
+            "NZB URL returned HTTP {status}, {}, {} bytes",
+            described_content_type(header("content-type")),
+            response.body_len()
         ))
     })?;
-    if body.is_empty() {
+    if response.body_bytes().is_empty() {
         return Err(plugin_error(
             codes::INVALID_RESPONSE,
             "The NZB URL returned an empty file.",
         )
         .into_error());
     }
-    Ok(body)
+    Ok(response.into_body())
 }
 
 fn write_file(path: &Path, content: &[u8]) -> Result<(), Error> {
@@ -350,6 +313,24 @@ fn write_file(path: &Path, content: &[u8]) -> Result<(), Error> {
         .map_err(|error| unwritable(&error, "Scryer cannot write to the NZB Folder."))?;
     file.write_all(content)
         .map_err(|error| unwritable(&error, "Scryer cannot write to the NZB Folder."))
+}
+
+fn write_payload(path: &Path, nzb: &Payload) -> Result<(), Error> {
+    let mut file = fs::File::create(path)
+        .map_err(|error| unwritable(&error, "Scryer cannot write to the NZB Folder."))?;
+    copy_payload(nzb, &mut file).map_err(|error| match error {
+        CopyError::Payload(error) => unusable_nzb(error),
+        CopyError::Write(error) => unwritable(&error, "Scryer cannot write to the NZB Folder."),
+    })
+}
+
+fn unusable_nzb(error: PayloadError) -> Error {
+    plugin_error(
+        PluginErrorCode::Permanent,
+        "Scryer sent NZB bytes that could not be decoded.",
+    )
+    .debug(error)
+    .into_error()
 }
 
 #[derive(Clone)]
@@ -718,7 +699,7 @@ fn field(
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -726,43 +707,43 @@ fn field(
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| to_plugin_result(add(request)),
+        list_queue: || to_plugin_result(list_items()),
+        list_history: || to_plugin_result(list_items()),
+        list_completed: || to_plugin_result(list_completed()),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
+        scoped: None,
+        control: |request| to_plugin_result(control(request)),
+        mark_imported: |_| PluginResult::Ok(()),
         mark_imported_non_destructive: None,
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        status: || to_plugin_result(status()),
+        test_connection: || to_plugin_result(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(
@@ -771,7 +752,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );
@@ -782,6 +763,22 @@ mod tests {
 
     /// The descriptor the host reads asks for read-write access to the
     /// drop folder and the Watch Folder, and for nothing else.
+    #[test]
+    fn a_content_type_is_named_only_when_it_reads_as_one() {
+        for (header, expected) in [
+            (None, "no content type"),
+            (Some("text/html; charset=utf-8"), "content type text/html"),
+            (Some("synthetic-secret"), "unreadable content type"),
+            (Some("text/<b>"), "unreadable content type"),
+        ] {
+            assert_eq!(
+                crate::described_content_type(header),
+                expected,
+                "{header:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_descriptor_asks_for_exactly_its_two_folders() {
         let descriptor = serde_json::to_value(build_descriptor()).unwrap();
@@ -808,16 +805,14 @@ mod tests {
     }
 
     /// Hosts on an SDK older than the one that opens folders are not offered
-    /// this build: it would load there but reach neither folder.
+    /// this build: it would load there but reach neither folder. Scryer 0.24.0
+    /// has that SDK version without opening folders; `min_scryer_version`
+    /// keeps the build from it.
     #[test]
     fn the_descriptor_requires_the_sdk_that_opens_folders() {
         let descriptor = build_descriptor();
-        assert_eq!(descriptor.sdk_version, "3.22.0");
-        assert!(
-            descriptor.sdk_constraint.starts_with(">=3.22"),
-            "{}",
-            descriptor.sdk_constraint
-        );
+        assert_eq!(descriptor.sdk_version, "3.24.0");
+        assert_eq!(descriptor.sdk_constraint, ">=3.24.0, <4.0.0");
     }
 
     fn report(error: &Error) -> PluginError {
@@ -925,13 +920,13 @@ mod tests {
         }
     }
 
-    fn remove_request(client_item_id: &str) -> String {
-        serde_json::json!({
-            "client_item_id": client_item_id,
-            "action": "remove",
-            "remove_data": true,
-        })
-        .to_string()
+    fn remove_request(client_item_id: &str) -> PluginDownloadClientControlRequest {
+        PluginDownloadClientControlRequest {
+            client_item_id: client_item_id.to_string(),
+            action: DownloadControlAction::Remove,
+            remove_data: true,
+            is_history: false,
+        }
     }
 
     #[test]
@@ -1145,16 +1140,11 @@ mod tests {
             watch_folder: fixture.watch(),
         };
 
-        let response = control_download(
+        control_download(
             &config,
-            &remove_request(&fixture.id("watch/Fixture.Movie.2001.mkv")),
+            remove_request(&fixture.id("watch/Fixture.Movie.2001.mkv")),
         )
         .expect("removal succeeds");
-
-        assert!(matches!(
-            serde_json::from_str::<PluginResult<()>>(&response).unwrap(),
-            PluginResult::Ok(())
-        ));
         fixture.assert_intact_except(&["watch/Fixture.Movie.2001.mkv"]);
     }
 

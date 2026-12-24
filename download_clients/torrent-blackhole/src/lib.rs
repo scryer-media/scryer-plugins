@@ -1,4 +1,5 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use download_client_common::{CopyError, copy_payload};
+use scryer_plugin_pdk::payload::{Payload, PayloadError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -6,9 +7,9 @@ use scryer_plugin_sdk::{
     DownloadClientDescriptor, DownloadControlAction, DownloadInputKind, DownloadIsolationMode,
     DownloadItemState, DownloadTorrentCapabilities, PluginCompletedDownload, PluginDescriptor,
     PluginDownloadClientAddRequest, PluginDownloadClientAddResponse,
-    PluginDownloadClientControlRequest, PluginDownloadClientMarkImportedRequest,
-    PluginDownloadClientStatus, PluginDownloadItem, PluginDownloadOutputKind, PluginErrorCode,
-    PluginResult, PluginTorrentItem, ProviderDescriptor, SDK_VERSION,
+    PluginDownloadClientControlRequest, PluginDownloadClientStatus, PluginDownloadItem,
+    PluginDownloadOutputKind, PluginErrorCode, PluginResult, PluginTorrentItem, ProviderDescriptor,
+    SDK_VERSION,
 };
 use std::fs;
 use std::io::Write;
@@ -24,13 +25,6 @@ struct BlackholeConfig {
     save_magnet_files: bool,
     magnet_file_extension: String,
     read_only: bool,
-}
-
-fn error_result<T>(
-    code: impl Into<PluginErrorCode>,
-    public_message: impl Into<String>,
-) -> PluginResult<T> {
-    PluginResult::Err(plugin_error(code, public_message).build())
 }
 
 /// A filesystem failure: permission and read-only answers are a folder Scryer
@@ -53,8 +47,8 @@ fn unwritable(error: &std::io::Error, public_message: &str) -> Error {
         .into_error()
 }
 
-pub fn scryer_describe(_input: String) -> FnResult<String> {
-    let descriptor = PluginDescriptor {
+fn build_descriptor() -> PluginDescriptor {
+    PluginDescriptor {
         id: "torrent-blackhole".to_string(),
         name: "Torrent Blackhole".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -129,14 +123,15 @@ pub fn scryer_describe(_input: String) -> FnResult<String> {
                 // `mark_imported_non_destructive: None`, so the bridge has nothing to
                 // route a non-destructive handoff to.
                 mark_imported_non_destructive: false,
+                ..DownloadClientCapabilities::default()
             },
         }),
-    };
-    Ok(serde_json::to_string(&descriptor)?)
+    }
 }
 
-pub fn scryer_download_add(input: String) -> FnResult<String> {
-    let request: PluginDownloadClientAddRequest = serde_json::from_str(&input)?;
+fn add(
+    mut request: PluginDownloadClientAddRequest,
+) -> Result<PluginDownloadClientAddResponse, Error> {
     let config = BlackholeConfig::from_config()?;
     fs::create_dir_all(&config.torrent_folder)
         .map_err(|error| unwritable(&error, "Scryer cannot create the Torrent Folder."))?;
@@ -148,13 +143,9 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
             .or(request.source.source_title.as_deref())
             .unwrap_or("download"),
     );
-    let path = if let Some(bytes) = request.source.torrent_bytes_base64.as_deref() {
-        let decoded = STANDARD.decode(bytes).or_plugin_error(
-            PluginErrorCode::Permanent,
-            "Scryer sent torrent bytes that could not be decoded.",
-        )?;
+    let path = if let Some(torrent) = Payload::take(&mut request).map_err(unusable_torrent)? {
         let path = Path::new(&config.torrent_folder).join(format!("{title}.torrent"));
-        write_file(&path, &decoded)?;
+        write_payload(&path, &torrent)?;
         path
     } else if let Some(url) = torrent_file_url(&request) {
         let decoded = get_external_bytes(&url)?;
@@ -169,12 +160,10 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
         .filter(|value| value.starts_with("magnet:"))
     {
         if !config.save_magnet_files {
-            return Ok(serde_json::to_string(&error_result::<
-                PluginDownloadClientAddResponse,
-            >(
+            return plugin_error(
                 PluginErrorCode::Unsupported,
                 "Torrent Blackhole does not support magnet links unless Save Magnet Files is enabled",
-            ))?);
+            ).err();
         }
         let path = Path::new(&config.torrent_folder).join(format!(
             "{}.{}",
@@ -184,12 +173,11 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
         write_file(&path, magnet.as_bytes())?;
         path
     } else {
-        return Ok(serde_json::to_string(&error_result::<
-            PluginDownloadClientAddResponse,
-        >(
+        return plugin_error(
             PluginErrorCode::Permanent,
             "torrent bytes, torrent URL, or magnet link is required",
-        ))?);
+        )
+        .err();
     };
     let id = path.to_string_lossy().to_string();
     let hash = request
@@ -199,66 +187,54 @@ pub fn scryer_download_add(input: String) -> FnResult<String> {
         .or(request.release.info_hash_hint.as_deref())
         .map(normalize_hash)
         .filter(|value| !value.is_empty());
-    Ok(serde_json::to_string(&PluginResult::Ok(
-        PluginDownloadClientAddResponse {
-            client_item_id: id,
-            info_hash: hash,
-        },
-    ))?)
+    Ok(PluginDownloadClientAddResponse {
+        client_item_id: id,
+        info_hash: hash,
+    })
 }
 
-pub fn scryer_download_list_queue(_input: String) -> FnResult<String> {
+fn list_items() -> Result<Vec<PluginDownloadItem>, Error> {
     let config = BlackholeConfig::from_config()?;
     let items = scan_watch_folder(&config)
         .into_iter()
         .map(|entry| entry_to_item(&config, entry))
         .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
+    Ok(items)
 }
 
-pub fn scryer_download_list_history(_input: String) -> FnResult<String> {
-    scryer_download_list_queue_inner()
-}
-
-fn scryer_download_list_queue_inner() -> FnResult<String> {
-    let config = BlackholeConfig::from_config()?;
-    let items = scan_watch_folder(&config)
-        .into_iter()
-        .map(|entry| entry_to_item(&config, entry))
-        .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(items))?)
-}
-
-pub fn scryer_download_list_completed(_input: String) -> FnResult<String> {
+fn list_completed() -> Result<Vec<PluginCompletedDownload>, Error> {
     let config = BlackholeConfig::from_config()?;
     let downloads = scan_watch_folder(&config)
         .into_iter()
         .filter(WatchFolderEntry::is_completed)
         .map(entry_to_completed)
         .collect::<Vec<_>>();
-    Ok(serde_json::to_string(&PluginResult::Ok(downloads))?)
+    Ok(downloads)
 }
 
-pub fn scryer_download_control(input: String) -> FnResult<String> {
-    let config = BlackholeConfig::from_config()?;
-    control_download(&config, &input)
+fn control(request: PluginDownloadClientControlRequest) -> Result<(), Error> {
+    control_download(&BlackholeConfig::from_config()?, request)
 }
 
-fn control_download(config: &BlackholeConfig, input: &str) -> FnResult<String> {
-    let request: PluginDownloadClientControlRequest = serde_json::from_str(input)?;
+fn control_download(
+    config: &BlackholeConfig,
+    request: PluginDownloadClientControlRequest,
+) -> Result<(), Error> {
     match request.action {
         DownloadControlAction::Remove => {
             if !request.remove_data {
-                return Ok(serde_json::to_string(&error_result::<()>(
+                return plugin_error(
                     PluginErrorCode::Unsupported,
                     "Blackhole cannot remove a download item without deleting data",
-                ))?);
+                )
+                .err();
             }
             if config.read_only {
-                return Ok(serde_json::to_string(&error_result::<()>(
+                return plugin_error(
                     PluginErrorCode::Unsupported,
                     "Blackhole is configured read-only",
-                ))?);
+                )
+                .err();
             }
             remove_watch_folder_item(
                 &config.watch_folder,
@@ -269,43 +245,37 @@ fn control_download(config: &BlackholeConfig, input: &str) -> FnResult<String> {
         DownloadControlAction::Pause
         | DownloadControlAction::Resume
         | DownloadControlAction::ForceStart => {
-            return Ok(serde_json::to_string(&error_result::<()>(
+            return plugin_error(
                 PluginErrorCode::Unsupported,
                 "Torrent Blackhole does not support active control actions",
-            ))?);
+            )
+            .err();
         }
     }
-    Ok(serde_json::to_string(&PluginResult::Ok(()))?)
+    Ok(())
 }
 
-pub fn scryer_download_mark_imported(_input: String) -> FnResult<String> {
-    let _request: PluginDownloadClientMarkImportedRequest = serde_json::from_str(&_input)?;
-    Ok(serde_json::to_string(&PluginResult::Ok(()))?)
-}
-
-pub fn scryer_download_status(_input: String) -> FnResult<String> {
+fn status() -> Result<PluginDownloadClientStatus, Error> {
     let config = BlackholeConfig::from_config()?;
-    Ok(serde_json::to_string(&PluginResult::Ok(
-        PluginDownloadClientStatus {
-            version: None,
-            is_localhost: Some(true),
-            remote_output_roots: if config.watch_folder.is_empty() {
-                Vec::new()
-            } else {
-                vec![config.watch_folder]
-            },
-            removes_completed_downloads: Some(!config.read_only),
-            sorting_mode: Some("watch-folder".to_string()),
-            warnings: Vec::new(),
+    Ok(PluginDownloadClientStatus {
+        version: None,
+        is_localhost: Some(true),
+        remote_output_roots: if config.watch_folder.is_empty() {
+            Vec::new()
+        } else {
+            vec![config.watch_folder]
         },
-    ))?)
+        removes_completed_downloads: Some(!config.read_only),
+        sorting_mode: Some("watch-folder".to_string()),
+        warnings: Vec::new(),
+    })
 }
 
-pub fn scryer_download_test_connection(_input: String) -> FnResult<String> {
+fn test_connection() -> Result<String, Error> {
     let config = BlackholeConfig::from_config()?;
     ensure_directory(&config.torrent_folder, "torrent_folder", "Torrent Folder")?;
     ensure_directory(&config.watch_folder, "watch_folder", "Watch Folder")?;
-    Ok(serde_json::to_string(&PluginResult::Ok("ok".to_string()))?)
+    Ok("ok".to_string())
 }
 
 impl BlackholeConfig {
@@ -381,6 +351,24 @@ fn write_file(path: &Path, content: &[u8]) -> Result<(), Error> {
         .map_err(|error| unwritable(&error, "Scryer cannot write to the Torrent Folder."))
 }
 
+fn write_payload(path: &Path, torrent: &Payload) -> Result<(), Error> {
+    let mut file = fs::File::create(path)
+        .map_err(|error| unwritable(&error, "Scryer cannot write to the Torrent Folder."))?;
+    copy_payload(torrent, &mut file).map_err(|error| match error {
+        CopyError::Payload(error) => unusable_torrent(error),
+        CopyError::Write(error) => unwritable(&error, "Scryer cannot write to the Torrent Folder."),
+    })
+}
+
+fn unusable_torrent(error: PayloadError) -> Error {
+    plugin_error(
+        PluginErrorCode::Permanent,
+        "Scryer sent torrent bytes that could not be decoded.",
+    )
+    .debug(error)
+    .into_error()
+}
+
 fn torrent_file_url(request: &PluginDownloadClientAddRequest) -> Option<String> {
     request
         .source
@@ -390,6 +378,28 @@ fn torrent_file_url(request: &PluginDownloadClientAddRequest) -> Option<String> 
         .filter(|value| !value.trim_start().starts_with("magnet:"))
 }
 
+/// The media type a `Content-Type` header names, or that it names none: the
+/// header is the server's text, so nothing else of it is repeated.
+fn described_content_type(header: Option<&str>) -> String {
+    let Some(header) = header else {
+        return "no content type".to_string();
+    };
+    let media_type = header.split(';').next().unwrap_or_default().trim();
+    let readable = media_type.len() <= 64
+        && media_type.split('/').count() == 2
+        && media_type.split('/').all(|part| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "!#$&-^_.+".contains(c))
+        });
+    if readable {
+        format!("content type {media_type}")
+    } else {
+        "unreadable content type".to_string()
+    }
+}
+
 fn get_external_bytes(url: &str) -> Result<Vec<u8>, Error> {
     let request = HttpRequest::new(url)
         .with_method("GET")
@@ -397,26 +407,28 @@ fn get_external_bytes(url: &str) -> Result<Vec<u8>, Error> {
     let response = http::request::<Vec<u8>>(&request, None)
         .map_err(|error| error.context("torrent URL request failed"))?;
     let status = response.status_code();
-    let body = response.body();
-    let retry_after = response
-        .headers()
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case("retry-after"))
-        .map(|(_, value)| value.clone());
-    check_http_status(status, retry_after.as_deref()).map_err(|error| {
+    let header = |name: &str| {
+        response
+            .headers()
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    };
+    check_http_status(status, header("retry-after")).map_err(|error| {
         error.context(format!(
-            "torrent URL returned HTTP {status}: {}",
-            String::from_utf8_lossy(&body)
+            "torrent URL returned HTTP {status} ({}, {} bytes)",
+            described_content_type(header("content-type")),
+            response.body_len()
         ))
     })?;
-    if body.is_empty() {
+    if response.body_bytes().is_empty() {
         return Err(plugin_error(
             codes::INVALID_RESPONSE,
             "The torrent URL returned an empty file.",
         )
         .into_error());
     }
-    Ok(body)
+    Ok(response.into_body())
 }
 
 #[derive(Clone)]
@@ -833,6 +845,22 @@ mod tests {
     }
 
     #[test]
+    fn a_content_type_is_named_only_when_it_reads_as_one() {
+        for (header, expected) in [
+            (None, "no content type"),
+            (Some("text/html; charset=utf-8"), "content type text/html"),
+            (Some("synthetic-secret"), "unreadable content type"),
+            (Some("text/<b>"), "unreadable content type"),
+        ] {
+            assert_eq!(
+                crate::described_content_type(header),
+                expected,
+                "{header:?}"
+            );
+        }
+    }
+
+    #[test]
     fn can_remove_is_always_unknown_because_seeding_happens_outside_the_plugin() {
         assert_eq!(entry_to_item(&config(false), entry(None)).can_remove, None);
         assert_eq!(entry_to_item(&config(true), entry(None)).can_remove, None);
@@ -893,16 +921,14 @@ mod tests {
     }
 
     /// Hosts on an SDK older than the one that opens folders are not offered
-    /// this build: it would load there but reach neither folder.
+    /// this build: it would load there but reach neither folder. Scryer 0.24.0
+    /// has that SDK version without opening folders; `min_scryer_version`
+    /// keeps the build from it.
     #[test]
     fn the_descriptor_requires_the_sdk_that_opens_folders() {
         let descriptor = build_descriptor();
-        assert_eq!(descriptor.sdk_version, "3.22.0");
-        assert!(
-            descriptor.sdk_constraint.starts_with(">=3.22"),
-            "{}",
-            descriptor.sdk_constraint
-        );
+        assert_eq!(descriptor.sdk_version, "3.24.0");
+        assert_eq!(descriptor.sdk_constraint, ">=3.24.0, <4.0.0");
     }
 
     fn report(error: &Error) -> PluginError {
@@ -1012,13 +1038,13 @@ mod tests {
         }
     }
 
-    fn remove_request(client_item_id: &str) -> String {
-        serde_json::json!({
-            "client_item_id": client_item_id,
-            "action": "remove",
-            "remove_data": true,
-        })
-        .to_string()
+    fn remove_request(client_item_id: &str) -> PluginDownloadClientControlRequest {
+        PluginDownloadClientControlRequest {
+            client_item_id: client_item_id.to_string(),
+            action: DownloadControlAction::Remove,
+            remove_data: true,
+            is_history: false,
+        }
     }
 
     #[test]
@@ -1229,18 +1255,13 @@ mod tests {
         config.watch_folder = fixture.watch();
         config.torrent_folder = fixture.id("drop");
 
-        let response = control_download(
+        let refusal = control_download(
             &config,
-            &remove_request(&fixture.id("watch/Fixture.Movie.2001.mkv")),
+            remove_request(&fixture.id("watch/Fixture.Movie.2001.mkv")),
         )
-        .expect("the refusal is an answer, not a failure");
+        .expect_err("a read-only blackhole must refuse removal");
 
-        let PluginResult::Err(failure) =
-            serde_json::from_str::<PluginResult<()>>(&response).unwrap()
-        else {
-            panic!("a read-only blackhole must refuse removal");
-        };
-        assert_eq!(failure.code, PluginErrorCode::Unsupported);
+        assert_eq!(report(&refusal).code, PluginErrorCode::Unsupported);
         fixture.assert_intact_except(&[]);
     }
 
@@ -1251,16 +1272,11 @@ mod tests {
         config.watch_folder = fixture.watch();
         config.torrent_folder = fixture.id("drop");
 
-        let response = control_download(
+        control_download(
             &config,
-            &remove_request(&fixture.id("watch/Fixture.Movie.2001.mkv")),
+            remove_request(&fixture.id("watch/Fixture.Movie.2001.mkv")),
         )
         .expect("removal succeeds");
-
-        assert!(matches!(
-            serde_json::from_str::<PluginResult<()>>(&response).unwrap(),
-            PluginResult::Ok(())
-        ));
         fixture.assert_intact_except(&["watch/Fixture.Movie.2001.mkv"]);
     }
 
@@ -1328,7 +1344,7 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// `scryer:download-client/download-client@1.0.0`
+// `scryer:download-client/download-client@1.1.0`
 // ---------------------------------------------------------------------------
 //
 // Transport only. Every operation above is untouched — the same URLs, headers,
@@ -1336,43 +1352,43 @@ mod tests {
 // `process` export carrying the very command envelope the Preview 1 runner
 // already moved over stdin/stdout, instead of a `main` reading stdin.
 //
-// The function table is the single source of truth for both exports, so
-// `describe` and `process` cannot drift apart, and the operation semantics —
-// merged failed history, scoped listings, non-destructive mark-imported — stay
-// in the PDK bridge where every client shares them.
+// The operation semantics — merged failed history, scoped listings,
+// non-destructive mark-imported — stay in the PDK bridge where every client
+// shares them.
 
 wit_bindgen::generate!({
     // Fully qualified: `path` resolves two packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:download-client/download-client@1.0.0",
+    world: "scryer:download-client/download-client@1.1.0",
     // The shared `scryer:host` package is listed first so the family package's
     // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/download-client-v1.0.0"],
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/download-client-v1.1.0",
+    ],
     // The host package is its own WIT package, so wit-bindgen asks explicitly
     // whether to generate for it. Yes: the PDK holds only a `fn` pointer and
     // the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
+    async: false,
 });
 
-fn functions() -> LegacyDownloadClientFunctions {
-    LegacyDownloadClientFunctions {
-        describe: scryer_describe,
-        add: scryer_download_add,
-        list_queue: scryer_download_list_queue,
-        list_history: scryer_download_list_history,
-        list_completed: scryer_download_list_completed,
+fn functions() -> DownloadClientFunctions {
+    DownloadClientFunctions {
+        add: |request| to_plugin_result(add(request)),
+        list_queue: || to_plugin_result(list_items()),
+        list_history: || to_plugin_result(list_items()),
+        list_completed: || to_plugin_result(list_completed()),
         list_recent_completed: None,
-        control: scryer_download_control,
-        mark_imported: scryer_download_mark_imported,
+        scoped: None,
+        control: |request| to_plugin_result(control(request)),
+        mark_imported: |_| PluginResult::Ok(()),
         mark_imported_non_destructive: None,
-        status: scryer_download_status,
-        test_connection: scryer_download_test_connection,
+        status: || to_plugin_result(status()),
+        test_connection: || to_plugin_result(test_connection()),
     }
-}
-
-fn build_descriptor() -> PluginDescriptor {
-    legacy_download_client_descriptor(&functions())
 }
 
 fn handle_download_client_command(
@@ -1381,7 +1397,7 @@ fn handle_download_client_command(
     bridge_download_client_command(&functions(), command)
 }
 
-scryer_plugin_pdk::scryer_download_client_component_main!(
+scryer_plugin_pdk::scryer_download_client_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_download_client_command,
 );

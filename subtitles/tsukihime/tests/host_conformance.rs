@@ -15,7 +15,7 @@
 //! provider's own, driven by a responder that answers `ArchiveExtract`.
 
 use scryer_plugin_conformance::subtitle::{
-    Check, SubtitleConformance, call_subtitle, instantiate_with,
+    Check, SubtitleConformance, call_subtitle, download_content, instantiate_with,
 };
 use scryer_plugin_conformance::{
     HostErrorKind, HostResponder, HttpReply, HttpRoute, Script, default_respond, unsupported,
@@ -83,11 +83,7 @@ fn assert_download_delegates_xz_to_the_host_archive_service(suite: &SubtitleConf
         panic!("download did not return a typed ok result: {result:?}");
     };
 
-    use base64::Engine as _;
-    let content = base64::engine::general_purpose::STANDARD
-        .decode(response.content_base64)
-        .expect("download content is base64");
-    assert_eq!(content, SUBTITLE_TEXT);
+    assert_eq!(download_content(&store, &response), SUBTITLE_TEXT);
     assert_eq!(response.format, "ass");
     assert_eq!(response.filename.as_deref(), Some("Show_track3.eng.ass"));
     assert_eq!(response.content_type.as_deref(), Some("text/x-ssa"));

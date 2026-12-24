@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.78",
+  "pack_version": "1.0.79",
   "snapshot_sha256": "0f0c1a4e6112c09596d26b6900e74e0c8f865cfc5ba167ae171596345b180d62",
   "converter_revision": "5cf0a89a6b0dbe01b56a69a4d00027d516370a99e330d85f55cf613224e57a89",
   "included": [
@@ -366987,48 +366987,16 @@
   "stale_overrides": [],
   "changes": {
     "entries": {
-      "added": [
-        "147xf6erxtfex1z",
-        "1noupw4oopf0j3w",
-        "5um2plarpk6wviw",
-        "ext8ocw86ru8xci",
-        "l4z0nyp1v1lir8i",
-        "r8dragvzresglz3",
-        "tuzofn841wgl0x3"
-      ],
+      "added": [],
       "removed": []
     },
     "releases": {
       "added": [
-        "0im7vckfbe3i7ub",
-        "5uui0bkczcebiyu",
-        "78fj81wtnd310yi",
-        "7fduydubb4sz10r",
-        "7qrpwp5qo6p9l51",
-        "8dgmdq95h2dodof",
-        "8n9lrk9v7g9shhi",
-        "9u65ol3h03clrbn",
-        "c9sll66kf704myc",
-        "cbu7mdidhyljcew",
-        "df75h78bngt6hws",
         "ebnw2bsv1ny4nbg",
-        "f04hdt2k6dtpm9n",
-        "i98x8sdcpvxh1jw",
-        "kuy2cfw86rvqo52",
-        "me081fevtnphq7y",
-        "ne68ck2v9wzj2n7",
-        "p5xnnht3b4nz3jn",
-        "pukjq5swq88z68g",
-        "rqc3p83yfkhj59d",
-        "sfjg7hq8j2k8s5n",
-        "sj9gg42pamywx72",
-        "xawa8dgj881t8lo"
+        "ne68ck2v9wzj2n7"
       ],
       "removed": [
         "3xwcwy8azpmaznj",
-        "67bq8fbebyhfitq",
-        "a5zoau5qsxwirfj",
-        "bb2gt1ue7mck3uq",
         "oujwdmiglp8sc9z"
       ]
     }

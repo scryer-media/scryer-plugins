@@ -1,6 +1,6 @@
 //! Emby media-server notifications, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:notification/notification@1.0.0`: two exports
+//! The plugin implements `scryer:notification/notification@1.1.0`: two exports
 //! carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`, `process`
 //! exchanges a `PluginCommandRequest` for a `PluginCommandResponse`), plus the
 //! shared `scryer:host/services@1.0.0` import that carries config and HTTP.
@@ -25,21 +25,20 @@ use std::collections::HashSet;
 use notify_common::*;
 
 wit_bindgen::generate!({
-    // Fully qualified: `path` resolves two packages, so a bare world name is
+    // Fully qualified: `path` resolves several packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:notification/notification@1.0.0",
-    // Two packages, two paths, matching the host's own bindgen: the shared
-    // `scryer:host` package is listed first so the family package's
-    // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.0.0"],
-    // The shared host package lives in its own WIT package, so wit-bindgen
-    // asks explicitly whether to generate for it. Yes: the PDK holds only a
+    world: "scryer:notification/notification@1.1.0",
+    // The shared `scryer:host` and `scryer:payload` packages are listed first
+    // so the family package's imports resolve against them.
+    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.1.0"],
+    // The shared packages are WIT packages of their own, so wit-bindgen
+    // asks explicitly whether to generate for them. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_notification_component_main!(
+scryer_plugin_pdk::scryer_notification_v1_1_component_main!(
     descriptor = default_descriptor,
     handler = handle_notification_command,
 );
@@ -241,7 +240,7 @@ fn media_refresh_events() -> Vec<NotificationEventType> {
 /// one here and the arm answers **in-band** with `Unsupported` rather than
 /// trapping. A trap under a component costs the whole instance and replaces the
 /// plugin's own diagnosis with a generic ABI failure.
-fn handle_notification_command(
+async fn handle_notification_command(
     command: PluginNotificationCommand,
 ) -> PluginNotificationCommandResult {
     match command {
@@ -645,13 +644,14 @@ fn execute_media_refresh(
             build_item_lookup_request(lookup, config),
             "Emby item lookup",
         )?;
-        let value: serde_json::Value = serde_json::from_slice(&body).map_err(|error| {
-            plugin_error(
-                codes::INVALID_RESPONSE,
-                "Emby answered the item lookup with a body that is not valid JSON",
-                Some(format!("Emby item lookup body: {error}")),
-            )
-        })?;
+        let value: serde_json::Value =
+            scryer_plugin_pdk::json::from_slice(&body).map_err(|error| {
+                plugin_error(
+                    codes::INVALID_RESPONSE,
+                    "Emby answered the item lookup with a body that is not valid JSON",
+                    Some(format!("Emby item lookup body: {error}")),
+                )
+            })?;
         let paths = matching_item_paths(&value, lookup);
         merge_lookup_paths(&mut plan, paths)?;
     }
@@ -721,15 +721,14 @@ fn build_media_updated_request(
             })
         })
         .collect::<Vec<_>>();
-    let body = serde_json::to_vec(&serde_json::json!({ "Updates": payload_updates })).map_err(
-        |error| {
+    let body = scryer_plugin_pdk::json::to_vec(&serde_json::json!({ "Updates": payload_updates }))
+        .map_err(|error| {
             plugin_error(
                 PluginErrorCode::Permanent,
                 "the Emby media update payload could not be encoded",
                 Some(error.to_string()),
             )
-        },
-    )?;
+        })?;
     Ok(base_request(
         "POST",
         &format!("{}/Library/Media/Updated", config.base_url),
@@ -758,14 +757,14 @@ fn execute_http(prepared: PreparedHttpRequest, operation: &str) -> Result<Vec<u8
             retry_after_header(response.headers()),
         ));
     }
-    if response.body().len() > MAX_JSON_RESPONSE_BYTES {
+    if response.body_len() > MAX_JSON_RESPONSE_BYTES {
         return Err(plugin_error(
             codes::INVALID_RESPONSE,
             "Emby answered with a response larger than the plugin accepts",
             Some(format!("{operation} response exceeded the size limit")),
         ));
     }
-    Ok(response.body())
+    Ok(response.into_body())
 }
 
 /// A non-success Emby answer. Emby checks only the API key, so a 401 or 403
@@ -931,6 +930,11 @@ mod tests {
                 original_language: None,
                 original_country: None,
                 external_ids: ids,
+                release_date: None,
+                runtime_minutes: None,
+                studio: None,
+                network: None,
+                content_status: None,
             }),
             episode: None,
             episodes: Vec::new(),
@@ -947,6 +951,7 @@ mod tests {
             manual_interaction: None,
             media_request: None,
             title_move: None,
+            quality_profile_name: None,
         }
     }
 
@@ -1430,5 +1435,31 @@ mod tests {
         };
         let error = merge_lookup_paths(&mut plan, Vec::new()).unwrap_err();
         assert_eq!(error.code, PluginErrorCode::from(codes::ITEM_NOT_FOUND));
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let updates = [
+            MediaUpdate {
+                path: TEXT.to_string(),
+                update_type: MediaUpdateType::Created,
+            },
+            MediaUpdate {
+                path: "/media/b.mkv".to_string(),
+                update_type: MediaUpdateType::Deleted,
+            },
+        ];
+        assert_eq!(
+            String::from_utf8(
+                build_media_updated_request(&updates, &test_config(""))
+                    .unwrap()
+                    .body
+                    .unwrap()
+            )
+            .unwrap(),
+            r#"{"Updates":[{"Path":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","UpdateType":"Created"},{"Path":"/media/b.mkv","UpdateType":"Deleted"}]}"#
+        );
     }
 }

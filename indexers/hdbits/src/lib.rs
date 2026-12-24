@@ -25,9 +25,11 @@
 //! * one page of at most 100 results per call, exactly as Sonarr and Prowlarr
 //!   do — see `MAX_PAGE_SIZE`.
 
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
 use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::json::shape::ArrayOr;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -287,6 +289,7 @@ fn build_descriptor() -> PluginDescriptor {
                     password_hint: false,
                     protection_hint: false,
                 }),
+                ..Capabilities::default()
             },
             scoring_policies: vec![],
             config_fields: config_fields(),
@@ -926,7 +929,7 @@ async fn post_query(config: &HdbitsConfig, query: &TorrentQuery) -> Result<Strin
         .await
         .map_err(component::deadline_deferred_error)?;
 
-    let body = serde_json::to_vec(query).map_err(|error| {
+    let body = scryer_plugin_pdk::json::to_vec(query).map_err(|error| {
         typed_error(
             PluginErrorCode::Permanent,
             "HDBits query could not be encoded".to_string(),
@@ -986,29 +989,36 @@ fn classify_response(
         }
         401 => {
             return Err(invalid_passkey_error(format!(
-                "HDBits rejected the account credentials with HTTP 401: {}",
-                body_excerpt(body)
+                "HDBits rejected the account credentials ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         403 => {
-            let excerpt = body_excerpt(body);
-            if looks_like_rate_limit(&excerpt) {
+            let text = opening_text(body);
+            if looks_like_rate_limit(&text) {
                 return Err(rate_limited_error(
                     retry_after_seconds(headers)
-                        .or_else(|| retry_minutes_from_body(&excerpt).map(|value| value * 60))
+                        .or_else(|| retry_minutes_from_body(&text).map(|value| value * 60))
                         .unwrap_or(FORBIDDEN_RATE_LIMIT_SECONDS),
-                    format!("HDBits returned HTTP 403: {excerpt}"),
+                    format!(
+                        "HDBits returned {}",
+                        describe_answer(status, content_type(headers), body.len())
+                    ),
                 ));
             }
             return Err(auth_failed_error(format!(
-                "HDBits refused the API call with HTTP 403: {excerpt}"
+                "HDBits refused the API call ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         404 => {
             return Err(typed_error(
                 PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND),
                 "the HDBits API endpoint was not found".to_string(),
-                format!("HDBits returned HTTP 404: {}", body_excerpt(body)),
+                format!(
+                    "HDBits returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
                 None,
                 None,
             ));
@@ -1016,7 +1026,10 @@ fn classify_response(
         429 => {
             return Err(rate_limited_error(
                 retry_after_seconds(headers).unwrap_or(RATE_LIMITED_FALLBACK_SECONDS),
-                format!("HDBits returned HTTP 429: {}", body_excerpt(body)),
+                format!(
+                    "HDBits returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             ));
         }
         _ => {
@@ -1024,7 +1037,10 @@ fn classify_response(
                 IndexerSearchIncompleteReason::UpstreamFailure,
                 None,
                 format!("HDBits returned HTTP {status}"),
-                format!("HDBits returned HTTP {status}: {}", body_excerpt(body)),
+                format!(
+                    "HDBits returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             ));
         }
     }
@@ -1109,7 +1125,9 @@ fn header_value<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option
         .map(|(_, value)| value.as_str())
 }
 
-fn body_excerpt(body: &[u8]) -> String {
+/// The start of a body, only to decide what a refusal means. It is never
+/// repeated in an error.
+fn opening_text(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
     let trimmed = text.trim();
     if trimmed.chars().count() <= 400 {
@@ -1277,46 +1295,45 @@ fn parse_response_rows(
     config: &HdbitsConfig,
     body: &str,
 ) -> Result<(Vec<SearchResult>, usize), Error> {
-    let response: HdbitsResponse = serde_json::from_str(body).map_err(|error| {
-        invalid_response_error(
-            IndexerSearchInvalidResponseKind::MalformedBody,
-            format!("HDBits JSON parse failed: {error}"),
-        )
+    let response: HdbitsResponse = scryer_plugin_pdk::json::from_str(body).map_err(|error| {
+        // A refusal is a refusal whatever its rows look like.
+        scryer_plugin_pdk::json::from_str::<HdbitsStatus>(body)
+            .ok()
+            .and_then(|answer| api_refusal(answer.status.as_ref(), answer.message.as_deref()))
+            .unwrap_or_else(|| {
+                invalid_response_error(
+                    IndexerSearchInvalidResponseKind::MalformedBody,
+                    format!("HDBits JSON parse failed: {error}"),
+                )
+            })
     })?;
 
-    let status = response
-        .status
-        .as_ref()
-        .and_then(json_i64)
-        .unwrap_or_default();
-    if status != 0 {
-        return Err(classify_api_status(
-            status,
-            response.message.as_deref().unwrap_or_default(),
-        ));
+    if let Some(refusal) = api_refusal(response.status.as_ref(), response.message.as_deref()) {
+        return Err(refusal);
     }
 
     // Sonarr: "Indexer API call response missing result data".
-    let Some(items) = response.data.as_ref().and_then(|data| data.as_array()) else {
+    let Some(items) = response.data.and_then(ArrayOr::into_array) else {
         return Err(invalid_response_error(
             IndexerSearchInvalidResponseKind::InvalidRoot,
             "HDBits response carried no torrent array in 'data'".to_string(),
         ));
     };
 
-    let mut results = Vec::with_capacity(items.len());
-    for item in items {
-        let torrent: HdbitsTorrent = serde_json::from_value(item.clone()).map_err(|error| {
-            invalid_response_error(
-                IndexerSearchInvalidResponseKind::MalformedBody,
-                format!("HDBits torrent entry could not be read: {error}"),
-            )
-        })?;
-        if let Some(result) = torrent_to_result(config, torrent) {
-            results.push(result);
-        }
+    let rows = items.len();
+    let results = items
+        .into_iter()
+        .filter_map(|torrent| torrent_to_result(config, torrent))
+        .collect();
+    Ok((results, rows))
+}
+
+/// The failure an answer's own `status` reports; nothing for a success.
+fn api_refusal(status: Option<&JsonScalar>, message: Option<&str>) -> Option<Error> {
+    match status.and_then(json_i64).unwrap_or_default() {
+        0 => None,
+        status => Some(classify_api_status(status, message.unwrap_or_default())),
     }
-    Ok((results, items.len()))
 }
 
 /// HDBits' site-wide leech economics, ported from Prowlarr's
@@ -1379,7 +1396,7 @@ fn strip_torrent_suffix(filename: &str) -> &str {
 
 /// Sonarr's `IsValidRelease` (`HttpIndexerBase.cs:305-320`): an entry with no
 /// id or no title is dropped rather than surfaced.
-fn torrent_to_result(config: &HdbitsConfig, torrent: HdbitsTorrent) -> Option<SearchResult> {
+fn torrent_to_result(config: &HdbitsConfig, torrent: HdbitsTorrent<'_>) -> Option<SearchResult> {
     let id = torrent.id.as_ref().and_then(json_text)?;
     let id = id.trim().to_string();
     if id.is_empty() {
@@ -1532,10 +1549,10 @@ fn torrent_to_result(config: &HdbitsConfig, torrent: HdbitsTorrent) -> Option<Se
         if let Some(value) = imdb.rating.as_ref().and_then(json_f64) {
             provider_extra.insert("imdb_rating".to_string(), serde_json::Value::from(value));
         }
-        if !imdb.genres.is_empty() {
+        if let Some(genres) = imdb.genres.as_ref().filter(|genres| !genres.is_empty()) {
             provider_extra.insert(
                 "imdb_genres".to_string(),
-                serde_json::Value::from(imdb.genres.clone()),
+                serde_json::Value::from(genres.clone()),
             );
         }
     }
@@ -1872,84 +1889,69 @@ struct ImdbQuery {
 }
 
 #[derive(Debug, Deserialize)]
-struct HdbitsResponse {
+struct HdbitsResponse<'a> {
     #[serde(default)]
     status: Option<JsonScalar>,
     #[serde(default)]
     message: Option<String>,
-    #[serde(default)]
-    data: Option<serde_json::Value>,
+    /// Torrent rows when HDBits sent an array; a row that does not fit
+    /// [`HdbitsTorrent`] fails the whole answer, as it always has.
+    #[serde(default, borrow)]
+    data: Option<ArrayOr<HdbitsTorrent<'a>>>,
 }
 
-/// One entry of the `data` array.
-#[derive(Debug, Default, Deserialize)]
-struct HdbitsTorrent {
+/// What an answer says about itself, its rows skipped unread.
+#[derive(Debug, Deserialize)]
+struct HdbitsStatus {
     #[serde(default)]
-    id: Option<JsonScalar>,
+    status: Option<JsonScalar>,
     #[serde(default)]
-    hash: Option<JsonScalar>,
-    #[serde(default)]
-    name: Option<JsonScalar>,
-    #[serde(default)]
-    filename: Option<JsonScalar>,
-    #[serde(default)]
-    size: Option<JsonScalar>,
-    #[serde(default)]
-    seeders: Option<JsonScalar>,
-    #[serde(default)]
-    leechers: Option<JsonScalar>,
-    #[serde(default)]
-    times_completed: Option<JsonScalar>,
-    #[serde(default)]
-    comments: Option<JsonScalar>,
-    #[serde(default)]
-    numfiles: Option<JsonScalar>,
-    #[serde(default)]
-    utadded: Option<JsonScalar>,
-    #[serde(default)]
-    added: Option<JsonScalar>,
-    #[serde(default)]
-    freeleech: Option<JsonScalar>,
-    #[serde(default)]
-    type_category: Option<JsonScalar>,
-    #[serde(default)]
-    type_codec: Option<JsonScalar>,
-    #[serde(default)]
-    type_medium: Option<JsonScalar>,
-    #[serde(default)]
-    type_origin: Option<JsonScalar>,
-    #[serde(default)]
-    type_exclusive: Option<JsonScalar>,
-    #[serde(default)]
-    imdb: Option<ImdbInfo>,
-    #[serde(default)]
-    tvdb: Option<TvdbInfo>,
+    message: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct ImdbInfo {
-    #[serde(default)]
-    id: Option<JsonScalar>,
-    #[serde(default, rename = "englishtitle")]
-    english_title: Option<JsonScalar>,
-    #[serde(default, rename = "originaltitle")]
-    original_title: Option<JsonScalar>,
-    #[serde(default)]
-    year: Option<JsonScalar>,
-    #[serde(default)]
-    genres: Vec<String>,
-    #[serde(default)]
-    rating: Option<JsonScalar>,
+scryer_plugin_pdk::json::loose_object! {
+    /// One entry of the `data` array.
+    struct HdbitsTorrent<'a> {
+        id: JsonScalar = "id" | null,
+        hash: JsonScalar = "hash" | null,
+        name: JsonScalar = "name" | null,
+        filename: JsonScalar = "filename" | null,
+        size: JsonScalar = "size" | null,
+        seeders: JsonScalar = "seeders" | null,
+        leechers: JsonScalar = "leechers" | null,
+        times_completed: JsonScalar = "times_completed" | null,
+        comments: JsonScalar = "comments" | null,
+        numfiles: JsonScalar = "numfiles" | null,
+        utadded: JsonScalar = "utadded" | null,
+        added: JsonScalar = "added" | null,
+        freeleech: JsonScalar = "freeleech" | null,
+        type_category: JsonScalar = "type_category" | null,
+        type_codec: JsonScalar = "type_codec" | null,
+        type_medium: JsonScalar = "type_medium" | null,
+        type_origin: JsonScalar = "type_origin" | null,
+        type_exclusive: JsonScalar = "type_exclusive" | null,
+        imdb: ImdbInfo<'a> = "imdb" | null,
+        tvdb: TvdbInfo<'a> = "tvdb" | null,
+    }
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct TvdbInfo {
-    #[serde(default)]
-    id: Option<JsonScalar>,
-    #[serde(default)]
-    season: Option<JsonScalar>,
-    #[serde(default)]
-    episode: Option<JsonScalar>,
+scryer_plugin_pdk::json::loose_object! {
+    struct ImdbInfo<'a> {
+        id: JsonScalar = "id" | null,
+        english_title: JsonScalar = "englishtitle" | null,
+        original_title: JsonScalar = "originaltitle" | null,
+        year: JsonScalar = "year" | null,
+        genres: Vec<String> = "genres",
+        rating: JsonScalar = "rating" | null,
+    }
+}
+
+scryer_plugin_pdk::json::loose_object! {
+    struct TvdbInfo<'a> {
+        id: JsonScalar = "id" | null,
+        season: JsonScalar = "season" | null,
+        episode: JsonScalar = "episode" | null,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2165,11 +2167,17 @@ fn tag_field(
     }
 }
 
-scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+    descriptor = build_descriptor,
+    search = search,
+);
 
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod measure_tests;
 
 #[cfg(test)]
 mod tests {
@@ -2296,7 +2304,7 @@ mod tests {
 }"#;
 
     /// Sonarr's fixture settings: `ApiKey = "fakekey"`, everything else default.
-    fn config() -> HdbitsConfig {
+    pub(crate) fn config() -> HdbitsConfig {
         HdbitsConfig {
             base_url: DEFAULT_BASE_URL.to_string(),
             username: "somename".to_string(),
@@ -2539,6 +2547,107 @@ mod tests {
                 "tvdb": {"id": 78901, "season": 10, "episode": 17},
                 "limit": 100
             })
+        );
+    }
+
+    /// The bytes sent are the query's fields in declaration order, with no
+    /// whitespace and no empty members.
+    #[test]
+    fn the_query_body_is_written_byte_for_byte() {
+        let mut config = config();
+        config.codecs = vec![1, 5];
+        let mut request = request();
+        request
+            .ids
+            .insert("tvdb_id".to_string(), "78901".to_string());
+        request.season = Some(10);
+        request.episode = Some(17);
+        let tiers = build_query_tiers(&config, &request);
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&tiers[0]).unwrap(),
+            r#"{"username":"somename","passkey":"fakekey","category":[2,3],"codec":[1,5],"tvdb":{"id":78901,"season":10,"episode":17},"limit":100}"#
+        );
+        let query = TorrentQuery {
+            search: Some("Caf\u{e9} \"Quote\" \\ Tab\t".to_string()),
+            imdb: Some(ImdbQuery { id: Some(1234567) }),
+            page: Some(2),
+            ..tiers[0].clone()
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&query).unwrap(),
+            r#"{"username":"somename","passkey":"fakekey","search":"Café \"Quote\" \\ Tab\t","category":[2,3],"codec":[1,5],"imdb":{"id":1234567},"tvdb":{"id":78901,"season":10,"episode":17},"limit":100,"page":2}"#
+        );
+    }
+
+    /// Loose rows: numbers or strings for any scalar, missing and null
+    /// members, unknown members; a row of another kind fails the answer.
+    #[test]
+    fn loose_rows_read_as_before() {
+        let body = r#"{"status":"0","message":null,"data":[
+            {"id":"7","hash":"AB","name":"Show S01E01 720p","size":"100","seeders":3.0,"leechers":null,"freeleech":"yes","type_category":"2","extra":{"deep":[1,[2]]}},
+            {"id":8,"hash":"CD","name":"Show S01E02 720p","size":200,"seeders":"4","type_category":2,"imdb":null,"tvdb":{"id":"78901","season":1,"episode":"2"}}
+        ]}"#;
+        let (results, rows) = parse_response_rows(&config(), body).expect("loose rows parse");
+        assert_eq!(rows, 2);
+        let read: Vec<(String, Option<i64>, Option<i64>)> = results
+            .iter()
+            .map(|result| (result.title.clone(), result.size_bytes, result.seeders))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("Show S01E01 720p".to_string(), Some(100), Some(3)),
+                ("Show S01E02 720p".to_string(), Some(200), Some(4)),
+            ]
+        );
+
+        for body in [
+            r#"{"status":0,"data":[7]}"#,
+            r#"{"status":0,"data":[{"id":{"nested":1}}]}"#,
+        ] {
+            let error = parse_response(&config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    details(&error),
+                    IndexerSearchPluginError::InvalidResponse {
+                        kind: IndexerSearchInvalidResponseKind::MalformedBody
+                    }
+                ),
+                "{body}"
+            );
+        }
+        for body in [
+            r#"{"status":0,"data":null}"#,
+            r#"{"status":0,"data":{"rows":[]}}"#,
+            r#"{"status":0,"data":12}"#,
+        ] {
+            let error = parse_response(&config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    details(&error),
+                    IndexerSearchPluginError::InvalidResponse {
+                        kind: IndexerSearchInvalidResponseKind::InvalidRoot
+                    }
+                ),
+                "{body}"
+            );
+        }
+        let (empty, rows) = parse_response_rows(&config(), r#"{"status":0,"data":[]}"#).unwrap();
+        assert!(empty.is_empty());
+        assert_eq!(rows, 0);
+
+        // A member repeated inside a row keeps its last value, nested ones too.
+        let (results, rows) = parse_response_rows(
+            &config(),
+            r#"{"status":0,"data":[{"id":1,"name":"First","name":"Show S01E03 720p","size":5,"size":"300","imdb":{"genres":["A"],"genres":["Drama"]}}]}"#,
+        )
+        .expect("repeated members parse");
+        assert_eq!(rows, 1);
+        assert_eq!(results[0].title, "Show S01E03 720p");
+        assert_eq!(results[0].size_bytes, Some(300));
+        assert_eq!(
+            results[0].provider_extra.get("imdb_genres"),
+            Some(&serde_json::json!(["Drama"]))
         );
     }
 
@@ -2911,6 +3020,50 @@ mod tests {
                 kind: IndexerSearchInvalidResponseKind::MalformedBody
             }
         ));
+    }
+
+    /// PHP writes an object without members as `[]`.
+    #[test]
+    fn empty_arrays_where_objects_belong_read_as_empty_objects() {
+        for body in [
+            r#"{"status":0,"data":[{"id":1,"name":"Show S01E01","size":1,"tvdb":[]}]}"#,
+            r#"{"status":0,"data":[{"id":1,"name":"Show S01E01","size":1,"imdb":[]}]}"#,
+            r#"{"status":0,"data":[[],{"id":1,"name":"Show S01E01","size":1}]}"#,
+        ] {
+            let results = parse_response(&config(), body).expect("feed parses");
+            assert_eq!(results.len(), 1, "{body}");
+            assert_eq!(results[0].title, "Show S01E01", "{body}");
+            assert_eq!(results[0].guid.as_deref(), Some("HDBits-1"), "{body}");
+            assert_eq!(results[0].size_bytes, Some(1), "{body}");
+        }
+        let (results, rows) = parse_response_rows(&config(), r#"{"status":0,"data":[[],[]]}"#)
+            .expect("empty rows parse");
+        assert_eq!((results.len(), rows), (0, 2));
+    }
+
+    /// The API's own status is reported even when a row does not read; without
+    /// one, a row that does not read fails the answer.
+    #[test]
+    fn a_refusal_with_an_unreadable_row_is_still_the_refusal() {
+        let refused = r#"{"data":[{"id":{"n":1}}],"status":5,"message":"Invalid credentials"}"#;
+        let error = plugin_error(&parse_response(&config(), refused).unwrap_err());
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_PASSKEY));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("HDBits API returned status 5: Invalid credentials")
+        );
+        for body in [r#"{"data":[{"id":{"n":1}}],"status":0}"#, r#"{"data":[7]}"#] {
+            let error = parse_response(&config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    details(&error),
+                    IndexerSearchPluginError::InvalidResponse {
+                        kind: IndexerSearchInvalidResponseKind::MalformedBody
+                    }
+                ),
+                "{body}"
+            );
+        }
     }
 
     #[test]

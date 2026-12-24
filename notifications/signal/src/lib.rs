@@ -116,6 +116,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -123,21 +124,20 @@ use scryer_plugin_sdk::{
 use serde_json::{Map, Value, json};
 
 wit_bindgen::generate!({
-    // Fully qualified: `path` resolves two packages, so a bare world name is
+    // Fully qualified: `path` resolves several packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:notification/notification@1.0.0",
-    // Two packages, two paths, matching the host's own bindgen: the shared
-    // `scryer:host` package is listed first so the family package's
-    // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.0.0"],
-    // The shared host package lives in its own WIT package, so wit-bindgen
-    // asks explicitly whether to generate for it. Yes: the PDK holds only a
+    world: "scryer:notification/notification@1.1.0",
+    // The shared `scryer:host` and `scryer:payload` packages are listed first
+    // so the family package's imports resolve against them.
+    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.1.0"],
+    // The shared packages are WIT packages of their own, so wit-bindgen
+    // asks explicitly whether to generate for them. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_notification_component_main!(
+scryer_plugin_pdk::scryer_notification_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_notification_command,
 );
@@ -229,6 +229,7 @@ fn build_descriptor() -> PluginDescriptor {
                     supports_delete_for_upgrade_filter: true,
                     supports_health_warning_filter: true,
                 },
+                ..NotificationCapabilities::default()
             },
             config_fields: config_fields(),
         }),
@@ -889,6 +890,7 @@ fn detail_lines(req: &PluginNotificationRequest) -> Vec<(&'static str, String)> 
         | NotificationEventType::ListTitleLeft
         | NotificationEventType::ListSyncFailed
         | NotificationEventType::ListUnfollowed
+        | NotificationEventType::LifecycleRuleNotified
         | NotificationEventType::FileRestored
         | NotificationEventType::Test => {}
     }
@@ -1299,7 +1301,7 @@ fn send_notification(req: &PluginNotificationRequest) -> PluginResult<PluginNoti
 
     for batch in &batches {
         let payload = build_payload(&message, &settings, batch);
-        let body = match serde_json::to_vec(&payload) {
+        let body = match scryer_plugin_pdk::json::to_vec(&payload) {
             Ok(body) => body,
             Err(error) => {
                 return PluginResult::Err(plugin_error(
@@ -1532,7 +1534,7 @@ fn post(url: &str, settings: &Settings, body: Vec<u8>, strict: bool) -> Outcome 
         Ok(response) => classify_response(
             response.status_code(),
             response.headers(),
-            &response.body(),
+            response.body_bytes(),
             settings,
         ),
         Err(error) => transport_failure(
@@ -1607,13 +1609,13 @@ fn probe_about(settings: &Settings) -> Vec<String> {
         )];
     }
 
-    about_warnings(&response.body())
+    about_warnings(response.body_bytes())
 }
 
 /// `client.About` (`src/client/client.go`): `{versions, build, mode, version,
 /// capabilities}`.
 fn about_warnings(body: &[u8]) -> Vec<String> {
-    let Ok(Value::Object(about)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(about)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return vec![
             "GET /v1/about did not answer with signal-cli-rest-api version information: check that the server URL points at a signal-cli-rest-api server".to_string(),
         ];
@@ -1672,12 +1674,16 @@ struct SignalBody {
     /// answered — an auth proxy, a captive portal, or nginx's
     /// "plain HTTP request was sent to HTTPS port" page.
     is_json: bool,
-    raw: String,
+    /// Whether this is nginx's page for an HTTP request that reached an HTTPS
+    /// listener. Sonarr matches the same words (`SignalProxy.cs:86`).
+    plain_http_to_https: bool,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl SignalBody {
-    /// The one line of upstream text quoted back to the operator, bounded.
-    fn detail(&self, status: u16) -> String {
+    /// The server's own error text, bounded, or what kind of body came instead.
+    fn detail(&self) -> String {
         if let Some(text) = self
             .error
             .as_deref()
@@ -1686,18 +1692,19 @@ impl SignalBody {
         {
             return ellipsize(text, MAX_QUOTED_ERROR);
         }
-        match self.raw.trim() {
-            "" => format!("HTTP {status}"),
-            raw => ellipsize(raw, MAX_QUOTED_ERROR),
-        }
+        self.described.clone()
     }
 }
 
-fn parse_signal_body(body: &[u8]) -> SignalBody {
-    let raw = String::from_utf8_lossy(body).to_string();
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+fn parse_signal_body(headers: &BTreeMap<String, String>, body: &[u8]) -> SignalBody {
+    let described = describe_body(content_type(headers), body.len());
+    let plain_http_to_https = body
+        .windows(PLAIN_HTTP_TO_HTTPS.len())
+        .any(|window| window.eq_ignore_ascii_case(PLAIN_HTTP_TO_HTTPS.as_bytes()));
+    let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
         return SignalBody {
-            raw,
+            plain_http_to_https,
+            described,
             ..SignalBody::default()
         };
     };
@@ -1730,7 +1737,8 @@ fn parse_signal_body(body: &[u8]) -> SignalBody {
             })
             .unwrap_or_default(),
         is_json: true,
-        raw,
+        plain_http_to_https,
+        described,
     }
 }
 
@@ -1774,8 +1782,7 @@ fn ellipsize(text: &str, budget: usize) -> String {
     out
 }
 
-/// nginx's response when an HTTP request reaches an HTTPS listener. Sonarr
-/// matches the same substring (`SignalProxy.cs:86`).
+/// What nginx says when an HTTP request reaches an HTTPS listener.
 const PLAIN_HTTP_TO_HTTPS: &str = "the plain http request was sent to https port";
 
 /// Sonarr's `Test` table (`SignalProxy.cs:84-112`), lifted out of Test and onto
@@ -1787,8 +1794,8 @@ fn classify_response(
     body: &[u8],
     settings: &Settings,
 ) -> Outcome {
-    let answer = parse_signal_body(body);
-    let detail = scrub_identifiers(&answer.detail(status), settings);
+    let answer = parse_signal_body(headers, body);
+    let detail = scrub_identifiers(&answer.detail(), settings);
     let debug = format!("HTTP {status}: {detail}");
     let mut warnings = Vec::new();
 
@@ -1807,13 +1814,9 @@ fn classify_response(
         };
     }
 
-    // Checked before anything else, and against the raw body: nginx answers this
+    // Checked before anything else, and whatever the body is: nginx answers this
     // one as an HTML page, so it never reaches the JSON branch below.
-    if answer
-        .raw
-        .to_ascii_lowercase()
-        .contains(PLAIN_HTTP_TO_HTTPS)
-    {
+    if answer.plain_http_to_https {
         return Outcome::Misconfigured(plugin_error(
             PluginErrorCode::InvalidConfig,
             "the Signal server speaks HTTPS but was addressed over HTTP: use an https:// server_url (or enable use_ssl with the legacy settings)"
@@ -1969,7 +1972,7 @@ fn plugin_error(
 /// one here and the arm answers **in-band** with `Unsupported` rather than
 /// trapping. A trap under a component costs the whole instance and replaces the
 /// plugin's own diagnosis with a generic ABI failure.
-fn handle_notification_command(
+async fn handle_notification_command(
     command: PluginNotificationCommand,
 ) -> PluginNotificationCommandResult {
     match command {
@@ -2037,6 +2040,7 @@ mod tests {
             manual_interaction: None,
             media_request: None,
             title_move: None,
+            quality_profile_name: None,
         }
     }
 
@@ -2057,6 +2061,11 @@ mod tests {
             original_language: None,
             original_country: None,
             external_ids: PluginNotificationExternalIds::default(),
+            release_date: None,
+            runtime_minutes: None,
+            studio: None,
+            network: None,
+            content_status: None,
         }
     }
 
@@ -3079,5 +3088,24 @@ mod tests {
             assert!(!text.contains("15550001111"), "{text}");
             assert!(!text.contains("signal.test"), "{text}");
         }
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let settings = Settings {
+            notify_self: true,
+            ..settings()
+        };
+        assert_eq!(
+            scryer_plugin_pdk::json::to_string(&build_payload(
+                TEXT,
+                &settings,
+                &settings.recipients
+            ))
+            .unwrap(),
+            r#"{"message":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","number":"+15550001111","recipients":["+15550002222"],"text_mode":"normal","notify_self":true}"#
+        );
     }
 }

@@ -21,9 +21,13 @@ use list_provider_common::error::{
     missing_param, not_found, permanent, plugin_error, quota_exceeded, retry_after_seconds,
     unsupported_source, with_debug,
 };
-use list_provider_common::http::{HostHttp, ListHttp, encode_component, get, header, json_body};
+use list_provider_common::http::{
+    HostHttp, ListHttp, ListResponse, encode_component, get, header, json_body,
+};
 use list_provider_common::ids::{Ids, build_item, dedupe_and_rank, json_id, json_text, json_year};
 use list_provider_common::page::{numeric_cursor, single_page};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
 use scryer_plugin_sdk::{
     ListAccountList, ListAuthBadge, ListCredential, ListMediaKind, ListMemberKey, ListMemberKeyUse,
@@ -36,12 +40,20 @@ use scryer_plugin_sdk::{
 use serde_json::Value;
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "mdblist-list";
 pub const PROVIDER_TYPE: &str = "mdblist";
@@ -180,6 +192,7 @@ pub fn descriptor() -> PluginDescriptor {
                 // There is no server key to check.
                 health: false,
                 requires_member_credential: false,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -190,7 +203,7 @@ pub fn descriptor() -> PluginDescriptor {
 }
 
 async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
-    run(&HostHttp, command).await
+    run(&HostHttp::for_command(&command), command).await
 }
 
 fn into_result<T>(result: Result<T, PluginError>) -> PluginResult<T> {
@@ -231,9 +244,7 @@ fn member_key(credential: Option<&ListCredential>) -> Result<&str, PluginError> 
 ///
 /// The refusal is the open `invalid_api_key` code: the host reads it as "the
 /// provider refused the key" when linking, and as "reconnect" on a fetch.
-fn check_member_key(
-    response: &scryer_plugin_sdk::host::PluginHttpResponse,
-) -> Result<(), PluginError> {
+fn check_member_key(response: &ListResponse) -> Result<(), PluginError> {
     match response.status {
         401 | 403 => Err(with_debug(
             invalid_api_key("MDBList did not accept the API key"),
@@ -245,10 +256,7 @@ fn check_member_key(
 
 /// A member's own account, watchlist or list index. Neither a refused key nor
 /// a 404 says one of those is gone.
-fn check_member_status(
-    response: &scryer_plugin_sdk::host::PluginHttpResponse,
-    what: &str,
-) -> Result<(), PluginError> {
+fn check_member_status(response: &ListResponse, what: &str) -> Result<(), PluginError> {
     check_member_key(response)?;
     match response.status {
         404 | 410 => Err(with_debug(
@@ -264,7 +272,7 @@ fn check_member_status(
 /// `Retry-After` MDBList gave. Any other 429 stays a rate limit. This is the
 /// one place MDBList's error text is read.
 fn check_mdblist_status(
-    response: &scryer_plugin_sdk::host::PluginHttpResponse,
+    response: &ListResponse,
     access: Access,
     what: &str,
 ) -> Result<(), PluginError> {
@@ -280,14 +288,20 @@ fn check_mdblist_status(
     check_status(response, access, what)
 }
 
-fn daily_limit_spent(response: &scryer_plugin_sdk::host::PluginHttpResponse) -> bool {
-    serde_json::from_slice::<Value>(&response.body)
+fn daily_limit_spent(response: &ListResponse) -> bool {
+    scryer_plugin_pdk::json::loose_object! {
+        struct Refusal<'a> {
+            error: Loose<'a> = "error",
+        }
+    }
+    let Ok(body) = response.body.read_all() else {
+        return false;
+    };
+    scryer_plugin_pdk::json::from_slice::<ObjectOr<Refusal<'_>>>(&body)
         .ok()
-        .and_then(|body| {
-            body.get("error")
-                .and_then(Value::as_str)
-                .map(str::to_ascii_lowercase)
-        })
+        .and_then(ObjectOr::into_object)
+        .and_then(|refusal| refusal.error)
+        .and_then(|error| error.as_str().map(str::to_ascii_lowercase))
         .is_some_and(|error| error.contains("daily") && error.contains("limit"))
 }
 

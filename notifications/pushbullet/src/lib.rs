@@ -46,6 +46,7 @@
 use std::collections::BTreeMap;
 
 use notify_common::*;
+use scryer_plugin_pdk::json::{content_type, describe_body};
 use scryer_plugin_sdk::{
     NotificationDescriptor, NotificationEventOptions, PluginNotificationEpisode,
     PluginNotificationTargetResult, current_sdk_constraint,
@@ -53,21 +54,20 @@ use scryer_plugin_sdk::{
 use serde_json::{Map, Value, json};
 
 wit_bindgen::generate!({
-    // Fully qualified: `path` resolves two packages, so a bare world name is
+    // Fully qualified: `path` resolves several packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:notification/notification@1.0.0",
-    // Two packages, two paths, matching the host's own bindgen: the shared
-    // `scryer:host` package is listed first so the family package's
-    // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.0.0"],
-    // The shared host package lives in its own WIT package, so wit-bindgen
-    // asks explicitly whether to generate for it. Yes: the PDK holds only a
+    world: "scryer:notification/notification@1.1.0",
+    // The shared `scryer:host` and `scryer:payload` packages are listed first
+    // so the family package's imports resolve against them.
+    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.1.0"],
+    // The shared packages are WIT packages of their own, so wit-bindgen
+    // asks explicitly whether to generate for them. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_notification_component_main!(
+scryer_plugin_pdk::scryer_notification_v1_1_component_main!(
     descriptor = build_descriptor,
     handler = handle_notification_command,
 );
@@ -158,6 +158,7 @@ fn build_descriptor() -> PluginDescriptor {
                     supports_delete_for_upgrade_filter: true,
                     supports_health_warning_filter: true,
                 },
+                ..NotificationCapabilities::default()
             },
             config_fields: config_fields(),
         }),
@@ -500,6 +501,7 @@ fn detail_lines(req: &PluginNotificationRequest) -> Vec<String> {
         | NotificationEventType::ListTitleLeft
         | NotificationEventType::ListSyncFailed
         | NotificationEventType::ListUnfollowed
+        | NotificationEventType::LifecycleRuleNotified
         | NotificationEventType::FileRestored
         | NotificationEventType::Test => {}
     }
@@ -1012,7 +1014,7 @@ impl Outbound {
     fn json(mut self, payload: &Value) -> Self {
         self.headers
             .push(("Content-Type", "application/json".to_string()));
-        self.body = Some(serde_json::to_vec(payload).unwrap_or_default());
+        self.body = Some(scryer_plugin_pdk::json::to_vec(payload).unwrap_or_default());
         self
     }
 }
@@ -1037,7 +1039,7 @@ fn host_transport(outbound: &Outbound) -> Result<Reply, PluginError> {
         Ok(response) => Ok(Reply {
             status: response.status_code(),
             headers: response.headers().clone(),
-            body: response.body(),
+            body: response.into_body(),
         }),
         Err(error) => Err(request_failure(&error)),
     }
@@ -1072,15 +1074,16 @@ struct ApiError {
     code: Option<String>,
     message: Option<String>,
     param: Option<String>,
-    raw: String,
+    /// The body by its type and length, for an answer that names no error.
+    described: String,
 }
 
 impl ApiError {
-    fn parse(body: &[u8]) -> Self {
-        let raw = String::from_utf8_lossy(body).trim().to_string();
-        let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    fn parse(headers: &BTreeMap<String, String>, body: &[u8]) -> Self {
+        let described = describe_body(content_type(headers), body.len());
+        let Ok(Value::Object(map)) = scryer_plugin_pdk::json::from_slice::<Value>(body) else {
             return Self {
-                raw,
+                described,
                 ..Self::default()
             };
         };
@@ -1097,22 +1100,15 @@ impl ApiError {
                 .or_else(|| text(map.get("error_code"))),
             message: text(error.and_then(|error| error.get("message"))),
             param: text(error.and_then(|error| error.get("param"))),
-            raw,
+            described,
         }
     }
 
-    fn detail(&self, status: u16) -> String {
+    fn detail(&self) -> String {
         if let Some(message) = &self.message {
             return message.clone();
         }
-        if self.raw.is_empty() {
-            return format!("HTTP {status}");
-        }
-        let mut raw: String = self.raw.chars().take(300).collect();
-        if raw.len() < self.raw.len() {
-            raw.push('…');
-        }
-        raw
+        self.described.clone()
     }
 
     fn is_monthly_quota(&self) -> bool {
@@ -1202,7 +1198,7 @@ fn with_retry_after(error: PluginError, retry_after: Option<i64>) -> PluginError
 fn classify_push(target: &Target, reply: &Reply, now: Option<i64>) -> Outcome {
     let status = reply.status;
     if (200..300).contains(&status) {
-        let iden = serde_json::from_slice::<Value>(&reply.body)
+        let iden = scryer_plugin_pdk::json::from_slice::<Value>(&reply.body)
             .ok()
             .and_then(|body| body.get("iden").and_then(Value::as_str).map(str::to_string));
         return Outcome::Delivered {
@@ -1211,8 +1207,8 @@ fn classify_push(target: &Target, reply: &Reply, now: Option<i64>) -> Outcome {
         };
     }
 
-    let answer = ApiError::parse(&reply.body);
-    let detail = answer.detail(status);
+    let answer = ApiError::parse(&reply.headers, &reply.body);
+    let detail = answer.detail();
 
     // Checked before the status: the docs do not say which status the quota
     // error carries, only that "going over will result in an error".
@@ -1625,8 +1621,8 @@ fn list_devices(
         let outbound = Outbound::new("GET", append_query(DEVICES_URL, &query), token);
         let reply = transport(&outbound).map_err(DeviceListError::Unreachable)?;
         if !(200..300).contains(&reply.status) {
-            let answer = ApiError::parse(&reply.body);
-            let detail = answer.detail(reply.status);
+            let answer = ApiError::parse(&reply.headers, &reply.body);
+            let detail = answer.detail();
             return Err(if answer.is_monthly_quota() {
                 DeviceListError::Quota(detail)
             } else if matches!(reply.status, 401 | 403) {
@@ -1635,7 +1631,7 @@ fn list_devices(
                 DeviceListError::Rejected(reply.status, retry_after_header(&reply.headers), detail)
             });
         }
-        let body: Value = serde_json::from_slice(&reply.body).map_err(|error| {
+        let body: Value = scryer_plugin_pdk::json::from_slice(&reply.body).map_err(|error| {
             DeviceListError::Unreadable(format!("unreadable device list: {error}"))
         })?;
         for device in body
@@ -1849,7 +1845,7 @@ fn plugin_error(
 /// command enum. `getDevices` is answered; any other action is answered
 /// in-band as `Unsupported` rather than trapping, which under a component would
 /// cost the whole instance.
-fn handle_notification_command(
+async fn handle_notification_command(
     command: PluginNotificationCommand,
 ) -> PluginNotificationCommandResult {
     match command {

@@ -10,7 +10,7 @@ use scryer_plugin_sdk::PluginError;
 use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
 
 use crate::error::unavailable;
-use crate::http::ListHttp;
+use crate::http::{ListHttp, ListResponse};
 
 /// Answers each request from a table of recorded responses keyed by an
 /// exact URL, and records every URL it was asked for. A URL with no recorded
@@ -69,12 +69,13 @@ pub fn response(status: u16, headers: &[(&str, &str)], body: &str) -> PluginHttp
 }
 
 impl ListHttp for RecordedHttp {
-    async fn send(&self, request: PluginHttpRequest) -> Result<PluginHttpResponse, PluginError> {
+    async fn send(&self, request: PluginHttpRequest) -> Result<ListResponse, PluginError> {
         let url = request.url.clone();
         self.requests.borrow_mut().push(request);
         self.responses
             .get(&url)
             .cloned()
+            .map(ListResponse::from)
             .ok_or_else(|| unavailable(format!("no recorded response for {url}")))
     }
 }

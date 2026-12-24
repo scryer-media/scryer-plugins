@@ -27,11 +27,14 @@ use list_provider_common::error::{
     auth_failed, invalid_config, invalid_response, missing_param, not_found, permanent,
     plugin_error, rate_limited, retry_after_seconds, unavailable, unsupported_source, with_debug,
 };
-use list_provider_common::http::{HostHttp, ListHttp, encode_component, get};
-use list_provider_common::ids::{dedupe_and_rank, json_id, json_text, json_year};
+use list_provider_common::http::{HostHttp, ListHttp, ListResponse, encode_component, get};
+use list_provider_common::ids::{dedupe_and_rank, loose_id, loose_text, loose_year};
 use list_provider_common::page::{numeric_cursor, single_page};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::loose_object;
+use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
-use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
     ListAccountExchange, ListAccountFlow, ListAccountList, ListAccountStatus, ListAuthBadge,
     ListCredential, ListExternalId, ListMediaKind, ListNoteTone, ListPluginAccountResponse,
@@ -43,12 +46,20 @@ use scryer_plugin_sdk::{
 use serde_json::{Map, Value, json};
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "anilist-list";
 pub const PROVIDER_TYPE: &str = "anilist";
@@ -254,6 +265,7 @@ pub fn descriptor() -> PluginDescriptor {
                 account: true,
                 health: false,
                 requires_member_credential: true,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -264,7 +276,7 @@ pub fn descriptor() -> PluginDescriptor {
 }
 
 async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
-    run(&HostHttp, command).await
+    run(&HostHttp::for_command(&command), command).await
 }
 
 pub async fn run<H: ListHttp>(http: &H, command: PluginListCommand) -> PluginListCommandResult {
@@ -403,9 +415,144 @@ fn bearer_token(credential: &ListCredential) -> Result<&str, PluginError> {
     Ok(token)
 }
 
+loose_object! {
+    /// A GraphQL answer.
+    struct Reply<'a> {
+        errors: ArrayOr<ObjectOr<GraphqlError<'a>>> = "errors",
+        data: ObjectOr<ReplyData<'a>> = "data",
+    }
+}
+
+loose_object! {
+    struct GraphqlError<'a> {
+        status: Loose<'a> = "status",
+        message: Loose<'a> = "message",
+    }
+}
+
+loose_object! {
+    struct ReplyData<'a> {
+        collection: ObjectOr<Collection<'a>> = "MediaListCollection",
+        viewer: ObjectOr<User<'a>> = "Viewer",
+    }
+}
+
+loose_object! {
+    struct Collection<'a> {
+        user: ObjectOr<User<'a>> = "user",
+        lists: ArrayOr<ObjectOr<Group<'a>>> = "lists",
+        has_next_chunk: Loose<'a> = "hasNextChunk",
+    }
+}
+
+loose_object! {
+    struct User<'a> {
+        id: Loose<'a> = "id",
+        name: Loose<'a> = "name",
+        avatar: ObjectOr<Avatar<'a>> = "avatar",
+        statistics: ObjectOr<Statistics<'a>> = "statistics",
+        list_options: ObjectOr<ListOptions<'a>> = "mediaListOptions",
+    }
+}
+
+loose_object! {
+    struct Avatar<'a> {
+        large: Loose<'a> = "large",
+        medium: Loose<'a> = "medium",
+    }
+}
+
+loose_object! {
+    struct Statistics<'a> {
+        anime: ObjectOr<AnimeStatistics<'a>> = "anime",
+    }
+}
+
+loose_object! {
+    struct AnimeStatistics<'a> {
+        count: Loose<'a> = "count",
+    }
+}
+
+loose_object! {
+    struct ListOptions<'a> {
+        anime_list: ObjectOr<AnimeListOptions<'a>> = "animeList",
+    }
+}
+
+loose_object! {
+    struct AnimeListOptions<'a> {
+        custom_lists: ArrayOr<Loose<'a>> = "customLists",
+    }
+}
+
+loose_object! {
+    /// One of a collection's lists: a status list or a custom list.
+    struct Group<'a> {
+        name: Loose<'a> = "name",
+        is_custom_list: Loose<'a> = "isCustomList",
+        entries: ArrayOr<ObjectOr<Entry<'a>>> = "entries",
+    }
+}
+
+loose_object! {
+    struct Entry<'a> {
+        status: Loose<'a> = "status",
+        media_id: Loose<'a> = "mediaId",
+        media: ObjectOr<Media<'a>> = "media",
+    }
+}
+
+loose_object! {
+    struct Media<'a> {
+        id: Loose<'a> = "id",
+        id_mal: Loose<'a> = "idMal",
+        format: Loose<'a> = "format",
+        status: Loose<'a> = "status",
+        title: ObjectOr<Title<'a>> = "title",
+        start_date: ObjectOr<StartDate<'a>> = "startDate",
+        season_year: Loose<'a> = "seasonYear",
+        genres: ArrayOr<Loose<'a>> = "genres",
+        average_score: Loose<'a> = "averageScore",
+    }
+}
+
+loose_object! {
+    struct Title<'a> {
+        user_preferred: Loose<'a> = "userPreferred",
+        romaji: Loose<'a> = "romaji",
+        english: Loose<'a> = "english",
+    }
+}
+
+loose_object! {
+    struct StartDate<'a> {
+        year: Loose<'a> = "year",
+    }
+}
+
+/// A member that is an object.
+fn object<T>(member: &Option<ObjectOr<T>>) -> Option<&T> {
+    member.as_ref().and_then(ObjectOr::as_object)
+}
+
+/// The objects of a member that is an array.
+fn objects<T>(member: &Option<ArrayOr<ObjectOr<T>>>) -> impl Iterator<Item = &T> {
+    member
+        .as_ref()
+        .and_then(ArrayOr::as_array)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(ObjectOr::as_object)
+}
+
 /// One GraphQL POST. The token travels in the `Authorization` header only,
 /// never in the URL or the body.
-fn graphql_request(token: &str, query: &str, variables: Map<String, Value>) -> PluginHttpRequest {
+fn graphql_request(
+    token: &str,
+    query: &str,
+    variables: Map<String, Value>,
+) -> Result<PluginHttpRequest, PluginError> {
     let mut request = get(API_URL, USER_AGENT, ACCEPT);
     request.method = Some("POST".to_string());
     request
@@ -414,21 +561,15 @@ fn graphql_request(token: &str, query: &str, variables: Map<String, Value>) -> P
     request
         .headers
         .insert("Authorization".to_string(), format!("Bearer {token}"));
-    request.body = json!({ "query": query, "variables": variables })
-        .to_string()
-        .into_bytes();
-    request
-}
-
-async fn graphql<H: ListHttp>(
-    http: &H,
-    token: &str,
-    query: &str,
-    variables: Map<String, Value>,
-    what: &str,
-) -> Result<Value, PluginError> {
-    let response = http.send(graphql_request(token, query, variables)).await?;
-    check_response(&response, what)
+    request.body =
+        scryer_plugin_pdk::json::to_vec(&json!({ "query": query, "variables": variables }))
+            .map_err(|error| {
+                with_debug(
+                    permanent("the AniList request could not be encoded"),
+                    format_args!("{error}"),
+                )
+            })?;
+    Ok(request)
 }
 
 /// Map an AniList answer onto the host's failure classes. AniList reports
@@ -440,8 +581,12 @@ async fn graphql<H: ListHttp>(
 /// A rejected token stays `auth_failed` rather than `invalid_api_key`: the
 /// host expires the linked account and asks for a reconnect only on that
 /// well-known code.
-fn check_response(response: &PluginHttpResponse, what: &str) -> Result<Value, PluginError> {
-    classify_response(response, what).map_err(|error| {
+fn check_response<'a>(
+    response: &ListResponse,
+    body: &'a [u8],
+    what: &str,
+) -> Result<Reply<'a>, PluginError> {
+    classify_response(response, body, what).map_err(|error| {
         if error.debug_message.is_some() {
             error
         } else {
@@ -450,7 +595,11 @@ fn check_response(response: &PluginHttpResponse, what: &str) -> Result<Value, Pl
     })
 }
 
-fn classify_response(response: &PluginHttpResponse, what: &str) -> Result<Value, PluginError> {
+fn classify_response<'a>(
+    response: &ListResponse,
+    body: &'a [u8],
+    what: &str,
+) -> Result<Reply<'a>, PluginError> {
     let status = response.status;
     match status {
         401 => return Err(rejected_token()),
@@ -466,22 +615,24 @@ fn classify_response(response: &PluginHttpResponse, what: &str) -> Result<Value,
         }
         _ => {}
     }
-    let parsed = serde_json::from_slice::<Value>(&response.body);
-    let body = parsed.as_ref().ok().cloned();
-    if let Some(errors) = body
+    let parsed = scryer_plugin_pdk::json::from_slice::<ObjectOr<Reply<'_>>>(body);
+    let errors = parsed
         .as_ref()
-        .and_then(|body| body.get("errors"))
-        .and_then(Value::as_array)
-        .filter(|errors| !errors.is_empty())
-    {
+        .ok()
+        .and_then(ObjectOr::as_object)
+        .and_then(|reply| reply.errors.as_ref())
+        .and_then(ArrayOr::as_array)
+        .unwrap_or_default();
+    if !errors.is_empty() {
         return Err(graphql_error(errors, response, what));
     }
     match status {
-        200..=299 => parsed.map_err(|error| {
-            invalid_response(format_args!(
+        200..=299 => match parsed {
+            Ok(reply) => Ok(reply.into_object().unwrap_or_default()),
+            Err(error) => Err(invalid_response(format_args!(
                 "{what}: HTTP {status} body is not valid JSON: {error}"
-            ))
-        }),
+            ))),
+        },
         404 | 410 => Err(with_debug(
             not_found(what),
             format_args!("{what}: HTTP {status}"),
@@ -492,50 +643,43 @@ fn classify_response(response: &PluginHttpResponse, what: &str) -> Result<Value,
 
 /// Classify a GraphQL `errors` array by its most telling entry: a rejected
 /// token, then a rate limit, then a missing member or list, then an outage.
-fn graphql_error(errors: &[Value], response: &PluginHttpResponse, what: &str) -> PluginError {
-    let error = classify_graphql_error(errors, response, what);
-    let detail = errors
+fn graphql_error(
+    errors: &[ObjectOr<GraphqlError<'_>>],
+    response: &ListResponse,
+    what: &str,
+) -> PluginError {
+    let reported: Vec<(i64, &str)> = errors
         .iter()
         .map(|error| {
-            format!(
-                "{} {}",
-                error
-                    .get("status")
-                    .and_then(Value::as_i64)
-                    .unwrap_or_default(),
-                error
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-            )
+            let error = error.as_object();
+            let status = error
+                .and_then(|error| error.status.as_ref()?.as_number()?.as_i64())
+                .unwrap_or_default();
+            let message = error
+                .and_then(|error| error.message.as_ref()?.as_str())
+                .unwrap_or_default();
+            (status, message)
         })
+        .collect();
+    let detail = reported
+        .iter()
+        .map(|(status, message)| format!("{status} {message}"))
         .collect::<Vec<_>>()
         .join("; ");
     with_debug(
-        error,
+        classify_graphql_error(&reported, response, what),
         format_args!("{what}: HTTP {} GraphQL errors: {detail}", response.status),
     )
 }
 
 fn classify_graphql_error(
-    errors: &[Value],
-    response: &PluginHttpResponse,
+    reported: &[(i64, &str)],
+    response: &ListResponse,
     what: &str,
 ) -> PluginError {
-    let reported: Vec<(i64, String)> = errors
+    let reported: Vec<(i64, String)> = reported
         .iter()
-        .map(|error| {
-            let status = error
-                .get("status")
-                .and_then(Value::as_i64)
-                .unwrap_or_default();
-            let message = error
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            (status, message)
-        })
+        .map(|(status, message)| (*status, message.to_ascii_lowercase()))
         .collect();
     let any = |test: &dyn Fn(i64, &str) -> bool| {
         reported
@@ -582,20 +726,20 @@ pub async fn fetch<H: ListHttp>(
     if let Source::Status(status) = &source {
         variables.insert("status".to_string(), Value::from(status.anilist));
     }
-    let body = graphql(http, token, COLLECTION_QUERY, variables, source.what()).await?;
-    let collection = body
-        .pointer("/data/MediaListCollection")
-        .filter(|collection| collection.is_object())
+    let response = http
+        .send(graphql_request(token, COLLECTION_QUERY, variables)?)
+        .await?;
+    let body = response.body.read_all()?;
+    let reply = check_response(&response, &body, source.what())?;
+    let collection = object(&reply.data)
+        .and_then(|data| object(&data.collection))
         .ok_or_else(|| invalid_response("AniList returned no list collection"))?;
-    let user = collection.get("user");
+    let user = object(&collection.user);
     let custom_lists = custom_list_names(user);
-    let groups = collection
-        .get("lists")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+    let groups: Vec<&Group<'_>> = objects(&collection.lists).collect();
+    let groups = groups.as_slice();
     let in_chunk = distinct_entries(groups);
-    let has_next = match collection.get("hasNextChunk").and_then(Value::as_bool) {
+    let has_next = match collection.has_next_chunk.as_ref().and_then(Loose::as_bool) {
         Some(has_next) => has_next,
         // Without the flag a full chunk may have more after it, and ending
         // the list here would read every later entry as having left it.
@@ -611,8 +755,9 @@ pub async fn fetch<H: ListHttp>(
     // The cap applies to the whole collection, before a status filter, so a
     // member past it may be missing entries from any status list.
     let total = user
-        .and_then(|user| user.pointer("/statistics/anime/count"))
-        .and_then(Value::as_u64);
+        .and_then(|user| object(&user.statistics))
+        .and_then(|statistics| object(&statistics.anime))
+        .and_then(|anime| anime.count.as_ref()?.as_number()?.as_u64());
     let read_so_far = ((chunk - 1) * PER_CHUNK).saturating_add(in_chunk);
     if total.is_some_and(|total| total >= u64::from(COLLECTION_CAP))
         || read_so_far >= COLLECTION_CAP
@@ -664,69 +809,69 @@ pub async fn fetch<H: ListHttp>(
     })
 }
 
-fn is_custom(group: &Value) -> bool {
+fn is_custom(group: &Group<'_>) -> bool {
     group
-        .get("isCustomList")
-        .and_then(Value::as_bool)
+        .is_custom_list
+        .as_ref()
+        .and_then(Loose::as_bool)
         .unwrap_or(false)
 }
 
-fn group_entries(group: &Value) -> impl Iterator<Item = &Value> {
-    group
-        .get("entries")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-}
-
-fn entry_media_id(entry: &Value) -> Option<String> {
-    json_id(entry.pointer("/media/id")).or_else(|| json_id(entry.get("mediaId")))
+fn entry_media_id(entry: &Entry<'_>) -> Option<String> {
+    loose_id(object(&entry.media).and_then(|media| media.id.as_ref()))
+        .or_else(|| loose_id(entry.media_id.as_ref()))
 }
 
 /// Distinct entries in this chunk. An entry shows up once per list that
 /// holds it, so the groups overlap.
-fn distinct_entries(groups: &[Value]) -> u32 {
+fn distinct_entries(groups: &[&Group<'_>]) -> u32 {
     let ids: BTreeSet<String> = groups
         .iter()
-        .flat_map(group_entries)
-        .filter_map(entry_media_id)
+        .flat_map(|group| objects(&group.entries))
+        .filter_map(|entry| entry_media_id(entry))
         .collect();
     u32::try_from(ids.len()).unwrap_or(u32::MAX)
 }
 
 /// Every entry with the status, status lists first. Custom lists come after
 /// because they also hold entries the member hid from the status lists.
-fn status_entries<'a>(groups: &'a [Value], status: &Status) -> Vec<&'a Value> {
-    let status_groups = groups.iter().filter(|group| !is_custom(group));
-    let custom_groups = groups.iter().filter(|group| is_custom(group));
+fn status_entries<'g, 'a>(groups: &[&'g Group<'a>], status: &Status) -> Vec<&'g Entry<'a>> {
+    let status_groups = groups.iter().copied().filter(|group| !is_custom(group));
+    let custom_groups = groups.iter().copied().filter(|group| is_custom(group));
     status_groups
         .chain(custom_groups)
-        .flat_map(group_entries)
+        .flat_map(|group| objects(&group.entries))
         .filter(|entry| {
             entry
-                .get("status")
-                .and_then(Value::as_str)
+                .status
+                .as_ref()
+                .and_then(Loose::as_str)
                 .is_none_or(|value| value.eq_ignore_ascii_case(status.anilist))
         })
         .collect()
 }
 
-fn custom_entries<'a>(groups: &'a [Value], name: &str) -> Vec<&'a Value> {
-    let custom: Vec<&Value> = groups.iter().filter(|group| is_custom(group)).collect();
+fn custom_entries<'g, 'a>(groups: &[&'g Group<'a>], name: &str) -> Vec<&'g Entry<'a>> {
+    let custom: Vec<&Group<'_>> = groups
+        .iter()
+        .copied()
+        .filter(|group| is_custom(group))
+        .collect();
     let names: Vec<&str> = custom
         .iter()
-        .filter_map(|group| group.get("name").and_then(Value::as_str))
+        .filter_map(|group| group.name.as_ref()?.as_str())
         .collect();
     let wanted = matching(&names, name);
     custom
         .into_iter()
         .filter(|group| {
             group
-                .get("name")
-                .and_then(Value::as_str)
+                .name
+                .as_ref()
+                .and_then(Loose::as_str)
                 .is_some_and(|group_name| wanted.contains(&group_name))
         })
-        .flat_map(group_entries)
+        .flat_map(|group| objects(&group.entries))
         .collect()
 }
 
@@ -751,9 +896,11 @@ fn matching<'a, S: AsRef<str>>(names: &'a [S], wanted: &str) -> Vec<&'a str> {
 }
 
 /// The member's custom anime list names, when AniList included them.
-fn custom_list_names(user: Option<&Value>) -> Option<Vec<String>> {
-    let names = user?
-        .pointer("/mediaListOptions/animeList/customLists")?
+fn custom_list_names(user: Option<&User<'_>>) -> Option<Vec<String>> {
+    let options = object(&user?.list_options)?;
+    let names = object(&options.anime_list)?
+        .custom_lists
+        .as_ref()?
         .as_array()?;
     let mut seen = BTreeSet::new();
     Some(
@@ -769,8 +916,12 @@ fn custom_list_names(user: Option<&Value>) -> Option<Vec<String>> {
 
 /// The list on AniList's site. Only the member who follows a personal list
 /// ever sees it.
-fn list_url(user: Option<&Value>, credential: &ListCredential, list_name: &str) -> Option<String> {
-    let name = json_text(user.and_then(|user| user.get("name"))).or_else(|| {
+fn list_url(
+    user: Option<&User<'_>>,
+    credential: &ListCredential,
+    list_name: &str,
+) -> Option<String> {
+    let name = loose_text(user.and_then(|user| user.name.as_ref())).or_else(|| {
         credential
             .username
             .as_deref()
@@ -804,43 +955,46 @@ fn released(status: Option<&str>) -> Option<bool> {
     }
 }
 
-fn entry_item(entry: &Value) -> Option<ListPluginItem> {
-    let media = entry.get("media").filter(|media| media.is_object());
-    let field = |key: &str| media.and_then(|media| media.get(key));
+fn entry_item(entry: &Entry<'_>) -> Option<ListPluginItem> {
+    let media = object(&entry.media);
     let anilist_id = entry_media_id(entry)?;
-    let format = json_text(field("format")).map(|format| format.to_ascii_uppercase());
+    let format = loose_text(media.and_then(|media| media.format.as_ref()))
+        .map(|format| format.to_ascii_uppercase());
     let kind = kind_for_format(format.as_deref());
-    let title = field("title").and_then(|title| {
-        ["userPreferred", "romaji", "english"]
-            .iter()
-            .find_map(|key| json_text(title.get(*key)))
-    });
-    let year = json_year(field("startDate").and_then(|date| date.get("year")))
-        .or_else(|| json_year(field("seasonYear")));
+    let title = media
+        .and_then(|media| object(&media.title))
+        .and_then(|title| {
+            [&title.user_preferred, &title.romaji, &title.english]
+                .into_iter()
+                .find_map(|name| loose_text(name.as_ref()))
+        });
+    let start_date = media.and_then(|media| object(&media.start_date));
+    let year = loose_year(start_date.and_then(|date| date.year.as_ref()))
+        .or_else(|| loose_year(media.and_then(|media| media.season_year.as_ref())));
 
     let mut external_ids = vec![ListExternalId {
         source: ID_ANILIST.to_string(),
         kind: None,
         id: anilist_id.clone(),
     }];
-    if let Some(mal) = json_id(field("idMal")) {
+    if let Some(mal) = loose_id(media.and_then(|media| media.id_mal.as_ref())) {
         external_ids.push(ListExternalId {
             source: ID_MAL.to_string(),
             kind: None,
             id: mal,
         });
     }
-    let genres = field("genres")
-        .and_then(Value::as_array)
+    let genres = media
+        .and_then(|media| media.genres.as_ref()?.as_array())
         .map(|genres| {
             genres
                 .iter()
-                .filter_map(|genre| json_text(Some(genre)))
+                .filter_map(|genre| loose_text(Some(genre)))
                 .collect()
         })
         .unwrap_or_default();
-    let provider_rating = field("averageScore")
-        .and_then(Value::as_f64)
+    let provider_rating = media
+        .and_then(|media| media.average_score.as_ref()?.as_number()?.as_f64())
         .filter(|score| *score > 0.0)
         .map(|value| ListProviderRating {
             scale: PROVIDER_TYPE.to_string(),
@@ -856,7 +1010,7 @@ fn entry_item(entry: &Value) -> Option<ListPluginItem> {
         provider_rating,
         genres,
         format,
-        released: released(json_text(field("status")).as_deref()),
+        released: released(loose_text(media.and_then(|media| media.status.as_ref())).as_deref()),
         ..ListPluginItem::default()
     })
 }
@@ -866,19 +1020,22 @@ pub async fn account<H: ListHttp>(
     credential: &ListCredential,
 ) -> Result<ListPluginAccountResponse, PluginError> {
     let token = bearer_token(credential)?;
-    let body = graphql(http, token, VIEWER_QUERY, Map::new(), "AniList account").await?;
+    let response = http
+        .send(graphql_request(token, VIEWER_QUERY, Map::new())?)
+        .await?;
+    let body = response.body.read_all()?;
+    let reply = check_response(&response, &body, "AniList account")?;
     // AniList names no viewer only when it does not accept the token.
-    let viewer = body
-        .pointer("/data/Viewer")
-        .filter(|viewer| viewer.is_object())
+    let viewer = object(&reply.data)
+        .and_then(|data| object(&data.viewer))
         .ok_or_else(rejected_token)?;
-    let external_user_id = json_id(viewer.get("id"))
+    let external_user_id = loose_id(viewer.id.as_ref())
         .ok_or_else(|| invalid_response("AniList returned an account without an id"))?;
-    let username = json_text(viewer.get("name"))
+    let username = loose_text(viewer.name.as_ref())
         .ok_or_else(|| invalid_response("AniList returned an account without a name"))?;
-    let avatar_url = viewer.get("avatar").and_then(|avatar| {
-        json_text(avatar.get("large"))
-            .or_else(|| json_text(avatar.get("medium")))
+    let avatar_url = object(&viewer.avatar).and_then(|avatar| {
+        loose_text(avatar.large.as_ref())
+            .or_else(|| loose_text(avatar.medium.as_ref()))
             .filter(|url| url.starts_with("https://"))
     });
     let owned_lists = custom_list_names(Some(viewer))

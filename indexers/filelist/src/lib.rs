@@ -16,10 +16,13 @@
 //!   it produced nothing. FileList bills a documented 150 calls per hour per
 //!   account, so a search must never fan out where a fall-through will do.
 
+use scryer_plugin_pdk::json::{content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::json::loose::Loose;
+use scryer_plugin_pdk::json::shape::ArrayOrObject;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -297,6 +300,7 @@ fn build_descriptor() -> PluginDescriptor {
                     password_hint: false,
                     protection_hint: false,
                 }),
+                ..Capabilities::default()
             },
             scoring_policies: vec![],
             config_fields: config_fields(),
@@ -777,22 +781,25 @@ fn classify_response(
             return Err(invalid_config_error(
                 "categories",
                 format!(
-                    "FileList rejected the search parameters with HTTP 400: {}",
-                    body_excerpt(body)
+                    "FileList rejected the search parameters ({})",
+                    describe_answer(status, content_type(headers), body.len())
                 ),
             ));
         }
         401 | 403 => {
             return Err(auth_failed_error(format!(
-                "FileList rejected the account credentials with HTTP {status}: {}",
-                body_excerpt(body)
+                "FileList rejected the account credentials ({})",
+                describe_answer(status, content_type(headers), body.len())
             )));
         }
         404 => {
             return Err(typed_error(
                 PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND),
                 "the FileList API endpoint was not found".to_string(),
-                format!("FileList returned HTTP 404: {}", body_excerpt(body)),
+                format!(
+                    "FileList returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
                 None,
                 None,
             ));
@@ -805,7 +812,10 @@ fn classify_response(
                 IndexerSearchIncompleteReason::UpstreamFailure,
                 None,
                 format!("FileList returned HTTP {status}"),
-                format!("FileList returned HTTP {status}: {}", body_excerpt(body)),
+                format!(
+                    "FileList returned {}",
+                    describe_answer(status, content_type(headers), body.len())
+                ),
             ));
         }
     }
@@ -868,15 +878,6 @@ fn header_value<'a>(headers: &'a BTreeMap<String, String>, name: &str) -> Option
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.as_str())
-}
-
-fn body_excerpt(body: &[u8]) -> String {
-    let text = String::from_utf8_lossy(body);
-    let trimmed = text.trim();
-    if trimmed.chars().count() <= 400 {
-        return trimmed.to_string();
-    }
-    trimmed.chars().take(400).collect::<String>() + "…"
 }
 
 // ---------------------------------------------------------------------------
@@ -973,38 +974,40 @@ fn invalid_response_error(kind: IndexerSearchInvalidResponseKind, detail: String
 // ---------------------------------------------------------------------------
 
 fn parse_torrents(config: &FileListConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
-    let root: serde_json::Value = serde_json::from_str(body).map_err(|error| {
-        invalid_response_error(
-            IndexerSearchInvalidResponseKind::MalformedBody,
-            format!("FileList JSON parse failed: {error}"),
-        )
-    })?;
+    let root: ArrayOrObject<FileListTorrent<'_>, FileListFault<'_>> =
+        scryer_plugin_pdk::json::from_str(body).map_err(|error| {
+            invalid_response_error(
+                IndexerSearchInvalidResponseKind::MalformedBody,
+                format!("FileList JSON parse failed: {error}"),
+            )
+        })?;
 
-    // The API answers faults with `{"error": "…"}` even on a 200.
-    if let Some(message) = root.get("error").and_then(value_text) {
-        return Err(classify_api_error(&message));
-    }
-
-    let Some(items) = root.as_array() else {
-        return Err(invalid_response_error(
-            IndexerSearchInvalidResponseKind::InvalidRoot,
-            "FileList response root was not a torrent array".to_string(),
-        ));
+    let items = match root {
+        ArrayOrObject::Array(items) => items,
+        // The API answers faults with `{"error": "…"}` even on a 200.
+        ArrayOrObject::Object(fault) => {
+            if let Some(message) = fault.error.as_ref().and_then(value_text) {
+                return Err(classify_api_error(&message));
+            }
+            return Err(root_not_an_array());
+        }
+        ArrayOrObject::Other => return Err(root_not_an_array()),
     };
 
     let mut results = Vec::with_capacity(items.len());
-    for item in items {
-        let torrent: FileListTorrent = serde_json::from_value(item.clone()).map_err(|error| {
-            invalid_response_error(
-                IndexerSearchInvalidResponseKind::MalformedBody,
-                format!("FileList torrent entry could not be read: {error}"),
-            )
-        })?;
+    for torrent in items {
         if let Some(result) = torrent_to_result(config, torrent) {
             results.push(result);
         }
     }
     Ok(results)
+}
+
+fn root_not_an_array() -> Error {
+    invalid_response_error(
+        IndexerSearchInvalidResponseKind::InvalidRoot,
+        "FileList response root was not a torrent array".to_string(),
+    )
 }
 
 fn classify_api_error(message: &str) -> Error {
@@ -1035,7 +1038,10 @@ fn classify_api_error(message: &str) -> Error {
 
 /// Sonarr's `IsValidRelease`: a release with no title or no download URL is
 /// dropped rather than surfaced.
-fn torrent_to_result(config: &FileListConfig, torrent: FileListTorrent) -> Option<SearchResult> {
+fn torrent_to_result(
+    config: &FileListConfig,
+    torrent: FileListTorrent<'_>,
+) -> Option<SearchResult> {
     let id = torrent.id.as_ref().and_then(json_text)?;
     let id = id.trim().to_string();
     if id.is_empty() {
@@ -1263,13 +1269,13 @@ enum JsonScalar {
     Text(String),
 }
 
-/// Text of a raw JSON value, used only to read the API's `error` member.
-fn value_text(value: &serde_json::Value) -> Option<String> {
+/// Text of the API's `error` member.
+fn value_text(value: &Loose<'_>) -> Option<String> {
     match value {
-        serde_json::Value::String(text) => Some(text.clone()),
-        serde_json::Value::Number(number) => Some(number.to_string()),
-        serde_json::Value::Bool(flag) => Some(flag.to_string()),
-        _ => None,
+        Loose::Str(text) => Some(text.to_string()),
+        Loose::Number(number) => Some(number.to_string()),
+        Loose::Bool(flag) => Some(flag.to_string()),
+        Loose::Null | Loose::Array { .. } | Loose::Object => None,
     }
 }
 
@@ -1303,41 +1309,34 @@ fn json_flag(value: &JsonScalar) -> bool {
     }
 }
 
-/// One entry of the `api.php` torrent array.
-#[derive(Debug, Default, Deserialize)]
-struct FileListTorrent {
-    #[serde(default)]
-    id: Option<JsonScalar>,
-    #[serde(default)]
-    name: Option<JsonScalar>,
-    #[serde(default)]
-    size: Option<JsonScalar>,
-    #[serde(default)]
-    leechers: Option<JsonScalar>,
-    #[serde(default)]
-    seeders: Option<JsonScalar>,
-    #[serde(default)]
-    times_completed: Option<JsonScalar>,
-    #[serde(default)]
-    comments: Option<JsonScalar>,
-    #[serde(default)]
-    files: Option<JsonScalar>,
-    #[serde(default)]
-    imdb: Option<JsonScalar>,
-    #[serde(default)]
-    internal: Option<JsonScalar>,
-    #[serde(default)]
-    moderated: Option<JsonScalar>,
-    #[serde(default)]
-    freeleech: Option<JsonScalar>,
-    #[serde(default)]
-    doubleup: Option<JsonScalar>,
-    #[serde(default)]
-    category: Option<JsonScalar>,
-    #[serde(default)]
-    small_description: Option<JsonScalar>,
-    #[serde(default)]
-    upload_date: Option<JsonScalar>,
+scryer_plugin_pdk::json::loose_object! {
+    /// A fault answer: an object with an `error` member.
+    struct FileListFault<'a> {
+        error: Loose<'a> = "error",
+    }
+}
+
+scryer_plugin_pdk::json::loose_object! {
+    /// One entry of the `api.php` torrent array. A member repeated in an entry
+    /// keeps its last value.
+    struct FileListTorrent<'a> {
+        id: JsonScalar = "id" | null,
+        name: JsonScalar = "name" | null,
+        size: JsonScalar = "size" | null,
+        leechers: JsonScalar = "leechers" | null,
+        seeders: JsonScalar = "seeders" | null,
+        times_completed: JsonScalar = "times_completed" | null,
+        comments: JsonScalar = "comments" | null,
+        files: JsonScalar = "files" | null,
+        imdb: JsonScalar = "imdb" | null,
+        internal: JsonScalar = "internal" | null,
+        moderated: JsonScalar = "moderated" | null,
+        freeleech: JsonScalar = "freeleech" | null,
+        doubleup: JsonScalar = "doubleup" | null,
+        category: JsonScalar = "category" | null,
+        small_description: JsonScalar = "small_description" | null,
+        upload_date: JsonScalar = "upload_date" | null,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1535,11 +1534,17 @@ fn tag_field(
     }
 }
 
-scryer_indexer_component_main!(descriptor = build_descriptor, search = search,);
+scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+    descriptor = build_descriptor,
+    search = search,
+);
 
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod measure_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1587,7 +1592,7 @@ mod tests {
   }
 ]"#;
 
-    fn test_config() -> FileListConfig {
+    pub(crate) fn test_config() -> FileListConfig {
         FileListConfig {
             base_url: DEFAULT_BASE_URL.to_string(),
             username: "someuser".to_string(),
@@ -1755,6 +1760,23 @@ mod tests {
             results[0].provider_extra.get("tags"),
             Some(&serde_json::json!(["doubleupload"]))
         );
+    }
+
+    #[test]
+    fn a_repeated_member_counts_by_its_last_value_alone() {
+        let body = r#"[{"id":{},"id":41,"name":"Show.S01E01"}]"#;
+        let results = parse_torrents(&test_config(), body).expect("the last id is a number");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].title, "Show.S01E01");
+        assert!(
+            results[0]
+                .info_url
+                .as_deref()
+                .is_some_and(|url| url.ends_with("id=41"))
+        );
+
+        let refused = r#"[{"id":41,"id":{},"name":"Show.S01E01"}]"#;
+        assert!(parse_torrents(&test_config(), refused).is_err());
     }
 
     #[test]
@@ -2892,5 +2914,119 @@ mod tests {
     fn a_missing_api_root_is_endpoint_not_found() {
         let error = fetch_error(404, "");
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
+    }
+
+    #[test]
+    fn loose_entries_read_as_before() {
+        // Repeated members keep their last value; nulls read as absent;
+        // unknown members of any shape are skipped.
+        let body = r#"[
+            {"id": 1, "id": "  41 ", "name": "Old", "name": "Show.S01E01.720p",
+             "seeders": null, "leechers": "3", "freeleech": "On", "doubleup": 1.0,
+             "internal": true, "moderated": "no", "imdb": "tt0000041",
+             "download_link": {"deep": [[1], {"x": null}]}},
+            {"id": 42, "name": "   "},
+            {"name": "No.Id"}
+        ]"#;
+        let results = parse_torrents(&test_config(), body).expect("loose entries parse");
+        assert_eq!(results.len(), 1);
+        let row = &results[0];
+        assert_eq!(row.title, "Show.S01E01.720p");
+        assert_eq!(
+            row.download_url.as_deref(),
+            Some("https://filelist.io/download.php?id=41&passkey=somepass")
+        );
+        assert_eq!(row.seeders, Some(0));
+        assert_eq!(row.leechers, Some(3));
+        assert_eq!(row.download_volume_factor, Some(0.0));
+        assert_eq!(row.upload_volume_factor, Some(2.0));
+        assert_eq!(
+            row.provider_extra.get("tags"),
+            Some(&serde_json::json!(["internal", "doubleupload"]))
+        );
+        assert_eq!(
+            row.provider_extra.get("moderated"),
+            Some(&serde_json::Value::Bool(false))
+        );
+
+        // Fault objects: a textual `error` member is classified; any other
+        // object is not a torrent array.
+        let error = parse_torrents(
+            &test_config(),
+            r#"{"error":"Invalid passkey","error":"Too many requests"}"#,
+        )
+        .unwrap_err();
+        assert_eq!(plugin_error(&error).code, PluginErrorCode::RateLimited);
+        let error = parse_torrents(&test_config(), r#"{"error":false}"#).unwrap_err();
+        assert_eq!(
+            plugin_error(&error).debug_message.as_deref(),
+            Some("FileList API error: false")
+        );
+        for body in [
+            r#"{"error":null}"#,
+            r#"{"rows":[]}"#,
+            "null",
+            "12",
+            r#""x""#,
+        ] {
+            let error = parse_torrents(&test_config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    details(&error),
+                    IndexerSearchPluginError::InvalidResponse {
+                        kind: IndexerSearchInvalidResponseKind::InvalidRoot
+                    }
+                ),
+                "{body}"
+            );
+        }
+        // An entry that is not an object, or a member that is not a scalar,
+        // fails the answer.
+        for body in [
+            r#"[7]"#,
+            r#"[{"id":{"n":1},"name":"X"}]"#,
+            r#"[{"id":1,"name":[]}]"#,
+            "[",
+            "",
+        ] {
+            let error = parse_torrents(&test_config(), body).unwrap_err();
+            assert!(
+                matches!(
+                    details(&error),
+                    IndexerSearchPluginError::InvalidResponse {
+                        kind: IndexerSearchInvalidResponseKind::MalformedBody
+                    }
+                ),
+                "{body}"
+            );
+        }
+        assert!(parse_torrents(&test_config(), "[]").unwrap().is_empty());
+    }
+
+    /// PHP writes an object without members as `[]`: such an entry has no id
+    /// and becomes no release, and the entries beside it are kept.
+    #[test]
+    fn an_empty_array_entry_is_an_entry_without_members() {
+        let results = parse_torrents(
+            &test_config(),
+            r#"[[], {"id": 41, "name": "Show.S01E01.720p"}]"#,
+        )
+        .expect("entries parse");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].title, "Show.S01E01.720p");
+    }
+
+    /// The fault text is read whatever else the answer carries.
+    #[test]
+    fn a_fault_beside_unreadable_rows_is_still_the_fault() {
+        let error = parse_torrents(
+            &test_config(),
+            r#"{"rows":[{"id":[]}, 7],"error":"Invalid passkey"}"#,
+        )
+        .unwrap_err();
+        assert_eq!(
+            plugin_error(&error).code,
+            PluginErrorCode::from(codes::INVALID_PASSKEY)
+        );
     }
 }

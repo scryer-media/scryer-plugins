@@ -1,6 +1,6 @@
 //! Jellyfin media-server notifications, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:notification/notification@1.0.0`: two exports
+//! The plugin implements `scryer:notification/notification@1.1.0`: two exports
 //! carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`, `process`
 //! exchanges a `PluginCommandRequest` for a `PluginCommandResponse`), plus the
 //! shared `scryer:host/services@1.0.0` import that carries config and HTTP.
@@ -23,6 +23,7 @@ mod redact;
 
 use std::collections::HashSet;
 
+use scryer_plugin_pdk::json::{AnswerSummary, content_type};
 use scryer_plugin_pdk::sdk::command::{PluginNotificationCommand, PluginNotificationCommandResult};
 use scryer_plugin_pdk::{HttpRequest, codes, config, http};
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -36,21 +37,20 @@ use scryer_plugin_sdk::{
 use serde::Serialize;
 
 wit_bindgen::generate!({
-    // Fully qualified: `path` resolves two packages, so a bare world name is
+    // Fully qualified: `path` resolves several packages, so a bare world name is
     // ambiguous even though only one of them declares a world.
-    world: "scryer:notification/notification@1.0.0",
-    // Two packages, two paths, matching the host's own bindgen: the shared
-    // `scryer:host` package is listed first so the family package's
-    // `import scryer:host/services@1.0.0` resolves against it.
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.0.0"],
-    // The shared host package lives in its own WIT package, so wit-bindgen
-    // asks explicitly whether to generate for it. Yes: the PDK holds only a
+    world: "scryer:notification/notification@1.1.0",
+    // The shared `scryer:host` and `scryer:payload` packages are listed first
+    // so the family package's imports resolve against them.
+    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/notification-v1.1.0"],
+    // The shared packages are WIT packages of their own, so wit-bindgen
+    // asks explicitly whether to generate for them. Yes: the PDK holds only a
     // `fn` pointer and the entry macro binds it to this module's
     // `scryer::host::services::host-call`.
     generate_all,
 });
 
-scryer_plugin_pdk::scryer_notification_component_main!(
+scryer_plugin_pdk::scryer_notification_v1_1_component_main!(
     descriptor = default_descriptor,
     handler = handle_notification_command,
 );
@@ -208,6 +208,7 @@ fn default_descriptor() -> PluginDescriptor {
                 payload_formats: vec![NotificationPayloadFormat::StructuredJson],
                 supported_events: media_refresh_events(),
                 event_options: Default::default(),
+                ..NotificationCapabilities::default()
             },
             config_fields: vec![
                 ConfigFieldDef {
@@ -280,7 +281,7 @@ fn media_refresh_events() -> Vec<SdkNotificationEventType> {
 /// one here and the arm answers **in-band** with `Unsupported` rather than
 /// trapping. A trap under a component costs the whole instance and replaces the
 /// plugin's own diagnosis with a generic ABI failure.
-fn handle_notification_command(
+async fn handle_notification_command(
     command: PluginNotificationCommand,
 ) -> PluginNotificationCommandResult {
     match command {
@@ -664,7 +665,7 @@ fn build_http_request(
                     })
                     .collect(),
             };
-            let body = serde_json::to_vec(&payload).map_err(|error| {
+            let body = scryer_plugin_pdk::json::to_vec(&payload).map_err(|error| {
                 plugin_error(
                     PluginErrorCode::Permanent,
                     "the Jellyfin media update payload could not be encoded",
@@ -733,9 +734,12 @@ fn execute_http(
             } else {
                 Err(classify_failure(
                     plan,
-                    status,
                     retry_after_header(response.headers()),
-                    &response.body(),
+                    AnswerSummary::new(
+                        status,
+                        content_type(response.headers()),
+                        response.body_len(),
+                    ),
                 ))
             }
         }
@@ -751,15 +755,15 @@ fn execute_http(
 
 /// A non-success Jellyfin answer. Jellyfin checks only the API key, so a 401
 /// or 403 is a rejected key. A 404 on a provider-id refresh means the server
-/// has no such endpoint (Silo), not a wrong base URL. The response body goes
-/// to the debug log only.
+/// has no such endpoint (Silo), not a wrong base URL. The debug log describes
+/// the answer and never quotes it.
 fn classify_failure(
     plan: &JellyfinRequestPlan,
-    status: u16,
     retry_after: Option<i64>,
-    body: &[u8],
+    answer: AnswerSummary<'_>,
 ) -> PluginError {
-    let debug = format!("HTTP {status}: {}", String::from_utf8_lossy(body));
+    let status = answer.status;
+    let debug = answer.describe();
     let builder = match status {
         404 if plan.is_provider_id_refresh() => scryer_plugin_pdk::plugin_error(
             PluginErrorCode::Unsupported,
@@ -920,6 +924,11 @@ mod tests {
                     by_source: Default::default(),
                     by_source_key: Default::default(),
                 },
+                release_date: None,
+                runtime_minutes: None,
+                studio: None,
+                network: None,
+                content_status: None,
             }),
             episode: None,
             episodes: Vec::new(),
@@ -936,6 +945,7 @@ mod tests {
             manual_interaction: None,
             media_request: None,
             title_move: None,
+            quality_profile_name: None,
         }
     }
 
@@ -1296,18 +1306,9 @@ mod tests {
             Some("application/json")
         );
 
-        let body: serde_json::Value =
-            serde_json::from_slice(request.body.as_ref().unwrap()).unwrap();
         assert_eq!(
-            body,
-            serde_json::json!({
-                "updates": [
-                    {
-                        "path": "/mnt/media/Movies/Movie.mkv",
-                        "updateType": "Created"
-                    }
-                ]
-            })
+            std::str::from_utf8(request.body.as_ref().unwrap()).unwrap(),
+            r#"{"updates":[{"path":"/mnt/media/Movies/Movie.mkv","updateType":"Created"}]}"#
         );
     }
 
@@ -1348,20 +1349,23 @@ mod tests {
         assert_eq!(request.body, None);
     }
 
+    fn answer(status: u16, body: &[u8]) -> AnswerSummary<'static> {
+        AnswerSummary::new(status, Some("text/plain"), body.len())
+    }
+
     #[test]
     fn a_rejected_api_key_carries_the_invalid_api_key_code() {
         for status in [401, 403] {
             let error = classify_failure(
                 &JellyfinRequestPlan::SystemInfo,
-                status,
                 None,
-                b"invalid token for synthetic-user",
+                answer(status, b"invalid token for synthetic-user"),
             );
             assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
             assert!(!error.public_message.contains("synthetic-user"));
             assert_eq!(
                 error.debug_message.as_deref(),
-                Some(format!("HTTP {status}: invalid token for synthetic-user").as_str())
+                Some(format!("HTTP {status}, content type text/plain, 32 bytes").as_str())
             );
         }
     }
@@ -1369,18 +1373,18 @@ mod tests {
     #[test]
     fn other_jellyfin_answers_map_to_their_codes() {
         assert_eq!(
-            classify_failure(&JellyfinRequestPlan::SystemInfo, 404, None, b"").code,
+            classify_failure(&JellyfinRequestPlan::SystemInfo, None, answer(404, b"")).code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
-        let limited = classify_failure(&JellyfinRequestPlan::SystemInfo, 429, Some(9), b"");
+        let limited = classify_failure(&JellyfinRequestPlan::SystemInfo, Some(9), answer(429, b""));
         assert_eq!(limited.code, PluginErrorCode::RateLimited);
         assert_eq!(limited.retry_after_seconds, Some(9));
         assert_eq!(
-            classify_failure(&JellyfinRequestPlan::SystemInfo, 502, None, b"").code,
+            classify_failure(&JellyfinRequestPlan::SystemInfo, None, answer(502, b"")).code,
             PluginErrorCode::UpstreamUnavailable
         );
         assert_eq!(
-            classify_failure(&JellyfinRequestPlan::SystemInfo, 400, None, b"").code,
+            classify_failure(&JellyfinRequestPlan::SystemInfo, None, answer(400, b"")).code,
             PluginErrorCode::Permanent
         );
     }
@@ -1397,12 +1401,12 @@ mod tests {
             },
         ];
         for plan in &fallbacks {
-            let error = classify_failure(plan, 404, None, b"404 page not found");
+            let error = classify_failure(plan, None, answer(404, b"404 page not found"));
             assert_eq!(error.code, PluginErrorCode::Unsupported);
             assert!(error.public_message.contains("path mapping"));
             assert_eq!(
                 error.debug_message.as_deref(),
-                Some("HTTP 404: 404 page not found")
+                Some("HTTP 404, content type text/plain, 18 bytes")
             );
         }
     }
@@ -1417,7 +1421,7 @@ mod tests {
         };
         for plan in [&media_updated, &JellyfinRequestPlan::SystemInfo] {
             assert_eq!(
-                classify_failure(plan, 404, None, b"").code,
+                classify_failure(plan, None, answer(404, b"")).code,
                 PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
             );
         }
@@ -1437,5 +1441,27 @@ mod tests {
         let error = build_request_plans(&request, &config("relative => /mnt")).unwrap_err();
         assert_eq!(error.code, PluginErrorCode::InvalidConfig);
         assert!(error.public_message.starts_with("path_mappings: "));
+    }
+
+    /// The bytes sent keep their member order, escapes and number forms.
+    #[test]
+    fn request_bodies_are_written_byte_for_byte() {
+        const TEXT: &str = "Caf\u{e9} \"Quote\" \\ a/b <i>&\t\u{1}\n\u{1f600}";
+        let plan = JellyfinRequestPlan::MediaUpdated {
+            updates: vec![MediaUpdate {
+                path: TEXT.to_string(),
+                update_type: MediaUpdateType::Created,
+            }],
+        };
+        assert_eq!(
+            String::from_utf8(
+                build_http_request(&plan, &config(""))
+                    .unwrap()
+                    .body
+                    .unwrap()
+            )
+            .unwrap(),
+            r#"{"updates":[{"path":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","updateType":"Created"}]}"#
+        );
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "subdl-subtitle-provider"
-version = "1.1.3"
+version = "1.2.0"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Subdl subtitle provider with API-key search and zip downloads"
@@ -9,13 +9,10 @@ description = "Subdl subtitle provider with API-key search and zip downloads"
 official = true
 plugin_id = "subdl"
 catalog_versions = ["v3"]
-# Scryer 0.20.0 is the first release whose subtitle host serves
-# `scryer:subtitle/subtitle-provider@1.1.0`. A host that only serves the 1.0.0
-# world (or the Preview 1 command runtime before it) cannot bind this artifact
-# at all, so the floor is load-bearing, not advisory.
-# 0.21.21 is the first host that decodes the open error codes this plugin
-# sends.
-min_scryer_version = "0.21.21"
+# 0.24.1 is the first host of `scryer:subtitle/subtitle-provider@1.2.0`, which
+# keeps a downloaded file on the host. Earlier hosts cannot instantiate this
+# artifact at all.
+min_scryer_version = "0.24.1"
 docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/subtitles/subdl"
 source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/subtitles/subdl"
 
@@ -23,12 +20,11 @@ source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/subtitle
 crate-type = ["cdylib"]
 
 [dependencies]
-base64 = "0.23"
 # Needs no host archive extraction: Subdl's zip
 # downloads are forwarded to Scryer as-is (see `download_response_from_artifact`),
 # so nothing here opens a container.
-scryer-plugin-pdk = "0.8.0"
-scryer-plugin-sdk = "3.18.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
+scryer-plugin-sdk = "3.24.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wit-bindgen = { version = "0.61", features = ["async"] }

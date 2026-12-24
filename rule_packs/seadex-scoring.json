@@ -4,7 +4,7 @@
   "name": "SeaDex Scoring Pack",
   "description": "Prefer exact SeaDex-recommended anime releases.",
   "author": "community",
-  "version": "1.0.78",
+  "version": "1.0.79",
   "customizable": false,
   "rules": [
     {

@@ -25,6 +25,10 @@ wit_bindgen::generate!({
 use self::scryer::indexer::host as component_host;
 pub use self::scryer::indexer::host::LogLevel;
 
+#[cfg(feature = "payload")]
+pub use crate::action_reply::HeldGrabReply;
+pub use crate::action_reply::{ActionReply, GrabFile, GrabReply};
+
 /// Re-export the minimal future utilities indexer plugins need to bound and
 /// collect their own upstream fanout.
 pub use futures_util::stream::{self, StreamExt};
@@ -50,10 +54,11 @@ pub use futures_util::stream::{self, StreamExt};
 /// call reaches `scryer:indexer/host` from an indexer and
 /// `scryer:runtime/host` from a family component.
 pub use crate::runtime::{
-    CooldownGate, DeadlineExceeded, HostError, PluginHttpFieldsResponse, QuotaExhausted,
-    StartRateGate, WindowQuota, config_get, deadline_deferred_error, http, http_fields,
-    monotonic_now_ms, operation_deadline_monotonic_ms, provider_profile, provider_profile_bytes,
-    sleep, sleep_until_deadline, state_cas, state_get, wall_now_ms,
+    CooldownGate, DeadlineExceeded, HostError, PluginHttpFieldsResponse, QuotaError,
+    QuotaExhausted, STATE_WRITE_ATTEMPTS, StartRateError, StartRateGate, StateWriteRefused,
+    WindowQuota, config_get, deadline_deferred_error, http, http_fields, monotonic_now_ms,
+    operation_deadline_monotonic_ms, provider_profile, provider_profile_bytes, sleep,
+    sleep_until_deadline, state_cas, state_get, wall_now_ms,
 };
 
 impl From<component_host::TransportError> for HostError {
@@ -238,7 +243,7 @@ impl From<component_host::StrategyEventError> for StrategyEventEmitError {
 pub async fn emit_strategy_event(
     event: &PluginSearchStrategyEvent,
 ) -> Result<(), StrategyEventEmitError> {
-    let encoded = serde_json::to_vec(event).map_err(|_| StrategyEventEmitError::Closed)?;
+    let encoded = crate::wire::encode(event).map_err(|_| StrategyEventEmitError::Closed)?;
     component_host::emit_strategy_event(encoded)
         .await
         .map_err(StrategyEventEmitError::from)
@@ -261,7 +266,7 @@ pub fn descriptor_bytes(descriptor: scryer_plugin_sdk::PluginDescriptor) -> Vec<
     // Components use UTF-8 JSON for descriptors and typed operation payloads.
     // The SDK models contain JSON-oriented omission rules and arbitrary JSON
     // action values, so a positional codec cannot round-trip them safely.
-    serde_json::to_vec(&descriptor).unwrap_or_default()
+    crate::wire::encode(&descriptor).unwrap_or_default()
 }
 
 pub fn strategy_plan_parallelism(descriptor: &scryer_plugin_sdk::PluginDescriptor) -> Option<u32> {
@@ -278,9 +283,9 @@ where
     H: FnOnce(PluginSearchRequest) -> F,
     F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
 {
-    let request = serde_json::from_slice::<PluginSearchRequest>(&encoded)
+    let request = crate::wire::decode::<PluginSearchRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    serde_json::to_vec(&to_plugin_result(handler(request).await))
+    crate::wire::encode(&to_plugin_result(handler(request).await))
         .map_err(|_| InvocationError::Failed)
 }
 
@@ -293,7 +298,7 @@ where
     H: Fn(PluginSearchRequest) -> F + Clone,
     F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
 {
-    let plan = serde_json::from_slice::<PluginSearchPlanRequest>(&encoded)
+    let plan = crate::wire::decode::<PluginSearchPlanRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
     let summary = execute_search_plan(plan, max_parallel_strategies, handler, |event| async move {
         emit_strategy_event(&event)
@@ -301,7 +306,7 @@ where
             .map_err(|_| InvocationError::Cancelled)
     })
     .await?;
-    serde_json::to_vec(&summary).map_err(|_| InvocationError::Failed)
+    crate::wire::encode(&summary).map_err(|_| InvocationError::Failed)
 }
 
 async fn execute_search_plan<H, F, E, EF>(
@@ -357,24 +362,34 @@ where
     })
 }
 
-pub async fn dispatch_action<H, F>(encoded: Vec<u8>, handler: H) -> Result<Vec<u8>, InvocationError>
+/// Run one named action. The handler answers with a [`PluginActionResponse`],
+/// a [`GrabReply`], or an [`ActionReply`] when it may answer with either.
+pub async fn dispatch_action<H, F, R>(
+    encoded: Vec<u8>,
+    handler: H,
+) -> Result<Vec<u8>, InvocationError>
 where
     H: FnOnce(PluginActionRequest) -> F,
-    F: Future<Output = Result<PluginActionResponse, crate::Error>>,
+    F: Future<Output = Result<R, crate::Error>>,
+    R: Into<ActionReply>,
 {
-    let request = serde_json::from_slice::<PluginActionRequest>(&encoded)
+    let request = crate::wire::decode::<PluginActionRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    serde_json::to_vec(&to_plugin_result(handler(request).await))
+    match handler(request).await {
+        Ok(reply) => reply.into().encode(),
+        Err(error) => encode_action_error(crate::error::plugin_error_from(&error)),
+    }
+}
+
+fn encode_action_error(error: PluginError) -> Result<Vec<u8>, InvocationError> {
+    crate::wire::encode(&PluginResult::<PluginActionResponse>::Err(error))
         .map_err(|_| InvocationError::Failed)
 }
 
 pub fn unsupported_action_response(encoded: Vec<u8>) -> Result<Vec<u8>, InvocationError> {
-    let request = serde_json::from_slice::<PluginActionRequest>(&encoded)
+    let request = crate::wire::decode::<PluginActionRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    serde_json::to_vec(&PluginResult::<PluginActionResponse>::Err(
-        action_unsupported(&request.action),
-    ))
-    .map_err(|_| InvocationError::Failed)
+    encode_action_error(action_unsupported(&request.action))
 }
 
 #[cfg(test)]
@@ -462,6 +477,132 @@ mod tests {
             response.field_values("content-type").collect::<Vec<_>>(),
             vec!["text/html"]
         );
+    }
+
+    /// The bytes a released host sends and the bytes it reads back.
+    #[test]
+    fn a_search_keeps_its_wire_bytes() {
+        let encoded = br#"{"query":"Example Show \u2013 \"One\"","ids":{"tvdb_id":"121"},"limit":50,"season":2,"added_later":{"x":[null]}}"#;
+        let response = block_on(dispatch_search(encoded.to_vec(), |request| {
+            assert_eq!(request.query, "Example Show \u{2013} \"One\"");
+            assert_eq!(request.ids.get("tvdb_id").map(String::as_str), Some("121"));
+            assert_eq!((request.limit, request.season), (50, Some(2)));
+            assert_eq!(request.episode, None);
+            std::future::ready(Ok(PluginSearchResponse {
+                api_current: Some(7),
+                next_cursor: Some("a/b\n\u{1}".to_string()),
+                ..PluginSearchResponse::default()
+            }))
+        }))
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(response).unwrap(),
+            r#"{"ok":{"results":[],"api_current":7,"next_cursor":"a/b\n\u0001"}}"#
+        );
+    }
+
+    #[test]
+    fn a_failed_search_keeps_its_wire_bytes() {
+        let response = block_on(dispatch_search(br#"{"query":"x"}"#.to_vec(), |_| async {
+            Err(
+                crate::plugin_error(PluginErrorCode::RateLimited, "slow down")
+                    .debug("HTTP 429")
+                    .retry_after_seconds(9)
+                    .into_error(),
+            )
+        }))
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(response).unwrap(),
+            r#"{"err":{"code":"rate_limited","public_message":"slow down","debug_message":"HTTP 429","retry_after_seconds":9,"details":null}}"#
+        );
+    }
+
+    /// An action carries arbitrary JSON: member order, every number kind and
+    /// nested values come back as they were sent.
+    #[test]
+    fn an_action_payload_passes_through_unchanged() {
+        let payload = r#"{"z":18446744073709551615,"a":-9223372036854775808,"f":0.1,"w":3.0,"n":null,"t":[true,"\"\\",{"b":{},"a":[]}]}"#;
+        let encoded = format!(r#"{{"action":"echo","payload":{payload}}}"#);
+        let response = block_on(dispatch_action(
+            encoded.into_bytes(),
+            |request| async move {
+                assert_eq!(request.action, "echo");
+                Ok(PluginActionResponse {
+                    payload: request.payload,
+                })
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(response).unwrap(),
+            format!(r#"{{"ok":{{"payload":{payload}}}}}"#)
+        );
+    }
+
+    #[test]
+    fn a_failed_action_keeps_its_wire_bytes() {
+        async fn grab(_: PluginActionRequest) -> crate::FnResult<GrabReply> {
+            Err(crate::plugin_error(PluginErrorCode::AuthFailed, "sign in again").into_error())
+        }
+        let response = block_on(dispatch_action(br#"{"action":"grab"}"#.to_vec(), grab)).unwrap();
+        assert_eq!(
+            String::from_utf8(response).unwrap(),
+            r#"{"err":{"code":"auth_failed","public_message":"sign in again","debug_message":null,"retry_after_seconds":null,"details":null}}"#
+        );
+    }
+
+    /// One handler that answers with either kind.
+    #[test]
+    fn a_handler_may_answer_with_a_value_or_a_file() {
+        async fn action(request: PluginActionRequest) -> crate::FnResult<ActionReply> {
+            if request.action == "grab" {
+                return Ok(GrabReply {
+                    url: "https://indexer.example/1".into(),
+                    body: vec![60, 110],
+                    ..GrabReply::default()
+                }
+                .into());
+            }
+            Ok(PluginActionResponse {
+                payload: request.payload,
+            }
+            .into())
+        }
+        for (request, response) in [
+            (
+                r#"{"action":"grab"}"#,
+                r#"{"ok":{"payload":{"url":"https://indexer.example/1","body":[60,110]}}}"#,
+            ),
+            (
+                r#"{"action":"echo","payload":[1]}"#,
+                r#"{"ok":{"payload":[1]}}"#,
+            ),
+        ] {
+            let encoded = block_on(dispatch_action(request.into(), action)).unwrap();
+            assert_eq!(String::from_utf8(encoded).unwrap(), response);
+        }
+    }
+
+    #[test]
+    fn an_unreadable_request_never_reaches_the_handler() {
+        for payload in [
+            &b""[..],
+            b"[]",
+            b"{\"query\":",
+            b"{\"query\":\"x\"} trailing",
+        ] {
+            assert!(matches!(
+                block_on(dispatch_search(payload.to_vec(), |_| async {
+                    panic!("the handler must not run")
+                })),
+                Err(InvocationError::InvalidResponse)
+            ));
+        }
+        assert!(matches!(
+            unsupported_action_response(b"{}".to_vec()),
+            Err(InvocationError::InvalidResponse)
+        ));
     }
 
     #[test]

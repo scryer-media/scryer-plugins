@@ -30,7 +30,7 @@ use list_provider_common::error::{
     permanent, plugin_error, unsupported_source, with_debug,
 };
 use list_provider_common::http::{
-    HostHttp, ListHttp, body_text, encode_component, get, header, json_body,
+    HostHttp, ListHttp, ListResponse, body_text, encode_component, get, header, json_body,
 };
 use list_provider_common::ids::{
     Ids, build_item, dedupe_and_rank, json_id, json_text, json_year, kind_str, positive_id,
@@ -38,7 +38,7 @@ use list_provider_common::ids::{
 use list_provider_common::page::{numeric_cursor, single_page};
 use scryer_plugin_pdk::error::codes;
 use scryer_plugin_sdk::command::{PluginListCommand, PluginListCommandResult};
-use scryer_plugin_sdk::host::{PluginHttpRequest, PluginHttpResponse};
+use scryer_plugin_sdk::host::PluginHttpRequest;
 use scryer_plugin_sdk::{
     ListAccountExchange, ListAccountFlow, ListAccountList, ListAuthBadge, ListCredential,
     ListExternalId, ListMediaKind, ListPluginAccountRequest, ListPluginAccountResponse,
@@ -50,12 +50,20 @@ use scryer_plugin_sdk::{
 use serde_json::Value;
 
 wit_bindgen::generate!({
-    world: "scryer:lists/list-provider@1.0.0",
-    path: ["../../pdk/scryer-plugin-pdk/wit/host-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/list-v1.0.0"],
+    world: "scryer:lists/list-provider@1.1.0",
+    path: [
+        "../../pdk/scryer-plugin-pdk/wit/host-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/runtime-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
+        "../../pdk/scryer-plugin-pdk/wit/list-v1.1.0",
+    ],
     generate_all,
 });
 
-list_provider_common::list_component_main!(descriptor = descriptor, handler = handle_command,);
+scryer_plugin_pdk::scryer_list_v1_1_component_main!(
+    descriptor = descriptor,
+    handler = handle_command,
+);
 
 pub const PLUGIN_ID: &str = "trakt-list";
 pub const PROVIDER_TYPE: &str = "trakt";
@@ -286,6 +294,7 @@ pub fn descriptor() -> PluginDescriptor {
                 account: true,
                 health: false,
                 requires_member_credential: false,
+                ..ListProviderCapabilities::default()
             },
             config_fields: Vec::new(),
             default_base_url: None,
@@ -300,7 +309,7 @@ async fn handle_command(command: PluginListCommand) -> PluginListCommandResult {
         .ok()
         .flatten();
     run(
-        &HostHttp,
+        &HostHttp::for_command(&command),
         client_id(configured.as_deref(), TRAKT_CLIENT_ID),
         command,
     )
@@ -547,7 +556,7 @@ fn target(request: &ListPluginFetchRequest) -> Result<Target, PluginError> {
     }
 }
 
-fn header_number(response: &PluginHttpResponse, name: &str) -> Option<u32> {
+fn header_number(response: &ListResponse, name: &str) -> Option<u32> {
     header(response, name)?.trim().parse().ok()
 }
 
@@ -576,7 +585,7 @@ impl<H: ListHttp> Client<'_, H> {
         path_and_query: &str,
         token: Option<&str>,
         what: &str,
-    ) -> Result<PluginHttpResponse, PluginError> {
+    ) -> Result<ListResponse, PluginError> {
         let response = self.http.send(self.request(path_and_query, token)).await?;
         check_trakt_status(&response, token.is_some(), what)?;
         Ok(response)
@@ -811,7 +820,7 @@ fn member_profile(user: &Value) -> MemberProfile {
 /// that says so, which is read as not found, and any other 403 names both
 /// causes. A 410 is a deactivated member account, never a missing list.
 fn check_trakt_status(
-    response: &PluginHttpResponse,
+    response: &ListResponse,
     authorized: bool,
     what: &str,
 ) -> Result<(), PluginError> {
@@ -823,9 +832,10 @@ fn check_trakt_status(
             auth_failed("Trakt rejected the account token; reconnect the Trakt account")
         }
         401 => not_found(format!("{what} (private)")),
-        403 if body_text(response)
-            .to_ascii_lowercase()
-            .contains("private or does not exist") =>
+        403 if body_text(response).is_ok_and(|text| {
+            text.to_ascii_lowercase()
+                .contains("private or does not exist")
+        }) =>
         {
             not_found(format!("{what} (private or deleted)"))
         }

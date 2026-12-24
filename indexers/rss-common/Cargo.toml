@@ -1,12 +1,12 @@
 [package]
 name = "rss-indexer-common"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "GPL-3.0-only"
 
 [dependencies]
 base64 = "0.23"
-scryer-plugin-pdk = "0.8.0"
+scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk" }
 quick-xml = "0.42"
 regex = "1"
 scryer-plugin-sdk = "3.18.0"
