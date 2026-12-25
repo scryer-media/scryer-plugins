@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "pack_id": "trash-guides-scoring-pack",
-  "pack_version": "1.0.10",
-  "source_revision": "6056d757c128dceb22449a9c002b53334798e7de",
-  "snapshot_sha256": "09bed8cf83dd3139e074af33ba7ef9f63ce6ef322e06303841f3c4cf41754e4b",
+  "pack_version": "1.0.11",
+  "source_revision": "b83927339a6e098a154ef9e166270f46c38de6d2",
+  "snapshot_sha256": "091201b238ebe65f65de8313381e30bf75656bcd93b88ef83b0439b37d90de02",
   "membership_provenance": "Compiled upstream rows retain source order, matcher kind, facet, source context, and curated membership rationale from the saved snapshot.",
-  "group_rule_count": 861,
+  "group_rule_count": 862,
   "changes": {
-    "AddedGroups": 0,
+    "AddedGroups": 1,
     "RemovedGroups": 0
   },
   "fact_score_changes": {}
