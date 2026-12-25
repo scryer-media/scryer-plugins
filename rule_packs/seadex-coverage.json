@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.81",
-  "snapshot_sha256": "35593c12f85c8c4d1e4782993ad19c07b1546cc4ddaa1585cd02f967bbd1fc23",
+  "pack_version": "1.0.82",
+  "snapshot_sha256": "62bd4a2d0e43681110a3e89f33b1134778bb02c8b7517167822a12bd70a13bc2",
   "converter_revision": "726adab26e8210225dcdb66d2a84468ea2ffedf392b97f93870dd32e00549d86",
   "included": [
     {
@@ -68345,7 +68345,7 @@
       "alias_sources": 0,
       "entry_id": "v9j57epwx3xha42",
       "file_sources": 24,
-      "release_id": "0osif4mftrcsxue",
+      "release_id": "5n5igrtnuss2neq",
       "strict_keys": 24,
       "tolerant_keys": 24
     },
@@ -68353,7 +68353,7 @@
       "alias_sources": 0,
       "entry_id": "v9j57epwx3xha42",
       "file_sources": 24,
-      "release_id": "n6e32vzfrmdt2g8",
+      "release_id": "zywpuhm27ljlme1",
       "strict_keys": 24,
       "tolerant_keys": 24
     },
@@ -280376,6 +280376,16 @@
       "release_id": "4w2bfq750m6parz"
     },
     {
+      "entry_id": "v9j57epwx3xha42",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "5n5igrtnuss2neq"
+    },
+    {
+      "entry_id": "v9j57epwx3xha42",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "zywpuhm27ljlme1"
+    },
+    {
       "entry_id": "v9sn11ak714pzbo",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "0ft4fzygm64mwkd"
@@ -366991,8 +367001,14 @@
       "removed": []
     },
     "releases": {
-      "added": [],
-      "removed": []
+      "added": [
+        "5n5igrtnuss2neq",
+        "zywpuhm27ljlme1"
+      ],
+      "removed": [
+        "0osif4mftrcsxue",
+        "n6e32vzfrmdt2g8"
+      ]
     }
   },
   "matching": {
@@ -367013,15 +367029,15 @@
       "frame_entries": 18403,
       "frame_groups": 1957,
       "route_buckets": 264,
-      "source_bytes": 2686171,
+      "source_bytes": 2686261,
       "source_lines": 62258,
       "template_buckets": {
         "bucket_count": 264,
-        "key_count": 7203,
+        "key_count": 7205,
         "max_keys": 122,
-        "mean_keys": 27.28409090909091
+        "mean_keys": 27.291666666666668
       },
-      "template_groups": 7233
+      "template_groups": 7235
     },
     "lower_level": [
       {
@@ -370582,13 +370598,13 @@
       }
     ],
     "provenance": {
-      "batch_keys": 2055,
+      "batch_keys": 2054,
       "info_hash_keys": 5121,
       "strict_keys": 66414,
       "tolerant_keys": 54889,
       "torrent_id_keys": 9465,
       "torrent_size_keys": 4353,
-      "tracker_listing_keys": 1626
+      "tracker_listing_keys": 1625
     },
     "stale_overrides": []
   }
