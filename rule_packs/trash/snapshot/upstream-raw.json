@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "6056d757c128dceb22449a9c002b53334798e7de",
+  "source_revision": "b83927339a6e098a154ef9e166270f46c38de6d2",
   "files": [
     {
       "path": "docs/json/guide-only/language-german-and-original.json",
@@ -6242,8 +6242,8 @@
     },
     {
       "path": "docs/json/radarr/cf/black-and-white-editions.json",
-      "sha256": "e5c8aef5375155c6c07d9439a9514730b20c56089104eac8d820d529357a8c20",
-      "canonical_sha256": "caba2f1244c867d8a4c75f2b5f548608080f8596cf50d01e6ce966737a2d9088",
+      "sha256": "870014b11fbdbc7ee9865fd671a8f572008b93a402cc2f1df5f65ffd55fdadcd",
+      "canonical_sha256": "b70bfe7cd718c67661837234b539eacf51c5ccd0ce8a8abd7c8a7aeaa7cd6a52",
       "records": [
         {
           "name": "Black and White Editions",
@@ -6315,6 +6315,15 @@
               "negate": false,
               "fields": {
                 "value": "(?\u003c=\\b[12]\\d{3}\\b).*\\b(Darkness?[ ._-]?(and|\u0026)[ ._-]?(Light))\\b(?!$)"
+              }
+            },
+            {
+              "name": "Not Noir RlsGrp",
+              "implementation": "ReleaseGroupSpecification",
+              "required": true,
+              "negate": true,
+              "fields": {
+                "value": "^(Noir)$"
               }
             }
           ]
@@ -19443,8 +19452,8 @@
     },
     {
       "path": "docs/json/radarr/cf/web-tier-02.json",
-      "sha256": "fa5e026f83e03fd6983af25fd5277008d71b076ebe8b112362a75bc5ccecebf1",
-      "canonical_sha256": "f7b9e02e807b054d4715d1b3d07d8c70ff148d3ee8e98df1c4623cdff7bde66a",
+      "sha256": "a378e5e7428625ca632c033c10ea0ce382d7b4938331a891d3b5d835620d69f4",
+      "canonical_sha256": "74e8f81cb10abe17fe9458d0317d9e99cc9699eb552fd2c5f328a1f2f62db386",
       "records": [
         {
           "name": "WEB Tier 02",
@@ -19456,6 +19465,15 @@
             "sqp-4-ma-hybrid": 20
           },
           "specifications": [
+            {
+              "name": "CHORTLE",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(CHORTLE)$"
+              }
+            },
             {
               "name": "dB",
               "implementation": "ReleaseGroupSpecification",

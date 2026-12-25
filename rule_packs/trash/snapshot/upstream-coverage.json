@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "6056d757c128dceb22449a9c002b53334798e7de",
+  "source_revision": "b83927339a6e098a154ef9e166270f46c38de6d2",
   "input_files": [
     {
       "path": "docs/json/guide-only/language-german-and-original.json",
@@ -204,7 +204,7 @@
     },
     {
       "path": "docs/json/radarr/cf/black-and-white-editions.json",
-      "sha256": "e5c8aef5375155c6c07d9439a9514730b20c56089104eac8d820d529357a8c20"
+      "sha256": "870014b11fbdbc7ee9865fd671a8f572008b93a402cc2f1df5f65ffd55fdadcd"
     },
     {
       "path": "docs/json/radarr/cf/br-disk.json",
@@ -936,7 +936,7 @@
     },
     {
       "path": "docs/json/radarr/cf/web-tier-02.json",
-      "sha256": "fa5e026f83e03fd6983af25fd5277008d71b076ebe8b112362a75bc5ccecebf1"
+      "sha256": "a378e5e7428625ca632c033c10ea0ce382d7b4938331a891d3b5d835620d69f4"
     },
     {
       "path": "docs/json/radarr/cf/web-tier-03.json",
@@ -1939,8 +1939,8 @@
     "service_alias_rules": 106,
     "token_signal_rules": 53
   },
-  "core_sha256": "cd8e3adfdfd65bd0f661fadade92a18cd80b74ecce6971ad1dd957263dd5e698",
-  "detection_sha256": "e4a36cbf702df87af076c31a48955db0fa05bf0a4e502eadd95a984a8f4041e9",
+  "core_sha256": "d239acd74ab31f7a1a61b8ed381416afbffeea74e2954ac58d0b1397830bcd29",
+  "detection_sha256": "310298f6c3cd599942aae7554b7733af29580f2ecb9b6cc9b6d9f6ecd06fb6e3",
   "ignored_records": [
     "docs/json/radarr/cf/amzn.json:WEBDL:requires_positive_title",
     "docs/json/radarr/cf/amzn.json:WEBRIP:requires_positive_title",
