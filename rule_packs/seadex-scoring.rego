@@ -21178,7 +21178,7 @@ strict_template_routes := {
 	=jojos.bizarre.adventure.§.s§e§.anubis.§.§p.bluray.remux.dts-hd.ma§.§.h.§-meakes	B2012,02,,,1080,2,1,264	 28,1 29,2 	
 	=kings.game.the.animation.s§e§.repack.§p.bluray.dual-audio.opus§.§.x§-headpatter	L01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=kings.game.the.animation.s§e§.§p.bluray.remux.avc.dual-audio.flac§.§-headpatter	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=legend of the galactic heroes gaiden - s§e§ (bd §p avc §-bit opus §.§) [reisun]	B01,,720,10,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 	
+	=legend of the galactic heroes gaiden - s§e§ (bd §p avc §-bit opus §.§) [reisun]	B01,,720,10,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 16 17 18 19 20 21 22 23 	
 	=magical warfare s§e§ § §p bluray hybrid-remux avc dts hd ma §.§ dual audio -zr-	B01,,2014,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=majestic prince s§e§ § §p bluray hybrid-remux avc dts-hd ma §.§ dual audio -zr-	B01,,2013,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 	
 	=re.zero.starting.life.in.another.world.s§e§.§p.bluray.remux.avc.flac.§.§-flugel	B02,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 	
@@ -21245,6 +21245,7 @@ strict_template_routes := {
 	=darling in the franxx - s§e§v§ - (bd §p hevc §-bit opus) [dual audio] [blackrose]	B01,,3,1080,10	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 	
 	=frieren beyond journey's end - s§e§ (bd remux §p avc flac aac) [dual audio] [pmr]	B01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 	
 	=kaguya-sama wa kokurasetai: first kiss wa owaranai - § (bd §p hevc opus) [kikuri]	L,1080	 01 02 03 04 	
+	=legend of the galactic heroes gaiden - s§e§v§ (bd §p avc §-bit opus §.§) [reisun]	B01,,2,720,10,2,0	 14 15 24 	
 	=may.i.ask.for.one.final.thing.s§e§.§p.bluray.remux.avc.dual-audio.flac.§.§-sylvar	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=rokka.braves.of.the.six.flowers.s§e§.§p.bluray.remux.avc.dual-audio.flac§.§-mehul	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=the ancient magus' bride s§e§ § bluray hybrid-remux §p truehd §.§ dual audio -zr-	B02,,2017,1080,5,1	 01 02 03 04 05 06 07 08 09 10 11 12 20 21 22 23 24 	
@@ -38050,7 +38051,7 @@ tolerant_template_routes := {
 	=npz|witch craft works live sp witch tsuushin special § jp bd remux raw §i	B,1080	 1 2 3 	
 	=ozr|code geass lelouch of the rebellion r§ § bdrip §x§ x§ flac dual audio	L2,,1920,1080,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 	
 	=pmr|frieren beyond journey s end s§e§ bd remux §p avc flac aac dual audio	B01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 	
-	=reisun|legend of the galactic heroes gaiden s§e§ bd §p avc § bit opus § §	B01,,720,10,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 	
+	=reisun|legend of the galactic heroes gaiden s§e§ bd §p avc § bit opus § §	B01,,720,10,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 16 17 18 19 20 21 22 23 	
 	=rope|cross ange rondo of angels and dragons s§ nced§ §p bluray opus§ § x§	B01,,1080,2,0,265	 1 2 	
 	=rope|cross ange rondo of angels and dragons s§ ncop§ §p bluray opus§ § x§	B01,,1080,2,0,265	 1 2 	
 	=sam|dungeon ni deai wo motomeru no wa machigatteiru darou ka § bd §p flac	B,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
@@ -38110,6 +38111,7 @@ tolerant_template_routes := {
 	=lacroix|chronicles of the going home club s§e§ §p bluray remux flac § § h §	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=moodisubs|lord of mysteries s§e§ repack§ §p cr web dl dual audio ddp§ § h §	B01,,2,1440,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=pcela|gargantia on the verdurous planet § s§e§ bd remux §p h§ flac japanese	B2013,00,,1080,264	 17 18 	
+	=reisun|legend of the galactic heroes gaiden s§e§v§ bd §p avc § bit opus § §	B01,,2,720,10,2,0	 14 15 24 	
 	=sam|dungeon ni deai wo motomeru no wa machigatteiru darou ka v § bd §p flac	B,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 	
 	=smol|monogatari s§ owarimonogatari nced § sayonara no yukue bd §p hevc opus	B07,,1080	 01 02 	
 	=stye|a place further than the universe s§e§ §p bluray dual audio opus§ § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
@@ -41183,6 +41185,7 @@ B87f4f16a42063880d7eb302296a0b5fec9b00d36
 B8845519d71744a502cc914b019d9c66948e05937
 B885c1ad335ae07ae6b38ad9d9d1f58a8e1113223
 B886a074ccfdbe67f1c9e391bdf352834108e97eb
+B88a5add9d97c903b037634135a828e8870ce9651
 B88b2e854b5e5808f6f14b4ec96432d3acfe460da
 B88b8dfd984020f0eaa23b8031892d86cf6791385
 B88cf5874236e65efa827892ccba4c8da188e4052
@@ -42160,7 +42163,6 @@ Bba53363c352e2f05dca9d83d2b0451774e676815
 Bba546d3998094f3c82084d8caadbc8550a6a9bc6
 Bba6bce84f42ab22882f74e884383ae1cb712a115
 Bba6f61cdb25cdf5d4917730df4ddfcea5f8dbe9b
-Bba8d0e45c6019a406179be2069cd944ee5adaaed
 Bba9114f40960eecc005af9a6be571339ecd8066e
 Bba9f0e2cbaf393669e398cc6b6b5311a12c6742d
 Bbaa7c4f4772b63c2c0727ba911d7b8b16b776e8c
@@ -44255,6 +44257,7 @@ B1261351
 B1261411
 B1261541
 B1262251
+B1263171
 B181921
 B243821
 B299811
@@ -45969,7 +45972,6 @@ B1260105
 B1260415
 B1260895
 B1260965
-B1262055
 B1262165
 B300605
 B368375
@@ -51343,6 +51345,7 @@ B2196256
 B2196766
 B2197556
 B2198186
+B2200826
 B891396
 B963046
 B966626
@@ -52346,7 +52349,6 @@ B2191938
 B2194648
 B2195308
 B2195728
-B2198258
 B683058
 B793128
 B934078
@@ -55720,7 +55722,7 @@ L3595412078|shadycrab
 L35977782656|zr
 `,
   "36": `
-B36030926283|reisun
+B36030926287|reisun
 B36062752953|headpatter
 B36077774798|hchcsen
 B36109276493|sam
@@ -59444,7 +59446,6 @@ Bheadpatter|twinangeltwinkleparadise|s1|0 1080p avc bluray flac2 remux
 Bkawatare|theidolmstercinderellagirlsu149|s1|0 1080p bluray flac2 x265
 Bnan0|stardrivertakutooftheradiance|s1|0 1080p 2 avc bluray flac remux
 Bnekotan|detectivesthesedaysarecrazy|s1|1080p 8 bd bit flac remux x264
-Breisun|legendofthegalacticheroesgaiden|s1|0 10 2 720p avc bd bit opus
 Bsgt|theexecutionerandherwayoflife|s1|1080p audio bd dual flac hevc v2
 Bsmol|monogatari|s4|1080p bd hevc monogatari opus season second series
 Bspartanoah|chaoschild|s1|0 1080p audio avc bluray dual flac2 remux v2
@@ -61346,7 +61347,6 @@ Bmehul|rokkabravesofthesixflowers|s1|bd|1080p|h264|remux
 Bmetal|kiminoirumachitasogarekousaten|s1|web|1080p|h264|
 Bmikugang|thequintessentialquintuplets|s2|bd|1080p|h265|
 Bmoxie|hakozumekoubanjoshinogyakushuu|s1|bd|1080p||remux
-Breisun|legendofthegalacticheroesgaiden|s1|bd|720p|h264|
 Brope|crossangerondoofangelsanddragons|s1|bd|1080p|h265|
 Bsmol|mamahahanotsuregogamotokanodatta|s1|bd|1080p|h265|
 Byurasuka|hokkaidogalsaresuperadorable|s1|bd|1080p|h265|
