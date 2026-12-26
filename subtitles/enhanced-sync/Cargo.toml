@@ -51,7 +51,7 @@ scryer-plugin-measure = { path = "../../pdk/scryer-plugin-measure" }
 tempfile = "3"
 # The sync family's authority is WASI preopens, not host services, so this
 # suite stages its own `WasiCtx` rather than taking the shared one.
-wasmtime-wasi = "~51.0.1"
+wasmtime-wasi = "~52.0.0"
 serde_json = "1"
 
 [profile.plugin-release]
