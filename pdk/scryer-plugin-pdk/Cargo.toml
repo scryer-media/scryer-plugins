@@ -21,7 +21,7 @@ serde_json = "1"
 postcard = { version = "1", features = ["use-std"] }
 anyhow = "1"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
-wit-bindgen = { version = "0.61", features = ["async"] }
+wit-bindgen = { version = "0.64", features = ["async"] }
 # `payload`: the file of an add on contract 1.0 arrives as base64.
 base64 = { version = "0.23", optional = true }
 
@@ -34,7 +34,7 @@ payload = ["dep:base64"]
 [dev-dependencies]
 # `tests/held_imports.rs`: reads the imports of a built component. The version
 # wit-bindgen brings.
-wasmparser = { version = "0.258", default-features = false, features = ["std", "component-model"] }
+wasmparser = { version = "0.264", default-features = false, features = ["std", "component-model"] }
 
 [[example]]
 name = "component_smoke"

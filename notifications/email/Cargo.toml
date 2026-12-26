@@ -25,8 +25,8 @@ futures = "0.3"
 scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 scryer-plugin-sdk = "3.24.0"
 serde = { version = "1", features = ["derive"] }
-wasm-smtp = { version = "0.15", default-features = false }
-wit-bindgen = { version = "0.61", features = ["async"] }
+wasm-smtp = { version = "0.18", default-features = false }
+wit-bindgen = { version = "0.64", features = ["async"] }
 
 [dev-dependencies]
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [

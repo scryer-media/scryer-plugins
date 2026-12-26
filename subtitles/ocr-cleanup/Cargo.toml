@@ -13,12 +13,12 @@ build = "build.rs"
 [dependencies]
 aho-corasick = "1.1"
 image-subtitles = { path = "../image-subtitles" }
-fancy-regex = "0.21"
+fancy-regex = "0.22"
 regex = "1.13"
 unicode-general-category = "1.1"
 
 [build-dependencies]
-fancy-regex = "0.21"
+fancy-regex = "0.22"
 regex = "1.13"
 roxmltree = "0.21"
 tar = "0.4"
