@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.82",
-  "snapshot_sha256": "62bd4a2d0e43681110a3e89f33b1134778bb02c8b7517167822a12bd70a13bc2",
+  "pack_version": "1.0.83",
+  "snapshot_sha256": "6c8e9ee05d6c6bcab401a67235459b4b94a1c841fd10220353821d6f7a69277b",
   "converter_revision": "726adab26e8210225dcdb66d2a84468ea2ffedf392b97f93870dd32e00549d86",
   "included": [
     {
@@ -1713,6 +1713,22 @@
       "alias_sources": 0,
       "entry_id": "0os5l8el8gapf87",
       "file_sources": 1,
+      "release_id": "g87lfdkbofksyip",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "0os5l8el8gapf87",
+      "file_sources": 50,
+      "release_id": "h6ynimfkeh93u5m",
+      "strict_keys": 50,
+      "tolerant_keys": 50
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "0os5l8el8gapf87",
+      "file_sources": 1,
       "release_id": "kwkn6y4ucv75hb8",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -2324,6 +2340,14 @@
       "release_id": "vk6pqqtp2g6gc74",
       "strict_keys": 14,
       "tolerant_keys": 14
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "0zx88tisosomtc7",
+      "file_sources": 1,
+      "release_id": "dy5zl75gtnf1wxb",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -3650,6 +3674,14 @@
       "entry_id": "1o61s447bz6bonh",
       "file_sources": 2,
       "release_id": "5shz5hnq0b1b5pl",
+      "strict_keys": 2,
+      "tolerant_keys": 2
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "1o61s447bz6bonh",
+      "file_sources": 2,
+      "release_id": "w0x9x13tq40m3sw",
       "strict_keys": 2,
       "tolerant_keys": 2
     },
@@ -5570,6 +5602,14 @@
       "entry_id": "2ppvi8lr7wuoaat",
       "file_sources": 4,
       "release_id": "1ypc1abucce664n",
+      "strict_keys": 4,
+      "tolerant_keys": 4
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "2ppvi8lr7wuoaat",
+      "file_sources": 4,
+      "release_id": "9hbrs46jzthlnml",
       "strict_keys": 4,
       "tolerant_keys": 4
     },
@@ -13489,6 +13529,14 @@
       "alias_sources": 0,
       "entry_id": "69r4hmmy53ttle2",
       "file_sources": 1,
+      "release_id": "7hqwv04o89okn6p",
+      "strict_keys": 1,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "69r4hmmy53ttle2",
+      "file_sources": 1,
       "release_id": "edc86483ma44f8q",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -17098,6 +17146,14 @@
       "entry_id": "7wb1fdoj4ltbwbm",
       "file_sources": 12,
       "release_id": "7zquwq7m4ts7q71",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "7wb1fdoj4ltbwbm",
+      "file_sources": 12,
+      "release_id": "bgr3d3cb7xgtppw",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -22863,6 +22919,14 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "ai7in8eg000y4gf",
+      "file_sources": 1,
+      "release_id": "vhsasgzodxo0rlm",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "aiym9me7qk2qijx",
       "file_sources": 12,
       "release_id": "6s9us3ijkuqzyt4",
@@ -25441,6 +25505,14 @@
       "alias_sources": 0,
       "entry_id": "bx9bysoevmcf6z5",
       "file_sources": 1,
+      "release_id": "6so3xup6xn4xba8",
+      "strict_keys": 1,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "bx9bysoevmcf6z5",
+      "file_sources": 1,
       "release_id": "bucf9jdhhurwx53",
       "strict_keys": 1,
       "tolerant_keys": 0
@@ -25476,6 +25548,14 @@
       "release_id": "x5dxk30ljm006xl",
       "strict_keys": 24,
       "tolerant_keys": 24
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "c063zpb7fj00jb2",
+      "file_sources": 103,
+      "release_id": "3o6a00w3wv3d7so",
+      "strict_keys": 103,
+      "tolerant_keys": 103
     },
     {
       "alias_sources": 0,
@@ -31231,6 +31311,14 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "ext8ocw86ru8xci",
+      "file_sources": 12,
+      "release_id": "ygnrplmomujp6qw",
+      "strict_keys": 12,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "ey2cwf2la7k34a3",
       "file_sources": 26,
       "release_id": "cqk3ycdbtab3u1l",
@@ -31812,6 +31900,14 @@
       "release_id": "p127hkot6albp6j",
       "strict_keys": 17,
       "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "f5o7k7iou7oifqz",
+      "file_sources": 1,
+      "release_id": "uv9evwmc6u0r8wf",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -34591,6 +34687,14 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "gfco8jblnjt2hqa",
+      "file_sources": 14,
+      "release_id": "op5m44f1zhkrsmr",
+      "strict_keys": 14,
+      "tolerant_keys": 14
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "gfhjm1xi3meni3i",
       "file_sources": 109,
       "release_id": "20e9rzd9sw1toas",
@@ -36730,6 +36834,14 @@
       "entry_id": "hkc75po9cy6pl69",
       "file_sources": 1,
       "release_id": "eumboz2vah7978s",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "hkc75po9cy6pl69",
+      "file_sources": 1,
+      "release_id": "hw9vth6bmfpey2o",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -43377,6 +43489,14 @@
       "alias_sources": 0,
       "entry_id": "ki0rn4yncb02rkk",
       "file_sources": 1,
+      "release_id": "fu7zjf5s1e81xqt",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "ki0rn4yncb02rkk",
+      "file_sources": 1,
       "release_id": "tt387q1kvu3hq0y",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -45063,6 +45183,14 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "l4z0nyp1v1lir8i",
+      "file_sources": 12,
+      "release_id": "zkll31a73i4qync",
+      "strict_keys": 12,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "l5gu1s96prcgk5l",
       "file_sources": 24,
       "release_id": "n1qqm6l1mhldanf",
@@ -45428,6 +45556,14 @@
       "release_id": "smdkgoikeiic4xq",
       "strict_keys": 1,
       "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "l8yg8fhe3igwbig",
+      "file_sources": 12,
+      "release_id": "wmhx43om7nn89yl",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -49353,6 +49489,14 @@
       "alias_sources": 0,
       "entry_id": "mwid5g3i54bnmjh",
       "file_sources": 1,
+      "release_id": "d2ndb2p1xh935h6",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "mwid5g3i54bnmjh",
+      "file_sources": 1,
       "release_id": "dsa9mn8nj74hdut",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -49818,6 +49962,14 @@
       "entry_id": "n5e8n3fra4rov46",
       "file_sources": 1,
       "release_id": "tdpjcxylqeebnh9",
+      "strict_keys": 1,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "n5e8n3fra4rov46",
+      "file_sources": 1,
+      "release_id": "ujxy42oct5zrbtl",
       "strict_keys": 1,
       "tolerant_keys": 0
     },
@@ -56410,6 +56562,14 @@
       "entry_id": "q4xvn0s4ddcjkix",
       "file_sources": 24,
       "release_id": "hsfyt83n5skak3i",
+      "strict_keys": 24,
+      "tolerant_keys": 24
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "q4xvn0s4ddcjkix",
+      "file_sources": 24,
+      "release_id": "wcdtnb4fy3i976p",
       "strict_keys": 24,
       "tolerant_keys": 24
     },
@@ -65170,6 +65330,14 @@
       "entry_id": "tuzofn841wgl0x3",
       "file_sources": 26,
       "release_id": "c9sll66kf704myc",
+      "strict_keys": 26,
+      "tolerant_keys": 26
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "tuzofn841wgl0x3",
+      "file_sources": 26,
+      "release_id": "fogec7xkq0q6svp",
       "strict_keys": 26,
       "tolerant_keys": 26
     },
@@ -92958,6 +93126,11 @@
       "release_id": "5shz5hnq0b1b5pl"
     },
     {
+      "entry_id": "1o61s447bz6bonh",
+      "reason": "batch_episodes_are_not_one_complete_run",
+      "release_id": "w0x9x13tq40m3sw"
+    },
+    {
       "entry_id": "1ofncyysmo0jufe",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "25ow2pasl9crqmv"
@@ -96909,6 +97082,11 @@
       "entry_id": "2ppvi8lr7wuoaat",
       "reason": "batch_episodes_are_not_one_complete_run",
       "release_id": "1ypc1abucce664n"
+    },
+    {
+      "entry_id": "2ppvi8lr7wuoaat",
+      "reason": "batch_episodes_are_not_one_complete_run",
+      "release_id": "9hbrs46jzthlnml"
     },
     {
       "entry_id": "2ppvi8lr7wuoaat",
@@ -118764,6 +118942,12 @@
       "entry_id": "69r4hmmy53ttle2",
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "089lqqodtmjykf5",
+      "source_name": "Project.A-Ko.3.Cinderella.Rhapsody.1988.1080p.BluRay-x264.mkv"
+    },
+    {
+      "entry_id": "69r4hmmy53ttle2",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "7hqwv04o89okn6p",
       "source_name": "Project.A-Ko.3.Cinderella.Rhapsody.1988.1080p.BluRay-x264.mkv"
     },
     {
@@ -149583,6 +149767,12 @@
     {
       "entry_id": "bx9bysoevmcf6z5",
       "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "6so3xup6xn4xba8",
+      "source_name": "Project.A-Ko.4.Final.1989.1080p.BluRay-x264.mkv"
+    },
+    {
+      "entry_id": "bx9bysoevmcf6z5",
+      "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "bucf9jdhhurwx53",
       "source_name": "Project.A-Ko.4.Final.1989.1080p.BluRay-x264.mkv"
     },
@@ -149608,6 +149798,11 @@
       "entry_id": "bz5k1nrq99trpb8",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "x5dxk30ljm006xl"
+    },
+    {
+      "entry_id": "c063zpb7fj00jb2",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "3o6a00w3wv3d7so"
     },
     {
       "entry_id": "c063zpb7fj00jb2",
@@ -168359,6 +168554,83 @@
       "entry_id": "ext8ocw86ru8xci",
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "i98x8sdcpvxh1jw",
+      "source_name": "12 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][B794E05D].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "ygnrplmomujp6qw"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "01 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][4F02D6F4].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "02 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][C6BAE0DD].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "03 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][6466290A].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "04 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][A38CAB43].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "05 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][E0E73D52].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "06 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][E5F1222C].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "07 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][F3C9E5F0].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "08 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][55A76089].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "09 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][77CC152F].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "10 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][83520F92].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
+      "source_name": "11 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][F6AB524C].mkv"
+    },
+    {
+      "entry_id": "ext8ocw86ru8xci",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ygnrplmomujp6qw",
       "source_name": "12 - Jouran The Princess of Snow and Blood [BDRip][HEVC10][1080p][AAC][B794E05D].mkv"
     },
     {
@@ -219029,6 +219301,83 @@
       "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 12 - Chats sur un toit (BD 1080p AAC) [6F79D0DF].mkv"
     },
     {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "zkll31a73i4qync"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 01 - Entrée (BD 1080p AAC) [E5FF5D19].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 02 - Fromage (BD 1080p AAC) [421EB192].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 03 - Labyrinthe du japon (BD 1080p AAC) [EAF5556E].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 04 - Eau et Lumière (BD 1080p AAC) [A2E47855].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 05 - Perdus (BD 1080p AAC) [3F939CCC].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 06 - Crinoline (BD 1080p AAC) [F3029FE6].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 07 - Lucarne (BD 1080p AAC) [ACB45C87].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 08 - Chambre d'enfant (BD 1080p AAC) [289A426C].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 09 - Jardin secret (BD 1080p AAC) [8D3DC364].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 10 - Fantasmagorie (BD 1080p AAC) [011D2403].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 11 - Prière (BD 1080p AAC) [FBD1B46D].mkv"
+    },
+    {
+      "entry_id": "l4z0nyp1v1lir8i",
+      "reason": "non_ascii_tolerant_evidence",
+      "release_id": "zkll31a73i4qync",
+      "source_name": "[Zurako] La Croisée dans un Labyrinthe Étranger - 12 - Chats sur un toit (BD 1080p AAC) [6F79D0DF].mkv"
+    },
+    {
       "entry_id": "l5gu1s96prcgk5l",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "n1qqm6l1mhldanf"
@@ -230037,6 +230386,12 @@
       "entry_id": "n5e8n3fra4rov46",
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "tdpjcxylqeebnh9",
+      "source_name": "Mobile Suit Gundam 00 'A wakening of the Trailblazer' [BDremux 1080p H.264 5.1 FLAC dual-audio].mkv"
+    },
+    {
+      "entry_id": "n5e8n3fra4rov46",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "ujxy42oct5zrbtl",
       "source_name": "Mobile Suit Gundam 00 'A wakening of the Trailblazer' [BDremux 1080p H.264 5.1 FLAC dual-audio].mkv"
     },
     {
@@ -354643,6 +354998,13 @@
         {
           "anilist_id": 20187,
           "entry_id": "mwid5g3i54bnmjh",
+          "release_id": "d2ndb2p1xh935h6",
+          "source": "release",
+          "source_name": "Headpatter"
+        },
+        {
+          "anilist_id": 20187,
+          "entry_id": "mwid5g3i54bnmjh",
           "release_id": "dsa9mn8nj74hdut",
           "source": "release",
           "source_name": "Headpatter"
@@ -355028,6 +355390,13 @@
         {
           "anilist_id": 20572,
           "entry_id": "f5o7k7iou7oifqz",
+          "release_id": "uv9evwmc6u0r8wf",
+          "source": "release",
+          "source_name": "Headpatter"
+        },
+        {
+          "anilist_id": 20572,
+          "entry_id": "f5o7k7iou7oifqz",
           "release_id": "uvbeyaiigknx9xo",
           "source": "release",
           "source_name": "Headpatter"
@@ -355105,6 +355474,13 @@
         {
           "anilist_id": 98997,
           "entry_id": "hkc75po9cy6pl69",
+          "release_id": "hw9vth6bmfpey2o",
+          "source": "release",
+          "source_name": "Headpatter"
+        },
+        {
+          "anilist_id": 98997,
+          "entry_id": "hkc75po9cy6pl69",
           "release_id": "kp1skmyo44fbs7m",
           "source": "release",
           "source_name": "Headpatter"
@@ -355147,6 +355523,13 @@
         {
           "anilist_id": 107188,
           "entry_id": "0os5l8el8gapf87",
+          "release_id": "g87lfdkbofksyip",
+          "source": "release",
+          "source_name": "Headpatter"
+        },
+        {
+          "anilist_id": 107188,
+          "entry_id": "0os5l8el8gapf87",
           "release_id": "x8arq0c31wccmpu",
           "source": "release",
           "source_name": "Headpatter"
@@ -355155,6 +355538,13 @@
           "anilist_id": 3626,
           "entry_id": "2ppvi8lr7wuoaat",
           "release_id": "1ypc1abucce664n",
+          "source": "release",
+          "source_name": "Headpatter"
+        },
+        {
+          "anilist_id": 3626,
+          "entry_id": "2ppvi8lr7wuoaat",
+          "release_id": "9hbrs46jzthlnml",
           "source": "release",
           "source_name": "Headpatter"
         },
@@ -367002,42 +367392,57 @@
     },
     "releases": {
       "added": [
-        "5n5igrtnuss2neq",
-        "zywpuhm27ljlme1"
+        "3o6a00w3wv3d7so",
+        "6so3xup6xn4xba8",
+        "7hqwv04o89okn6p",
+        "9hbrs46jzthlnml",
+        "bgr3d3cb7xgtppw",
+        "d2ndb2p1xh935h6",
+        "dy5zl75gtnf1wxb",
+        "fogec7xkq0q6svp",
+        "fu7zjf5s1e81xqt",
+        "g87lfdkbofksyip",
+        "hw9vth6bmfpey2o",
+        "op5m44f1zhkrsmr",
+        "ujxy42oct5zrbtl",
+        "uv9evwmc6u0r8wf",
+        "vhsasgzodxo0rlm",
+        "w0x9x13tq40m3sw",
+        "wcdtnb4fy3i976p",
+        "wmhx43om7nn89yl",
+        "ygnrplmomujp6qw",
+        "zkll31a73i4qync"
       ],
-      "removed": [
-        "0osif4mftrcsxue",
-        "n6e32vzfrmdt2g8"
-      ]
+      "removed": []
     }
   },
   "matching": {
     "encoding": {
       "direct_buckets": {
         "bucket_count": 245,
-        "key_count": 4125,
+        "key_count": 4127,
         "max_keys": 64,
-        "mean_keys": 16.836734693877553
+        "mean_keys": 16.844897959183672
       },
-      "direct_entries": 4125,
+      "direct_entries": 4127,
       "frame_buckets": {
         "bucket_count": 153,
-        "key_count": 1801,
+        "key_count": 1803,
         "max_keys": 45,
-        "mean_keys": 11.77124183006536
+        "mean_keys": 11.784313725490197
       },
-      "frame_entries": 18403,
-      "frame_groups": 1957,
+      "frame_entries": 18407,
+      "frame_groups": 1959,
       "route_buckets": 264,
-      "source_bytes": 2686261,
-      "source_lines": 62258,
+      "source_bytes": 2687814,
+      "source_lines": 62313,
       "template_buckets": {
         "bucket_count": 264,
-        "key_count": 7205,
+        "key_count": 7207,
         "max_keys": 122,
-        "mean_keys": 27.291666666666668
+        "mean_keys": 27.299242424242426
       },
-      "template_groups": 7235
+      "template_groups": 7237
     },
     "lower_level": [
       {
@@ -370599,12 +371004,12 @@
     ],
     "provenance": {
       "batch_keys": 2054,
-      "info_hash_keys": 5121,
-      "strict_keys": 66414,
-      "tolerant_keys": 54889,
-      "torrent_id_keys": 9465,
-      "torrent_size_keys": 4353,
-      "tracker_listing_keys": 1625
+      "info_hash_keys": 5140,
+      "strict_keys": 66420,
+      "tolerant_keys": 54895,
+      "torrent_id_keys": 9485,
+      "torrent_size_keys": 4354,
+      "tracker_listing_keys": 1626
     },
     "stale_overrides": []
   }
