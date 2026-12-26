@@ -34,7 +34,7 @@ download-client-common = { path = "../download-client-common" }
 roxmltree = "0.21"
 scryer-plugin-sdk = "3.24.0"
 scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
-wit-bindgen = "0.61"
+wit-bindgen = "0.64"
 
 [dev-dependencies]
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [
