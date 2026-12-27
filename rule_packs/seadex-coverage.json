@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.83",
-  "snapshot_sha256": "6c8e9ee05d6c6bcab401a67235459b4b94a1c841fd10220353821d6f7a69277b",
+  "pack_version": "1.0.84",
+  "snapshot_sha256": "1a79db7d7753ca47430780677175c1c01e86dd60df75099348e69fd9442d8bf3",
   "converter_revision": "726adab26e8210225dcdb66d2a84468ea2ffedf392b97f93870dd32e00549d86",
   "included": [
     {
@@ -5855,6 +5855,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "2vlvllsmlprfstu",
+      "file_sources": 12,
+      "release_id": "kp94989a10u6h54",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "2vlvllsmlprfstu",
+      "file_sources": 12,
+      "release_id": "vqij6ppn2bq0u1b",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "2vy9mqzrqr0kdxx",
       "file_sources": 13,
       "release_id": "2incp41z0mwcncw",
@@ -8980,6 +8996,14 @@
       "release_id": "zr39f4al7t8j1lr",
       "strict_keys": 13,
       "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "4fhr2qmyixedhpa",
+      "file_sources": 1,
+      "release_id": "07uwn6anhl76wwn",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -17999,6 +18023,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "8bekie32rhwianl",
+      "file_sources": 15,
+      "release_id": "6lr6cvb4m6ssn20",
+      "strict_keys": 15,
+      "tolerant_keys": 15
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8bekie32rhwianl",
+      "file_sources": 25,
+      "release_id": "tze6bu4c5q49hsm",
+      "strict_keys": 25,
+      "tolerant_keys": 25
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "8bzr6abm4r0ucbr",
       "file_sources": 14,
       "release_id": "jxo1y8uz1il444a",
@@ -18624,10 +18664,26 @@
     {
       "alias_sources": 0,
       "entry_id": "8oduqeqlv5ucs6a",
+      "file_sources": 1,
+      "release_id": "7dxh3u3gvqj4rfk",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8oduqeqlv5ucs6a",
       "file_sources": 14,
       "release_id": "afz56qonsai36i9",
       "strict_keys": 14,
       "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8oduqeqlv5ucs6a",
+      "file_sources": 12,
+      "release_id": "ju1vojeb65ni2sj",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -20116,6 +20172,30 @@
       "release_id": "z6ox45p93dte1kt",
       "strict_keys": 15,
       "tolerant_keys": 15
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "file_sources": 16,
+      "release_id": "knu34euo1n99ct8",
+      "strict_keys": 16,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "file_sources": 12,
+      "release_id": "sb32gn4a9hd0wju",
+      "strict_keys": 12,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "file_sources": 14,
+      "release_id": "uiladxzwpg9ik6w",
+      "strict_keys": 14,
+      "tolerant_keys": 0
     },
     {
       "alias_sources": 0,
@@ -29857,6 +29937,14 @@
       "alias_sources": 0,
       "entry_id": "e8ep9uneethyanv",
       "file_sources": 8,
+      "release_id": "ch4oa4aih8sg9yy",
+      "strict_keys": 8,
+      "tolerant_keys": 8
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "e8ep9uneethyanv",
+      "file_sources": 8,
       "release_id": "js82alqqhzl9prv",
       "strict_keys": 8,
       "tolerant_keys": 8
@@ -37512,18 +37600,18 @@
     {
       "alias_sources": 0,
       "entry_id": "hux560zd8iieynp",
-      "file_sources": 13,
-      "release_id": "3kk3vr99tia51zd",
-      "strict_keys": 13,
-      "tolerant_keys": 13
+      "file_sources": 10,
+      "release_id": "74thd4pha3ii94m",
+      "strict_keys": 10,
+      "tolerant_keys": 10
     },
     {
       "alias_sources": 0,
       "entry_id": "hux560zd8iieynp",
-      "file_sources": 12,
-      "release_id": "f27624tu2of8wk8",
-      "strict_keys": 12,
-      "tolerant_keys": 12
+      "file_sources": 10,
+      "release_id": "gkqdl8psqi333o6",
+      "strict_keys": 10,
+      "tolerant_keys": 10
     },
     {
       "alias_sources": 0,
@@ -42820,6 +42908,22 @@
       "release_id": "ubj44gs79enue08",
       "strict_keys": 59,
       "tolerant_keys": 55
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "k8dyhbeexbf3wmv",
+      "file_sources": 13,
+      "release_id": "xczj8dr5vguirvc",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "k8dyhbeexbf3wmv",
+      "file_sources": 13,
+      "release_id": "xri7iu1xah6n1j8",
+      "strict_keys": 13,
+      "tolerant_keys": 13
     },
     {
       "alias_sources": 0,
@@ -125452,6 +125556,1072 @@
       "source_name": "Isekai Nonbiri Nouka S1 - 12 [BD Ma10p_1080p][x265_flac][RedKite] [8B0F7B6B].mkv"
     },
     {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "6lr6cvb4m6ssn20"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "tze6bu4c5q49hsm"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "01 祈り.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-01 歩く空白.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-02 死亡遊戯で飯を食う。.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-03 ¬Ersterbend.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-04 28／99 ： GHOST HOUSE.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-05 マカロンブランコ.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-06 戯場躯体のワルツ.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-07 幽鬼.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-08 スクリーム・イン・ザ・ホワイト.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-09 辺縁ノスタルジック.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-10 “RIVER” by the Stones.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-11 ハートサーモグラフ.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-12 10／99 ： SCRAP BUILDING.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-13 ガールズ丹査隊.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-14 デスミーム.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-15 down-dawn.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-16 Breathe.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-17 30／99 ： GOLDEN BATH.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-18 少女典礼.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-19 Anxiety's Second Hand.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-20 Life-OR-Death.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-21 TOO LATE.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "1-22 ReBreathe.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-01 美しきわたしたちの….flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-02 内に音の燈す.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-03 ひらめくヘアピン.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-04 微分温.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-05 9／99 ： CANDLE WOODS.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-06 狂ポルカ.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-07 異次元少女日誌.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-08 100万光年アダージョ.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-09 Intend Whisper.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-10 キリングバブル.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-11 細榴弾アラベスク.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-12 FIXERs.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-13 44／99 ： CLOUDY BEACH.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-14 洞際モノローグ.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-15 WHITEOUT -hakushi-.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-16 星めぐりの歌.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-17 弔う・その形.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-18 私は死亡遊戯を生業う。.flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "2-19 祈り (TV Size).flac"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "COCX-42658.cue"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "COCX-42659.cue"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "Cover.jpg"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "Cover.jpg"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "cover.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-000.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-001.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-002.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-003.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-004.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-005.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-006.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-007.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-008.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-009.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-010.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-011.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-012.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-013.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-014.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-015.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-016.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-017.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-018.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-019.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-020.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-021.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-022.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-023.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-024.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-025.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-026.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-027.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-028.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-029.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-030.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-031.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-032.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-033.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-034.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-035.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-036.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-037.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-038.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-039.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-040.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-041.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-042.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-043.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-044.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-045.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-046.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-047.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-048.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-049.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-050.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-051.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-052.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-053.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-054.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-055.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-056.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-057.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-058.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-059.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-060.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-061.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-062.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-063.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-064.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-065.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-066.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-067.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-068.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-069.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-070.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-071.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-072.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-073.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-074.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-075.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-076.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-077.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-078.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-079.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-080.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-081.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-082.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-083.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-084.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-085.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-086.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-087.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-088.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-089.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-090.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-091.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-092.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-093.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-094.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-095.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-096.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-097.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-098.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-099.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-100.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-101.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-102.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-103.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-104.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-105.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-106.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-107.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-108.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-109.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-110.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-111.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-112.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-113.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-114.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-115.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-116.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-117.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-118.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-119.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-120.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-121.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-allcover-001.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-allcover-002.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-colophon.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-hyoushi-001.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "i-hyoushi-002.jxl"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "mpv.conf"
+    },
+    {
+      "entry_id": "8bekie32rhwianl",
+      "reason": "non_release_file",
+      "release_id": "tze6bu4c5q49hsm",
+      "source_name": "mpv.conf"
+    },
+    {
       "entry_id": "8bzr6abm4r0ucbr",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "jxo1y8uz1il444a"
@@ -126545,6 +127715,18 @@
       "reason": "source_missing_edge_group_for_tolerant_match",
       "release_id": "afz56qonsai36i9",
       "source_name": "Movie 01 - ChäoS;Child꞉ Silent Sky.mkv"
+    },
+    {
+      "entry_id": "8oduqeqlv5ucs6a",
+      "reason": "non_release_file",
+      "release_id": "ju1vojeb65ni2sj",
+      "source_name": "Extras/NCED.mkv"
+    },
+    {
+      "entry_id": "8oduqeqlv5ucs6a",
+      "reason": "non_release_file",
+      "release_id": "ju1vojeb65ni2sj",
+      "source_name": "Extras/NCOP.mkv"
     },
     {
       "entry_id": "8oduqeqlv5ucs6a",
@@ -133982,6 +135164,285 @@
       "reason": "non_release_file",
       "release_id": "xclwp2li4qvfsyv",
       "source_name": "Extras/[sgt] World Dai Star - NCOP (BD 1080p HEVC FLAC) [6B14F7AA].mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "knu34euo1n99ct8"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "Hortensia Saga Zero.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "REVIVER [My First Story].mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E01-Resolve ~The Conflict with Camellia~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E02-Memories ~The Lore of Magonia~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E03-Repose of Souls ~To the Quarantined Village~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E04-Turnabout ~Prelude to Turmoil~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E05-Impact ~The Protected One~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E06-True or False ~The Burden of a Princess~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E07-Dilemma ~A Truth Revealed~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E08-Lamplight ~The Return of the Princess~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E09-The Witch ~A Trial into the Past~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E10-Showdown ~The March to Liberation~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E11-Tug-of-War ~The Far Reaches of Conviction~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01E12-Promise ~Once Again, on the Hill at Sunset~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01ED-Yasou to Hakuchuumu [Mafumaf].mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "knu34euo1n99ct8",
+      "source_name": "S01OP-Leader [My First Story].mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "sb32gn4a9hd0wju"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 01.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 02.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 03.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 04.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 05.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 06.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 07.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 08.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 09.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 10.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 11.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "sb32gn4a9hd0wju",
+      "source_name": "Hortensia Saga 12.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "uiladxzwpg9ik6w"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "non_release_file",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "Extras/Hortensia Saga Zero.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "non_release_file",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "Extras/REVIVER [My First Story].mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E01-Resolve ~The Conflict with Camellia~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E02-Memories ~The Lore of Magonia~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E03-Repose of Souls ~To the Quarantined Village~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E04-Turnabout ~Prelude to Turmoil~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E05-Impact ~The Protected One~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E06-True or False ~The Burden of a Princess~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E07-Dilemma ~A Truth Revealed~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E08-Lamplight ~The Return of the Princess~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E09-The Witch ~A Trial into the Past~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E10-Showdown ~The March to Liberation~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E11-Tug-of-War ~The Far Reaches of Conviction~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01E12-Promise ~Once Again, on the Hill at Sunset~.mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01ED-Yasou to Hakuchuumu [Mafumaf].mkv"
+    },
+    {
+      "entry_id": "9d7bu0pnnx8ilp1",
+      "reason": "source_missing_edge_group_for_tolerant_match",
+      "release_id": "uiladxzwpg9ik6w",
+      "source_name": "S01OP-Leader [My First Story].mkv"
     },
     {
       "entry_id": "9f2lu66snjmresm",
@@ -190162,16 +191623,6 @@
       "entry_id": "hu5jnx3tk4mluuf",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "jfz54j6uqfskvq9"
-    },
-    {
-      "entry_id": "hux560zd8iieynp",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "3kk3vr99tia51zd"
-    },
-    {
-      "entry_id": "hux560zd8iieynp",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "f27624tu2of8wk8"
     },
     {
       "entry_id": "hwnexlgcdw6l5p4",
@@ -355710,6 +357161,34 @@
     {
       "candidates": [
         {
+          "anilist_id": 21338,
+          "entry_id": "0zx88tisosomtc7",
+          "release_id": "dy5zl75gtnf1wxb",
+          "source": "release",
+          "source_name": "Headpatter"
+        },
+        {
+          "anilist_id": 21338,
+          "entry_id": "0zx88tisosomtc7",
+          "release_id": "wacvizoto7apeht",
+          "source": "release",
+          "source_name": "Headpatter"
+        },
+        {
+          "anilist_id": 20839,
+          "entry_id": "hux560zd8iieynp",
+          "release_id": "74thd4pha3ii94m",
+          "source": "release",
+          "source_name": "Headpatter"
+        }
+      ],
+      "key": "headpatter|triagex|s1|bd|1080p|h264|",
+      "kind": "tracker_listing",
+      "reason": "tracker_listing_season_one_covers_other_seasons"
+    },
+    {
+      "candidates": [
+        {
           "anilist_id": 110229,
           "entry_id": "cx14tjx3xr0h8kf",
           "release_id": "w5pcereghce2ah6",
@@ -363081,6 +364560,27 @@
     {
       "candidates": [
         {
+          "anilist_id": 21126,
+          "entry_id": "8oduqeqlv5ucs6a",
+          "release_id": "7dxh3u3gvqj4rfk",
+          "source": "release",
+          "source_name": "Spartanoah"
+        },
+        {
+          "anilist_id": 21126,
+          "entry_id": "8oduqeqlv5ucs6a",
+          "release_id": "ju1vojeb65ni2sj",
+          "source": "release",
+          "source_name": "Spartanoah"
+        }
+      ],
+      "key": "spartanoah|chaoschild|s1|bd|1080p|h264|remux",
+      "kind": "tracker_listing",
+      "reason": "tracker_listing_season_one_covers_other_seasons"
+    },
+    {
+      "candidates": [
+        {
           "anilist_id": 139518,
           "entry_id": "ecotuho96n1q63e",
           "release_id": "452fwpwk21xy8v3",
@@ -367387,62 +368887,65 @@
   "stale_overrides": [],
   "changes": {
     "entries": {
-      "added": [],
+      "added": [
+        "2vlvllsmlprfstu",
+        "8bekie32rhwianl",
+        "9d7bu0pnnx8ilp1",
+        "k8dyhbeexbf3wmv"
+      ],
       "removed": []
     },
     "releases": {
       "added": [
-        "3o6a00w3wv3d7so",
-        "6so3xup6xn4xba8",
-        "7hqwv04o89okn6p",
-        "9hbrs46jzthlnml",
-        "bgr3d3cb7xgtppw",
-        "d2ndb2p1xh935h6",
-        "dy5zl75gtnf1wxb",
-        "fogec7xkq0q6svp",
-        "fu7zjf5s1e81xqt",
-        "g87lfdkbofksyip",
-        "hw9vth6bmfpey2o",
-        "op5m44f1zhkrsmr",
-        "ujxy42oct5zrbtl",
-        "uv9evwmc6u0r8wf",
-        "vhsasgzodxo0rlm",
-        "w0x9x13tq40m3sw",
-        "wcdtnb4fy3i976p",
-        "wmhx43om7nn89yl",
-        "ygnrplmomujp6qw",
-        "zkll31a73i4qync"
+        "07uwn6anhl76wwn",
+        "6lr6cvb4m6ssn20",
+        "74thd4pha3ii94m",
+        "7dxh3u3gvqj4rfk",
+        "ch4oa4aih8sg9yy",
+        "gkqdl8psqi333o6",
+        "ju1vojeb65ni2sj",
+        "knu34euo1n99ct8",
+        "kp94989a10u6h54",
+        "sb32gn4a9hd0wju",
+        "tze6bu4c5q49hsm",
+        "uiladxzwpg9ik6w",
+        "vqij6ppn2bq0u1b",
+        "xczj8dr5vguirvc",
+        "xri7iu1xah6n1j8"
       ],
-      "removed": []
+      "removed": [
+        "3kk3vr99tia51zd",
+        "f27624tu2of8wk8"
+      ]
     }
   },
   "matching": {
     "encoding": {
       "direct_buckets": {
         "bucket_count": 245,
-        "key_count": 4127,
+        "key_count": 4139,
         "max_keys": 64,
-        "mean_keys": 16.844897959183672
+        "mean_keys": 16.89387755102041
       },
-      "direct_entries": 4127,
+      "direct_entries": 4139,
       "frame_buckets": {
         "bucket_count": 153,
-        "key_count": 1803,
+        "key_count": 1805,
         "max_keys": 45,
-        "mean_keys": 11.784313725490197
+        "mean_keys": 11.797385620915033
       },
-      "frame_entries": 18407,
-      "frame_groups": 1959,
+      "frame_entries": 18447,
+      "frame_groups": 1961,
       "route_buckets": 264,
-      "source_bytes": 2687814,
-      "source_lines": 62313,
+      "source_bytes": 2692461,
+      "source_lines": 62425,
       "template_buckets": {
         "bucket_count": 264,
-        "key_count": 7207,
+        "key_count": 7220,
         "max_keys": 122,
-        "mean_keys": 27.299242424242426
+        "mean_keys": 27.348484848484848
       },
-      "template_groups": 7237
+      "template_groups": 7250
     },
     "lower_level": [
       {
@@ -371003,13 +372506,13 @@
       }
     ],
     "provenance": {
-      "batch_keys": 2054,
-      "info_hash_keys": 5140,
-      "strict_keys": 66420,
-      "tolerant_keys": 54895,
-      "torrent_id_keys": 9485,
-      "torrent_size_keys": 4354,
-      "tracker_listing_keys": 1626
+      "batch_keys": 2057,
+      "info_hash_keys": 5146,
+      "strict_keys": 66495,
+      "tolerant_keys": 54942,
+      "torrent_id_keys": 9498,
+      "torrent_size_keys": 4361,
+      "tracker_listing_keys": 1628
     },
     "stale_overrides": []
   }
