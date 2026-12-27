@@ -582,6 +582,8 @@ Le10 - near yet far
   "19": `
 B13 - season of hell
 
+Bhortensia saga zero
+
 Bncop [tenchu girls]
 
 Bs01e04-monkey, wha—
@@ -707,6 +709,8 @@ Bhybrid ending 11 lagrima
 Bhybrid ending 9 - haruka
 
 Bkimi no iru machi - ncop
+
+Breviver [my first story]
 
 Bs01e11-valley of despair
 
@@ -3302,6 +3306,8 @@ L[commieraws] yowamushi pedal - pre-air live event [bd 1080p aac] [642fa55a]
 
 L[erai-raws] hamehura - movie [1080p cr web-dl avc eac3][multisub][744993b2]
 
+L[himejoshi] shibou yuugi de meshi wo kuu - [03] s01e05 (bd 1080p hevc flac)
+
 L[lostyears] a certain scientific railgun t - 25 (web 1080p x264 10-bit aac)
 
 L[lostyears] the girl from the other side (bdrip 1080p hi10p aac) [8ededb7a]
@@ -4212,6 +4218,8 @@ L[beatrice-raws] date a live (director's cut edition) (dvd cm 01) [bdrip 1920x10
 L[cbm]_soni-ani_-_super_sonico_the_animation_-_s6_-_jessica_interview_[1080p_flac]_[2fc897ff]
 
 L[getnasu'd] fate grand order first order [bdrip 1920x1080 x264 flac] [dual-audio] [298efd27]
+
+L[himejoshi] shibou yuugi de meshi wo kuu - [01] 28 ghost house - s01e01 (bd 1080p hevc flac)
 
 L[md] arpeggio of blue steel 12 - the power to open a path (1920x1080 blu-ray aac) [9cf022c3]
 
@@ -6160,11 +6168,6 @@ naruto the movie - the day naruto became hokag
 	=[o7] dog days - 	L]	
 nced (bd 1080p x264 10-bit flac) [bd6448d5
 ncop (bd 1080p x264 10-bit flac) [c0a95418
-	
-	=[o7] triage x - 	B]	
-nced (bd 1080p x264 10-bit flac) [08ecd772
-ncop (bd 1080p x264 10-bit flac) [a64b7028
-ovav2 (bd 1080p x264 10-bit flac) [1713daec
 	
 	=[orphan] nine - 	B]	
 kanketsuhen (720p) [993c83c5
@@ -8358,6 +8361,7 @@ s01.e20 - echoes
 1op-kakehiki wa poker face [kana hanazawa
 1op-koko de ikiteru [mary x jon-yakitory
 1op-kokoro hayaru [akane kumada
+1op-leader [my first story
 1op-oath [shiori mikami
 1op-paradox [sora amamiya
 1op-the sacred torch [h-el-ical
@@ -13802,6 +13806,21 @@ creditless op
 10 - summer vacation, kitty, and aji
 11 - a play and sweet potato crêpes
 12 - okonomiyaki filled with affection
+	
+	=this monster wants to eat me - s01e	L] [mira]	
+01 - a girl who seeks death waits for the sea - (bd 1080p flac x265) [47852b8c
+02 - the sunlit beast and the festival song - (bd 1080p flac x265) [a100ffe4
+03 - the sea of hope - (bd 1080p flac x265) [e9e13943
+04 - an ephemeral tie - (bd 1080p flac x265) [40c70ddb
+05 - the beast of affection - (bd 1080p flac x265) [52727afe
+06 - the shape of affection - (bd 1080p flac x265) [91095415
+07 - kind people - (bd 1080p flac x265) [6578684b
+08 - the cause of the cracks - (bd 1080p flac x265) [ea77ad49
+09 - a burned-in prayer - (bd 1080p flac x265) [a313b760
+10 - said with a prayer - (bd 1080p flac x265) [e41ed74d
+11 - cold morning - (bd 1080p flac x265) [d9776931
+12 - beloved child - (bd 1080p flac x265) [5b698697
+13 - warmth on the sea floor - (bd 1080p flac x265) [ff54b349
 `,
   "36": `	
 	=[commie] free! dive to the future - 	L]	
@@ -14983,6 +15002,7 @@ d-shinshi no torihiki 60-man nar [taku yashiro, kenta miyake
 d-shirushibi [nagi yanagi
 d-turing love [akari nanawo ft. sou
 d-win [cix
+d-yasou to hakuchuumu [mafumaf
 d01-ganbare! kumoko-san [aoi yuuki
 d01-kimi ga iru kara [issay eguchi
 d02-catch your dream [koike joanna
@@ -15367,6 +15387,19 @@ ova01-the two's contrarie
 11-pride × loyalt
 12-blood of finalit
 21-shinpei ajiro's longest da
+	B~	
+01-resolve ~the conflict with camellia
+02-memories ~the lore of magonia
+03-repose of souls ~to the quarantined village
+04-turnabout ~prelude to turmoil
+05-impact ~the protected one
+06-true or false ~the burden of a princess
+07-dilemma ~a truth revealed
+08-lamplight ~the return of the princess
+09-the witch ~a trial into the past
+10-showdown ~the march to liberation
+11-tug-of-war ~the far reaches of conviction
+12-promise ~once again, on the hill at sunset
 	
 	=s02e	B	
 01-a teen's never-ending alarm
@@ -15771,6 +15804,14 @@ ncop [bdrip 1080p x264 flac] [f74baf44
 04 resurrection!! the legendary buster machine!
 05 mover of planets
 06 the story of your life
+	
+	=[himejoshi] shibou yuugi de meshi wo kuu - 	L (bd 1080p av1)	
+game pv candle woods
+game pv ghost house
+game pv golden bath
+game pv scrap building
+main pv
+ultra teaser pv
 	
 	=[subsmix] welcome to japan, ms. elf! - s01e	L	
 01 - good morning, ms. elf.
@@ -17634,6 +17675,7 @@ strict_template_routes := {
 	=the fruit of evolution - before i knew it, my life had it made (shinka no mi - shiranai uchi ni kachigumi jinsei) s§e§ § §p web-dl avc aac §.§ dual audio -zr-	B01,,2021,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 `,
   "16": `	
 	=[starbez] nced §	L	 01 02 03 	
+	=hortensia saga §	L	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=jinki extend - §	B	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=relife-nced§ [§]	L,	 1,20d574cd 10,d583a211 11,13195216 12,19363350 13,eeafdd71 2,4d20f517 3,41a4e9bb 4,7085138e 5,3d536b18 6,03a459d3 7,1b266673 8,f6e17a66 9,342afbb3 	
 	=spy kyoushitsu §	L	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 	
@@ -18299,7 +18341,6 @@ strict_template_routes := {
 	=[orphan] shirokuma cafe - nced§ (bd §p) [§]	L,720,	 02,fa8b3a8e 03,67ce7c15 04,3c63dadb 05,1f3cf7de 06,0caea33c 07,4bf75299 08,30bb7064 09,4409a40f 10,d74e602a 11,ac1af334 12,c0ac26ff 	
 	=[orphan] shirokuma cafe - ncop§ (bd §p) [§]	L,720,	 01,caf36994 02,d4777ccf 03,b43f3e01 	
 	=[o§] dog days - § (bd §p x§ §-bit flac) [§]	L7,,1080,264,10,	 01,35db9163 02,ed05a245 03,65d7a719 04,2f23253c 05,6652b099 06,bfd84d55 07,dc581053 08,5b062924 09,3c9686a1 10,c831b594 11,1addcbda 12,af1a9f53 13,28426625 	
-	=[o§] triage x - § (bd §p x§ §-bit flac) [§]	B7,,1080,264,10,	 01,428c16fd 02,8ba0e448 03,18346033 07,a27d0dd1 09,37a6ffb9 10,f598c711 	
 	=[pookie] tokyo esp - § [bd §x§ x§ flac] [§]	L,1920,1080,264,	 01,7f8647dc 02,53c6a83c 03,d034dab0 04,f4e5e56d 05,5dc01c3a 06,5023a1e9 07,6cc4dcb4 08,d14673bf 09,926f8b23 10,00a86e73 11,1860dca9 12,d7f0c923 	
 	=[poopoo] kaiba - s§e§ (bd §p hevc opus §.§)	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=[reza] the detective is already dead - s§e§	L01,	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -18443,7 +18484,6 @@ strict_template_routes := {
 	=[ntw] bofuri s§ - § [bd §p hevc aac flac] [§]	L2,,1080,	 01,a410e7a7 02,0a198466 03,a7e04272 04,dd5e0b21 05,887f155c 06,f1556c45 07,7790a976 08,94044bd2 09,2fb58fff 10,852183e3 11,e0b847e3 12,5af36dc0 	
 	=[ntw] liar liar - § [bd §p hevc aac flac] [§]	B,1080,	 01,b0c2ad9c 02,6417f8d8 03,6fa04025 04,d5f79482 05,9f9d7a6c 06,664c9f28 07,867d4795 08,dd5f229f 09,57c1dc0c 10,70eb2b99 11,17991266 12,ed3d6963 	
 	=[okay-subs] call of the night - § (bd §p) [§]	B,1080,	 01,40bbea20 02,affc0e43 03,3a0f44d3 04,1dcd9974 05,f4668a4b 06,3f3f7d1f 07,3d7e35df 08,21a5f419 09,76036112 10,22164f54 11,ab97c087 12,0ab222c1 13,2e4ad89d 	
-	=[o§] triage x - §v§ (bd §p x§ §-bit flac) [§]	B7,,2,1080,264,10,	 04,ba2fd6be 05,e0805705 06,2eb61158 08,08347537 	
 	=[pog§] ryuuou no oshigoto - § (bd §p x§ opus)	L42,,1080,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=[polished] okusama wa mahou shoujo § [dvd][§]	L,	 01,b6d064cf 03,36f9b0a4 04,e68f130d 05,8fa90bdb 06,00d3b186 07,ab9f34ab 08,21840d7b 09,5e112534 10,0d60f897 11,d7bebfc9 12,f058b625 	
 	=[poopoo] another - s§e§ (bd §p hevc opus §.§)	B,,1080,2,0	 00,01 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 	
@@ -18907,6 +18947,7 @@ strict_template_routes := {
 	=strike witches - s§e§ (bd remux §p avc flac) [pmr]	B03,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=takt.op.destiny.s§e§.§p.bluray.flac§.§.x§-kawatare	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=tearmoon.empire.s§e§.§p.cr.web-dl.opus§.§.x§-mehul	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
+	=triage.x.s§e§.§p.bluray.opus§.§.§bit.x§-headpatter	L01,,1080,2,0,10,264	 01 02 03 04 05 06 07 08 09 10 	
 	=white.album.§.s§e§.§p.bluray.opus§.§.x§-headpatter	L2,01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 `,
   "51": `	
 	=[a&c] one piece - § [dvdrip] [multi-audio-subs] [§]	B,	 0131,55073b41 0132,2058e776 0133,a659e88c 0134,fdcd40e3 0135,cde1d19e 0136,913b083a 0137,434a263d 0138,a0cd27cd 0139,a7d7d0bf 0140,5fd8eb4c 0141,fc8b7dc5 0142,aac9720c 0143,8434a30d 0144,5e0000c7 0145,475e415b 0146,f31dc635 0147,7a0dc2a5 0148,013f6cf5 0149,8aea040f 0150,0a59e0f3 0151,0677727e 0152,40b8ad66 0153,91aa7b7f 0154,ce408d0a 0155,e2219bfa 0156,d6233dcc 0157,f385b124 0158,e2e867f4 0159,32e9bd69 0160,03a2f973 0161,8ef97d85 0162,93778f42 0163,8de4c279 0164,294e9040 0165,24d9edfe 
@@ -20259,6 +20300,7 @@ strict_template_routes := {
 	=mob.psycho.§.s§e§.repack.§p.bluray.dual-audio.opus.§.§.x§-legion	B100,01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=my sister, my writer ova § (bdrip §x§ hevc flac rus + jap + eng)	L,1920,1080	 01 02 	
 	=my.hero.academia.s§e§.§p.blu-ray.§-bit.dual-audio.truehd.x§-iahd	L05,,1080,10,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 	
+	=oh.boy.was.i.wrong.about.her.s§e§.§p.bluray.opus.§.§.x§-yurasuka	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=pop.team.epic.nced§.male.version.§p.bluray.opus§.§.h.§-demihuman	L,1080,2,0,264	 01 02 03 04 05 06 	
 	=pop.team.epic.s§e§.bluray.remux.dual.dts-hd.ma.§.§.avc-demihuman	B01,,5,1	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=re-main.s§e§.repack.§p.bluray.remux.avc.dual-audio.flac.§.§-mugi	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -20286,6 +20328,7 @@ strict_template_routes := {
 	=[hchcsen] brain powerd s§e§ [bd remux dual audio §p avc flac ac§]	B01,,1080,3	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 	
 	=[hchcsen] the promised neverland s§e§ [bd remux §p x§ §-bit flac]	B02,,1080,264,8	 01 02 03 04 05 06 07 08 09 10 11 	
 	=[hien] kotoura-san - § creditless ending [bd §p h.§ §-bit aac][§]	L,1080,264,10,	 04,0b163cc7 12,f31f64bf 	
+	=[himejoshi] shibou yuugi de meshi wo kuu - menu vol § (bd §p av§)	L,1080,1	 1 2 3 4 	
 	=[holomux] gintama° love potion arc § [dvd x§ §bit §p flac §.§][§]	B,264,10,480,2,0,	 01,0ff3a75e 02,061fc3b5 	
 	=[lostyears] bungo stray dogs - s§e§v§ (web §p hi§ aac e-ac-§) [§]	L05,,2,1080,10,3,	 01,faedd06c 02,f02dd443 03,b252fda0 04,b349209b 05,eb41253f 06,37c69793 07,5bfb1997 08,70f39ba6 09,2de86f3b 10,5c8561ec 	
 	=[lulu] attack on titan season § - § [bd §p hevc flac][dual-audio]	L3,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 	
@@ -20361,6 +20404,8 @@ strict_template_routes := {
 	=[gjm] haifuri ova (high school fleet ova) - § (s§e§) - (bd §p) [§]	B,00,,1080,	 01,01,c64593e3 02,02,91d1cd61 	
 	=[halotop] this art club has a problem - s§e§ (bd §p hevc opus) [§]	B01,,1080,	 01,0f4ef86b 02,f1da6f67 03,38c95683 04,4cdf94df 05,63e1d3f0 06,c437802a 07,5b7d710d 08,835dfa41 09,c80dc725 10,cb46fc6e 11,f64f5dd8 12,50c3b54e 	
 	=[hchcsen] mobile suit gundam § s§e§v§ [bd remux §p avc §-bit flac]	B00,,,2,1080,8	 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 01,13 01,14 01,15 01,16 01,17 01,18 01,19 01,20 01,21 01,22 01,23 01,24 01,25 02,01 02,02 02,03 02,04 02,05 02,06 02,07 02,08 02,09 02,10 02,11 02,12 02,13 02,14 02,15 02,16 02,17 02,18 02,19 02,20 02,21 02,22 02,23 02,24 02,25 	
+	=[himejoshi] shibou yuugi de meshi wo kuu - nced§ (bd §p hevc flac)	L,1080	 01 02 	
+	=[himejoshi] shibou yuugi de meshi wo kuu - ncop§ (bd §p hevc flac)	L,1080	 01 02 	
 	=[holomux] dansai bunri no crime edge § [bd x§ §bit §p flac §.§][§]	B,264,10,1080,2,0,	 01,393327f1 02,1da31fd7 03,bab1b50f 04,65f43b11 05,f5ad772c 06,fbadf5d5 07,cadf2dd4 08,16310e27 09,1ca1b46d 10,21fa4fcc 11,f6c7dffd 12,3cab92b3 13,6f9c02bf 	
 	=[holomux] sekirei ~pure engagement~ § [bd §p x§ §bit flac dual][§]	L,1080,265,8,	 00,4cd5c38b 01,2da8cd5b 02,0e8cddb9 03,e9cd65f3 04,b6a244e1 05,74654dce 06,764362ec 07,c9dd14af 08,2cdd9968 09,e50af27f 10,f4a8e370 11,ece227c6 12,00a18dc0 13,781b8095 	
 	=[holomux] the seven deadly sins nced § [bd §p x§ §bit flac §.§][§]	L,1080,264,10,2,0,	 01,9a990adb 02,3768393b 	
@@ -21367,6 +21412,7 @@ strict_template_routes := {
 	=[erai-raws] ao no exorcist - yuki no hate hen - § [§p cr web-dl avc aac][multisub][§]	L,1080,	 08,4d6306d6 09,c3d27668 10,ffd559f1 12,aba9187a 	
 	=[erai-raws] necronomico no cosmic horror show - § [§p cr web-dl avc aac][multisub][§]	L,1080,	 02,d20bceb8 03,1f5c894f 04,f491261d 05,52548d88 06,61a8a656 07,ceebd06e 08,6406d0b4 09,4c679ce5 10,e595745a 11,9dfcfbd6 12,ef0a21e6 	
 	=[hien] kotoura-san - special short anime 'haruka's room' - § [bd §p h.§ §-bit aac][§]	L,1080,264,10,	 01,6b6be015 02,6dd193dd 03,9ac4562a 04,487c658e 05,5d44c844 06,a728ea5d 	
+	=[himejoshi] shibou yuugi de meshi wo kuu - [§] § golden bath - s§e§ (bd §p hevc flac)	L04,30,01,,1080	 06 07 	
 	=[kaleido-subs] atri -my dear moments- - § (s§e§) - (bd §p hevc x§ §-bit opus §.§) [§]	B,01,,1080,265,10,2,0,	 01,01,f3ee10dc 02,02,9f98dbce 03,03,60921d5a 04,04,d54f81c1 05,05,e74d9140 06,06,32886aed 07,07,c0cff21c 08,08,f85564b1 09,09,c9ef4223 10,10,8b3c6676 11,11,efa30ab1 12,12,52ad1376 13,13,dbf3b287 	
 	=[kaleido-subs] blue archive the animation - s§e§ - (bd §p hevc x§ §-bit opus §.§) [§]	B01,,1080,265,10,2,0,	 01,60f0b18a 02,0556e7ba 03,b275f0aa 05,5e8d78eb 06,8d44d16d 07,72c53364 08,ceddefda 09,17e59a86 	
 	=[moe] atelier escha & logy - alchemists of the dusk sky - § (bd §p x§ §-bit flac) [§]	L,1080,264,10,	 01,758871db 02,793660b6 03,f7a64be5 04,699c7e9a 05,bb404b93 06,db4b2540 07,3e26e2c8 08,b2c9fb7c 09,e0a6dba3 10,7519d84e 11,860a709b 12,b3324f6c 	
@@ -21396,6 +21442,7 @@ strict_template_routes := {
 	=[fle] re zero starting life in another world - s§e§ (bd §p hevc flac) [dual audio] [§]	B01,,1080,	 01,4cc4766e 02,0f5e69d1 03,478b2007 04,85044ee6 05,9f8d2167 06,7ecd7587 07,76ab7c57 08,1e696a23 09,726b2d2e 10,f2e9ed80 11,9b1ab7de 12,84238a47 13,de1cbca3 14,a1726126 15,636024f2 16,d53304d0 17,2244c9f6 18,188fb2c7 19,f1edf185 20,c96d48ca 21,a8a0b873 22,7d2e9983 23,cfa5b69f 24,7ad4a655 25,59f4595e 	
 	=[getittwisted] space patrol luluco - s§e§ [bd remux §p avc flac truehd dual-audio] [§]	B01,,1080,	 01,51fef143 02,bf48a0d3 03,45beb924 04,b325729d 05,2bcf7cc3 06,c0983d07 07,9d6b86fd 08,6041772f 09,74fef3de 10,9db4eb34 11,24e77138 12,d845e4ec 13,6d55bee1 	
 	=[hchcsen] mobile suit gundam the §th ms team s§e§v§ [bd remux §p x§ §-bit flac truehd]	B08,01,,2,1080,264,8	 01 02 03 04 05 06 07 08 09 10 11 12 	
+	=[himejoshi] shibou yuugi de meshi wo kuu - [§] § candle woods - s§e§ (bd §p hevc flac)	L05,9,01,,1080	 08 09 10 11 	
 	=[netaro] jellyfish can't swim in the night - s§e§v§ (bd §p hevc opus) [dual-audio] [§]	B01,,2,1080,	 01,cf02fc39 02,4d25e666 03,7c6fbd4b 04,5c37c534 05,9ba503c6 06,4f4c5e31 07,23507ded 08,d423e398 09,f51fdca5 10,5cd66c32 11,c22f3f88 12,5f9b304d 	
 	=[ozr] re zero starting life in another world - s§e§ (bd §p hevc flac) [dual-audio] [§]	L02,,1080,	 01,a322dc8d 02,470c4f78 03,645fa763 04,7f1910d5 05,48b6d741 06,73a87d1d 07,637c340c 08,eb988d7e 09,bf708689 10,9afc722d 11,78b1010b 12,2f57d1ea 13,8420139b 14,0e3b1acb 15,cd9f6299 16,4d958e85 17,c3a03976 18,e7518a90 19,c740683d 20,6657d6d6 21,8f8cb236 22,3ee3e946 23,6b1fe826 24,398d2d3a 25,bff6447e 	
 	=[sam] dungeon ni deai wo motomeru no wa machigatteiru darou ka ii - § [bd §p flac] [§]	B,1080,	 01,b6d71da1 02,aa19a714 03,12021a5f 04,c8011149 05,65d4e58e 06,1ca3afd9 07,257989e3 08,c71cc0cc 09,7017df5c 10,565df7a9 11,2f5a456d 12,34b639c7 	
@@ -21442,6 +21489,7 @@ strict_template_routes := {
 	=[beatrice-raws] watashi ni tenshi ga maiorita! (tv cm § sec. ver.) [bdrip §x§ hevc flac]	B,1920,1080	 15 30 	
 	=[bussyremux] godzilla singular point - s§e§ (bd remux §p avc dual audio flac & e-ac§)[§]	B01,,1080,3,	 01,6f766bef 02,0f3114e0 03,c0ea1ac2 04,48201ef8 05,b111b2f8 06,958b358d 07,9946faf6 08,ca6667ba 09,634fc485 10,5eb9b886 11,f6c34dac 12,dc3659f2 13,5cd56741 	
 	=[hchcsen] michiko & hatchin s§e§ the saudade of fools, parte § [bdrip §p x§ hi§p §xflac]	L01,,,1080,264,10,2	 05,1 06,2 	
+	=[himejoshi] shibou yuugi de meshi wo kuu - [§] § scrap building - s§e§ (bd §p hevc flac)	L02,10,01,,1080	 02 03 04 	
 	=[lostyears] the great jahy will not be defeated! - s§e§ (web §p x§ §-bit aac e-ac-§) [§]	B01,,1080,265,10,3,	 02,482da7d1 03,be533519 06,d6489825 07,38f4e550 08,8fcae82d 09,4e223182 10,f2a9c3fe 11,7e4576f0 12,56fea86a 13,6036cfa4 14,f5d03ce9 15,c331a4ae 16,29308749 17,8b3fdf00 18,6a0493c9 19,18e8b6b1 20,33824f24 	
 	=[moodisubs] lord of mysteries - s§e§ - the marked hunt (§) (cr web-dl §p h.§ e-ac-§) [§]	B00,,,1440,264,3,	 19,1,71b5698c 20,2,a814fcf4 	
 	=[poopoo] headhunted to another world from salaryman to big four - s§e§ (bd §p hevc opus)	B01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -23912,6 +23960,8 @@ Lgskkun|ao haru ride creditless op bdrip 1920x1080 x264 flac
 
 Lheadpatter|inukami the movie 2007 1080p bluray opus5 1 x264
 
+Lhimejoshi|shibou yuugi de meshi wo kuu main pv bd 1080p av1
+
 Lizetta|shuumatsu no izetta ncop01 bd 1080p x264 10 bit flac
 
 Ljumonjigiri|himitsu akahori gedou hour rabuge nced 54ec55d4
@@ -24482,6 +24532,10 @@ Ldoki|zero no tsukaima futatsuki no kishi nced 1280x720 hevc bd flac
 
 Ldoki|zero no tsukaima futatsuki no kishi ncop 1280x720 hevc bd flac
 
+Lhimejoshi|shibou yuugi de meshi wo kuu 03 s01e05 bd 1080p hevc flac
+
+Lhimejoshi|shibou yuugi de meshi wo kuu ultra teaser pv bd 1080p av1
+
 Lkitsune|for whom the alchemist exists 2019 1080p bluray ddp5 1 x264
 
 Lkulot|turn a gundam i movie earth light bdrip 1494x1080 x264 truehd
@@ -24770,6 +24824,10 @@ Lheadpatter|armored trooper votoms finder 2010 1080p bluray opus5 1 x264
 
 Lheadpatter|ghost in the shell 1995 1080p bluray dual audio opus2 0 x265
 
+Lhimejoshi|shibou yuugi de meshi wo kuu game pv ghost house bd 1080p av1
+
+Lhimejoshi|shibou yuugi de meshi wo kuu game pv golden bath bd 1080p av1
+
 Lmk|love chunibyo other delusions rikka version bd 1080p hi10 dual audio
 
 Lphilosophyraws|dramatical murder ncop bdrip hevc main10p flac 1920x1080
@@ -24820,6 +24878,8 @@ Ldoki|zero no tsukaima futatsuki no kishi bd menu b 1280x720 hevc bd flac
 Lerairaws|boku no hero academia 4th season 25 end 1080p multiple subtitle
 
 Lheadpatter|the keeper of the camphor tree 2026 1080p bluray opus7 1 x264
+
+Lhimejoshi|shibou yuugi de meshi wo kuu game pv candle woods bd 1080p av1
 
 Llaziest|suzume 2022 2160p uhd bluray remux hdr hevc dts hd ma5 1 flac5 1
 `,
@@ -24902,6 +24962,8 @@ Lexp|keijo creditless op east and west battle ver bdrip 1920x1080 hevc flac
 Lgetittwisted|bodacious space pirates s01e07v2 bd 1080p avc opus dual audio
 
 Lgetnasud|fate grand order first order bdrip 1920x1080 x264 flac dual audio
+
+Lhimejoshi|shibou yuugi de meshi wo kuu game pv scrap building bd 1080p av1
 
 Lkawatare|mobile suit gundam f91 1991 extended cut 1080p bluray dd 4 1 x265
 
@@ -25284,6 +25346,8 @@ Lchihiro|otome game sekai wa mob ni kibishii sekai desu ed blu ray 1080p hi10p f
 Lchihiro|otome game sekai wa mob ni kibishii sekai desu op blu ray 1080p hi10p flac
 
 Lhien|kotoura san start and end sponsor screen collection bd 1080p h 264 10 bit aac
+
+Lhimejoshi|shibou yuugi de meshi wo kuu 01 28 ghost house s01e01 bd 1080p hevc flac
 
 Lkiteseekerslicca|idol densetsu eriko 51 final episode bd h264 hi10p flac 1440x1080
 
@@ -27064,14 +27128,10 @@ x12 gotta super super supercharge it grand prix final free skate
 1 ncop
 `,
   "2": `	
-	=o7	B bd 1080p x264 10 bit flac	
-|natsuiro kiseki ova
-|triage x nced
-|triage x ncop
-|triage x ovav2
-	B bd 1080p x265 10 bit flac	
-|houkago no pleiades nced
-|houkago no pleiades ncop
+	=o7	B 10 bit flac	
+|houkago no pleiades nced bd 1080p x265
+|houkago no pleiades ncop bd 1080p x265
+|natsuiro kiseki ova bd 1080p x264
 	L bd 1080p x264 10 bit flac	
 |buddy complex nced
 |buddy complex ncop
@@ -32497,6 +32557,21 @@ b
 1 nced ayafuwa asterisk
 1 ncop jinsei easy
 	
+	=mira|this monster wants to eat me s01e	L bd 1080p flac x265	
+01 a girl who seeks death waits for the sea
+02 the sunlit beast and the festival song
+03 the sea of hope
+04 an ephemeral tie
+05 the beast of affection
+06 the shape of affection
+07 kind people
+08 the cause of the cracks
+09 a burned in prayer
+10 said with a prayer
+11 cold morning
+12 beloved child
+13 warmth on the sea floor
+	
 	=uba|chuunibyou demo koi ga shitai s00e	B bd remux 1080p flac	
 21 depth of field phase i
 22 depth of field phase ii
@@ -35563,7 +35638,6 @@ tolerant_template_routes := {
 	=okaysubs|majo no tabitabi § bd §p	B,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=orphan|shirokuma cafe nced§ bd §p	L,720	 02 03 04 05 06 07 08 09 10 11 12 	
 	=orphan|shirokuma cafe ncop§ bd §p	L,720	 01 02 03 	
-	=o§|triage x § bd §p x§ § bit flac	B7,,1080,264,10	 01 02 03 07 09 10 	
 	=pinkbunny|cinderella nine s§e§ §p	L01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=pizza|kimagure orange road tv §v§	B,2	 40 44 	
 	=pog§|ani tore ex s§ bd §p x§ flac	L42,,1080,265	 01 02 03 04 05 06 07 08 09 10 	
@@ -35681,7 +35755,6 @@ tolerant_template_routes := {
 	=ntw|liar liar § bd §p hevc aac flac	B,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=okaysubs|city the animation § bd §p	B,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=orphanbeatrice|let s nupu nupu § ld	B	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 	
-	=o§|triage x §v§ bd §p x§ § bit flac	B7,,2,1080,264,10	 04 05 06 08 	
 	=radiate|coppelion § bd §p hi§p flac	L,1080,10	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=rasetsu|watamote § bd §p hi§ flacx§	L,1080,10,2	 03 04 05 06 07 08 09 10 11 12 	
 	=reza|the devil is a part timer s§e§	B02,	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -36719,6 +36792,7 @@ tolerant_template_routes := {
 	=gjm|haifuri ova high school fleet ova § s§e§ bd §p	B,00,,1080	 01,01 02,02 	
 	=headpatter|corrector yui s§e§ §p bluray opus§ § x§	L,,1080,2,0,264	 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 01,13 01,14 01,15 01,16 01,17 01,18 01,19 01,20 01,21 01,22 01,23 01,24 01,25 01,26 02,01 02,02 02,03 02,04 02,05 02,06 02,07 02,08 02,09 02,10 02,11 02,12 02,13 02,14 02,15 02,16 02,17 02,18 02,19 02,20 02,21 02,22 02,23 02,24 02,25 02,26 	
 	=headpatter|ebiten s§e§ §p bluray remux avc flac§ §	B,,1080,2,0	 00,01 00,02 00,03 00,04 00,05 00,06 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 	
+	=headpatter|triage x s§e§ §p bluray opus§ § §bit x§	L01,,1080,2,0,10,264	 01 02 03 04 05 06 07 08 09 10 	
 	=headpatter|white album § s§e§ §p bluray opus§ § x§	L2,01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=hinna|golden kamuy s§e§ bd remux §p h § truehd § §	B03,,1080,264,5,1	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=kawatare|takt op destiny s§e§ §p bluray flac§ § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -37362,6 +37436,7 @@ tolerant_template_routes := {
 	=headpatter|tokyo mew mew new s§e§ §p bluray opus§ § §bit x§	L01,,1080,2,0,10,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|too cute crisis s§e§ §p bluray remux flac§ § h §	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|we never learn bokuben s§e§ §p bluray opus§ § x§	L,,1080,2,0,265	 00,01 00,02 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 01,13 02,01 02,02 02,03 02,04 02,05 02,06 02,07 02,08 02,09 02,10 02,11 02,12 02,13 	
+	=himejoshi|shibou yuugi de meshi wo kuu menu vol § bd §p av§	L,1080,1	 1 2 3 4 	
 	=holomux|dansai bunri no crime edge § bd x§ §bit §p flac § §	B,264,10,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=holomux|the seven deadly sins nced § bd §p x§ §bit flac § §	L,1080,264,10,2,0	 01 02 	
 	=holomux|the seven deadly sins ncop § bd §p x§ §bit flac § §	L,1080,264,10,2,0	 01 02 	
@@ -37435,6 +37510,8 @@ tolerant_template_routes := {
 	=headpatter|mobile suit gundam wing s§e§ §p bluray opus§ § x§	L00,,1080,2,0,264	 01 02 03 04 09 	
 	=headpatter|my one hit kill sister s§e§ §p bluray opus § § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|sakura quest s§e§ §p bluray dual audio opus§ § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 	
+	=himejoshi|shibou yuugi de meshi wo kuu nced§ bd §p hevc flac	L,1080	 01 02 	
+	=himejoshi|shibou yuugi de meshi wo kuu ncop§ bd §p hevc flac	L,1080	 01 02 	
 	=holomux|gunslinger girl il teatrino § bd §p x§ §bit flac § §	B,1080,264,10,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=holomux|mitsudomoe zouryouchuu nced § bd §p x§ §bit flac § §	L,1080,264,10,2,0	 01 02 03 04 	
 	=holomux|mitsudomoe zouryouchuu ncop § bd §p x§ §bit flac § §	L,1080,264,10,2,0	 01 02 	
@@ -37727,6 +37804,7 @@ tolerant_template_routes := {
 	=yurasuka|call of the night s§e§ §p bluray dual audio opus § § x§	L02,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=yurasuka|heavenly delusion s§e§ §p bluray dual audio opus § § x§	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=yurasuka|mieruko chan s§e§ §p bluray § bit dual audio flac§ § x§	L01,,1080,10,5,1,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
+	=yurasuka|oh boy was i wrong about her s§e§ §p bluray opus § § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=yurasuka|sweetness and lightning s§e§ §p bluray § bit flac§ § x§	L01,,1080,10,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=yuri|hyperdimension neptunia creditless ed ep § bd §p x§ x§ flac	L,1080,264,264	 03 04 07 10 12 13 `,
   "65": `	
@@ -38120,6 +38198,7 @@ tolerant_template_routes := {
 	=headpatter|boogiepop and others s§e§ repack §p bluray dual audio opus§ § x§	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 	
 	=headpatter|katana maidens toji no miko s§e§ §p bluray dual audio opus§ § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 	
 	=headpatter|the shiunji family children s§e§ §p bluray dual audio opus§ § x§	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
+	=himejoshi|shibou yuugi de meshi wo kuu § § golden bath s§e§ bd §p hevc flac	L04,30,01,,1080	 06 07 	
 	=horriblesubs|boku no hero academia ikinokore kesshi no survival kunren § §p	L,1080	 01 02 	
 	=kawatare|saekano how to raise a boring girlfriend s§e§ §p bluray flac§ § x§	B,,1080,2,0,265	 00,01 00,02 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 02,01 02,02 02,03 02,04 02,05 02,06 02,07 02,08 02,09 02,10 02,11 	
 	=lacroix|chronicles of the going home club s§e§ §p bluray remux flac § § h §	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -38155,6 +38234,7 @@ tolerant_template_routes := {
 	=headpatter|the dawn of the witch s§e§ repack §p bluray dual audio opus§ § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=hien|kotoura san publicity spot haruka and manabe ver §s bd §p h § § bit aac	L,1080,264,10	 15 30 	
 	=hien|kotoura san publicity spot haruka and mifune ver §s bd §p h § § bit aac	L,1080,264,10	 15 30 	
+	=himejoshi|shibou yuugi de meshi wo kuu § § candle woods s§e§ bd §p hevc flac	L05,9,01,,1080	 08 09 10 11 	
 	=jysze|fullmetal alchemist brotherhood § §p bluray dual audio flac§ § hi§p x§	B,1080,2,0,10,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 	
 	=ozr|code geass lelouch of the rebellion r§ creditless ed § bdrip §x§ x§ flac	L2,,1920,1080,264	 1 2 	
 	=pmr|summoned to another world for a second time s§e§ v§ bd remux §p avc flac	B01,,2,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -38205,6 +38285,7 @@ tolerant_template_routes := {
 	=headpatter|the unwanted undead adventurer s§e§ §p bluray dual audio opus§ § x§	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|to the abandoned sacred beasts s§e§ §p bluray dual audio opus§ § x§	L01,,1080,2,0,264	 01 02 03 04 05 06 07 09 11 12 	
 	=headpatter|vampire princess miyu § s§e§ §p bluray remux avc dual audio flac§ §	B1988,01,,1080,2,0	 01 02 03 04 	
+	=himejoshi|shibou yuugi de meshi wo kuu § § scrap building s§e§ bd §p hevc flac	L02,10,01,,1080	 02 03 04 	
 	=lostyears|berserk the golden age arc memorial edition s§e§ web §p x§ § bit aac	L01,,1080,264,10	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=mugi|afterlost aka shoumetsu toshi s§e§ §p bluray remux avc dual audio flac§ §	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=nan§|an adventurers daily grind at age § s§e§ §p bluray remux avc dual flac§ §	B0,29,01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -38494,6 +38575,7 @@ B02946c85a66a50dbad7b49ece1b14cfef90fe025
 B0295d312b8fa204a60c66c393023e49bc998ad75
 B02a6f6d039561aa1b8f332e6c0fae242540c1796
 B02c910dbecc58c98258ffc9d984f5cf0bd583a51
+B02e42db336c85e8297e03f190e25b8dd4264ff2d
 B02e8a5cb06f19e8dd69eae880da0a958ca9db92b
 B02edd3510a98e484395fc97f130d9f40e0e36245
 B03199f5afbd4fe79bbd2d7b3c3675e69c1431bf8
@@ -39020,6 +39102,7 @@ L17bf8ec9b55dce944283943b617b94e09002ad99
 L17cd7fab22c539cb8833e1cefc6e621e1f8434f8
 L182a409124308d6292bcd87abb209c1c903bc1f1
 L185b219bdbe455865b2eee8e0d00eaca63037649
+L1864ba88d2a2b6911c6e780a6b63db5e14ff79a6
 L186dc86a6e4da4bf585044609791eb0f665e079f
 L188d019db253acca75c0c24badc6f8b716960f58
 L188e76c161296680d3785252f32e509aeedca735
@@ -39186,7 +39269,6 @@ B25b95a82f08a7f56cf85a1d37a1be12369292a15
 B25c78c5e245790ac9b061f2d5ca1dc5da908fd65
 B25cb2201f2a9f499dfcb4f33c90ee80177ecc128
 B25d5f46ecf25fe76eee1f9e133b84bcfef04e5fc
-B25ed167f648e32f029af89a18d3722c3a365bf9f
 B2606acc35fa282fd047dd16b0727371084a82e80
 B2620d37c38c7fa7242915e4bb5a0430f17729828
 B263d52c14b35c26fcd0042eace1e58b6990f1a08
@@ -39635,6 +39717,7 @@ B3fab8c001c5f5cd4702e441871415ccddecbd3b8
 L3001504093428fcf11b4423319d92faa73fe1214
 L300cae46743c66ff8039ceb6e37edfd2fdd00eef
 L30179bf886846ac9ee912ce331c4dcc43e62efe5
+L30391df0b04548a40229ac25a268f54f7295b09a
 L3043ceccc1be230d99593e13d5d95047edc38165
 L304921c6159ef37fde44f8fa9dc1e126bfabb930
 L304b1492e503bf1fab2ef477cf1ced67a8645bde
@@ -39756,6 +39839,7 @@ L39bcf24aea2509d0c49561d2078eb8a54b57ed0b
 L39bf327b9f497aadae382365dd11c6f40a57aa9a
 L39f76dab5e3fd558503c90c3a8304ec43a73b1f9
 L39fbc18250d6cf6d8eebace996c5a389609d148d
+L3a11058ba9ecce1d110aeb611c0cab1378b6cddd
 L3a17ca2839b4d1a9abbb7631d3348288e0da8d2e
 L3a377ae6b9c09acba05bcfbd3db61cd365bbb469
 L3a38056eff137d025d9156c5e97758a19bc44015
@@ -42208,6 +42292,7 @@ Bbb96b64ec6695798d6ba3003f36a0a21985a1ee3
 Bbba04d65731e03f1a2e0369f49b248de1ea0a933
 Bbba1fac129fd4fa0fc740cf4e009efb383520a0b
 Bbbd6e8c4c1a64cdd1da65cee08463f246efb3968
+Bbbed7cc8f84ed20c904ecb9d36a0922703efdac6
 Bbc01eca143c0f73e30d038e127b7250b381e99e9
 Bbc4f3f34566469a7e43e804d36be50c2fae83567
 Bbc6588dbb8f5ea2ffdf449c6a35620063a532ea0
@@ -42391,6 +42476,7 @@ Lbce479f039e06a704c1d7230b35dcba81de4b1f3
 Lbce7a0324526eaf986d3c69b75a596c950d99d5b
 Lbcee39ee99d02982609e698a22b6055de1935058
 Lbcf0fa89a727dea3389508be0220d0ad094c55cf
+Lbd049f9ae1ef43361fd398db5de012cd8269d88c
 Lbd6435273e28eddb9ac4cd211079eb31ab53e3c6
 Lbd6a41b488ef9e0d3c6cdb8d5b58b0e8ebb75141
 Lbd785bcfb4b7e43dc9bb1702ce696aa77bb2a3e7
@@ -43023,6 +43109,7 @@ Ldd225a1d7e111e95f5a92daf0b23df9f4346fd7d
 Ldd534d601269348977e7061a8156c0a5ee4ea2de
 Ldd5656d5d004fad09c3e43df228d6b7336e7b1e3
 Ldd5d52f4ed7f2354532caaff0a371107ac0c4e2f
+Ldd8c44038720e587b962d1c2f5825c83a0fb9d53
 Lddaafee21c47e0e5ff6ec2e6bc307d2bd75f2105
 Lddda1ba3f560ef6dc4ce4500b3f0cb65fe0d106c
 Lddef86b553e19e953eb3dc86d5e2d23633d3d3d5
@@ -44720,6 +44807,7 @@ B1260972
 B1261412
 B1262612
 B1262672
+B1263322
 B128832
 B131432
 B186492
@@ -44844,6 +44932,8 @@ L1250452
 L1251312
 L1258292
 L1260212
+L1260372
+L1263012
 L158152
 L192902
 L21862
@@ -45164,6 +45254,7 @@ B979333
 B979593
 B981003
 B981683
+B981773
 B983693
 B983753
 B985273
@@ -45800,6 +45891,7 @@ L988794
 L992874
 L993134
 L995174
+L996624
 `,
   "5": `
 B1001005
@@ -46466,6 +46558,7 @@ B1259776
 B1260716
 B1261986
 B1262286
+B1263376
 B180376
 B284766
 B315086
@@ -46607,6 +46700,7 @@ L1246596
 L1247906
 L1248876
 L1251416
+L1258026
 L1258136
 L1258286
 L1258296
@@ -46892,6 +46986,7 @@ B1260967
 B1261167
 B1261297
 B1261617
+B1263377
 B131397
 B154197
 B193407
@@ -47595,7 +47690,6 @@ B1018379
 B1019219
 B1020279
 B1024289
-B1029249
 B1029359
 B1036679
 B1040849
@@ -48531,6 +48625,7 @@ B1491571
 B1493761
 B1498421
 B1501031
+B1501901
 B1529431
 B1536321
 B1562801
@@ -48543,7 +48638,6 @@ B1639571
 B1640391
 B1642611
 B1643171
-B1649301
 B1649871
 B1656231
 B1656471
@@ -49026,6 +49120,7 @@ L2185941
 L2187041
 L2187831
 L2200891
+L2201141
 L223681
 L264291
 L32971
@@ -52146,6 +52241,7 @@ L2174807
 L2176907
 L2185537
 L2185547
+L2185557
 L2185937
 L2186567
 L2187037
@@ -52154,6 +52250,7 @@ L2188137
 L2189807
 L2192117
 L2200887
+L2201177
 L238257
 L274547
 L476847
@@ -52398,6 +52495,7 @@ B2191938
 B2194648
 B2195308
 B2195728
+B2201208
 B683058
 B793128
 B934078
@@ -52670,6 +52768,7 @@ L2187828
 L2187838
 L2189158
 L2190858
+L2191898
 L2192118
 L2197528
 L2200878
@@ -53141,6 +53240,7 @@ L2185549
 L2187039
 L2187829
 L2187839
+L2194639
 L2195729
 L2198269
 L2200879
@@ -54002,6 +54102,7 @@ L15576502150|kawatare
 L15582100685|ntw
 L15586800563|chihiro
 L1564043648|holomux
+L15661639699|headpatter
 L15685007761|drag
 L1571877798|yoghurt
 L1572155038|nh
@@ -54213,7 +54314,6 @@ B17142822529|sam
 B17143286800|sam
 B17169080298|headpatter
 B17183411927|headpatter
-B17189302713|o7
 B17197649970|stye
 B17202343340|aro
 B17208954651|yurasuka
@@ -54261,6 +54361,7 @@ B1764171101|bbtrmx
 B17659274500|headpatter
 B17671027177|udf
 B176744036750|hchcsen
+B17691955516|yurasuka
 B1770651933|sam
 B1771815099|megamtbb
 B177261292611|fig
@@ -55068,6 +55169,7 @@ B24911387611|headpatter
 B2494271441|koala
 B2494543254|arid
 L2402297347|aobaxu
+L24105546523|himejoshi
 L24133545087|cbt
 L2420624124|4de
 L24223255962|yuri
@@ -56216,6 +56318,7 @@ L495946870|thighs
 L4962103315|teamonibe
 L496665232602|almighty
 L49667370005|sev
+L49689419680|mira
 L4971373687|headpatter
 L49741219412|holomux
 L49758388|hien
@@ -56804,6 +56907,7 @@ L7499369216|yuri
 B75108300585|zr
 B75120338106|moxie
 B75128783703|fig
+B7514781135|spartanoah
 B75167859484|pmr
 B752879707|mtbb
 B75349195680|headpatter
@@ -57246,6 +57350,7 @@ B85840663667|crucible
 B85847358345|nan0
 B85849137118|zr
 B85873641550|koala
+B85888232755|ttga
 B85893608166|nan0
 B85902051497|ttga
 B85914808771|crucible
@@ -57505,6 +57610,7 @@ B9222613543|pog42
 B92249455090|fle
 B92300487977|zr
 B92370623867|framestor
+B92506784787|spartanoah
 B92546140778|rabbit
 B92568582484|lg
 B92631604049|headpatter
@@ -57634,6 +57740,7 @@ B96956353804|ac
 B9697743037|mtbb
 L9601452147|jsum
 L96273338377|hark0n
+L9656178827|nogrp
 L9679926306|yurasuka
 L968291112|datte13
 L9693996292|revo
@@ -58526,6 +58633,7 @@ Lik|highschooldxd|s3|1080p 264 audio bd dual flac h
 Lkm|ijigennosekaielhazard|1-13|768x576 ac3 dvd x264
 Lkotengars|kanokonova|1-2|1080p ac3 bd flac hi10 jp
 Llostyears|onepunchman|s2|10 1080p aac bit web x264
+Lmira|thismonsterwantstoeatme|s1|1080p bd flac x265
 Lpog42|kakushigoto|s1|1080p audio bd dual hevc opus
 Lsubsplease|isekaiwasmartphonetotomonis2|1-12|1080p
 Lsubsplease|shikkakumonnosaikyoukenja|1-12|1080p v2
@@ -58682,6 +58790,7 @@ Lfle|sololeveling|s2|1080p 264 3 ac audio dual e h web
 Lgetittwisted|takopisoriginalsin|s1|1080p bd hevc opus
 Lgyuunyuu|kuuteidragons|1-12|10 1080p bd bit flac hevc
 Lheadpatter|toocutecrisis|s1|0 1080p bluray opus2 x265
+Lheadpatter|triagex|s1|0 1080p 10bit bluray opus2 x264
 Llostyears|bungostraydogs|s4|1080p 3 aac ac e hi10 web
 Llostyears|othersidepicnic|s1|10 1080p aac bd bit x264
 Llulu|rokkanoyuusha|1-12|1080p audio bd dual flac hi10
@@ -59139,6 +59248,7 @@ Bsneedolympics|littlewitchacademia|s1|1080p audio bd dual hevc
 Bsylvar|kproject|s1|0 1080p 2 audio avc bluray dual flac remux
 Bsylvar|medalist|s2|0 1080p 2 audio avc bluray dual flac remux
 Byolerejiju|bubblegumcrisis|s1|0 1080p 2 avc bluray flac remux
+Byurasuka|ohboywasiwrongabouther|s1|0 1080p 2 bluray opus x265
 Lasakura|3dkanojorealgirl|13-24|1920x1080 8bit bdrip flac x264
 Lchihiro|4ninwasorezoreusowotsuku|1-11|1080p blu flac hevc ray
 Lgyuunyuu|mugennojuuninimmortal|1-24|10 1080p bd bit flac h264
@@ -61048,6 +61158,7 @@ Lheadpatter|berserkofgluttony|s1|bd|1080p|h265|
 Lheadpatter|monstergirldoctor|s1|bd|1080p|h265|
 Lheadpatter|peachboyriverside|s1|bd|1080p|h265|
 Lheadpatter|sengokucollection|s1|bd|1080p|h265|
+Lmira|thismonsterwantstoeatme|s1|bd|1080p|h265|
 Lo7|loveliveschoolidolproject|s1|bd|1080p|h264|
 Lpi13|bladesoftheguardians2023|s1|bd|1080p|av1|
 Lrasetsu|seikentsukainoworldbreak|s1|bd|1080p||
@@ -61203,6 +61314,7 @@ Bsylvar|sugarapplefairytale|s2|bd|1080p|h264|remux
 Btrashenthusiast|rentagirlfriend|s1|bd|1080p|h265|
 Byolerejiju|bubblegumcrisis|s1|bd|1080p|h264|remux
 Byurasuka|iwanttoendthislovegame|s1|bd|1080p|h265|
+Byurasuka|ohboywasiwrongabouther|s1|bd|1080p|h265|
 L501st|strikewitchesroadtoberlin|s3|bd|1080p|h264|
 Lcytox|theapothecarydiaries2023|s2|web|1080p|h265|
 Lheadpatter|armoredtroopervotoms|s3|bd|1080p|h264|
