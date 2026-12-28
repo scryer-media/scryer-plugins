@@ -89,9 +89,18 @@ not publish plugin flavors that require either feature.
 
 ### Indexer components
 
-An indexer is a `cdylib` using `scryer_indexer_v1_2_component_main!`, of the
-`payload` feature. Its contract needs Scryer 0.24.1 or newer. Its descriptor is
-exported directly by the component. Package components with
+An indexer is a `cdylib` using one of two entry macros of the `payload` feature:
+
+| Macro | Contract | Search rows |
+|---|---|---|
+| `scryer_indexer_v1_3_component_main!` | `scryer:indexer@1.3.0` | Leave the plugin one by one as typed records, ahead of the reply or strategy event they belong to |
+| `scryer_indexer_v1_2_component_main!` | `scryer:indexer@1.2.0` | The `results` list in the JSON of the reply or strategy event |
+
+Both take the same handlers, and both contracts need Scryer 0.24.1 or newer. Use
+1.3 for a new indexer: a search then holds no JSON document of its rows, in the
+plugin or in Scryer.
+
+The descriptor is exported directly by the component. Package components with
 `wasm-tools strip` followed by `wasm-tools validate`. The packaging tool then
 embeds the descriptor and performs its normal compression and signing steps.
 

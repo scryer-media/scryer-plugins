@@ -18,8 +18,8 @@
 //! - This module is family-agnostic: the artifact checks, the release build,
 //!   the scripted host switchboard, and the [`HostResponder`] seam a plugin
 //!   with extra host-call variants extends without reopening this crate.
-//! - [`download_client`], [`notification`] and [`subtitle`] are behind cargo
-//!   features of the same name. Each owns its own
+//! - [`download_client`], [`indexer`], [`notification`] and [`subtitle`] are
+//!   behind cargo features of the same name. Each owns its own
 //!   `wasmtime::component::bindgen!` over the canonical versioned WIT under
 //!   `../scryer-plugin-pdk/wit/`, plus the family's default check set as a builder.
 //!
@@ -44,13 +44,29 @@ use scryer_plugin_sdk::{PluginError, PluginErrorCode, PluginResult};
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
-#[cfg(any(feature = "download-client", feature = "notification"))]
+#[cfg(any(
+    feature = "download-client",
+    feature = "indexer",
+    feature = "notification"
+))]
+// An indexer has other exports than `process`, so it takes only the engine.
+#[cfg_attr(
+    not(any(feature = "download-client", feature = "notification")),
+    allow(dead_code)
+)]
 pub mod component;
 #[cfg(feature = "download-client")]
 pub mod download_client;
-#[cfg(any(feature = "notification", feature = "subtitle", test))]
+#[cfg(any(
+    feature = "indexer",
+    feature = "notification",
+    feature = "subtitle",
+    test
+))]
 mod held;
 pub mod held_store;
+#[cfg(feature = "indexer")]
+pub mod indexer;
 #[cfg(feature = "notification")]
 pub mod notification;
 #[cfg(feature = "subtitle")]
@@ -624,6 +640,12 @@ pub struct Ctx<R: HostResponder = DefaultResponder> {
     pub memory: MemoryPeak,
     /// The files an operation of a contract with held payloads left here.
     pub held: held_store::HeldStore,
+    /// What a search sent, and when the host stops listening to it.
+    #[cfg(feature = "indexer")]
+    pub search: indexer::SearchDelivery,
+    /// The origin of the indexer world's monotonic clock.
+    #[cfg(feature = "indexer")]
+    pub(crate) started: std::time::Instant,
 }
 
 /// Records how far a component's linear memory grew. Linear memory never
@@ -680,6 +702,10 @@ impl<R: HostResponder> Ctx<R> {
             responder,
             memory: MemoryPeak::default(),
             held: held_store::HeldStore::default(),
+            #[cfg(feature = "indexer")]
+            search: indexer::SearchDelivery::default(),
+            #[cfg(feature = "indexer")]
+            started: std::time::Instant::now(),
         }
     }
 

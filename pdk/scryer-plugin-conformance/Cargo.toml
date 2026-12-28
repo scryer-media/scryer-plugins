@@ -10,9 +10,9 @@ repository = "https://github.com/scryer-media/scryer-plugins"
 # and would be a supply-chain surface nobody consumes.
 publish = false
 
-# The three family worlds are behind features so a plugin's test binary links
-# one `bindgen!` expansion rather than three, and so the subtitle family's
-# tokio runtime stays out of the other two.
+# The family worlds are behind features so a plugin's test binary links one
+# `bindgen!` expansion rather than all of them, and so tokio stays out of the
+# families that do not sleep.
 #
 # This crate is ONLY ever a `[dev-dependencies]` entry. Cargo unifies features
 # across normal and dev dependencies in one build graph, so pulling it in
@@ -21,6 +21,7 @@ publish = false
 [features]
 default = []
 download-client = []
+indexer = ["dep:tokio"]
 notification = []
 subtitle = ["dep:tokio"]
 

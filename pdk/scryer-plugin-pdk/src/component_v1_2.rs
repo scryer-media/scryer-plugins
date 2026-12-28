@@ -11,6 +11,8 @@ use scryer_plugin_sdk::command::PluginActionRequest;
 
 use crate::component::{self, ActionReply};
 
+pub use crate::component::{dispatch_search, dispatch_search_plan};
+
 wit_bindgen::generate!({
     world: "scryer:pdk-held/held-indexer-plugin@1.0.0",
     path: [

@@ -281,10 +281,22 @@ where
     H: FnOnce(PluginSearchRequest) -> F,
     F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
 {
+    let result = run_search(encoded, handler).await?;
+    crate::wire::encode(&result).map_err(|_| InvocationError::Failed)
+}
+
+/// Decode a search request and run the handler on it.
+pub(crate) async fn run_search<H, F>(
+    encoded: Vec<u8>,
+    handler: H,
+) -> Result<PluginResult<PluginSearchResponse>, InvocationError>
+where
+    H: FnOnce(PluginSearchRequest) -> F,
+    F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
+{
     let request = crate::wire::decode::<PluginSearchRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    crate::wire::encode(&to_plugin_result(handler(request).await))
-        .map_err(|_| InvocationError::Failed)
+    Ok(to_plugin_result(handler(request).await))
 }
 
 pub async fn dispatch_search_plan<H, F>(
@@ -296,14 +308,36 @@ where
     H: Fn(PluginSearchRequest) -> F + Clone,
     F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
 {
+    run_search_plan(
+        encoded,
+        max_parallel_strategies,
+        handler,
+        |event| async move {
+            emit_strategy_event(&event)
+                .await
+                .map_err(|_| InvocationError::Cancelled)
+        },
+    )
+    .await
+}
+
+/// Decode a search plan, run the handler on each strategy and hand every event
+/// to `emit`, one at a time. Answers with the encoded summary.
+pub(crate) async fn run_search_plan<H, F, E, EF>(
+    encoded: Vec<u8>,
+    max_parallel_strategies: u32,
+    handler: H,
+    emit: E,
+) -> Result<Vec<u8>, InvocationError>
+where
+    H: Fn(PluginSearchRequest) -> F + Clone,
+    F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
+    E: Fn(PluginSearchStrategyEvent) -> EF,
+    EF: Future<Output = Result<(), InvocationError>>,
+{
     let plan = crate::wire::decode::<PluginSearchPlanRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    let summary = execute_search_plan(plan, max_parallel_strategies, handler, |event| async move {
-        emit_strategy_event(&event)
-            .await
-            .map_err(|_| InvocationError::Cancelled)
-    })
-    .await?;
+    let summary = execute_search_plan(plan, max_parallel_strategies, handler, emit).await?;
     crate::wire::encode(&summary).map_err(|_| InvocationError::Failed)
 }
 

@@ -1,0 +1,8 @@
+/// `scryer:indexer/indexer-plugin@1.3.0` under a name of its own, for the reason
+/// given in `pdk-held-v1.0.0`: the PDK generates the bindings of several indexer
+/// revisions in one crate, and the export macro is named after the world.
+package scryer:pdk-rows@1.0.0;
+
+world row-indexer-plugin {
+  include scryer:indexer/indexer-plugin@1.3.0;
+}

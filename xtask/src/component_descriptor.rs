@@ -12,7 +12,7 @@ use std::fmt;
 use anyhow::{Result, anyhow, bail};
 use futures::executor::block_on;
 use scryer_plugin_sdk::{PluginError, PluginErrorCode};
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
+use wasmtime::component::{Access, Component, HasSelf, Linker, ResourceTable, StreamReader};
 use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
@@ -31,6 +31,22 @@ mod contract_v1_1 {
     wasmtime::component::bindgen!({
         world: "scryer:indexer/indexer-plugin@1.1.0",
         path: "../pdk/scryer-plugin-pdk/wit/indexer-v1.1.0",
+    });
+}
+
+/// The indexer world whose search rows are a stream. `results` is the one
+/// interface it adds to those bound elsewhere in this module.
+mod contract_v1_3 {
+    wasmtime::component::bindgen!({
+        world: "scryer:indexer/indexer-plugin@1.3.0",
+        path: ["../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../pdk/scryer-plugin-pdk/wit/indexer-v1.1.0", "../pdk/scryer-plugin-pdk/wit/indexer-v1.3.0"],
+        with: {
+            "scryer:indexer/host@1.1.0": super::contract_v1_1::scryer::indexer::host,
+            "scryer:payload/held@1.0.0": super::family::scryer::payload::held,
+        },
+        imports: { "scryer:indexer/results.accept-rows": store | trappable },
+        // The host interface above is generated with this bound.
+        require_store_data_send: true,
     });
 }
 
@@ -96,6 +112,7 @@ use self::contract_v1_0::scryer::indexer::host::{
     Host, HostWithStore, HttpRequest, HttpResponse, LogLevel, TransportError,
 };
 
+use self::contract_v1_3::scryer::indexer1_3_0::results as search_rows;
 use self::download_client_v1_1::scryer::download_client::payload as add_payload;
 use self::family::scryer::payload::{archive as payload_archive, held};
 
@@ -317,6 +334,19 @@ impl held::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
         _request: held::HttpRequest,
     ) -> Result<held::HttpResponse, held::HttpError> {
         Err(held::HttpError::Payload(held::PayloadError::NotAvailable))
+    }
+}
+
+/// Rows belong to a search, so nobody listens to a stream of them here.
+impl search_rows::Host for DescriptorCtx {}
+
+impl search_rows::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
+    fn accept_rows(
+        store: Access<'_, DescriptorCtx, Self>,
+        _strategy: Option<String>,
+        mut rows: StreamReader<search_rows::SearchRow>,
+    ) -> wasmtime::Result<()> {
+        rows.close(store)
     }
 }
 
@@ -542,6 +572,8 @@ pub(crate) fn describe_component(wasm: &[u8], runtime: WasiTarget) -> Result<Des
         |ctx| ctx,
     )
     .map_err(|error| anyhow!("register indexer 1.1 component descriptor host: {error:#}"))?;
+    search_rows::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(&mut linker, |ctx| ctx)
+        .map_err(|error| anyhow!("register search rows for descriptors: {error:#}"))?;
     // Archive extractors import `crypto` instead of the indexer host. Every
     // world here is registered on the same linker and an unused import costs
     // nothing, so one instantiate path serves all of them — what distinguishes
@@ -657,7 +689,14 @@ mod tests {
 
     /// Describes `example`, having checked that it does import `payloads`.
     fn describe_held_world(example: &str, payloads: &[&str]) -> PluginDescriptor {
-        let wasm = std::fs::read(held_worlds(RUNTIME).join(format!("{example}.wasm"))).unwrap();
+        describe_with_imports(
+            &held_worlds(RUNTIME).join(format!("{example}.wasm")),
+            payloads,
+        )
+    }
+
+    fn describe_with_imports(component: &Path, expected: &[&str]) -> PluginDescriptor {
+        let wasm = std::fs::read(component).unwrap();
         let mut config = Config::new();
         config.wasm_component_model_async(true);
         let engine = Engine::new(&config).unwrap();
@@ -667,8 +706,8 @@ mod tests {
             .imports(&engine)
             .map(|(name, _)| name.to_string())
             .collect();
-        for payload in payloads {
-            assert!(imports.iter().any(|name| name == payload), "{imports:?}");
+        for interface in expected {
+            assert!(imports.iter().any(|name| name == interface), "{imports:?}");
         }
         describe_component(&wasm, RUNTIME)
             .expect("the component is described")
@@ -729,6 +768,30 @@ mod tests {
     fn an_indexer_1_2_is_described() {
         let descriptor = describe_held_world("indexer_v1_2", &[HELD]);
         assert_eq!(descriptor.id, "held-indexer");
+        assert_eq!(descriptor.kind(), PluginKind::Indexer);
+    }
+
+    #[test]
+    fn an_indexer_1_3_is_described() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../pdk/scryer-plugin-conformance/tests/fixtures/search_rows");
+        let target = fixture.join("target");
+        let status = Command::new(env!("CARGO"))
+            .args(["build", "--locked", "--release"])
+            .args(["--target", RUNTIME.as_str(), "--manifest-path"])
+            .arg(fixture.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(&target)
+            .status()
+            .expect("cargo runs");
+        assert!(status.success(), "the example indexer does not build");
+        let descriptor = describe_with_imports(
+            &target
+                .join(RUNTIME.as_str())
+                .join("release/search_rows_fixture.wasm"),
+            &[HELD, "scryer:indexer/results@1.3.0"],
+        );
+        assert_eq!(descriptor.id, "search-rows");
         assert_eq!(descriptor.kind(), PluginKind::Indexer);
     }
 

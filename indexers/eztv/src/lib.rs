@@ -755,7 +755,7 @@ async fn action(
 ) -> Result<scryer_plugin_sdk::command::PluginActionResponse, Error> {
     Err(unsupported())
 }
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
     search = search,
     action = action,

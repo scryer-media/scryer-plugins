@@ -1,0 +1,21 @@
+[package]
+name = "search-rows-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+description = "A small indexer that streams its search rows."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+scryer-plugin-pdk = { path = "../../../../scryer-plugin-pdk", features = ["payload"] }
+# The first SDK with every field of the row contract.
+scryer-plugin-sdk = "3.24.0"
+serde_json = "1"
+
+[profile.release]
+debug = false
+panic = "abort"
+strip = true

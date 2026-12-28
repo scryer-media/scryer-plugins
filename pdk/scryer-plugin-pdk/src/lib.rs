@@ -10,7 +10,7 @@
 //! | Shape | Target | Entry | Host services | Typed capabilities | Diagnostics |
 //! |---|---|---|---|---|---|
 //! | Family component (subtitles, download clients, notifications) | `wasm32-wasip2` `cdylib` | [`scryer_subtitle_component_main!`] and siblings | `scryer:host/services@1.0.0`, through [`host`] | `scryer:runtime/host@1.0.0` on `scryer:subtitle@1.1.0`, through [`runtime`]; none on the 1.0.0 worlds | stderr, through [`log`] |
-//! | Indexer component | `wasm32-wasip2` `cdylib` | `scryer_indexer_v1_2_component_main!`, with the `payload` feature | `scryer:indexer/host`, through [`component`] | `scryer:indexer/host@1.1.0`, through [`runtime`] | the world's `log` import, through [`log`] |
+//! | Indexer component | `wasm32-wasip2` `cdylib` | `scryer_indexer_v1_3_component_main!` or `scryer_indexer_v1_2_component_main!`, with the `payload` feature | `scryer:indexer/host`, through [`component`] | `scryer:indexer/host@1.1.0`, through [`runtime`] | the world's `log` import, through [`log`] |
 //!
 //! Crates shared between shapes — `newznab-common` and its kin — call
 //! [`log::log`], [`runtime::http`] and the other hook-backed entry points, and
@@ -50,7 +50,7 @@
 //!
 //! The `payload` feature, off by default, adds `payload` and `held`, for files
 //! that stay on the host, and the entry macros of the worlds that have them:
-//! `scryer:indexer@1.2.0`, `scryer:subtitle@1.2.0`,
+//! `scryer:indexer@1.2.0`, `scryer:indexer@1.3.0`, `scryer:subtitle@1.2.0`,
 //! `scryer:download-client@1.1.0`, `scryer:lists@1.1.0`,
 //! `scryer:notification@1.1.0` and `scryer:archive@1.2.0`.
 //!
@@ -92,10 +92,10 @@
 //! ## Building the guest artifact
 //!
 //! Every family builds a `cdylib` for `wasm32-wasip2` — indexers through
-//! `scryer_indexer_v1_2_component_main!`, the rest through their family entry
-//! macro. A component imports single-attempt HTTP and time capabilities; it
-//! owns upstream pacing, quotas, retries, and fanout. Build guests with
-//! `panic = "abort"`.
+//! `scryer_indexer_v1_3_component_main!` or its 1.2 sibling, the rest through
+//! their family entry macro. A component imports single-attempt HTTP and time
+//! capabilities; it owns upstream pacing, quotas, retries, and fanout. Build
+//! guests with `panic = "abort"`.
 //!
 //! The host enables the full wasm feature surface Scryer supports, and the
 //! catalog `feature_sets` metadata selects a matching flavor per host. Build
@@ -118,6 +118,9 @@ pub mod component;
 #[cfg(feature = "payload")]
 #[doc(hidden)]
 pub mod component_v1_2;
+#[cfg(feature = "payload")]
+#[doc(hidden)]
+pub mod component_v1_3;
 mod download_client_bridge;
 pub mod error;
 pub mod family;
@@ -544,18 +547,69 @@ macro_rules! scryer_indexer_v1_2_component_main {
     };
 }
 
+/// Define a `scryer:indexer/indexer-plugin@1.3.0` component from async search
+/// and optional action handlers.
+///
+/// It takes the same handlers as [`scryer_indexer_v1_2_component_main!`] and
+/// does the same with them, except for the rows of a search. Those leave the
+/// component one by one as typed records, before the reply or strategy event
+/// they belong to, and are never written as JSON. A handler returns them in
+/// [`results`](sdk::PluginSearchResponse::results) as always, partial results
+/// included.
+///
+/// Needs `scryer-plugin-sdk` 3.24 in the plugin.
+#[cfg(feature = "payload")]
+#[macro_export]
+macro_rules! scryer_indexer_v1_3_component_main {
+    (descriptor = $descriptor:path, search = $search:path $(, action = $action:path)? $(,)?) => {
+        $crate::__scryer_held_descriptor!(Indexer, $descriptor);
+        $crate::__scryer_search_row!();
+        $crate::__scryer_indexer_component_main!(
+            bindings = component_v1_3,
+            rows = (__scryer_search_row),
+            descriptor = __scryer_held_payload_descriptor,
+            search = $search
+            $(, action = $action)?
+        );
+    };
+}
+
 /// [`scryer_indexer_v1_2_component_main!`] with the descriptor as it is.
 #[cfg(feature = "payload")]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __scryer_indexer_v1_2_component_main {
-    (@action $request:ident) => {
+    (descriptor = $descriptor:path, search = $search:path $(, action = $action:path)? $(,)?) => {
+        $crate::__scryer_indexer_component_main!(
+            bindings = component_v1_2,
+            rows = (),
+            descriptor = $descriptor,
+            search = $search
+            $(, action = $action)?
+        );
+    };
+}
+
+/// The shared body of the indexer entry macros. `bindings` is the module of the
+/// contract, and `rows` the conversion its search functions take, if any.
+#[cfg(feature = "payload")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __scryer_indexer_component_main {
+    (@action $bindings:ident $request:ident) => {
         $crate::component::unsupported_action_response($request)
     };
-    (@action $request:ident $action:path) => {
-        $crate::component_v1_2::dispatch_action($request, $action).await
+    (@action $bindings:ident $request:ident $action:path) => {
+        $crate::$bindings::dispatch_action($request, $action).await
     };
-    (descriptor = $descriptor:path, search = $search:path $(, action = $action:path)? $(,)?) => {
+    (
+        bindings = $bindings:ident,
+        rows = ($($to_row:path)?),
+        descriptor = $descriptor:path,
+        search = $search:path
+        $(, action = $action:path)?
+        $(,)?
+    ) => {
         struct ScryerIndexerComponent;
 
         fn __scryer_install_hooks() {
@@ -566,7 +620,7 @@ macro_rules! __scryer_indexer_v1_2_component_main {
             $crate::held::install_world_http();
         }
 
-        impl $crate::component_v1_2::Guest for ScryerIndexerComponent {
+        impl $crate::$bindings::Guest for ScryerIndexerComponent {
             fn describe() -> ::std::vec::Vec<u8> {
                 __scryer_install_hooks();
                 $crate::component::descriptor_bytes($descriptor())
@@ -576,11 +630,11 @@ macro_rules! __scryer_indexer_v1_2_component_main {
                 request: ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<
                 ::std::vec::Vec<u8>,
-                $crate::component_v1_2::InvocationError,
+                $crate::$bindings::InvocationError,
             > {
                 __scryer_install_hooks();
                 ::std::result::Result::Ok(
-                    $crate::component::dispatch_search(request, $search).await?,
+                    $crate::$bindings::dispatch_search(request, $search $(, $to_row)?).await?,
                 )
             }
 
@@ -588,13 +642,19 @@ macro_rules! __scryer_indexer_v1_2_component_main {
                 request: ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<
                 ::std::vec::Vec<u8>,
-                $crate::component_v1_2::InvocationError,
+                $crate::$bindings::InvocationError,
             > {
                 __scryer_install_hooks();
                 let parallelism = $crate::component::strategy_plan_parallelism(&$descriptor())
-                    .ok_or($crate::component_v1_2::InvocationError::InvalidResponse)?;
+                    .ok_or($crate::$bindings::InvocationError::InvalidResponse)?;
                 ::std::result::Result::Ok(
-                    $crate::component::dispatch_search_plan(request, parallelism, $search).await?,
+                    $crate::$bindings::dispatch_search_plan(
+                        request,
+                        parallelism,
+                        $search
+                        $(, $to_row)?
+                    )
+                    .await?,
                 )
             }
 
@@ -602,17 +662,17 @@ macro_rules! __scryer_indexer_v1_2_component_main {
                 request: ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<
                 ::std::vec::Vec<u8>,
-                $crate::component_v1_2::InvocationError,
+                $crate::$bindings::InvocationError,
             > {
                 __scryer_install_hooks();
                 ::std::result::Result::Ok(
-                    $crate::__scryer_indexer_v1_2_component_main!(@action request $($action)?)?,
+                    $crate::__scryer_indexer_component_main!(@action $bindings request $($action)?)?,
                 )
             }
         }
 
-        $crate::component_v1_2::export!(
-            ScryerIndexerComponent with_types_in $crate::component_v1_2
+        $crate::$bindings::export!(
+            ScryerIndexerComponent with_types_in $crate::$bindings
         );
     };
 }
