@@ -10,21 +10,108 @@
 use std::fmt;
 
 use quick_xml::NsReader;
+use quick_xml::errors::{IllFormedError, SyntaxError};
 use quick_xml::events::BytesStart;
 use scryer_plugin_pdk::json::lazy::{Document, ElementIter, ElementsOr};
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
+use serde_json::error::Category;
 
 use super::*;
+
+/// What is wrong with a feed page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FeedFault {
+    /// The body is an HTML page, or neither of the two feed formats.
+    WrongFormat,
+    /// The outermost element is not `rss`, or the JSON answer has no channel.
+    WrongRoot,
+    /// The body opens with `<rss` and has no `</rss>`.
+    LeftOpen,
+    /// The XML ends without an `rss` and a `channel` both opened and closed.
+    Incomplete,
+    /// The body ends inside a tag, a string or another construct of its format.
+    CutInside,
+    /// The body breaks the rules of its format, or a value has the wrong shape.
+    Malformed,
+}
+
+impl From<FeedFault> for IndexerSearchInvalidResponseKind {
+    fn from(fault: FeedFault) -> Self {
+        match fault {
+            FeedFault::WrongFormat => Self::UnexpectedContentType,
+            FeedFault::WrongRoot => Self::InvalidRoot,
+            FeedFault::LeftOpen => Self::TruncatedBody,
+            FeedFault::Incomplete | FeedFault::CutInside | FeedFault::Malformed => {
+                Self::MalformedBody
+            }
+        }
+    }
+}
 
 /// Why a feed page cannot be used.
 #[derive(Debug)]
 pub(super) struct FeedParseFailure {
-    pub(super) kind: IndexerSearchInvalidResponseKind,
+    pub(super) fault: FeedFault,
     pub(super) message: String,
 }
 
 impl FeedParseFailure {
+    fn new(fault: FeedFault, message: impl Into<String>) -> Self {
+        Self {
+            fault,
+            message: message.into(),
+        }
+    }
+
+    fn xml(error: quick_xml::Error) -> Self {
+        let fault = match &error {
+            quick_xml::Error::Syntax(
+                SyntaxError::UnclosedPI
+                | SyntaxError::UnclosedXmlDecl
+                | SyntaxError::UnclosedComment
+                | SyntaxError::UnclosedDoctype
+                | SyntaxError::UnclosedCData
+                | SyntaxError::UnclosedTag
+                | SyntaxError::UnclosedSingleQuotedAttributeValue
+                | SyntaxError::UnclosedDoubleQuotedAttributeValue,
+            )
+            | quick_xml::Error::IllFormed(IllFormedError::MissingEndTag(_)) => FeedFault::CutInside,
+            quick_xml::Error::Syntax(SyntaxError::InvalidBangMarkup)
+            | quick_xml::Error::IllFormed(_)
+            | quick_xml::Error::Io(_)
+            | quick_xml::Error::InvalidAttr(_)
+            | quick_xml::Error::Encoding(_)
+            | quick_xml::Error::Escape(_)
+            | quick_xml::Error::Namespace(_) => FeedFault::Malformed,
+        };
+        Self::new(fault, format!("invalid Newznab XML feed: {error}"))
+    }
+
+    fn json(error: serde_json::Error) -> Self {
+        let fault = match error.classify() {
+            Category::Eof => FeedFault::CutInside,
+            Category::Io | Category::Syntax | Category::Data => FeedFault::Malformed,
+        };
+        Self::new(fault, format!("invalid Newznab JSON feed: {error}"))
+    }
+
+    /// This failure of an XML `body`, which being left open explains better
+    /// than anything but a wrong root.
+    fn of_xml_body(mut self, body: &str) -> Self {
+        if self.fault != FeedFault::WrongRoot
+            && body.trim_start().starts_with("<rss")
+            && !body.contains("</rss>")
+        {
+            self.fault = FeedFault::LeftOpen;
+        }
+        self
+    }
+
+    pub(super) fn kind(&self) -> IndexerSearchInvalidResponseKind {
+        self.fault.into()
+    }
+
     pub(super) fn into_error(self) -> Error {
         plugin_error(
             codes::INVALID_RESPONSE,
@@ -64,43 +151,31 @@ impl<'a> FeedPage<'a> {
             || trimmed.starts_with("<html")
             || (!is_xml && !trimmed.starts_with('{'))
         {
-            return Err(FeedParseFailure {
-                kind: IndexerSearchInvalidResponseKind::UnexpectedContentType,
-                message: "Newznab endpoint returned an incompatible response format".to_string(),
-            });
+            return Err(FeedParseFailure::new(
+                FeedFault::WrongFormat,
+                "Newznab endpoint returned an incompatible response format",
+            ));
         }
 
-        let page = if is_xml {
+        if is_xml {
             Self::xml(body, limit, extract_fn)
         } else {
             Self::json(body, limit, extract_fn)
-        };
-        page.map_err(|error| {
-            let message = error.to_string();
-            let kind = if message.contains("missing channel root")
-                || message.contains("feed root: expected")
-            {
-                IndexerSearchInvalidResponseKind::InvalidRoot
-            } else if message.contains("UnexpectedEof")
-                || message.contains("unexpected end")
-                || (is_xml && trimmed.starts_with("<rss") && !trimmed.contains("</rss>"))
-            {
-                IndexerSearchInvalidResponseKind::TruncatedBody
-            } else {
-                IndexerSearchInvalidResponseKind::MalformedBody
-            };
-            FeedParseFailure { kind, message }
-        })
+        }
     }
 
     pub(super) fn xml(
         body: &'a str,
         limit: usize,
         extract_fn: MetadataExtractor,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FeedParseFailure> {
         let mut items = XmlItems::new(body);
         let mut item_count = 0;
-        while items.next_item()?.is_some() {
+        while items
+            .next_item()
+            .map_err(|failure| failure.of_xml_body(body))?
+            .is_some()
+        {
             item_count += 1;
         }
         Ok(Self {
@@ -116,9 +191,9 @@ impl<'a> FeedPage<'a> {
         body: &'a str,
         limit: usize,
         extract_fn: MetadataExtractor,
-    ) -> Result<Self, Error> {
-        let answer: NewznabJsonResponse = serde_json::from_str(body)
-            .map_err(|error| Error::msg(format!("invalid Newznab JSON feed: {error}")))?;
+    ) -> Result<Self, FeedParseFailure> {
+        let answer: NewznabJsonResponse =
+            serde_json::from_str(body).map_err(FeedParseFailure::json)?;
         let limits = answer
             .limits
             .map(|limits| {
@@ -131,9 +206,12 @@ impl<'a> FeedPage<'a> {
                 }
             })
             .unwrap_or_default();
-        let channel = answer
-            .channel
-            .ok_or_else(|| Error::msg("invalid Newznab JSON feed: missing channel root"))?;
+        let channel = answer.channel.ok_or_else(|| {
+            FeedParseFailure::new(
+                FeedFault::WrongRoot,
+                "invalid Newznab JSON feed: missing channel root",
+            )
+        })?;
         Ok(Self {
             body: Body::Json(Document::from_text(body)),
             limit,
@@ -148,7 +226,7 @@ impl<'a> FeedPage<'a> {
         let items = match &self.body {
             Body::Xml(body) => FeedItems::Xml(Box::new(XmlItems::new(body))),
             Body::Json(document) => {
-                let answer: JsonItemsAnswer<'_> = document.read().map_err(json_failure)?;
+                let answer: JsonItemsAnswer<'_> = document.read().map_err(refused_row)?;
                 match answer.channel.and_then(|channel| channel.item) {
                     Some(ElementsOr::Array(items)) => {
                         FeedItems::Json(document, items.iter().take(self.limit))
@@ -168,11 +246,12 @@ impl<'a> FeedPage<'a> {
     }
 }
 
-fn json_failure(error: impl fmt::Display) -> FeedParseFailure {
-    FeedParseFailure {
-        kind: IndexerSearchInvalidResponseKind::MalformedBody,
-        message: format!("invalid Newznab JSON feed: {error}"),
-    }
+/// The failure of a row the lazy reader refuses in a page that was proved.
+fn refused_row(error: impl fmt::Display) -> FeedParseFailure {
+    FeedParseFailure::new(
+        FeedFault::Malformed,
+        format!("invalid Newznab JSON feed: {error}"),
+    )
 }
 
 /// Iterates the rows of a [`FeedPage`].
@@ -199,19 +278,16 @@ impl Iterator for FeedRows<'_> {
             let item = match &mut self.items {
                 FeedItems::Xml(items) => match items.next_item() {
                     Ok(item) => item,
-                    Err(error) => {
+                    Err(failure) => {
                         self.left = 0;
-                        return Some(Err(FeedParseFailure {
-                            kind: IndexerSearchInvalidResponseKind::MalformedBody,
-                            message: error.to_string(),
-                        }));
+                        return Some(Err(failure));
                     }
                 },
                 FeedItems::Json(document, items) => match items.next() {
                     Some(Ok(item)) => Some(item.into()),
                     Some(Err(_)) => {
                         self.left = 0;
-                        return Some(Err(json_failure(document.refusal::<JsonItemsAnswer<'_>>())));
+                        return Some(Err(refused_row(document.refusal::<JsonItemsAnswer<'_>>())));
                     }
                     None => None,
                 },
@@ -346,25 +422,25 @@ impl<'a> XmlItems<'a> {
     }
 
     /// The next item, or `None` at the end of a complete feed.
-    fn next_item(&mut self) -> Result<Option<FeedItem>, Error> {
+    fn next_item(&mut self) -> Result<Option<FeedItem>, FeedParseFailure> {
         let mut item: Option<FeedItem> = None;
         let mut current_tag: Option<String> = None;
         let mut text = String::new();
 
         loop {
-            let event = self
-                .reader
-                .read_event()
-                .map_err(|error| Error::msg(format!("invalid Newznab XML feed: {error}")))?;
+            let event = self.reader.read_event().map_err(FeedParseFailure::xml)?;
             match event {
                 Event::Start(ref e) => {
                     let name = e.name();
                     let tag_name = name.as_ref();
                     if !self.saw_rss_root {
                         if tag_name != "rss" {
-                            return Err(Error::msg(format!(
-                                "invalid Newznab XML feed root: expected rss, found {tag_name}"
-                            )));
+                            return Err(FeedParseFailure::new(
+                                FeedFault::WrongRoot,
+                                format!(
+                                    "invalid Newznab XML feed root: expected rss, found {tag_name}"
+                                ),
+                            ));
                         }
                         self.saw_rss_root = true;
                     } else if tag_name == "channel" {
@@ -452,7 +528,8 @@ impl<'a> XmlItems<'a> {
         }
 
         if !self.saw_rss_root || !self.saw_channel || !self.saw_rss_end || !self.saw_channel_end {
-            return Err(Error::msg(
+            return Err(FeedParseFailure::new(
+                FeedFault::Incomplete,
                 "invalid Newznab XML feed: missing rss/channel root",
             ));
         }

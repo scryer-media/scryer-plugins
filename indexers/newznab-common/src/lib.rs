@@ -762,7 +762,7 @@ fn unreadable_page_error(
         IndexerSearchIncompleteReason::MalformedContent,
         None,
         completed_page,
-        Some(failure.kind),
+        Some(failure.kind()),
         failure.message,
     )
 }
@@ -5137,8 +5137,8 @@ mod whole_page {
 
     type Page = (Vec<SearchResult>, ApiLimits, usize);
 
-    fn listed(page: Result<FeedPage<'_>, Error>) -> Result<Page, Error> {
-        let page = page?;
+    fn listed(page: Result<FeedPage<'_>, FeedParseFailure>) -> Result<Page, Error> {
+        let page = page.map_err(|failure| Error::msg(failure.message))?;
         let rows = page
             .rows()
             .and_then(|rows| rows.collect())
@@ -5165,6 +5165,7 @@ mod whole_page {
 
 #[cfg(test)]
 mod tests {
+    use super::feed::FeedFault;
     use super::whole_page::{parse_newznab_json, parse_newznab_xml};
     use super::*;
 
@@ -7324,21 +7325,125 @@ mod tests {
             extract_base_metadata,
         );
         assert!(matches!(
-            html.kind,
+            html.kind(),
             IndexerSearchInvalidResponseKind::UnexpectedContentType
         ));
 
         let invalid_root = read_failure("{}", false, 100, extract_base_metadata);
         assert!(matches!(
-            invalid_root.kind,
+            invalid_root.kind(),
             IndexerSearchInvalidResponseKind::InvalidRoot
         ));
 
         let truncated = read_failure("<rss><channel>", true, 100, extract_base_metadata);
         assert!(matches!(
-            truncated.kind,
+            truncated.kind(),
             IndexerSearchInvalidResponseKind::TruncatedBody
         ));
+    }
+
+    #[test]
+    fn every_feed_fault_is_raised_with_its_response_kind_and_message() {
+        use IndexerSearchInvalidResponseKind as Kind;
+
+        const XML_CUT: &str = "invalid Newznab XML feed: syntax error: tag not closed: `>` not found before end of input";
+        const XML_INCOMPLETE: &str = "invalid Newznab XML feed: missing rss/channel root";
+        for (body, is_xml, fault, kind, message) in [
+            (
+                "<html></html>",
+                true,
+                FeedFault::WrongFormat,
+                Kind::UnexpectedContentType,
+                "Newznab endpoint returned an incompatible response format",
+            ),
+            (
+                "[]",
+                false,
+                FeedFault::WrongFormat,
+                Kind::UnexpectedContentType,
+                "Newznab endpoint returned an incompatible response format",
+            ),
+            (
+                "<feed></feed>",
+                true,
+                FeedFault::WrongRoot,
+                Kind::InvalidRoot,
+                "invalid Newznab XML feed root: expected rss, found feed",
+            ),
+            (
+                "{}",
+                false,
+                FeedFault::WrongRoot,
+                Kind::InvalidRoot,
+                "invalid Newznab JSON feed: missing channel root",
+            ),
+            (
+                "<rss><channel>",
+                true,
+                FeedFault::LeftOpen,
+                Kind::TruncatedBody,
+                XML_INCOMPLETE,
+            ),
+            (
+                "<rss><channel><item",
+                true,
+                FeedFault::LeftOpen,
+                Kind::TruncatedBody,
+                XML_CUT,
+            ),
+            (
+                "<rss></rss>",
+                true,
+                FeedFault::Incomplete,
+                Kind::MalformedBody,
+                XML_INCOMPLETE,
+            ),
+            (
+                "<?xml version=\"1.0\"?><rss><channel><item",
+                true,
+                FeedFault::CutInside,
+                Kind::MalformedBody,
+                XML_CUT,
+            ),
+            (
+                r#"{"channel":"#,
+                false,
+                FeedFault::CutInside,
+                Kind::MalformedBody,
+                "invalid Newznab JSON feed: EOF while parsing a value at line 1 column 11",
+            ),
+            (
+                "<rss><channel></item></channel></rss>",
+                true,
+                FeedFault::Malformed,
+                Kind::MalformedBody,
+                "invalid Newznab XML feed: ill-formed document: expected `</channel>`, but `</item>` was found",
+            ),
+            (
+                r#"{"channel":{}]"#,
+                false,
+                FeedFault::Malformed,
+                Kind::MalformedBody,
+                "invalid Newznab JSON feed: expected `,` or `}` at line 1 column 14",
+            ),
+        ] {
+            let failure = read_failure(body, is_xml, 100, extract_base_metadata);
+            assert_eq!(failure.fault, fault, "{body}");
+            assert_eq!(failure.kind(), kind, "{body}");
+            assert_eq!(failure.message, message, "{body}");
+        }
+    }
+
+    #[test]
+    fn text_quoted_in_a_message_does_not_choose_the_kind() {
+        let failure = read_failure(
+            r#"{"channel":"missing channel root"}"#,
+            false,
+            100,
+            extract_base_metadata,
+        );
+        assert!(failure.message.contains("missing channel root"));
+        assert_eq!(failure.fault, FeedFault::Malformed);
     }
 
     #[test]
