@@ -57,7 +57,7 @@ fn historical_plugin() -> CatalogV3PluginEntry {
         plugin_type: "indexer".to_string(),
         provider_type: "indexer".to_string(),
         publisher: "scryer".to_string(),
-        support_tier: "official".to_string(),
+        support_tier: PluginSupportTier::Official,
         status: PluginCatalogStatus::Active,
         docs_url: "https://example.invalid/docs".to_string(),
         source_repo: "https://github.com/scryer-media/scryer-plugins".to_string(),
@@ -71,7 +71,7 @@ fn historical_plugin() -> CatalogV3PluginEntry {
             min_scryer_version: None,
             max_scryer_version: None,
             artifacts: vec![CatalogV3PluginArtifact {
-                runtime: TARGET_WASIP1.to_string(),
+                runtime: WasiTarget::Wasip1,
                 required_features: Vec::new(),
                 wasm_digests: vec![DIGEST.to_string()],
                 bytes: 12,
@@ -124,10 +124,14 @@ fn write_rule_pack_fixture(ctx: &TaskContext) {
 }
 
 fn write_existing_catalog(ctx: &TaskContext) -> PathBuf {
+    write_existing_catalog_with(ctx, historical_plugin())
+}
+
+fn write_existing_catalog_with(ctx: &TaskContext, plugin: CatalogV3PluginEntry) -> PathBuf {
     let existing = CatalogV3 {
         schema_version: CATALOG_V3_SCHEMA.to_string(),
         catalog_version: 7,
-        plugins: vec![historical_plugin()],
+        plugins: vec![plugin],
         community_sources: Vec::new(),
         rule_packs: vec![
             historical_rule_pack("selected-pack", "1.0.0"),
@@ -210,6 +214,77 @@ fn pack_only_prepare_merges_baseline_and_stages_only_selected_new_rule_pack() {
         !ctx.path("Cargo.toml").exists(),
         "fixture intentionally has no SDK or plugin Cargo manifest"
     );
+}
+
+/// A plugin every supported host can install, in two published versions.
+fn installable_plugin() -> CatalogV3PluginEntry {
+    let mut plugin = historical_plugin();
+    let published = plugin.releases.remove(0);
+    plugin.releases = ["1.1.0", "1.0.0"]
+        .map(|version| {
+            let mut release = published.clone();
+            release.version = version.to_string();
+            release.sdk_constraint = ">=3.0.0, <4.0.0".to_string();
+            release.artifacts[0].runtime = WasiTarget::Wasip2;
+            release
+        })
+        .to_vec();
+    plugin
+}
+
+#[test]
+fn prepare_accepts_a_release_cap_that_leaves_hosts_an_older_release() {
+    let (_directory, ctx) = temp_context();
+    write_rule_pack_fixture(&ctx);
+    write_file(
+        &ctx.path(CATALOG_V3_RELEASE_CONSTRAINTS),
+        r#"{"release_constraints": [
+  {"plugin_id": "historical-plugin", "version": "1.1.0", "max_scryer_version": "0.22.5"}
+]}"#,
+    );
+    let baseline = write_existing_catalog_with(&ctx, installable_plugin());
+    let out = ctx.path("out");
+
+    run_catalog_prepare_v3(&ctx, pack_only_args(out.clone(), Some(baseline)))
+        .expect("newer hosts still have 1.0.0");
+
+    let catalog = read_catalog_v3_from_path(&ctx, &out.join(CATALOG_V3_SNIPPET_JSON))
+        .expect("read prepared catalog");
+    assert_eq!(
+        catalog.plugins[0]
+            .releases
+            .iter()
+            .map(|release| release.max_scryer_version.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("0.22.5"), None]
+    );
+}
+
+#[test]
+fn prepare_refuses_to_strand_a_released_host_before_writing_the_catalog() {
+    let (_directory, ctx) = temp_context();
+    write_rule_pack_fixture(&ctx);
+    write_file(
+        &ctx.path(CATALOG_V3_RELEASE_CONSTRAINTS),
+        r#"{"release_constraints": [
+  {"plugin_id": "historical-plugin", "version": "1.1.0", "max_scryer_version": "0.22.5"},
+  {"plugin_id": "historical-plugin", "version": "1.0.0", "max_scryer_version": "0.22.5"}
+]}"#,
+    );
+    let baseline = write_existing_catalog_with(&ctx, installable_plugin());
+    let out = ctx.path("out");
+
+    let error = run_catalog_prepare_v3(&ctx, pack_only_args(out.clone(), Some(baseline)))
+        .expect_err("hosts above the cap would have no release left");
+
+    let error = error
+        .downcast_ref::<catalog_compatibility::CatalogCompatibilityError>()
+        .expect("the refusal is typed");
+    assert!(error.violations.iter().all(|violation| matches!(
+        violation,
+        catalog_compatibility::CompatibilityViolation::HostStranded { .. }
+    )));
+    assert!(!out.join(CATALOG_V3_SNIPPET_JSON).exists());
 }
 
 #[test]

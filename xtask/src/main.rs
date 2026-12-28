@@ -1,9 +1,9 @@
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
+mod catalog_compatibility;
 mod catalog_publish;
 #[cfg(test)]
 mod catalog_publish_tests;
-mod client_strata;
 mod component_descriptor;
 mod json_guard;
 mod plugin_new;
@@ -11,7 +11,7 @@ mod plugin_new;
 mod rule_pack_publication_tests;
 #[cfg(test)]
 mod rule_pack_upload_tests;
-use client_strata::{TARGET_WASIP1, TARGET_WASIP2};
+use catalog_compatibility::{ArtifactEncoding, WasiTarget, check_released_hosts};
 use scryer_plugin_sdk::{
     EXPORT_DESCRIBE, PluginDescriptor, ProviderDescriptor, SDK_VERSION,
     host_version_matches_constraint, plugin_descriptor_sdk_constraint,
@@ -38,14 +38,14 @@ const RESET: &str = "\x1b[0m";
 /// The one target this repository builds. Every plugin family ships a WASI
 /// Preview 2 component; there is no Preview 1 build path left anywhere in the
 /// tooling.
-const COMPONENT_WASM_TARGET: &str = TARGET_WASIP2;
+const COMPONENT_WASM_TARGET: WasiTarget = WasiTarget::Wasip2;
 /// Artifact `runtime` values a published catalog document may legally carry.
 ///
 /// `wasm32-wasip1` is here as a *historical wire value*, not a build target:
 /// releases published before the component cut (and the retired plugins capped
 /// at Scryer 0.18.21) still carry those rows, and validating the master catalog
 /// has to keep accepting them.
-const CATALOG_ARTIFACT_RUNTIMES: [&str; 2] = [TARGET_WASIP1, TARGET_WASIP2];
+const CATALOG_ARTIFACT_RUNTIMES: [WasiTarget; 2] = [WasiTarget::Wasip1, WasiTarget::Wasip2];
 #[allow(dead_code)]
 const CATALOG_V2_SCHEMA: &str = "scryer.plugin.catalog.v2";
 const CHILD_CATALOG_V2_SCHEMA: &str = "scryer.plugin.child_catalog.v2";
@@ -102,7 +102,8 @@ const CATALOG_V3_MINIFIED_ZST: &str = "catalog-v3.min.json.zst";
 const CATALOG_V3_RELEASE_CONSTRAINTS: &str = "catalog-v3-release-constraints.json";
 const PREPARED_RULE_PACK_ARTIFACTS: &str = "prepared-rule-pack-artifacts.json";
 /// The only redirect supported clients read. The legacy positional ladder
-/// (`catalog-v3.redirect.json`) is no longer published; see `client_strata`.
+/// (`catalog-v3.redirect.json`) is no longer published; see
+/// `catalog_compatibility`.
 const CATALOG_V3_MODERN_REDIRECT_JSON: &str = "catalog-v3.modern.redirect.json";
 const R2_ACCOUNT_ID_ENV: &str = "CF_ACCOUNT_ID";
 const R2_ACCOUNT_ID_ENV_LEGACY: &str = "CF_R2_ACCOUNT_ID";
@@ -824,6 +825,27 @@ impl PluginCatalogStatus {
     }
 }
 
+/// Who stands behind a catalog-v3 plugin. Released hosts read this as a closed
+/// set and reject the whole catalog over any other value.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum PluginSupportTier {
+    Official,
+    VerifiedCommunity,
+    Unverified,
+}
+
+impl PluginSupportTier {
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "official" => Some(Self::Official),
+            "verified_community" => Some(Self::VerifiedCommunity),
+            "unverified" => Some(Self::Unverified),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, ValueEnum, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 enum CatalogVersion {
@@ -1174,7 +1196,7 @@ struct CatalogV3 {
 struct CatalogV3CommunitySource {
     id: String,
     github_repository: String,
-    support_tier: String,
+    support_tier: PluginSupportTier,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1185,7 +1207,7 @@ struct CatalogV3PluginEntry {
     plugin_type: String,
     provider_type: String,
     publisher: String,
-    support_tier: String,
+    support_tier: PluginSupportTier,
     status: PluginCatalogStatus,
     docs_url: String,
     source_repo: String,
@@ -1229,7 +1251,7 @@ struct CatalogV3Artifact {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct CatalogV3PluginArtifact {
-    runtime: String,
+    runtime: WasiTarget,
     #[serde(default)]
     required_features: Vec<WasmRequiredFeature>,
     wasm_digests: Vec<String>,
@@ -1889,7 +1911,7 @@ fn require_wasm_target(ctx: &TaskContext, target: &str) -> Result<()> {
 }
 
 fn require_wasm_targets(ctx: &TaskContext) -> Result<()> {
-    require_wasm_target(ctx, COMPONENT_WASM_TARGET)
+    require_wasm_target(ctx, COMPONENT_WASM_TARGET.as_str())
 }
 
 fn git_capture(ctx: &TaskContext, args: &[&str]) -> Result<String> {
@@ -3954,7 +3976,7 @@ fn prefetch_plugin_dependencies(ctx: &TaskContext, plugin_dir: &Path) -> Result<
         )
     })?;
 
-    let target = COMPONENT_WASM_TARGET;
+    let target = COMPONENT_WASM_TARGET.as_str();
     let mut target_command = repo_cargo_command_in(ctx, plugin_dir)?;
     target_command.args(["fetch", "--locked", "--target", target]);
     run_checked(&mut target_command).with_context(|| {
@@ -3990,7 +4012,7 @@ fn build_plugin_wasm(
     validate_plugin_release_profile(&cargo_toml)?;
     let wasm_filename = wasm_filename_for_manifest(&cargo_toml)?;
     let command_wasm_filename = crate_name_from_manifest(&cargo_toml)? + ".wasm";
-    let target = COMPONENT_WASM_TARGET;
+    let target = COMPONENT_WASM_TARGET.as_str();
 
     step(format!("Building {}", plugin_dir.display()));
     ensure_lockfile(ctx, plugin_dir)?;
@@ -6720,7 +6742,7 @@ fn catalog_v3_artifact_from_staged_file(
 }
 
 fn catalog_v3_plugin_artifact_from_staged_file(
-    runtime: &str,
+    runtime: WasiTarget,
     feature_set: &WasmFeatureSet,
     wasm_digests: Vec<String>,
     bytes: u64,
@@ -6730,7 +6752,7 @@ fn catalog_v3_plugin_artifact_from_staged_file(
 ) -> Result<CatalogV3PluginArtifact> {
     let location = catalog_v3_artifact_from_staged_file(digests, primary_url, mirror_urls)?;
     Ok(CatalogV3PluginArtifact {
-        runtime: runtime.to_string(),
+        runtime,
         required_features: feature_set.required_features.clone(),
         wasm_digests,
         bytes,
@@ -7008,7 +7030,7 @@ fn catalog_v3_plugin_entry(
         plugin_type: plugin.plugin_type.clone(),
         provider_type: plugin.provider_type.clone(),
         publisher: "scryer".to_string(),
-        support_tier: "official".to_string(),
+        support_tier: PluginSupportTier::Official,
         status: plugin.status,
         docs_url: plugin.docs_url.clone(),
         source_repo: plugin.source_repo.clone(),
@@ -7579,6 +7601,7 @@ fn run_catalog_prepare_v3(ctx: &TaskContext, args: CatalogPrepareV3Args) -> Resu
             &catalog,
             &allowed_release_removals,
         )?;
+        check_released_hosts(existing, &catalog)?;
     }
     // A re-prepared release that is already published keeps its published
     // artifacts (see `merge_catalog_v3_rule_pack_entries`); only artifacts the
@@ -7920,7 +7943,7 @@ fn run_community_scaffold(_ctx: &TaskContext, plugin_id: &str, output_dir: &Path
             plugin_type: "indexer".to_string(),
             provider_type: plugin_id.to_string(),
             publisher: "TODO".to_string(),
-            support_tier: "unverified".to_string(),
+            support_tier: PluginSupportTier::Unverified,
             status: PluginCatalogStatus::Active,
             docs_url: "https://github.com/OWNER/REPO".to_string(),
             source_repo: "https://github.com/OWNER/REPO".to_string(),
@@ -7934,7 +7957,7 @@ fn run_community_scaffold(_ctx: &TaskContext, plugin_id: &str, output_dir: &Path
                 min_scryer_version: None,
                 max_scryer_version: None,
                 artifacts: vec![CatalogV3PluginArtifact {
-                    runtime: COMPONENT_WASM_TARGET.to_string(),
+                    runtime: COMPONENT_WASM_TARGET,
                     required_features: Vec::new(),
                     wasm_digests: vec![
                         "blake3:REPLACE_ME".to_string(),
@@ -8030,10 +8053,13 @@ fn load_community_catalog_v3_sources(ctx: &TaskContext) -> Result<Vec<CatalogV3C
         let github_repository =
             parse_github_repo(required_toml_string(plugin, "github_repository", &label)?)
                 .with_context(|| format!("{label}.github_repository is invalid"))?;
-        let support_tier = required_toml_string(plugin, "support_tier", &label)?.to_string();
-        if support_tier != "verified_community" {
-            bail!("{label}.support_tier must be verified_community");
-        }
+        let support_tier =
+            match PluginSupportTier::parse(required_toml_string(plugin, "support_tier", &label)?) {
+                Some(PluginSupportTier::VerifiedCommunity) => PluginSupportTier::VerifiedCommunity,
+                Some(PluginSupportTier::Official | PluginSupportTier::Unverified) | None => {
+                    bail!("{label}.support_tier must be verified_community")
+                }
+            };
         if !ids.insert(id.clone()) {
             bail!("duplicate community catalog-v3 plugin id {id}");
         }
@@ -8308,7 +8334,6 @@ fn validate_catalog_v3_plugin_entry(plugin: &CatalogV3PluginEntry) -> Result<()>
         ("plugin_type", &plugin.plugin_type),
         ("provider_type", &plugin.provider_type),
         ("publisher", &plugin.publisher),
-        ("support_tier", &plugin.support_tier),
         ("docs_url", &plugin.docs_url),
         ("source_repo", &plugin.source_repo),
     ] {
@@ -8392,12 +8417,12 @@ fn validate_catalog_v3_plugin_entry(plugin: &CatalogV3PluginEntry) -> Result<()>
         }
         let mut artifact_variants = BTreeSet::new();
         for artifact in &release.artifacts {
-            if !CATALOG_ARTIFACT_RUNTIMES.contains(&artifact.runtime.trim()) {
+            if !CATALOG_ARTIFACT_RUNTIMES.contains(&artifact.runtime) {
                 bail!(
                     "{} {}: artifact runtime must be one of {}",
                     plugin.id,
                     release.version,
-                    CATALOG_ARTIFACT_RUNTIMES.join(", ")
+                    CATALOG_ARTIFACT_RUNTIMES.map(WasiTarget::as_str).join(", ")
                 );
             }
             let normalized_required_features_set =
@@ -8509,14 +8534,14 @@ fn validate_catalog_v3_plugin_entry(plugin: &CatalogV3PluginEntry) -> Result<()>
                 );
             }
             let encoding = if artifact_name.ends_with(".wasm.zst") {
-                "zst"
+                ArtifactEncoding::Zst
             } else {
-                "br"
+                ArtifactEncoding::Br
             };
             if !artifact_variants.insert((
-                artifact.runtime.clone(),
+                artifact.runtime,
                 artifact.required_features.clone(),
-                encoding.to_string(),
+                encoding,
             )) {
                 bail!(
                     "{} {}: duplicate artifact variant for runtime {}, required_features {:?}, encoding {}",
@@ -8594,7 +8619,7 @@ fn validate_catalog_v3(catalog: &CatalogV3) -> Result<()> {
         if plugin.publisher != "scryer" {
             bail!("{}: publisher must be scryer", plugin.id);
         }
-        if plugin.support_tier != "official" {
+        if plugin.support_tier != PluginSupportTier::Official {
             bail!("{}: support_tier must be official", plugin.id);
         }
         if plugin.required_signer.github_repository != OFFICIAL_GITHUB_REPO {
@@ -8612,7 +8637,6 @@ fn validate_catalog_v3(catalog: &CatalogV3) -> Result<()> {
         for (label, value) in [
             ("id", &source.id),
             ("github_repository", &source.github_repository),
-            ("support_tier", &source.support_tier),
         ] {
             if value.trim().is_empty() {
                 bail!("catalog-v3 community source field {label} is required");
@@ -8627,7 +8651,7 @@ fn validate_catalog_v3(catalog: &CatalogV3) -> Result<()> {
                 source.id
             )
         })?;
-        if source.support_tier != "verified_community" {
+        if source.support_tier != PluginSupportTier::VerifiedCommunity {
             bail!(
                 "{}: community catalog-v3 support_tier must be verified_community",
                 source.id
@@ -9918,7 +9942,7 @@ mod tests {
             min_scryer_version: min_scryer_version.map(str::to_string),
             max_scryer_version: None,
             artifacts: vec![CatalogV3PluginArtifact {
-                runtime: TARGET_WASIP1.to_string(),
+                runtime: WasiTarget::Wasip1,
                 required_features: Vec::new(),
                 wasm_digests: vec![
                     "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -9961,7 +9985,7 @@ mod tests {
             plugin_type: "notification".to_string(),
             provider_type: plugin_id.to_string(),
             publisher: "scryer".to_string(),
-            support_tier: "official".to_string(),
+            support_tier: PluginSupportTier::Official,
             status,
             docs_url: format!(
                 "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/{plugin_id}"
@@ -10455,7 +10479,7 @@ support_tier = "verified_community"
             vec![CatalogV3CommunitySource {
                 id: "subdl-community".to_string(),
                 github_repository: "example/subdl-community".to_string(),
-                support_tier: "verified_community".to_string(),
+                support_tier: PluginSupportTier::VerifiedCommunity,
             }]
         );
     }
@@ -10671,7 +10695,7 @@ support_tier = "verified_community"
                 min_scryer_version: None,
                 max_scryer_version: None,
                 artifacts: vec![CatalogV3PluginArtifact {
-                    runtime: COMPONENT_WASM_TARGET.to_string(),
+                    runtime: COMPONENT_WASM_TARGET,
                     required_features: Vec::new(),
                     wasm_digests: vec![
                         "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -10709,7 +10733,7 @@ support_tier = "verified_community"
             plugin_type: "notification".to_string(),
             provider_type: "email".to_string(),
             publisher: "scryer".to_string(),
-            support_tier: "official".to_string(),
+            support_tier: PluginSupportTier::Official,
             status: PluginCatalogStatus::Active,
             docs_url:
                 "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/email"
@@ -11020,7 +11044,7 @@ support_tier = "verified_community"
                 min_scryer_version: None,
                 max_scryer_version: None,
                 artifacts: vec![CatalogV3PluginArtifact {
-                    runtime: COMPONENT_WASM_TARGET.to_string(),
+                    runtime: COMPONENT_WASM_TARGET,
                     required_features: Vec::new(),
                     wasm_digests: vec![
                         "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
