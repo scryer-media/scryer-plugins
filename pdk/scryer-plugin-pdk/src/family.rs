@@ -229,8 +229,8 @@ where
     .await
 }
 
-/// Dispatch one `scryer:archive/archive-extractor@1.2.0` invocation. An archive
-/// request has no command envelope around it.
+/// Dispatch one invocation of `scryer:archive/archive-extractor`, 1.2.0 or
+/// 1.3.0. An archive request has no command envelope around it.
 #[cfg(feature = "payload")]
 pub fn dispatch_archive<H>(request: Vec<u8>, handler: H) -> Result<Vec<u8>, InvocationFailure>
 where

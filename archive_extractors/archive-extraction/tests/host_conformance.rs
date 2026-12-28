@@ -4,9 +4,9 @@
 //! behave" but "this exact `.wasm` runs under Scryer's archive host". It
 //! therefore builds the shipping component and drives it the
 //! way `crates/scryer-plugins/src/wasmtime_host/archive_component_host.rs`
-//! does: the world is linked as `scryer:archive/archive-extractor@1.2.0`, the
+//! does: the world is linked as `scryer:archive/archive-extractor@1.3.0`, the
 //! `crypto` interface is served by the same AES-CBC and CRC cores the host
-//! uses, `scryer:payload/held` answers `not-available`, WASI Preview 2 comes
+//! uses, `scryer:payload/held` answers `not-available`, WASI comes
 //! from the linker, and the sandbox is exactly the host's — a read-only source
 //! preopen, a writable output preopen, and a private `TMPDIR` scratch dir.
 //!
@@ -27,20 +27,21 @@ use scryer_plugin_sdk::{
     ArchivePluginFormat, ArchivePluginOperation, ArchivePluginProcessRequest,
     ArchivePluginProcessResponse, ArchivePluginStatus,
 };
+use wasmtime::component::types::ComponentItem;
 use wasmtime::component::{Accessor, Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 mod archive_world {
     wasmtime::component::bindgen!({
-        world: "scryer:archive/archive-extractor@1.2.0",
+        world: "scryer:archive/archive-extractor@1.3.0",
         path: [
             "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
             "../../pdk/scryer-plugin-pdk/wit/archive-v1.1.0",
-            "../../pdk/scryer-plugin-pdk/wit/archive-v1.2.0",
+            "../../pdk/scryer-plugin-pdk/wit/archive-v1.3.0",
         ],
-        // The exports are plain functions, but `held.http` is an `async func`,
-        // and a store that has one refuses the blocking entry points.
+        // `process` and `held.http` are `async func`s, and a store that has one
+        // refuses the blocking entry points.
         exports: { default: async },
     });
 }
@@ -64,40 +65,103 @@ const ZIP_PASSWORD: &str = "zip-pass-42";
 static AES_CALLS: AtomicUsize = AtomicUsize::new(0);
 static CRC_CALLS: AtomicUsize = AtomicUsize::new(0);
 static CRC64_XZ_CALLS: AtomicUsize = AtomicUsize::new(0);
-static PLUGIN_WASM: OnceLock<PathBuf> = OnceLock::new();
 
 #[test]
 fn archive_extraction_release_wasm_conforms_to_host_contract() {
-    let wasm_path = archive_plugin_wasm();
+    assert_plugin_conforms(WasiTarget::Wasip2);
+}
 
-    assert_artifact_is_a_component(&wasm_path);
-    assert_world_conformance(&wasm_path);
-    assert_describe_returns_descriptor(&wasm_path);
-    assert_plain_rar4_extracts(&wasm_path);
-    assert_rar5_multivolume_extracts(&wasm_path);
-    assert_encrypted_rars_use_the_crypto_import(&wasm_path);
-    assert_sevenz_extracts(&wasm_path);
-    assert_sevenz_rejects_unsafe_paths(&wasm_path);
-    assert_sevenz_rejects_duplicate_paths(&wasm_path);
-    assert_encrypted_sevenz_uses_the_crypto_import(&wasm_path);
-    assert_data_only_encrypted_sevenz_password_states(&wasm_path);
-    assert_xz_extracts(&wasm_path);
-    assert_zip_extracts(&wasm_path);
-    assert_encrypted_zip_password_states(&wasm_path);
-    assert_zip_path_escape_is_rejected(&wasm_path);
-    assert_zip_header_inconsistency_is_rejected_before_writes(&wasm_path);
-    assert_split_archives_are_joined(&wasm_path);
-    assert_par2_repairs_a_damaged_archive_before_extracting(&wasm_path);
-    assert_par2_emits_repaired_plain_files(&wasm_path);
-    assert_par2_reports_misnamed_plain_sources(&wasm_path);
-    assert_par2_reports_misnamed_archive_sources(&wasm_path);
+/// The same suite over the plugin built for the next WASI generation.
+#[test]
+#[ignore = "the plugin does not ship for wasm32-wasip3"]
+fn archive_extraction_built_for_wasip3_conforms_to_host_contract() {
+    assert_plugin_conforms(WasiTarget::Wasip3);
+}
+
+fn assert_plugin_conforms(target: WasiTarget) {
+    let artifact = archive_plugin(target);
+
+    assert_artifact_is_a_component(&artifact);
+    assert_world_conformance(&artifact);
+    assert_describe_returns_descriptor(&artifact);
+    assert_plain_rar4_extracts(&artifact);
+    assert_rar5_multivolume_extracts(&artifact);
+    assert_encrypted_rars_use_the_crypto_import(&artifact);
+    assert_sevenz_extracts(&artifact);
+    assert_sevenz_rejects_unsafe_paths(&artifact);
+    assert_sevenz_rejects_duplicate_paths(&artifact);
+    assert_encrypted_sevenz_uses_the_crypto_import(&artifact);
+    assert_data_only_encrypted_sevenz_password_states(&artifact);
+    assert_xz_extracts(&artifact);
+    assert_zip_extracts(&artifact);
+    assert_encrypted_zip_password_states(&artifact);
+    assert_zip_path_escape_is_rejected(&artifact);
+    assert_zip_header_inconsistency_is_rejected_before_writes(&artifact);
+    assert_split_archives_are_joined(&artifact);
+    assert_par2_repairs_a_damaged_archive_before_extracting(&artifact);
+    assert_par2_emits_repaired_plain_files(&artifact);
+    assert_par2_reports_misnamed_plain_sources(&artifact);
+    assert_par2_reports_misnamed_archive_sources(&artifact);
     #[cfg(unix)]
-    assert_par2_rejects_ambiguous_recovery_names(&wasm_path);
+    assert_par2_rejects_ambiguous_recovery_names(&artifact);
     #[cfg(unix)]
-    assert_par2_rejects_recovery_symlinks(&wasm_path);
-    assert_par2_unrepairable_damage_fails(&wasm_path);
-    assert_inspect_without_a_recovery_set_is_unsupported(&wasm_path);
-    assert_request_path_escape_is_rejected(&wasm_path);
+    assert_par2_rejects_recovery_symlinks(&artifact);
+    assert_par2_unrepairable_damage_fails(&artifact);
+    assert_inspect_without_a_recovery_set_is_unsupported(&artifact);
+    assert_request_path_escape_is_rejected(&artifact);
+}
+
+/// A component of contract 1.3 uses its directories on both WASI generations,
+/// with the same result: its `process` may wait for a file, which a Preview 3
+/// component has to do.
+#[test]
+fn an_archive_1_3_component_reads_and_writes_files_on_both_wasi_generations() {
+    // More than one read of the component, so that it waits more than once.
+    let input = "one line of the input file\n".repeat(2_000);
+    let expected = "ONE LINE OF THE INPUT FILE\n".repeat(2_000);
+
+    for target in [WasiTarget::Wasip2, WasiTarget::Wasip3] {
+        let artifact = example_component(target);
+        assert_artifact_is_a_component(&artifact);
+        assert_world_conformance(&artifact);
+
+        let source = tempfile::tempdir().expect("create source dir");
+        fs::write(source.path().join("input.txt"), &input).expect("write the input");
+        let output = tempfile::tempdir().expect("create output dir");
+        let response = extract_archive(
+            &artifact,
+            source.path(),
+            output.path(),
+            "input.txt",
+            ArchivePluginFormat::Zip,
+            None,
+        );
+
+        let target = target.as_str();
+        assert_eq!(
+            response.status,
+            ArchivePluginStatus::Ok,
+            "{target}: {:?}",
+            response.message
+        );
+        assert_eq!(response.expanded_bytes, Some(54_000), "{target}");
+        let files: Vec<_> = response
+            .files
+            .iter()
+            .map(|file| (file.relative_path.as_str(), file.size))
+            .collect();
+        assert_eq!(files, [("upper.txt", Some(54_000))], "{target}");
+        assert_eq!(
+            fs::read_to_string(output.path().join("upper.txt")).expect("read the output"),
+            expected,
+            "{target}"
+        );
+        assert_eq!(
+            fs::read_to_string(source.path().join("input.txt")).expect("read the input"),
+            input,
+            "{target}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -107,8 +171,8 @@ fn archive_extraction_release_wasm_conforms_to_host_contract() {
 /// The host removed the core-module archive backing outright, so a core wasm
 /// artifact is not a degraded plugin but an uninstallable one. Check the
 /// component preamble directly rather than inferring it from a link failure.
-fn assert_artifact_is_a_component(wasm_path: &Path) {
-    let bytes = fs::read(wasm_path).expect("read archive plugin wasm");
+fn assert_artifact_is_a_component(artifact: &Artifact) {
+    let bytes = fs::read(&artifact.path).expect("read archive plugin wasm");
     assert!(
         bytes.starts_with(b"\0asm\r\0\x01\0"),
         "the release artifact must be a WebAssembly component, not a core module"
@@ -116,33 +180,44 @@ fn assert_artifact_is_a_component(wasm_path: &Path) {
 }
 
 /// The exact check `validate_archive_component` performs on install: the
-/// artifact compiles, every import the guest emits is satisfiable from WASI
-/// Preview 2 plus the world's `crypto` and `scryer:payload/held` interfaces,
-/// and its exports match `scryer:archive/archive-extractor@1.2.0`. The payload
-/// import is how the host tells 1.2 from 1.1, so it has to be in the artifact.
-fn assert_world_conformance(wasm_path: &Path) {
+/// artifact compiles, every import the guest emits is satisfiable from its WASI
+/// generation plus the world's `crypto` and `scryer:payload/held` interfaces,
+/// and its exports match `scryer:archive/archive-extractor@1.3.0`. The host
+/// tells 1.2 from 1.1 by the payload import and 1.3 from 1.2 by the type of
+/// `process`, so both have to be in the artifact.
+fn assert_world_conformance(artifact: &Artifact) {
     let engine = engine();
-    let component = Component::from_file(&engine, wasm_path).expect("compile archive component");
-    let linker = linker(&engine);
+    let component =
+        Component::from_file(&engine, &artifact.path).expect("compile archive component");
+    let linker = linker(&engine, artifact.target);
     linker
         .instantiate_pre(&component)
         .and_then(archive_world::ArchiveExtractorPre::new)
-        .expect("the artifact must satisfy scryer:archive/archive-extractor@1.2.0");
+        .expect("the artifact must satisfy scryer:archive/archive-extractor@1.3.0");
     assert!(
         component
             .component_type()
             .imports(&engine)
             .any(|(name, _)| name == "scryer:payload/held@1.0.0"),
-        "the artifact must import the payload interface of the 1.2 world"
+        "the artifact must import the payload interface of the world"
     );
+    let process = component
+        .component_type()
+        .exports(&engine)
+        .find(|(name, _)| *name == "process")
+        .map(|(_, export)| export.ty);
+    let Some(ComponentItem::ComponentFunc(process)) = process else {
+        panic!("the artifact has no `process` function");
+    };
+    assert!(process.async_(), "`process` must be an async function");
 }
 
 /// `describe` is a world export now, not an argv-driven stdout dump: the host
 /// calls it directly and parses the returned bytes as a `PluginDescriptor`.
-fn assert_describe_returns_descriptor(wasm_path: &Path) {
+fn assert_describe_returns_descriptor(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create describe source dir");
     let output = tempfile::tempdir().expect("create describe output dir");
-    let (mut store, plugin) = instantiate(wasm_path, source.path(), output.path());
+    let (mut store, plugin) = instantiate(artifact, source.path(), output.path());
     let bytes = runtime()
         .block_on(plugin.call_describe(&mut store))
         .expect("call describe");
@@ -188,11 +263,11 @@ fn assert_describe_returns_descriptor(wasm_path: &Path) {
 // Extraction
 // ---------------------------------------------------------------------------
 
-fn assert_plain_rar4_extracts(wasm_path: &Path) {
+fn assert_plain_rar4_extracts(artifact: &Artifact) {
     let source = stage_files(&[fixture_path("plain-rar4/rar4_multifile_lz.rar")]);
     let output = tempfile::tempdir().expect("create plain RAR4 output dir");
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "rar4_multifile_lz.rar",
@@ -213,11 +288,11 @@ fn assert_plain_rar4_extracts(wasm_path: &Path) {
 /// The multi-volume RAR5 fixture ships beside its real recovery set, so this
 /// also covers the healthy PAR2 path: verification passes, nothing is staged,
 /// and the archive to open is resolved out of the PAR2 metadata.
-fn assert_rar5_multivolume_extracts(wasm_path: &Path) {
+fn assert_rar5_multivolume_extracts(artifact: &Artifact) {
     let source = stage_files(&par2_fixture_files());
     let output = tempfile::tempdir().expect("create RAR5 output dir");
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "fixture_rar5_lz_plain.part1.rar",
@@ -243,16 +318,16 @@ fn assert_rar5_multivolume_extracts(wasm_path: &Path) {
 /// Encrypted RAR is the only reason the world imports `crypto` at all, so this
 /// asserts the imports were genuinely reached — a guest that quietly fell back
 /// to in-wasm AES would still decrypt correctly and would still be wrong.
-fn assert_encrypted_rars_use_the_crypto_import(wasm_path: &Path) {
+fn assert_encrypted_rars_use_the_crypto_import(artifact: &Artifact) {
     let source = stage_files(&[
         fixture_path("rar/rar4_enc_store.rar"),
         fixture_path("rar/rar5_enc_lz.rar"),
         fixture_path("rar/rar4_hp_store.rar"),
     ]);
     let before = host_call_counts();
-    assert_encrypted_rar4_password_states(wasm_path, source.path());
-    assert_header_encrypted_rar4_password_states(wasm_path, source.path());
-    assert_encrypted_rar5_password_states(wasm_path, source.path());
+    assert_encrypted_rar4_password_states(artifact, source.path());
+    assert_header_encrypted_rar4_password_states(artifact, source.path());
+    assert_encrypted_rar5_password_states(artifact, source.path());
     let after = host_call_counts();
 
     assert!(
@@ -265,11 +340,11 @@ fn assert_encrypted_rars_use_the_crypto_import(wasm_path: &Path) {
     );
 }
 
-fn assert_encrypted_rar4_password_states(wasm_path: &Path, source: &Path) {
+fn assert_encrypted_rar4_password_states(artifact: &Artifact, source: &Path) {
     let archive = "rar4_enc_store.rar";
     let missing_output = tempfile::tempdir().expect("create no-password RAR4 output dir");
     let missing = extract_archive(
-        wasm_path,
+        artifact,
         source,
         missing_output.path(),
         archive,
@@ -280,7 +355,7 @@ fn assert_encrypted_rar4_password_states(wasm_path: &Path, source: &Path) {
 
     let wrong_output = tempfile::tempdir().expect("create wrong-password RAR4 output dir");
     let wrong = extract_archive(
-        wasm_path,
+        artifact,
         source,
         wrong_output.path(),
         archive,
@@ -298,7 +373,7 @@ fn assert_encrypted_rar4_password_states(wasm_path: &Path, source: &Path) {
 
     let output = tempfile::tempdir().expect("create RAR4 output dir");
     let correct = extract_archive(
-        wasm_path,
+        artifact,
         source,
         output.path(),
         archive,
@@ -321,11 +396,11 @@ fn assert_encrypted_rar4_password_states(wasm_path: &Path, source: &Path) {
 
 /// `rar -hp` on RAR4: the headers are encrypted too, so a wrong key is
 /// caught while reading the member list rather than while unpacking it.
-fn assert_header_encrypted_rar4_password_states(wasm_path: &Path, source: &Path) {
+fn assert_header_encrypted_rar4_password_states(artifact: &Artifact, source: &Path) {
     let archive = "rar4_hp_store.rar";
     let missing_output = tempfile::tempdir().expect("create no-password RAR4 -hp output dir");
     let missing = extract_archive(
-        wasm_path,
+        artifact,
         source,
         missing_output.path(),
         archive,
@@ -341,7 +416,7 @@ fn assert_header_encrypted_rar4_password_states(wasm_path: &Path, source: &Path)
 
     let wrong_output = tempfile::tempdir().expect("create wrong-password RAR4 -hp output dir");
     let wrong = extract_archive(
-        wasm_path,
+        artifact,
         source,
         wrong_output.path(),
         archive,
@@ -358,7 +433,7 @@ fn assert_header_encrypted_rar4_password_states(wasm_path: &Path, source: &Path)
 
     let output = tempfile::tempdir().expect("create RAR4 -hp output dir");
     let correct = extract_archive(
-        wasm_path,
+        artifact,
         source,
         output.path(),
         archive,
@@ -379,11 +454,11 @@ fn assert_header_encrypted_rar4_password_states(wasm_path: &Path, source: &Path)
     );
 }
 
-fn assert_encrypted_rar5_password_states(wasm_path: &Path, source: &Path) {
+fn assert_encrypted_rar5_password_states(artifact: &Artifact, source: &Path) {
     let archive = "rar5_enc_lz.rar";
     let missing_output = tempfile::tempdir().expect("create no-password RAR5 output dir");
     let missing = extract_archive(
-        wasm_path,
+        artifact,
         source,
         missing_output.path(),
         archive,
@@ -394,7 +469,7 @@ fn assert_encrypted_rar5_password_states(wasm_path: &Path, source: &Path) {
 
     let wrong_output = tempfile::tempdir().expect("create wrong-password RAR5 output dir");
     let wrong = extract_archive(
-        wasm_path,
+        artifact,
         source,
         wrong_output.path(),
         archive,
@@ -405,7 +480,7 @@ fn assert_encrypted_rar5_password_states(wasm_path: &Path, source: &Path) {
 
     let output = tempfile::tempdir().expect("create RAR5 output dir");
     let correct = extract_archive(
-        wasm_path,
+        artifact,
         source,
         output.path(),
         archive,
@@ -426,7 +501,7 @@ fn assert_encrypted_rar5_password_states(wasm_path: &Path, source: &Path) {
     );
 }
 
-fn assert_zip_extracts(wasm_path: &Path) {
+fn assert_zip_extracts(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create ZIP source dir");
     let output = tempfile::tempdir().expect("create ZIP output dir");
     create_zip_fixture(
@@ -436,7 +511,7 @@ fn assert_zip_extracts(wasm_path: &Path) {
     );
 
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "sample.zip",
@@ -456,7 +531,7 @@ fn assert_zip_extracts(wasm_path: &Path) {
     // the archive needs one; a plain archive ignores it.
     let output = tempfile::tempdir().expect("create password ZIP output dir");
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "sample.zip",
@@ -474,7 +549,7 @@ fn assert_zip_extracts(wasm_path: &Path) {
 
 /// WinZip AES and ZipCrypto decrypt inside the guest (the zip crate's own
 /// ciphers), so this is the artifact's only proof that they were built in.
-fn assert_encrypted_zip_password_states(wasm_path: &Path) {
+fn assert_encrypted_zip_password_states(artifact: &Artifact) {
     use zip::AesMode;
     use zip::unstable::write::FileOptionsExt;
 
@@ -511,7 +586,7 @@ fn assert_encrypted_zip_password_states(wasm_path: &Path) {
         ] {
             let output = tempfile::tempdir().expect("create encrypted ZIP output dir");
             let response = extract_archive(
-                wasm_path,
+                artifact,
                 source.path(),
                 output.path(),
                 "encrypted.zip",
@@ -529,7 +604,7 @@ fn assert_encrypted_zip_password_states(wasm_path: &Path) {
 
         let output = tempfile::tempdir().expect("create encrypted ZIP output dir");
         let response = extract_archive(
-            wasm_path,
+            artifact,
             source.path(),
             output.path(),
             "encrypted.zip",
@@ -546,7 +621,7 @@ fn assert_encrypted_zip_password_states(wasm_path: &Path) {
     }
 }
 
-fn assert_zip_header_inconsistency_is_rejected_before_writes(wasm_path: &Path) {
+fn assert_zip_header_inconsistency_is_rejected_before_writes(artifact: &Artifact) {
     let source = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -570,7 +645,7 @@ fn assert_zip_header_inconsistency_is_rejected_before_writes(wasm_path: &Path) {
     .unwrap();
 
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "cloaked.zip",
@@ -589,13 +664,13 @@ fn assert_zip_header_inconsistency_is_rejected_before_writes(wasm_path: &Path) {
     assert!(!output.path().join("blocked.exe").exists());
 }
 
-fn assert_zip_path_escape_is_rejected(wasm_path: &Path) {
+fn assert_zip_path_escape_is_rejected(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create unsafe ZIP source dir");
     let output = tempfile::tempdir().expect("create unsafe ZIP output dir");
     create_zip_fixture(&source.path().join("evil.zip"), "../escape.txt", b"pwned");
 
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "evil.zip",
@@ -613,7 +688,7 @@ fn assert_zip_path_escape_is_rejected(wasm_path: &Path) {
 /// Byte-split sets are read in place through the READ-ONLY source preopen:
 /// the guest has to list the directory for the later parts and join them as
 /// one stream, since there is nowhere writable beside them to join on disk.
-fn assert_split_archives_are_joined(wasm_path: &Path) {
+fn assert_split_archives_are_joined(artifact: &Artifact) {
     let contents = deterministic_bytes(0x5B17_0001, 96 * 1024);
     let sevenz = tempfile::tempdir().expect("create split 7z fixture dir");
     let sevenz_path = sevenz.path().join("whole.7z");
@@ -643,7 +718,7 @@ fn assert_split_archives_are_joined(wasm_path: &Path) {
         split_file_into(whole, source.path(), set_name, 3);
         let output = tempfile::tempdir().expect("create split output dir");
         let response = extract_archive(
-            wasm_path,
+            artifact,
             source.path(),
             output.path(),
             &format!("{set_name}.001"),
@@ -664,7 +739,7 @@ fn assert_split_archives_are_joined(wasm_path: &Path) {
     fs::remove_file(&parts[1]).expect("drop the middle part");
     let output = tempfile::tempdir().expect("create gapped split output dir");
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "Example.Show.S01E01.7z.001",
@@ -688,7 +763,7 @@ fn assert_split_archives_are_joined(wasm_path: &Path) {
     );
 }
 
-fn assert_sevenz_extracts(wasm_path: &Path) {
+fn assert_sevenz_extracts(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create 7z source dir");
     let output = tempfile::tempdir().expect("create 7z output dir");
     create_sevenz_fixture(
@@ -699,7 +774,7 @@ fn assert_sevenz_extracts(wasm_path: &Path) {
 
     let before = host_call_counts();
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "sample.7z",
@@ -725,7 +800,7 @@ fn assert_sevenz_extracts(wasm_path: &Path) {
     // A password handed along for a plain archive is ignored.
     let output = tempfile::tempdir().expect("create password 7z output dir");
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "sample.7z",
@@ -741,7 +816,7 @@ fn assert_sevenz_extracts(wasm_path: &Path) {
     assert_response_contains_file_bytes(&response, output.path(), b"hello from 7z\n", "7z");
 }
 
-fn assert_sevenz_rejects_unsafe_paths(wasm_path: &Path) {
+fn assert_sevenz_rejects_unsafe_paths(artifact: &Artifact) {
     for (archive_name, entry_name) in [
         ("traversal.7z", "../escape.txt"),
         ("backslash.7z", r"nested\escape.txt"),
@@ -755,7 +830,7 @@ fn assert_sevenz_rejects_unsafe_paths(wasm_path: &Path) {
         );
 
         let response = extract_archive(
-            wasm_path,
+            artifact,
             source.path(),
             output.path(),
             archive_name,
@@ -777,7 +852,7 @@ fn assert_sevenz_rejects_unsafe_paths(wasm_path: &Path) {
 /// `crypto-host`), so the guest carries no block cipher of its own. As with
 /// RAR, the import count is the proof: an in-guest fallback would decrypt the
 /// same bytes and still be wrong.
-fn assert_encrypted_sevenz_uses_the_crypto_import(wasm_path: &Path) {
+fn assert_encrypted_sevenz_uses_the_crypto_import(artifact: &Artifact) {
     let archive = "encrypted.7z";
     let payload = b"hello from encrypted 7z\n";
     let source = tempfile::tempdir().expect("create encrypted 7z source dir");
@@ -790,7 +865,7 @@ fn assert_encrypted_sevenz_uses_the_crypto_import(wasm_path: &Path) {
 
     let missing_output = tempfile::tempdir().expect("create no-password 7z output dir");
     let missing = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         missing_output.path(),
         archive,
@@ -806,7 +881,7 @@ fn assert_encrypted_sevenz_uses_the_crypto_import(wasm_path: &Path) {
 
     let wrong_output = tempfile::tempdir().expect("create wrong-password 7z output dir");
     let wrong = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         wrong_output.path(),
         archive,
@@ -824,7 +899,7 @@ fn assert_encrypted_sevenz_uses_the_crypto_import(wasm_path: &Path) {
     let before = host_call_counts();
     let output = tempfile::tempdir().expect("create encrypted 7z output dir");
     let correct = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         archive,
@@ -849,7 +924,7 @@ fn assert_encrypted_sevenz_uses_the_crypto_import(wasm_path: &Path) {
 /// The data encrypted behind a plain header: the entry list reads without a
 /// key, so only the data's failure to decode tells a wrong key apart, and
 /// nothing may be listed or left behind for it.
-fn assert_data_only_encrypted_sevenz_password_states(wasm_path: &Path) {
+fn assert_data_only_encrypted_sevenz_password_states(artifact: &Artifact) {
     let archive = "data-only.7z";
     let payload = b"hello from data-only encrypted 7z\n";
     let source = tempfile::tempdir().expect("create data-only 7z source dir");
@@ -870,7 +945,7 @@ fn assert_data_only_encrypted_sevenz_password_states(wasm_path: &Path) {
     ] {
         let output = tempfile::tempdir().expect("create data-only 7z output dir");
         let response = extract_archive(
-            wasm_path,
+            artifact,
             source.path(),
             output.path(),
             archive,
@@ -888,7 +963,7 @@ fn assert_data_only_encrypted_sevenz_password_states(wasm_path: &Path) {
 
     let output = tempfile::tempdir().expect("create data-only 7z output dir");
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         archive,
@@ -904,7 +979,7 @@ fn assert_data_only_encrypted_sevenz_password_states(wasm_path: &Path) {
     assert_response_contains_file_bytes(&response, output.path(), payload, "data-only 7z");
 }
 
-fn assert_sevenz_rejects_duplicate_paths(wasm_path: &Path) {
+fn assert_sevenz_rejects_duplicate_paths(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create duplicate 7z source dir");
     let output = tempfile::tempdir().expect("create duplicate 7z output dir");
     create_sevenz_fixture_with_entries(
@@ -916,7 +991,7 @@ fn assert_sevenz_rejects_duplicate_paths(wasm_path: &Path) {
     );
 
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "duplicate.7z",
@@ -936,7 +1011,7 @@ fn assert_sevenz_rejects_duplicate_paths(wasm_path: &Path) {
     );
 }
 
-fn assert_xz_extracts(wasm_path: &Path) {
+fn assert_xz_extracts(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create XZ source dir");
     let output = tempfile::tempdir().expect("create XZ output dir");
     let path = source.path().join("episode.ass.xz");
@@ -952,7 +1027,7 @@ fn assert_xz_extracts(wasm_path: &Path) {
 
     let before = host_call_counts();
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "episode.ass.xz",
@@ -994,7 +1069,7 @@ fn assert_xz_extracts(wasm_path: &Path) {
 /// so the repaired volume can only be materialized in the `TMPDIR` scratch, and
 /// the extraction has to read it from there. A plugin that tried to repair in
 /// place would fail here and nowhere else.
-fn assert_par2_repairs_a_damaged_archive_before_extracting(wasm_path: &Path) {
+fn assert_par2_repairs_a_damaged_archive_before_extracting(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create PAR2 repair source dir");
     let output = tempfile::tempdir().expect("create PAR2 repair output dir");
     let contents = deterministic_bytes(0xC0DE_0001, 256 * 1024);
@@ -1004,7 +1079,7 @@ fn assert_par2_repairs_a_damaged_archive_before_extracting(wasm_path: &Path) {
     damage_slices(&archive, &[5, 11]);
 
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "payload.zip",
@@ -1033,7 +1108,7 @@ fn assert_par2_repairs_a_damaged_archive_before_extracting(wasm_path: &Path) {
 /// A recovery set over plain media: there is no archive to open, so the
 /// repaired files are written straight into the writable output preopen for the
 /// host's import pass.
-fn assert_par2_emits_repaired_plain_files(wasm_path: &Path) {
+fn assert_par2_emits_repaired_plain_files(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create PAR2 plain source dir");
     let output = tempfile::tempdir().expect("create PAR2 plain output dir");
     let contents = deterministic_bytes(0xC0DE_0002, 256 * 1024);
@@ -1043,7 +1118,7 @@ fn assert_par2_emits_repaired_plain_files(wasm_path: &Path) {
     damage_slices(&media, &[7]);
 
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "episode.mkv",
@@ -1092,7 +1167,7 @@ fn assert_source_consumption(
     assert_eq!(response.processed_recovery_paths, recovery);
 }
 
-fn assert_par2_reports_misnamed_archive_sources(wasm_path: &Path) {
+fn assert_par2_reports_misnamed_archive_sources(artifact: &Artifact) {
     let source = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let contents = deterministic_bytes(0xC0DE_0005, 32 * 1024);
@@ -1103,7 +1178,7 @@ fn assert_par2_reports_misnamed_archive_sources(wasm_path: &Path) {
     fs::rename(archive, &actual).unwrap();
     let original = fs::read(&actual).unwrap();
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "obfuscated.mkv",
@@ -1125,7 +1200,7 @@ fn assert_par2_reports_misnamed_archive_sources(wasm_path: &Path) {
 }
 
 #[cfg(unix)]
-fn assert_par2_rejects_ambiguous_recovery_names(wasm_path: &Path) {
+fn assert_par2_rejects_ambiguous_recovery_names(artifact: &Artifact) {
     let source = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let actual = source.path().join(r"set\vol.par2");
@@ -1134,7 +1209,7 @@ fn assert_par2_rejects_ambiguous_recovery_names(wasm_path: &Path) {
     fs::create_dir_all(nested.parent().unwrap()).unwrap();
     fs::write(&nested, b"unrelated recovery file").unwrap();
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "payload.zip",
@@ -1154,7 +1229,7 @@ fn assert_par2_rejects_ambiguous_recovery_names(wasm_path: &Path) {
 }
 
 #[cfg(unix)]
-fn assert_par2_rejects_recovery_symlinks(wasm_path: &Path) {
+fn assert_par2_rejects_recovery_symlinks(artifact: &Artifact) {
     let source = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let target = source.path().join("recovery.bin");
@@ -1162,7 +1237,7 @@ fn assert_par2_rejects_recovery_symlinks(wasm_path: &Path) {
     let link = source.path().join("recovery.par2");
     std::os::unix::fs::symlink("recovery.bin", &link).unwrap();
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "payload.zip",
@@ -1178,7 +1253,7 @@ fn assert_par2_rejects_recovery_symlinks(wasm_path: &Path) {
     assert_eq!(fs::read_dir(output.path()).unwrap().count(), 0);
 }
 
-fn assert_par2_reports_misnamed_plain_sources(wasm_path: &Path) {
+fn assert_par2_reports_misnamed_plain_sources(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("misnamed source");
     let output = tempfile::tempdir().expect("misnamed output");
     let contents = deterministic_bytes(0xC0DE_0004, 32 * 1024);
@@ -1191,7 +1266,7 @@ fn assert_par2_reports_misnamed_plain_sources(wasm_path: &Path) {
     fs::write(&unrelated, b"unrelated media").expect("write unrelated sibling");
 
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "obfuscated.bin",
@@ -1213,7 +1288,7 @@ fn assert_par2_reports_misnamed_plain_sources(wasm_path: &Path) {
     assert_eq!(fs::read(&unrelated).unwrap(), b"unrelated media");
 }
 
-fn assert_par2_unrepairable_damage_fails(wasm_path: &Path) {
+fn assert_par2_unrepairable_damage_fails(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create PAR2 failure source dir");
     let output = tempfile::tempdir().expect("create PAR2 failure output dir");
     let contents = deterministic_bytes(0xC0DE_0003, 256 * 1024);
@@ -1223,7 +1298,7 @@ fn assert_par2_unrepairable_damage_fails(wasm_path: &Path) {
     damage_slices(&archive, &[3, 6, 9, 12, 15, 18]);
 
     let response = extract_archive(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         "payload.zip",
@@ -1246,11 +1321,11 @@ fn assert_par2_unrepairable_damage_fails(wasm_path: &Path) {
     );
 }
 
-fn assert_inspect_without_a_recovery_set_is_unsupported(wasm_path: &Path) {
+fn assert_inspect_without_a_recovery_set_is_unsupported(artifact: &Artifact) {
     let source = stage_files(&[fixture_path("plain-rar4/rar4_store.rar")]);
     let output = tempfile::tempdir().expect("create inspect output dir");
     let response = call_archive_plugin(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         ArchivePluginOperation::Inspect {
@@ -1261,11 +1336,11 @@ fn assert_inspect_without_a_recovery_set_is_unsupported(wasm_path: &Path) {
     assert_eq!(response.status, ArchivePluginStatus::UnsupportedFormat);
 }
 
-fn assert_request_path_escape_is_rejected(wasm_path: &Path) {
+fn assert_request_path_escape_is_rejected(artifact: &Artifact) {
     let source = tempfile::tempdir().expect("create escape source dir");
     let output = tempfile::tempdir().expect("create escape output dir");
     let response = call_archive_plugin(
-        wasm_path,
+        artifact,
         source.path(),
         output.path(),
         ArchivePluginOperation::ExtractArchive {
@@ -1417,10 +1492,44 @@ fn engine() -> Engine {
     Engine::new(&config).expect("create the component engine")
 }
 
-/// Everything the 1.2 world and WASI Preview 2 import.
-fn linker(engine: &Engine) -> Linker<Ctx> {
+/// The WASI target a component is built for.
+#[derive(Clone, Copy)]
+enum WasiTarget {
+    Wasip2,
+    Wasip3,
+}
+
+impl WasiTarget {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Wasip2 => "wasm32-wasip2",
+            Self::Wasip3 => "wasm32-wasip3",
+        }
+    }
+
+    /// Register the WASI imports of a component built for this target. A
+    /// Preview 3 component may import Preview 2 interfaces as well.
+    fn add_to_linker(self, linker: &mut Linker<Ctx>) {
+        wasmtime_wasi::p2::add_to_linker_async(linker).expect("register WASI Preview 2");
+        match self {
+            Self::Wasip2 => {}
+            Self::Wasip3 => {
+                wasmtime_wasi::p3::add_to_linker(linker).expect("register WASI Preview 3");
+            }
+        }
+    }
+}
+
+/// A built component.
+struct Artifact {
+    path: PathBuf,
+    target: WasiTarget,
+}
+
+/// Everything the world and the WASI of `target` import.
+fn linker(engine: &Engine, target: WasiTarget) -> Linker<Ctx> {
     let mut linker = Linker::new(engine);
-    wasmtime_wasi::p2::add_to_linker_async(&mut linker).expect("register WASI Preview 2");
+    target.add_to_linker(&mut linker);
     ArchiveExtractor::add_to_linker::<Ctx, HasSelf<Ctx>>(&mut linker, |ctx| ctx)
         .expect("register the archive host");
     linker
@@ -1430,13 +1539,14 @@ fn linker(engine: &Engine) -> Linker<Ctx> {
 /// writable output, private `TMPDIR` scratch, captured stdio, no env beyond
 /// `TMPDIR`, no network.
 fn instantiate(
-    wasm_path: &Path,
+    artifact: &Artifact,
     source_dir: &Path,
     output_dir: &Path,
 ) -> (Store<Ctx>, ArchiveExtractor) {
     let engine = engine();
-    let component = Component::from_file(&engine, wasm_path).expect("compile archive component");
-    let linker = linker(&engine);
+    let component =
+        Component::from_file(&engine, &artifact.path).expect("compile archive component");
+    let linker = linker(&engine, artifact.target);
 
     // Leaked deliberately: the scratch dir must outlive the store, and this
     // process is a single test binary.
@@ -1474,16 +1584,20 @@ fn instantiate(
 
 /// One request/response exchange, instance-per-request exactly as the host does.
 fn call_archive_plugin(
-    wasm_path: &Path,
+    artifact: &Artifact,
     source_dir: &Path,
     output_dir: &Path,
     operation: ArchivePluginOperation,
 ) -> ArchivePluginProcessResponse {
-    let (mut store, plugin) = instantiate(wasm_path, source_dir, output_dir);
+    let (mut store, plugin) = instantiate(artifact, source_dir, output_dir);
     let request = serde_json::to_vec(&ArchivePluginProcessRequest { operation })
         .expect("serialize archive request");
     let bytes = runtime()
-        .block_on(plugin.call_process(&mut store, &request))
+        .block_on(async {
+            store
+                .run_concurrent(async |accessor| plugin.call_process(accessor, request).await)
+                .await?
+        })
         .expect("archive component trapped")
         .unwrap_or_else(|error| panic!("archive component reported {error:?}"));
     serde_json::from_slice::<ArchivePluginProcessResponse>(&bytes).unwrap_or_else(|error| {
@@ -1495,7 +1609,7 @@ fn call_archive_plugin(
 }
 
 fn extract_archive(
-    wasm_path: &Path,
+    artifact: &Artifact,
     source: &Path,
     output: &Path,
     archive_name: &str,
@@ -1503,7 +1617,7 @@ fn extract_archive(
     password: Option<&str>,
 ) -> ArchivePluginProcessResponse {
     call_archive_plugin(
-        wasm_path,
+        artifact,
         source,
         output,
         ArchivePluginOperation::ExtractArchive {
@@ -1515,34 +1629,59 @@ fn extract_archive(
     )
 }
 
-/// The target the plugin ships for.
-const PLUGIN_TARGET: &str = "wasm32-wasip2";
-
-/// Build the RELEASE component. Nothing in this file is allowed to test a debug
+/// Build the RELEASE component. The conformance suite never tests a debug
 /// artifact: the shipped plugin is what has to conform.
-fn archive_plugin_wasm() -> PathBuf {
-    PLUGIN_WASM
-        .get_or_init(|| {
-            let plugin_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-            let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-            let status = Command::new(cargo)
-                .arg("build")
-                .arg("--manifest-path")
-                .arg(plugin_root.join("Cargo.toml"))
-                .arg("--profile")
-                .arg("plugin-release")
-                .arg("--target")
-                .arg(PLUGIN_TARGET)
-                .status()
-                .expect("run cargo build for archive plugin");
-            assert!(status.success(), "archive plugin build failed: {status}");
+fn archive_plugin(target: WasiTarget) -> Artifact {
+    let plugin_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let status = Command::new(cargo)
+        .arg("build")
+        .arg("--manifest-path")
+        .arg(plugin_root.join("Cargo.toml"))
+        .arg("--profile")
+        .arg("plugin-release")
+        .arg("--target")
+        .arg(target.as_str())
+        .status()
+        .expect("run cargo build for archive plugin");
+    assert!(status.success(), "archive plugin build failed: {status}");
 
-            plugin_root
-                .join("target")
-                .join(PLUGIN_TARGET)
-                .join("plugin-release/archive_extraction_archive_extractor.wasm")
-        })
-        .clone()
+    Artifact {
+        path: plugin_root
+            .join("target")
+            .join(target.as_str())
+            .join("plugin-release/archive_extraction_archive_extractor.wasm"),
+        target,
+    }
+}
+
+/// Build the PDK's example component of contract 1.3.
+fn example_component(target: WasiTarget) -> Artifact {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../pdk/scryer-plugin-conformance/tests/fixtures/held_worlds");
+    let built = fixture.join("target");
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let status = Command::new(cargo)
+        .args([
+            "build",
+            "--locked",
+            "--release",
+            "--example",
+            "archive_v1_3",
+        ])
+        .args(["--target", target.as_str(), "--manifest-path"])
+        .arg(fixture.join("Cargo.toml"))
+        .arg("--target-dir")
+        .arg(&built)
+        .status()
+        .expect("run cargo build for the example component");
+    assert!(status.success(), "the example component does not build");
+    Artifact {
+        path: built
+            .join(target.as_str())
+            .join("release/examples/archive_v1_3.wasm"),
+        target,
+    }
 }
 
 // ---------------------------------------------------------------------------

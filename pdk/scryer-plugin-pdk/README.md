@@ -114,6 +114,21 @@ one of them streams while the rows of the others wait in the plugin.
 `RowSink::collecting()` keeps the rows, for tests; `collect_rows` runs a handler
 with one and puts the rows back in its response or partial results.
 
+### Archive extractor components
+
+An archive extractor is a `cdylib` using one of two entry macros of the
+`payload` feature:
+
+| Macro | Contract | `process` |
+|---|---|---|
+| `scryer_archive_v1_3_component_main!` | `scryer:archive@1.3.0` | An `async` function: the extractor can use its files on WASI Preview 2 and Preview 3 |
+| `scryer_archive_v1_2_component_main!` | `scryer:archive@1.2.0` | A plain function: the extractor can use its files on WASI Preview 2 only |
+
+Both take the same handler, a plain function from `ArchivePluginProcessRequest`
+to `ArchivePluginProcessResponse`. It may block while it reads and writes.
+
+### Packaging
+
 The descriptor is exported directly by the component. Package components with
 `wasm-tools strip` followed by `wasm-tools validate`. The packaging tool then
 embeds the descriptor and performs its normal compression and signing steps.

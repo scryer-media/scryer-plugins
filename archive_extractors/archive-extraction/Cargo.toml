@@ -10,8 +10,9 @@ description = "Optional archive extraction plugin for RAR, ZIP, 7z, and XZ with 
 official = true
 plugin_id = "archive-extraction"
 catalog_versions = ["v3"]
-# 0.24.1 is the first host of world 1.2 of `scryer:archive`. Earlier hosts
-# cannot instantiate this artifact.
+# 0.24.1 is the first host of world 1.3 of `scryer:archive`, whose `process` is
+# an `async` function, as it is of 1.2. Earlier hosts cannot instantiate this
+# artifact.
 min_scryer_version = "0.24.1"
 feature_sets = [{ required_features = [] }, { required_features = ["simd128", "relaxed-simd"] }]
 docs_url = "https://github.com/scryer-media/scryer-plugins/tree/main/archive_extractors/archive-extraction"

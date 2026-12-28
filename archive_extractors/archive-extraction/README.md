@@ -17,11 +17,11 @@ Zstandard-compressed 7z archives are not supported yet.
 ## Artifact model
 
 The plugin is a **WebAssembly component** implementing
-`scryer:archive/archive-extractor@1.2.0` (world defined in the [canonical PDK contract](../../pdk/scryer-plugin-pdk/wit/archive-v1.2.0/archive.wit)).
+`scryer:archive/archive-extractor@1.3.0` (world defined in the [canonical PDK contract](../../pdk/scryer-plugin-pdk/wit/archive-v1.3.0/archive.wit)).
 It exports `describe` and `process`, both carrying UTF-8 JSON, and imports the
 `crypto` interface for AES-CBC, CRC-32, and the catalog `crc` function. The
 world also imports `scryer:payload/held`, which the plugin does not use. The
-1.2.0 world needs Scryer 0.24.1 or newer, which is the release's
+1.3.0 world needs Scryer 0.24.1 or newer, which is the release's
 `min_scryer_version`; older hosts stay on 1.3.x. WASI comes from the host's
 linker, which is how the guest sees its preopened directories: a read-only
 source, a writable output, and a private `TMPDIR` scratch.

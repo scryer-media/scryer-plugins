@@ -52,7 +52,8 @@
 //! that stay on the host, and the entry macros of the worlds that have them:
 //! `scryer:indexer@1.2.0`, `scryer:indexer@1.3.0`, `scryer:subtitle@1.2.0`,
 //! `scryer:download-client@1.1.0`, `scryer:lists@1.1.0`,
-//! `scryer:notification@1.1.0` and `scryer:archive@1.2.0`.
+//! `scryer:notification@1.1.0`, `scryer:archive@1.2.0` and
+//! `scryer:archive@1.3.0`.
 //!
 //! ## What this crate is (and is not)
 //!
@@ -988,6 +989,73 @@ macro_rules! scryer_archive_v1_2_component_main {
 #[macro_export]
 macro_rules! __scryer_archive_v1_2_component_main {
     (descriptor = $descriptor:expr, handler = $handler:expr $(,)?) => {
+        $crate::__scryer_archive_component_main!(
+            process = [fn process],
+            descriptor = $descriptor,
+            handler = $handler,
+        );
+    };
+}
+
+/// Define a `scryer:archive/archive-extractor@1.3.0` component. The arguments,
+/// the descriptor and [`held`] are those of
+/// [`scryer_archive_v1_2_component_main!`]; the handler is the same plain
+/// function.
+///
+/// The world's `process` is an `async` function, so the handler may wait for
+/// its files on every WASI generation: a component of an earlier revision that
+/// is built for WASI Preview 3 traps when it waits for one. The handler still
+/// runs from start to end in one go, and blocks while it waits.
+///
+/// ```ignore
+/// wit_bindgen::generate!({
+///     world: "scryer:archive/archive-extractor@1.3.0",
+///     path: ["../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/archive-v1.1.0", "../../pdk/scryer-plugin-pdk/wit/archive-v1.3.0"],
+///     generate_all,
+/// });
+///
+/// scryer_plugin_pdk::scryer_archive_v1_3_component_main!(
+///     descriptor = build_descriptor,
+///     handler = handle_request,
+/// );
+/// ```
+#[cfg(feature = "payload")]
+#[macro_export]
+macro_rules! scryer_archive_v1_3_component_main {
+    (descriptor = $descriptor:expr, handler = $handler:expr $(,)?) => {
+        $crate::__scryer_held_descriptor!(ArchiveExtractor, $descriptor);
+        $crate::__scryer_archive_v1_3_component_main!(
+            descriptor = __scryer_held_payload_descriptor,
+            handler = $handler,
+        );
+    };
+}
+
+/// [`scryer_archive_v1_3_component_main!`] with the descriptor as it is.
+#[cfg(feature = "payload")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __scryer_archive_v1_3_component_main {
+    (descriptor = $descriptor:expr, handler = $handler:expr $(,)?) => {
+        $crate::__scryer_archive_component_main!(
+            process = [async fn process],
+            descriptor = $descriptor,
+            handler = $handler,
+        );
+    };
+}
+
+/// The exports of the archive worlds that hold payloads. They differ in what
+/// kind of function `process` is.
+#[cfg(feature = "payload")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __scryer_archive_component_main {
+    (
+        process = [$($process:tt)+],
+        descriptor = $descriptor:expr,
+        handler = $handler:expr $(,)?
+    ) => {
         struct ScryerArchiveComponent;
 
         impl Guest for ScryerArchiveComponent {
@@ -997,7 +1065,7 @@ macro_rules! __scryer_archive_v1_2_component_main {
                 $crate::family::descriptor_bytes($descriptor())
             }
 
-            fn process(
+            $($process)+(
                 request: ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<::std::vec::Vec<u8>, InvocationError> {
                 $crate::log::install_stderr_log();

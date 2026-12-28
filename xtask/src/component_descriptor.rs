@@ -69,6 +69,10 @@ mod archive_v1_1 {
     });
 }
 
+// The archive worlds 1.2 and 1.3 need no bindings here. They import `crypto` of
+// 1.1 and the payload interface, both registered below, and their `process`,
+// `async` in 1.3, is never called.
+
 /// The interfaces every other family reaches Scryer through.
 ///
 /// Subtitles, download clients and notifications all import
@@ -821,6 +825,13 @@ mod tests {
     fn an_archive_1_2_is_described() {
         let descriptor = describe_held_world("archive_v1_2", &[HELD]);
         assert_eq!(descriptor.id, "held-archive");
+        assert_eq!(descriptor.kind(), PluginKind::ArchiveExtractor);
+    }
+
+    #[test]
+    fn an_archive_1_3_is_described() {
+        let descriptor = describe_held_world("archive_v1_3", &[HELD]);
+        assert_eq!(descriptor.id, "async-archive");
         assert_eq!(descriptor.kind(), PluginKind::ArchiveExtractor);
     }
 
