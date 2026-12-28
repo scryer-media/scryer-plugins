@@ -2129,7 +2129,7 @@ dependencies = [
 
 [[package]]
 name = "webhook-notification"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "scryer-plugin-conformance",
  "scryer-plugin-pdk",
