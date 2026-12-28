@@ -2449,7 +2449,7 @@ fn connection_field(
     }
 }
 
-scryer_indexer_v1_2_component_main!(
+scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
     search = search,
     action = handle_action,

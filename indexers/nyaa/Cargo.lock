@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "nyaa-indexer"
-version = "2.4.0"
+version = "2.4.1"
 dependencies = [
  "base64",
  "quick-xml",

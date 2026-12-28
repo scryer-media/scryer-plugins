@@ -200,7 +200,7 @@ fn empty_hit_budget_response(config: &NewznabConfig) -> Result<SearchResponse, E
     })
 }
 
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
     search = search,
 );
