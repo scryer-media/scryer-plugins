@@ -12,7 +12,7 @@
 //! and decodes the [`PluginHostResponse`]. No plugin ever hand-builds
 //! postcard.
 //!
-//! The *transport* is injected rather than compiled in. A WASI Preview 2
+//! The *transport* is injected rather than compiled in. A
 //! family component imports `scryer:host/services@1.0.0`, and its
 //! `wit_bindgen`-generated `host-call` lives in the **plugin** crate, not in
 //! the PDK — bindings are generated per world, and this crate serves several.

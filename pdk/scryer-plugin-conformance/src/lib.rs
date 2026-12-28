@@ -2,17 +2,16 @@
 //!
 //! Each family component's contract is not "these functions behave" but "this
 //! exact `.wasm` runs under Scryer's host". Every plugin therefore builds its
-//! shipping `wasm32-wasip2` artifact and drives it the way the production host
+//! shipping component and drives it the way the production host
 //! does: the family world is linked, the shared `scryer:host/services@1.0.0`
 //! import is served by a scripted stand-in for `CommandHost` speaking the same
 //! postcard `PluginHostRequest`/`PluginHostResponse`, WASI Preview 2 comes from
 //! the linker, and `process` carries the `PluginCommandRequest` JSON envelope.
 //!
-//! That machinery was copied into 36 files before this crate existed. What is
-//! genuinely per-plugin — the descriptor identity, the scripted configuration,
+//! What is genuinely per-plugin — the descriptor identity, the scripted configuration,
 //! the endpoint a delivery must reach — stays in the plugin, as a handful of
 //! builder calls. What is not stays here, once, with the explanations of *why*
-//! each check exists intact.
+//! each check exists.
 //!
 //! # Layout
 //!
@@ -29,7 +28,7 @@
 //! Cargo unifies features across normal and dev dependencies in a single build
 //! graph. Pulling this crate in behind a feature of the PDK or of
 //! `notify-common` would therefore put `wasmtime` into the `cdylib`'s graph and
-//! break the `wasm32-wasip2` build outright.
+//! break the plugin's own build outright.
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -61,15 +60,15 @@ pub mod subtitle;
 // Artifact shape
 // ---------------------------------------------------------------------------
 
-/// No family host has a core-module backing, so a core wasm artifact is not a
-/// degraded plugin but an uninstallable one. Check the component preamble
+/// Every family host runs components only, so any other artifact is
+/// uninstallable. Check the component preamble
 /// directly rather than inferring it from a link failure.
 pub fn assert_artifact_is_a_component(wasm_path: &Path) {
     let bytes = std::fs::read(wasm_path)
         .unwrap_or_else(|error| panic!("read plugin wasm {}: {error}", wasm_path.display()));
     assert!(
         bytes.starts_with(b"\0asm\r\0\x01\0"),
-        "the release artifact must be a WebAssembly component, not a core module"
+        "the release artifact is not a WebAssembly component"
     );
 }
 
@@ -77,12 +76,32 @@ pub fn assert_artifact_is_a_component(wasm_path: &Path) {
 // Building the release artifact
 // ---------------------------------------------------------------------------
 
-/// Build the plugin's shipping `wasm32-wasip2` component and return the path to
-/// it.
+/// The WASI target a plugin component is built for. Plugins ship for the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum WasiTarget {
+    /// `wasm32-wasip2`.
+    #[default]
+    Wasip2,
+    /// `wasm32-wasip3`.
+    Wasip3,
+}
+
+impl WasiTarget {
+    /// The target's name, as `cargo --target` takes it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Wasip2 => "wasm32-wasip2",
+            Self::Wasip3 => "wasm32-wasip3",
+        }
+    }
+}
+
+/// Build the plugin's shipping component, for the default [`WasiTarget`], and
+/// return the path to it.
 ///
 /// The artifact location is read back out of cargo's own
 /// `compiler-artifact` messages rather than assembled from the plugin
-/// directory. The assembled form — `<plugin>/target/wasm32-wasip2/…` — is wrong
+/// directory. The assembled form — `<plugin>/target/<target>/…` — is wrong
 /// the moment `CARGO_TARGET_DIR` is set, which is exactly what a developer does
 /// to stop 36 plugins each building their own copy of wasmtime.
 ///
@@ -99,7 +118,7 @@ pub fn build_plugin_wasm(manifest_dir: &str, wasm_name: &str) -> PathBuf {
         return path.clone();
     }
 
-    let path = build_plugin_wasm_uncached(&plugin_root, wasm_name);
+    let path = build_plugin_wasm_uncached(&plugin_root, wasm_name, WasiTarget::default());
     cache
         .lock()
         .expect("conformance build cache")
@@ -107,7 +126,7 @@ pub fn build_plugin_wasm(manifest_dir: &str, wasm_name: &str) -> PathBuf {
     path
 }
 
-fn build_plugin_wasm_uncached(plugin_root: &Path, wasm_name: &str) -> PathBuf {
+fn build_plugin_wasm_uncached(plugin_root: &Path, wasm_name: &str, target: WasiTarget) -> PathBuf {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .arg("build")
@@ -116,7 +135,7 @@ fn build_plugin_wasm_uncached(plugin_root: &Path, wasm_name: &str) -> PathBuf {
         .arg("--profile")
         .arg("plugin-release")
         .arg("--target")
-        .arg("wasm32-wasip2")
+        .arg(target.as_str())
         // Diagnostics still render to stderr in their usual form; only the
         // machine-readable artifact records come back on stdout.
         .arg("--message-format=json-render-diagnostics")
@@ -138,7 +157,7 @@ fn build_plugin_wasm_uncached(plugin_root: &Path, wasm_name: &str) -> PathBuf {
     // `CARGO_TARGET_DIR`, which is the whole point of not hardcoding
     // `<plugin>/target`.
     let fallback = target_dir(plugin_root)
-        .join("wasm32-wasip2")
+        .join(target.as_str())
         .join("plugin-release")
         .join(wasm_name);
     assert!(
@@ -639,8 +658,7 @@ impl<R: HostResponder> Ctx<R> {
     /// A context with the family's default authority.
     ///
     /// No filesystem preopens, matching every family world's documented
-    /// authority: none of them has ever been handed a preopened directory,
-    /// under the reactor, the wasip1 command host, or this one. The host
+    /// authority: none of them is handed a preopened directory. The host
     /// captures guest stderr and tails it into its own error messages;
     /// inheriting it here puts the same text in front of whoever is reading the
     /// test failure.
@@ -779,9 +797,8 @@ mod tests {
 
     #[test]
     fn an_overridden_target_directory_wins_over_the_plugin_root() {
-        // The latent bug this crate fixes: the pre-migration harness hardcoded
-        // `<plugin>/target/wasm32-wasip2/plugin-release/<name>.wasm`, which is
-        // simply not where the artifact is once `CARGO_TARGET_DIR` is set.
+        // `<plugin>/target` is not where the artifact is once
+        // `CARGO_TARGET_DIR` is set.
         let resolved = match std::env::var_os("CARGO_TARGET_DIR") {
             Some(shared) => {
                 assert_eq!(

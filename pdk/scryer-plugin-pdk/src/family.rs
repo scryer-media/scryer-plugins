@@ -1,4 +1,4 @@
-//! WASI Preview 2 component glue for Scryer's command-envelope plugin
+//! Component glue for Scryer's command-envelope plugin
 //! families.
 //!
 //! # What a family world is
@@ -14,16 +14,16 @@
 //! export process: func(request: list<u8>) -> result<list<u8>, invocation-error>;
 //! ```
 //!
-//! `scryer:subtitle@1.1.0` is the first revision to diverge: it adds
+//! `scryer:subtitle@1.1.0` differs from that shape: it adds
 //! `import scryer:runtime/host@1.0.0` and lifts `process` to an `async func`,
 //! so a provider can await an upstream request inside one invocation instead
 //! of blocking a host thread on it. `describe` stays synchronous — it returns
 //! a fixed document and awaits nothing — and the download-client and
-//! notification worlds stay entirely synchronous on their 1.0.0 revisions.
+//! notification worlds are entirely synchronous on their 1.0.0 revisions.
 //!
 //! Both export payloads are UTF-8 JSON, and `process` carries the
 //! [`PluginCommandRequest`]/[`PluginCommandResponse`] envelope defined by the
-//! SDK's command ABI. **A guest owns its request and response types and its
+//! SDK. **A guest owns its request and response types and its
 //! dispatch `match`.** That is the whole reason this module is thin: it decodes the
 //! envelope, checks the ABI version and the family tag, calls the plugin's
 //! existing handler, and encodes the response.
@@ -38,7 +38,7 @@
 //! and everything under [`crate::host`] then works unchanged. See that
 //! module for the transport contract.
 //!
-//! # The whole of a migrated plugin's boilerplate
+//! # The whole of a plugin's boilerplate
 //!
 //! ```ignore
 //! wit_bindgen::generate!({

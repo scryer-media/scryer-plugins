@@ -40,9 +40,8 @@ use url::Url;
 ///
 /// Deliberately *not* `component::log`: naming the indexer world's `log` import
 /// keeps it alive in any artifact that can reach this crate, and this engine is
-/// linked into family components too. `scryer_indexer_component_main!` installs
-/// the indexer host as the sink, so an indexer's lines land exactly where they
-/// did before.
+/// linked into family components too. The PDK's indexer entry macro installs the
+/// indexer host as the sink.
 macro_rules! log {
     ($level:expr, $($argument:tt)*) => {
         scryer_plugin_pdk::log::log($level, &format!($($argument)*))

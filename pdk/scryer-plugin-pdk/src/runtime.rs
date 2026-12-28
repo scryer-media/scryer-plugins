@@ -16,9 +16,7 @@
 //! either interface directly: a named import stays alive in the artifact
 //! whether or not the branch runs, so an indexer that named the runtime host
 //! (or a subtitle provider that named the indexer host) would carry an import
-//! its host does not serve and would fail to instantiate. That is not a
-//! hypothesis — it is the failure the migration started from, reproduced in
-//! full before any of this was written.
+//! its host does not serve and would fail to instantiate.
 //!
 //! So the capability calls go behind a hook, exactly as [`crate::host`] does
 //! for the encoded services door, [`crate::log`] does for diagnostics, and
@@ -26,7 +24,7 @@
 //!
 //! | Guest shape | Backend | Installed by |
 //! |---|---|---|
-//! | Indexer component | `scryer:indexer/host@1.1.0` | [`crate::component::install_indexer_runtime`], from [`crate::scryer_indexer_component_main!`] |
+//! | Indexer component | `scryer:indexer/host@1.1.0` | [`crate::component::install_indexer_runtime`], from `scryer_indexer_v1_2_component_main!` |
 //! | Subtitle component (`scryer:subtitle@1.1.0`) | `scryer:runtime/host@1.0.0` | [`install_runtime_host`], from [`crate::scryer_subtitle_component_main!`] |
 //! | Native `cargo test`, or a guest that installed nothing | none | — |
 //!

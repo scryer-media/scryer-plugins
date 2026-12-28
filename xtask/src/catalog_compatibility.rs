@@ -24,17 +24,26 @@ use std::fmt;
 
 use scryer_plugin_sdk::effective_host_sdk_constraint;
 use semver::{Version, VersionReq};
+use serde::de::IntoDeserializer;
 use serde::{Deserialize, Serialize};
 
+use crate::build_variant::BASE_RUNTIME;
 use crate::{
     CatalogV3, CatalogV3PluginArtifact, CatalogV3PluginEntry, CatalogV3Release, WasmFeatureSet,
     WasmRequiredFeature,
 };
 
+/// Read a bare string through the type's one serde conversion.
+pub(crate) fn from_wire<'de, T: Deserialize<'de>>(value: &'de str) -> Option<T> {
+    let value: serde::de::value::StrDeserializer<'_, serde::de::value::Error> =
+        value.trim().into_deserializer();
+    T::deserialize(value).ok()
+}
+
 /// An artifact's `runtime`: the WASI target it was built for.
 ///
-/// `wasm32-wasip1` is historical. Older releases in the master catalog still
-/// carry it, and no supported host runs it.
+/// `wasm32-wasip1` is only read, never built. Older releases in the master
+/// catalog carry it, and no supported host runs it.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum WasiTarget {
     #[serde(rename = "wasm32-wasip1")]
@@ -270,7 +279,7 @@ pub(crate) struct ArtifactRowKey {
 }
 
 impl ArtifactRowKey {
-    fn of(artifact: &CatalogV3PluginArtifact) -> Self {
+    pub(crate) fn of(artifact: &CatalogV3PluginArtifact) -> Self {
         Self {
             runtime: artifact.runtime,
             features: WasmFeatureSet::new(artifact.required_features.clone()),
@@ -336,6 +345,28 @@ pub(crate) enum CompatibilityViolation {
         row: ArtifactRowKey,
         field: PublishedField,
     },
+    /// A published version is offered again under other terms.
+    ReleaseTermChanged {
+        plugin_id: String,
+        version: String,
+        term: ReleaseTerm,
+    },
+}
+
+/// What a published version says about itself beside its artifact rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReleaseTerm {
+    SdkConstraint,
+    MinScryerVersion,
+}
+
+impl fmt::Display for ReleaseTerm {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::SdkConstraint => "sdk_constraint",
+            Self::MinScryerVersion => "min_scryer_version",
+        })
+    }
 }
 
 impl fmt::Display for CompatibilityViolation {
@@ -375,6 +406,14 @@ impl fmt::Display for CompatibilityViolation {
                 formatter,
                 "{plugin_id}@{version}: {field} of published artifact ({row}) changed; publish a new version instead"
             ),
+            Self::ReleaseTermChanged {
+                plugin_id,
+                version,
+                term,
+            } => write!(
+                formatter,
+                "{plugin_id}@{version}: {term} of a published version changed; publish a new version instead"
+            ),
         }
     }
 }
@@ -396,6 +435,150 @@ impl fmt::Display for CatalogCompatibilityError {
 }
 
 impl std::error::Error for CatalogCompatibilityError {}
+
+/// Add the artifact rows of `update` to `published`, the same version of
+/// `plugin_id`.
+///
+/// A row is told apart by its [`ArtifactRowKey`]. A row both sides have stays
+/// as it was published, and has to describe the same bytes. The version's own
+/// terms stay as published too: a Scryer cap comes from
+/// `catalog-v3-release-constraints.json`, and the other two may not differ.
+pub(crate) fn merge_release_artifacts(
+    plugin_id: &str,
+    mut published: CatalogV3Release,
+    update: CatalogV3Release,
+) -> Result<CatalogV3Release, CatalogCompatibilityError> {
+    let bound = |release: &CatalogV3Release| {
+        release
+            .min_scryer_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    let mut violations = [
+        (
+            ReleaseTerm::SdkConstraint,
+            published.sdk_constraint == update.sdk_constraint,
+        ),
+        (
+            ReleaseTerm::MinScryerVersion,
+            bound(&published) == bound(&update),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, unchanged)| !unchanged)
+    .map(|(term, _)| CompatibilityViolation::ReleaseTermChanged {
+        plugin_id: plugin_id.to_string(),
+        version: published.version.clone(),
+        term,
+    })
+    .collect::<Vec<_>>();
+
+    let rows = published
+        .artifacts
+        .iter()
+        .enumerate()
+        .map(|(index, artifact)| (ArtifactRowKey::of(artifact), index))
+        .collect::<BTreeMap<_, _>>();
+    let mut added = Vec::new();
+    for artifact in update.artifacts {
+        let row = ArtifactRowKey::of(&artifact);
+        match rows
+            .get(&row)
+            .and_then(|index| published.artifacts.get(*index))
+        {
+            Some(kept) => violations.extend(changed_fields(kept, &artifact).map(|field| {
+                CompatibilityViolation::ArtifactRowChanged {
+                    plugin_id: plugin_id.to_string(),
+                    version: published.version.clone(),
+                    row: row.clone(),
+                    field,
+                }
+            })),
+            None => added.push(artifact),
+        }
+    }
+    if !violations.is_empty() {
+        return Err(CatalogCompatibilityError { violations });
+    }
+    published.artifacts.extend(added);
+    Ok(published)
+}
+
+/// The published fields in which two versions of one row differ.
+fn changed_fields(
+    published: &CatalogV3PluginArtifact,
+    other: &CatalogV3PluginArtifact,
+) -> impl Iterator<Item = PublishedField> {
+    [
+        (PublishedField::Digests, published.digests == other.digests),
+        (
+            PublishedField::WasmDigests,
+            published.wasm_digests == other.wasm_digests,
+        ),
+        (PublishedField::Bytes, published.bytes == other.bytes),
+    ]
+    .into_iter()
+    .filter(|(_, unchanged)| !unchanged)
+    .map(|(field, _)| field)
+}
+
+/// A release whose runtimes may not be published together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ReleaseRuntimeError {
+    /// `runtime` is only published beside [`BASE_RUNTIME`].
+    BaseRuntimeMissing {
+        plugin_id: String,
+        version: String,
+        runtime: WasiTarget,
+    },
+}
+
+impl fmt::Display for ReleaseRuntimeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BaseRuntimeMissing {
+                plugin_id,
+                version,
+                runtime,
+            } => write!(
+                formatter,
+                "{plugin_id}@{version}: a {runtime} artifact needs a {BASE_RUNTIME} artifact in the same release"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ReleaseRuntimeError {}
+
+/// Refuse a release whose runtimes may not be published.
+///
+/// `wasm32-wasip1` stays valid because the whole master catalog is validated
+/// and its older releases carry it.
+pub(crate) fn check_release_runtimes(
+    plugin_id: &str,
+    release: &CatalogV3Release,
+) -> Result<(), ReleaseRuntimeError> {
+    let has_base = release
+        .artifacts
+        .iter()
+        .any(|artifact| artifact.runtime == BASE_RUNTIME);
+    for artifact in &release.artifacts {
+        match artifact.runtime {
+            WasiTarget::Wasip1 | WasiTarget::Wasip2 => {}
+            WasiTarget::Wasip3 if has_base => {}
+            WasiTarget::Wasip3 => {
+                return Err(ReleaseRuntimeError::BaseRuntimeMissing {
+                    plugin_id: plugin_id.to_string(),
+                    version: release.version.clone(),
+                    runtime: artifact.runtime,
+                });
+            }
+        }
+    }
+    Ok(())
+}
 
 /// Refuse a `candidate` that would take something away from a released host.
 ///
@@ -490,23 +673,14 @@ fn check_artifact_rows(
                 });
                 continue;
             };
-            for (field, unchanged) in [
-                (PublishedField::Digests, kept.digests == artifact.digests),
-                (
-                    PublishedField::WasmDigests,
-                    kept.wasm_digests == artifact.wasm_digests,
-                ),
-                (PublishedField::Bytes, kept.bytes == artifact.bytes),
-            ] {
-                if !unchanged {
-                    violations.push(CompatibilityViolation::ArtifactRowChanged {
-                        plugin_id: before.id.clone(),
-                        version: release.version.clone(),
-                        row: row.clone(),
-                        field,
-                    });
+            violations.extend(changed_fields(artifact, kept).map(|field| {
+                CompatibilityViolation::ArtifactRowChanged {
+                    plugin_id: before.id.clone(),
+                    version: release.version.clone(),
+                    row: row.clone(),
+                    field,
                 }
-            }
+            }));
         }
     }
 }
@@ -927,15 +1101,111 @@ mod tests {
     }
 
     #[test]
-    fn a_wasip3_artifact_is_not_publishable_yet() {
-        validate_catalog_v3_plugin_entry(&plugin(vec![wasip2("1.0.0")]))
-            .expect("the wasip2 fixture is publishable");
-
+    fn a_wasip3_artifact_is_publishable_only_beside_a_wasip2_one() {
         validate_catalog_v3_plugin_entry(&plugin(vec![release(
             "1.0.0",
-            vec![artifact(WasiTarget::Wasip3, &[])],
+            vec![
+                artifact(WasiTarget::Wasip2, &[]),
+                artifact(WasiTarget::Wasip3, SIMD),
+            ],
         )]))
-        .expect_err("the publish allow-list has no wasip3");
+        .expect("a wasip3 row is accepted beside a wasip2 row");
+        validate_catalog_v3_plugin_entry(&plugin(vec![release(
+            "1.0.0",
+            vec![artifact(WasiTarget::Wasip1, &[])],
+        )]))
+        .expect("a wasip1 row of an older release still validates");
+
+        let error = validate_catalog_v3_plugin_entry(&plugin(vec![
+            wasip2("2.0.0"),
+            release("1.0.0", vec![artifact(WasiTarget::Wasip3, &[])]),
+        ]))
+        .expect_err("another release's wasip2 row does not count");
+        assert_eq!(
+            error.downcast_ref::<ReleaseRuntimeError>(),
+            Some(&ReleaseRuntimeError::BaseRuntimeMissing {
+                plugin_id: PLUGIN.to_string(),
+                version: "1.0.0".to_string(),
+                runtime: WasiTarget::Wasip3,
+            })
+        );
+    }
+
+    #[test]
+    fn a_wasip3_row_is_added_to_a_published_version() {
+        let published = wasip2("1.0.0");
+        let kept = serde_json::to_value(&published.artifacts[0]).unwrap();
+
+        let merged = merge_release_artifacts(
+            PLUGIN,
+            published.clone(),
+            release("1.0.0", vec![artifact(WasiTarget::Wasip3, &[])]),
+        )
+        .expect("a new row only adds");
+
+        assert_eq!(
+            merged
+                .artifacts
+                .iter()
+                .map(|artifact| artifact.runtime)
+                .collect::<Vec<_>>(),
+            [WasiTarget::Wasip2, WasiTarget::Wasip3]
+        );
+        assert_eq!(serde_json::to_value(&merged.artifacts[0]).unwrap(), kept);
+        check_released_hosts(&catalog(vec![published]), &catalog(vec![merged]))
+            .expect("nothing was taken away");
+    }
+
+    #[test]
+    fn a_row_both_sides_have_stays_as_published() {
+        let published = wasip2("1.0.0");
+        let mut again = published.clone();
+        again.artifacts[0].mirror_urls = vec!["https://mirror.example.invalid/x".to_string()];
+        again.max_scryer_version = Some("9.0.0".to_string());
+
+        let merged = merge_release_artifacts(PLUGIN, published.clone(), again)
+            .expect("the same bytes may be offered again");
+
+        assert_eq!(
+            serde_json::to_value(merged).unwrap(),
+            serde_json::to_value(published).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_published_version_is_not_replaced() {
+        let published = wasip2("1.0.0");
+        let mut other_bytes = published.clone();
+        other_bytes.artifacts[0].bytes += 1;
+        let mut other_terms = published.clone();
+        other_terms.sdk_constraint = ">=3.1.0, <4.0.0".to_string();
+        other_terms.min_scryer_version = Some("0.23.0".to_string());
+        let term = |term| CompatibilityViolation::ReleaseTermChanged {
+            plugin_id: PLUGIN.to_string(),
+            version: "1.0.0".to_string(),
+            term,
+        };
+
+        assert_eq!(
+            merge_release_artifacts(PLUGIN, published.clone(), other_bytes)
+                .unwrap_err()
+                .violations,
+            [CompatibilityViolation::ArtifactRowChanged {
+                plugin_id: PLUGIN.to_string(),
+                version: "1.0.0".to_string(),
+                row: ArtifactRowKey::of(&published.artifacts[0]),
+                field: PublishedField::Bytes,
+            }]
+        );
+        assert_eq!(
+            merge_release_artifacts(PLUGIN, published, other_terms)
+                .unwrap_err()
+                .violations,
+            [
+                term(ReleaseTerm::SdkConstraint),
+                term(ReleaseTerm::MinScryerVersion)
+            ]
+        );
     }
 
     #[test]
@@ -963,7 +1233,7 @@ mod tests {
             (PluginSupportTier::Unverified, "unverified"),
         ] {
             assert_eq!(serde_json::to_value(tier).unwrap(), wire);
-            assert_eq!(PluginSupportTier::parse(wire), Some(tier));
+            assert_eq!(from_wire(wire), Some(tier));
         }
         for (status, wire) in [
             (PluginCatalogStatus::Beta, "beta"),
@@ -972,7 +1242,7 @@ mod tests {
         ] {
             assert_eq!(serde_json::to_value(status).unwrap(), wire);
         }
-        assert_eq!(PluginSupportTier::parse("partner"), None);
+        assert_eq!(from_wire::<PluginSupportTier>("partner"), None);
         assert!(serde_json::from_value::<PluginSupportTier>("partner".into()).is_err());
         assert!(serde_json::from_value::<PluginCatalogStatus>("retired".into()).is_err());
 

@@ -1,4 +1,4 @@
-//! WASIp2 component bindings for first-party indexer plugins.
+//! Component bindings for indexer plugins.
 //!
 //! Indexers own their upstream pacing, quotas, retries, and fanout. The host
 //! provides one cancellable, policy-checked HTTP attempt at a time. Ordinary
@@ -35,13 +35,11 @@ pub use futures_util::stream::{self, StreamExt};
 
 /// The family-neutral runtime surface, re-exported unchanged.
 ///
-/// These types and functions used to be declared here, against
-/// `scryer:indexer/host@1.1.0` directly. They now live in [`crate::runtime`],
-/// which dispatches through whichever capability world the running guest
-/// installed, so that one rate gate, one quota window and one deadline model
-/// serve indexer components and family components alike. Indexer plugins keep
-/// calling `component::http`, `component::StartRateGate` and the rest exactly
-/// as before; only the layer underneath changed.
+/// These types and functions live in [`crate::runtime`], which dispatches
+/// through whichever capability world the running guest installed, so that one
+/// rate gate, one quota window and one deadline model serve indexer components
+/// and family components alike. Indexer plugins call them as `component::http`,
+/// `component::StartRateGate` and so on.
 ///
 /// `config_get`, `provider_profile`, `state_get` and `state_cas` are here for a
 /// sharper reason than tidiness. `newznab-common` calls all four — the API key
@@ -156,7 +154,7 @@ static INDEXER_HOST: IndexerHost = IndexerHost;
 
 /// Publish `scryer:indexer/host@1.1.0` as this guest's runtime backend.
 ///
-/// [`crate::scryer_indexer_component_main!`] calls this at the top of every
+/// The indexer entry macro calls this at the top of every
 /// world export, for the same reason it calls [`install_config_get`] and
 /// [`install_log`]: a component instance is created per invocation and starts
 /// with an empty registry.
@@ -166,7 +164,7 @@ pub fn install_indexer_runtime() {
 
 /// Publish this indexer component's `config-get` to [`crate::config`].
 ///
-/// [`crate::scryer_indexer_component_main!`] calls this; indexer plugins that
+/// The indexer entry macro calls this; indexer plugins that
 /// call [`config_get`] directly never need it.
 ///
 /// The registry itself lives in [`crate::runtime`], because the shared
@@ -190,7 +188,7 @@ pub fn log(level: component_host::LogLevel, message: impl AsRef<str>) {
 
 /// Publish this indexer component's `log` to [`crate::log`].
 ///
-/// [`crate::scryer_indexer_component_main!`] calls this; indexer plugins that
+/// The indexer entry macro calls this; indexer plugins that
 /// call [`log`] directly never need it.
 ///
 /// It exists for exactly the reason [`install_config_get`] does, one dependency

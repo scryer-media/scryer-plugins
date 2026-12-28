@@ -69,7 +69,7 @@ pub struct ScopedDownloadListings {
 /// Dispatch one download-client command against a function table.
 ///
 /// Public because the bridge is transport-independent: a client hands it to
-/// [`crate::scryer_download_client_component_main!`] as its handler, so the
+/// `scryer_download_client_v1_1_component_main!` as its handler, so the
 /// operation semantics (merged failed history, scoped listings,
 /// non-destructive mark-imported) stay in exactly one place.
 pub fn bridge_download_client_command(

@@ -16,13 +16,13 @@ Zstandard-compressed 7z archives are not supported yet.
 
 ## Artifact model
 
-The plugin is a **WASI Preview 2 component** implementing
+The plugin is a **WebAssembly component** implementing
 `scryer:archive/archive-extractor@1.2.0` (world defined in the [canonical PDK contract](../../pdk/scryer-plugin-pdk/wit/archive-v1.2.0/archive.wit)).
 It exports `describe` and `process`, both carrying UTF-8 JSON, and imports the
 `crypto` interface for AES-CBC, CRC-32, and the catalog `crc` function. The
 world also imports `scryer:payload/held`, which the plugin does not use. The
 1.2.0 world needs Scryer 0.24.1 or newer, which is the release's
-`min_scryer_version`; older hosts stay on 1.3.x. WASI Preview 2 comes from the host's
+`min_scryer_version`; older hosts stay on 1.3.x. WASI comes from the host's
 linker, which is how the guest sees its preopened directories: a read-only
 source, a writable output, and a private `TMPDIR` scratch.
 
@@ -31,10 +31,6 @@ C toolchain or WASI SDK.
 
 CRC-32 goes to the import's `crc32`, and CRC-64/XZ (the default `xz` check) to
 `crc(crc64-xz, ..)`. The xz SHA-256 check is computed in the guest.
-
-The earlier `wasm32-wasip1` command artifact is gone. Scryer's archive host is
-component-only and rejects a core wasm module with an upgrade diagnostic, so
-there is no compatibility mode to fall back to.
 
 ## PAR2
 

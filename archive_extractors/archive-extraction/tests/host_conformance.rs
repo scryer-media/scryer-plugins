@@ -2,7 +2,7 @@
 //!
 //! This suite exists because the plugin's contract is not "these functions
 //! behave" but "this exact `.wasm` runs under Scryer's archive host". It
-//! therefore builds the shipping `wasm32-wasip2` component and drives it the
+//! therefore builds the shipping component and drives it the
 //! way `crates/scryer-plugins/src/wasmtime_host/archive_component_host.rs`
 //! does: the world is linked as `scryer:archive/archive-extractor@1.2.0`, the
 //! `crypto` interface is served by the same AES-CBC and CRC cores the host
@@ -1515,6 +1515,9 @@ fn extract_archive(
     )
 }
 
+/// The target the plugin ships for.
+const PLUGIN_TARGET: &str = "wasm32-wasip2";
+
 /// Build the RELEASE component. Nothing in this file is allowed to test a debug
 /// artifact: the shipped plugin is what has to conform.
 fn archive_plugin_wasm() -> PathBuf {
@@ -1529,14 +1532,15 @@ fn archive_plugin_wasm() -> PathBuf {
                 .arg("--profile")
                 .arg("plugin-release")
                 .arg("--target")
-                .arg("wasm32-wasip2")
+                .arg(PLUGIN_TARGET)
                 .status()
                 .expect("run cargo build for archive plugin");
             assert!(status.success(), "archive plugin build failed: {status}");
 
-            plugin_root.join(
-                "target/wasm32-wasip2/plugin-release/archive_extraction_archive_extractor.wasm",
-            )
+            plugin_root
+                .join("target")
+                .join(PLUGIN_TARGET)
+                .join("plugin-release/archive_extraction_archive_extractor.wasm")
         })
         .clone()
 }

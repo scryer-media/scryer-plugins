@@ -771,8 +771,8 @@ impl SubtitleConformance {
         }
     }
 
-    /// The subtitle host has no core-module backing, so a core wasm artifact is
-    /// not a degraded plugin but an uninstallable one.
+    /// The subtitle host runs components only, so any other artifact is
+    /// uninstallable.
     pub fn assert_artifact_is_a_component(&self) {
         crate::assert_artifact_is_a_component(&self.wasm_path());
     }

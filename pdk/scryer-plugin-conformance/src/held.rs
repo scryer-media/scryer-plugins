@@ -217,8 +217,10 @@ pub(crate) mod tests {
     use std::process::Command;
     use std::sync::OnceLock;
 
+    use crate::WasiTarget;
+
     /// A component of a contract that holds payloads on the host, built the way
-    /// a plugin is. Needs the `wasm32-wasip2` target.
+    /// a plugin is. Needs the target of the default [`WasiTarget`].
     pub(crate) fn held_world(example: &str) -> PathBuf {
         static BUILT: OnceLock<PathBuf> = OnceLock::new();
         BUILT
@@ -226,16 +228,17 @@ pub(crate) mod tests {
                 let fixture =
                     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/held_worlds");
                 let target = fixture.join("target");
+                let wasi = WasiTarget::default().as_str();
                 let status = Command::new(env!("CARGO"))
                     .args(["build", "--locked", "--release", "--examples"])
-                    .args(["--target", "wasm32-wasip2", "--manifest-path"])
+                    .args(["--target", wasi, "--manifest-path"])
                     .arg(fixture.join("Cargo.toml"))
                     .arg("--target-dir")
                     .arg(&target)
                     .status()
                     .expect("cargo runs");
                 assert!(status.success(), "the example components do not build");
-                target.join("wasm32-wasip2/release/examples")
+                target.join(wasi).join("release/examples")
             })
             .join(format!("{example}.wasm"))
     }

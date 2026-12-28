@@ -22,7 +22,7 @@
 //!
 //! So this module holds a `fn` pointer, exactly as [`crate::host`] does for the
 //! host-services transport and [`crate::component::install_config_get`] does
-//! for configuration. [`crate::scryer_indexer_component_main!`] publishes the
+//! for configuration. The indexer entry macro publishes the
 //! indexer world's `log` through [`crate::component::install_log`]; the family
 //! entry macros publish [`stderr_log`]. Neither names the other.
 //!
