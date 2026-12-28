@@ -3,7 +3,7 @@ name = "webhook-notification"
 version = "1.4.0"
 edition = "2024"
 license = "GPL-3.0-only"
-description = "Generic webhook notification plugin — sends JSON, form or text payloads to a configured URL, with authentication, custom headers and body templates"
+description = "Generic webhook notification plugin — sends JSON, form or text payloads to a configured URL, with authentication, request signing, custom headers and body templates"
 
 [package.metadata.scryer]
 official = true
@@ -20,9 +20,12 @@ source_repo = "https://github.com/scryer-media/scryer-plugins/tree/main/notifica
 crate-type = ["cdylib"]
 
 [dependencies]
+# Request signing: HMAC-SHA256.
+hmac = "0.13"
 scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 scryer-plugin-sdk = "3.24.0"
 serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
 wit-bindgen = { version = "0.61", features = ["async"] }
 
 [dev-dependencies]

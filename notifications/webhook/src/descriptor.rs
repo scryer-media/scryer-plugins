@@ -101,6 +101,12 @@ fn config_fields() -> Vec<ConfigFieldDef> {
             AuthType::Header,
             true,
         ),
+        field(
+            Setting::SigningSecret,
+            "Signing Secret",
+            ConfigFieldType::Password,
+            "Signs every request so the receiver can check it came from Scryer. Any text, or a whsec_ secret from the receiver. Leave empty to send unsigned requests.",
+        ),
         advanced(field(
             Setting::CustomHeaders,
             "Custom Headers",
@@ -261,6 +267,7 @@ mod tests {
                 ("auth_token", ConfigFieldType::Password, false, None),
                 ("auth_header_name", ConfigFieldType::String, false, None),
                 ("auth_header_value", ConfigFieldType::Password, false, None),
+                ("signing_secret", ConfigFieldType::Password, false, None),
                 ("custom_headers", ConfigFieldType::Multiline, false, None),
                 ("body_template", ConfigFieldType::Multiline, false, None),
                 ("accepted_statuses", ConfigFieldType::String, false, None),

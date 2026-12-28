@@ -9,6 +9,7 @@ use scryer_plugin_pdk::{
 };
 
 use crate::body::{BodyError, MAX_RENDERED_BYTES};
+use crate::signing::ClockBeforeEpoch;
 
 /// The longest debug text of a transport failure, in bytes.
 const MAX_DEBUG_BYTES: usize = 512;
@@ -150,6 +151,15 @@ pub fn unwritable(error: BodyError) -> PluginError {
         .debug(error)
         .build(),
     }
+}
+
+/// The error for a request that could not be dated, and so not signed.
+pub fn undated(_: ClockBeforeEpoch) -> PluginError {
+    plugin_error(
+        PluginErrorCode::Temporary,
+        "the request could not be signed because the system clock is set before 1970",
+    )
+    .build()
 }
 
 fn bounded(mut text: String) -> String {

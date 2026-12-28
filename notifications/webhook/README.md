@@ -19,6 +19,7 @@ Only the URL is required. With nothing else set, the plugin sends a `POST` with 
 | `auth_token` | | Token for `bearer`, without the word `Bearer`. Stored as a secret. |
 | `auth_header_name` | | Header name for `header`, for example `X-Api-Key`. |
 | `auth_header_value` | | Header value for `header`. Stored as a secret. |
+| `signing_secret` | | Signs every request. Stored as a secret, up to 1 KiB. See [Signing](#signing). |
 | `custom_headers` | | Extra headers, one `Header-Name: value` per line, up to 32. |
 | `body_template` | | Replaces the standard body. See [Body template](#body-template). |
 | `accepted_statuses` | any 2xx | The status codes that count as delivered, separated by commas, for example `200, 202`. The list replaces the default. |
@@ -48,6 +49,58 @@ These cannot be set as custom headers: `Authorization`, `Connection`, `Content-L
 A test notification has the event type `test` and `is_test` set to `true`. It goes through the same authentication, headers and template as any other.
 
 `event_id` is the same each time Scryer sends the same event, so a receiver can use it to ignore a repeat. A test notification has none.
+
+## Signing
+
+With `signing_secret` set, every request, the test notification included, is signed as [Standard Webhooks](https://www.standardwebhooks.com/) describes, and any library for that scheme can check it. Without it, requests are not signed and none of these headers is sent.
+
+| Header | Value |
+| --- | --- |
+| `webhook-id` | The event's `event_id`, the same each time Scryer sends the same event. An event without one, such as a test notification, gets a random id. An `event_id` that is longer than 256 bytes or has a full stop or a character a header cannot carry is replaced with a digest of it. |
+| `webhook-timestamp` | When the request was made, in seconds since 1970. |
+| `webhook-signature` | `v1,` and the signature in base64. |
+
+The secret is one of:
+
+- **Any text**: its UTF-8 bytes are the key. Use at least 24 random characters. A library that expects a `whsec_` secret needs `whsec_` followed by the base64 of those bytes.
+- **`whsec_…`**: the rest is base64 in the standard alphabet, and the decoded bytes are the key.
+
+The signature is HMAC-SHA256 with that key over the id, the timestamp and the body, joined with full stops:
+
+```text
+{webhook-id}.{webhook-timestamp}.{body}
+```
+
+The body is the exact bytes of the request, after the template and the encoding. Check the signature before parsing the body: a body that was parsed and written again does not match.
+
+To check a request:
+
+```text
+timestamp = header "webhook-timestamp" as a whole number
+refuse if timestamp is more than 5 minutes from the current time
+
+signed    = header "webhook-id" + "." + header "webhook-timestamp" + "." + raw body
+expected  = "v1," + base64(hmac_sha256(key, signed))
+refuse unless header "webhook-signature" equals expected, compared in constant time
+
+refuse, or ignore, if this "webhook-id" was already handled
+```
+
+The time limit stops an old request from being sent again later, and it needs a receiver whose clock is right. Remember each handled `webhook-id` for at least as long as the limit to stop a repeat within it. An event that Scryer sends again carries the same id with a new timestamp and signature.
+
+An example to test a receiver with, without the time limit. The secret is `synthetic-signing-key` and the request is:
+
+```text
+webhook-id: evt-1
+webhook-timestamp: 1777464000
+webhook-signature: v1,rHVbd/NDD79he8r8iApgPknWRUv3VdPnEPfucrvrcZw=
+
+{"event_type":"test","summary_title":"Test Notification"}
+```
+
+The body has no line break at its end.
+
+A signature shows who sent a request and that it was not changed. It does not hide the content: use an `https` URL for that.
 
 ## Body template
 
@@ -139,8 +192,6 @@ An error states the status, content type and length of the answer, never its con
 | `endpoint_not_found` | The endpoint answered 404 or 410. | After correcting the URL |
 | `rate_limited` | The endpoint answered 429. A `Retry-After` in seconds is passed on. | Yes, after the delay |
 | `upstream_unavailable` | The endpoint answered 5xx, or could not be reached. | Yes |
-| `temporary` | The request timed out, or the endpoint answered 408. | Yes |
+| `temporary` | The request timed out, the endpoint answered 408, or the request could not be signed because the system clock is set before 1970. | Yes |
 | `tls_error` | A secure connection could not be established. | After correcting the certificate |
 | `permanent` | The endpoint answered with any other status that is not accepted, or the body was too large. | No |
-
-Requests are not signed. To let the receiver check where a request comes from, use an `https` URL and one of the authentication types.

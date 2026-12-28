@@ -9,12 +9,14 @@
 
 use std::collections::BTreeMap;
 
+use hmac::{Hmac, KeyInit, Mac};
 use scryer_plugin_conformance::notification::{
     NotificationConformance, call_notification, instantiate, test_request,
 };
 use scryer_plugin_conformance::{HttpScript, Script};
 use scryer_plugin_sdk::command::{PluginNotificationCommand, PluginNotificationCommandResult};
 use scryer_plugin_sdk::{NotificationEventType, PluginErrorCode, PluginResult};
+use sha2::Sha256;
 
 // An unset `webhook_url` is a typed `InvalidConfig` error naming the setting,
 // so the family's missing-required-setting check runs.
@@ -25,6 +27,34 @@ use scryer_plugin_sdk::{NotificationEventType, PluginErrorCode, PluginResult};
 // channel's codes.
 
 const URL: &str = "https://webhook.test.invalid/hook";
+
+const SIGNING_SECRET: &str = "synthetic-signing-key";
+
+/// Standard base64, written apart from the plugin's own.
+fn base64(bytes: &[u8]) -> String {
+    let alphabet: Vec<char> = ('A'..='Z')
+        .chain('a'..='z')
+        .chain('0'..='9')
+        .chain(['+', '/'])
+        .collect();
+    let bits: Vec<u8> = bytes
+        .iter()
+        .flat_map(|byte| (0..8).rev().map(move |shift| byte >> shift & 1))
+        .collect();
+    let mut text: String = bits
+        .chunks(6)
+        .map(|chunk| {
+            let value = (0..6).fold(0, |value, index| {
+                value << 1 | usize::from(chunk.get(index).copied().unwrap_or(0))
+            });
+            alphabet[value]
+        })
+        .collect();
+    while !text.len().is_multiple_of(4) {
+        text.push('=');
+    }
+    text
+}
 
 fn conformance_with(settings: &[(&str, &str)]) -> NotificationConformance {
     settings.iter().fold(
@@ -108,6 +138,60 @@ fn webhook_release_wasm_conforms_to_the_notification_host_contract() {
         Some("application/x-www-form-urlencoded")
     );
     assert_eq!(request.body, b"headline=Test+Notification&year=2026");
+
+    // A signing secret adds its three headers, and every attempt to deliver
+    // one event carries the same id.
+    let signed = conformance_with(&[
+        ("signing_secret", SIGNING_SECRET),
+        ("content_type", "application/x-www-form-urlencoded"),
+        ("body_template", "headline={{summary_title}}"),
+    ]);
+    let (mut store, plugin) = instantiate(&wasm, signed.script());
+    let mut unidentified = test_request(NotificationEventType::Test);
+    unidentified.event_id = None;
+    for request in [
+        test_request(NotificationEventType::Test),
+        test_request(NotificationEventType::Test),
+        unidentified.clone(),
+        unidentified,
+    ] {
+        let result = call_notification(
+            &mut store,
+            &plugin,
+            PluginNotificationCommand::Send(request),
+        );
+        let PluginNotificationCommandResult::Send(PluginResult::Ok(response)) = result else {
+            panic!("a signed delivery succeeds: {result:?}");
+        };
+        assert!(!format!("{response:?}").contains(SIGNING_SECRET));
+    }
+    let requests = &store.data().script.requests;
+    let ids: Vec<&str> = requests
+        .iter()
+        .map(|request| {
+            assert_eq!(request.headers.len(), 5);
+            assert_eq!(request.body, b"headline=Test+Notification");
+            let id = request.header("webhook-id").expect("an id");
+            let timestamp = request.header("webhook-timestamp").expect("a timestamp");
+            // Any clock of this decade or later.
+            assert!(timestamp.parse::<u64>().expect("whole seconds") > 1_577_836_800);
+            let mut mac =
+                Hmac::<Sha256>::new_from_slice(SIGNING_SECRET.as_bytes()).expect("any key length");
+            mac.update(format!("{id}.{timestamp}.headline=Test+Notification").as_bytes());
+            let signature = request.header("webhook-signature").expect("a signature");
+            assert_eq!(
+                signature,
+                format!("v1,{}", base64(&mac.finalize().into_bytes()))
+            );
+            id
+        })
+        .collect();
+    let [first, second, random, other] = ids.as_slice() else {
+        panic!("four deliveries are four requests: {ids:?}");
+    };
+    assert_eq!((*first, *second), ("evt-1", "evt-1"));
+    assert!(random.starts_with("msg_") && other.starts_with("msg_"));
+    assert_ne!(random, other);
 
     // A setting that cannot be used sends nothing.
     let unusable = conformance_with(&[("body_template", r#"{"a":"{{titel}}"}"#)]);

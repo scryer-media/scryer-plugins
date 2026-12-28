@@ -11,6 +11,7 @@ use scryer_plugin_pdk::{PluginError, PluginErrorCode, plugin_error};
 
 use crate::body::{Template, TemplateIssue};
 use crate::encode::base64;
+use crate::signing::{ID_HEADER, SIGNATURE_HEADER, SecretIssue, SigningKey, TIMESTAMP_HEADER};
 
 /// Receivers may match on this value, so it does not follow the version.
 const USER_AGENT: &str = "scryer-webhook-plugin/0.1";
@@ -34,9 +35,9 @@ const RESERVED_HEADERS: [&str; 13] = [
     "trailer",
     "transfer-encoding",
     "upgrade",
-    "webhook-id",
-    "webhook-signature",
-    "webhook-timestamp",
+    ID_HEADER,
+    SIGNATURE_HEADER,
+    TIMESTAMP_HEADER,
 ];
 
 /// A setting of the channel. Saved configurations hold the keys.
@@ -52,6 +53,7 @@ pub enum Setting {
     AuthToken,
     AuthHeaderName,
     AuthHeaderValue,
+    SigningSecret,
     CustomHeaders,
     AcceptedStatuses,
 }
@@ -69,6 +71,7 @@ impl Setting {
             Self::AuthToken => "auth_token",
             Self::AuthHeaderName => "auth_header_name",
             Self::AuthHeaderValue => "auth_header_value",
+            Self::SigningSecret => "signing_secret",
             Self::CustomHeaders => "custom_headers",
             Self::AcceptedStatuses => "accepted_statuses",
         }
@@ -194,6 +197,8 @@ pub struct Settings {
     pub content_type: ContentType,
     pub template: Option<Template>,
     pub headers: BTreeMap<String, String>,
+    /// Requests are signed when there is one.
+    pub signing_key: Option<SigningKey>,
     pub accepted: AcceptedStatuses,
 }
 
@@ -217,6 +222,7 @@ pub enum ConfigIssue {
     TooLong(Setting),
     AuthHeaderName,
     AuthHeaderReserved,
+    SigningSecret(SecretIssue),
     TooManyHeaders,
     HeaderLine {
         line: usize,
@@ -299,6 +305,9 @@ impl fmt::Display for ConfigIssue {
                 "the {} setting names a header that cannot be set",
                 Setting::AuthHeaderName.key()
             ),
+            Self::SigningSecret(issue) => {
+                write!(out, "the {} setting {issue}", Setting::SigningSecret.key())
+            }
             Self::TooManyHeaders => write!(
                 out,
                 "the {headers} setting has more than {MAX_CUSTOM_HEADERS} headers"
@@ -388,6 +397,10 @@ impl Settings {
             )?),
         };
 
+        let signing_key = value(Setting::SigningSecret)?
+            .map(|secret| SigningKey::parse(secret.trim()).map_err(ConfigIssue::SigningSecret))
+            .transpose()?;
+
         let custom = value(Setting::CustomHeaders)?.unwrap_or_default();
         Ok(Self {
             url,
@@ -396,6 +409,7 @@ impl Settings {
             content_type,
             template,
             headers: request_headers(content_type, auth, &custom)?,
+            signing_key,
             accepted,
         })
     }
@@ -623,6 +637,7 @@ mod tests {
         assert_eq!(settings.method, Method::Post);
         assert_eq!(settings.content_type, ContentType::Json);
         assert!(settings.template.is_none());
+        assert!(settings.signing_key.is_none());
         assert_eq!(settings.accepted, AcceptedStatuses::AnySuccess);
         assert_eq!(
             headers(&settings),
@@ -777,6 +792,42 @@ mod tests {
             ),
         ] {
             assert_eq!(refusal(&[&[URL], values].concat()), issue);
+        }
+    }
+
+    #[test]
+    fn a_signing_secret_is_raw_or_marked_base64_and_blank_is_none() {
+        for secret in ["synthetic-signing-key", " whsec_AAECAwQF \n"] {
+            let settings = accepted(&[URL, (Setting::SigningSecret, secret)]);
+            assert!(settings.signing_key.is_some());
+            assert_eq!(settings.headers.len(), 2);
+        }
+        assert!(
+            accepted(&[URL, (Setting::SigningSecret, "  ")])
+                .signing_key
+                .is_none()
+        );
+        let long = "k".repeat(crate::signing::MAX_SECRET_BYTES + 1);
+        for (secret, issue) in [
+            ("whsec_not base64", SecretIssue::NotBase64),
+            ("one\ntwo", SecretIssue::ControlCharacter),
+            (long.as_str(), SecretIssue::TooLong),
+        ] {
+            assert_eq!(
+                refusal(&[URL, (Setting::SigningSecret, secret)]),
+                ConfigIssue::SigningSecret(issue)
+            );
+        }
+        for name in ["Webhook-Id", "webhook-timestamp", "WEBHOOK-SIGNATURE"] {
+            assert_eq!(
+                refusal(&[
+                    URL,
+                    (Setting::AuthType, "header"),
+                    (Setting::AuthHeaderName, name),
+                    (Setting::AuthHeaderValue, "v"),
+                ]),
+                ConfigIssue::AuthHeaderReserved
+            );
         }
     }
 
@@ -938,6 +989,8 @@ mod tests {
                 (Setting::AuthHeaderName, "synthetic-secret x"),
                 (Setting::AuthHeaderValue, "synthetic-secret"),
             ],
+            &[(Setting::SigningSecret, "whsec_synthetic-secret")],
+            &[(Setting::SigningSecret, "synthetic-secret\n2")],
             &[(Setting::CustomHeaders, "synthetic-secret")],
             &[(Setting::CustomHeaders, "Host: synthetic-secret")],
             &[(Setting::AcceptedStatuses, "synthetic-secret")],
