@@ -28,8 +28,8 @@ use scryer_plugin_sdk::{
     ArchivePluginProcessResponse, ArchivePluginStatus,
 };
 use wasmtime::component::types::ComponentItem;
-use wasmtime::component::{Accessor, Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Config, Engine, Store};
+use wasmtime::component::{Accessor, Component, HasSelf, Instance, Linker, ResourceTable, Val};
+use wasmtime::{Config, Engine, Store, Trap};
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 mod archive_world {
@@ -121,7 +121,7 @@ fn an_archive_1_3_component_reads_and_writes_files_on_both_wasi_generations() {
     let expected = "ONE LINE OF THE INPUT FILE\n".repeat(2_000);
 
     for target in [WasiTarget::Wasip2, WasiTarget::Wasip3] {
-        let artifact = example_component(target);
+        let artifact = example_component("archive_v1_3", target);
         assert_artifact_is_a_component(&artifact);
         assert_world_conformance(&artifact);
 
@@ -162,6 +162,63 @@ fn an_archive_1_3_component_reads_and_writes_files_on_both_wasi_generations() {
             "{target}"
         );
     }
+}
+
+/// Contract 1.2's `process` is a plain function, which may not wait. Reading a
+/// file waits on Preview 3 and not on Preview 2, so only the Preview 2 build of
+/// a 1.2 component can use its directories.
+#[test]
+fn an_archive_1_2_component_reads_files_on_wasip2_only() {
+    let source = tempfile::tempdir().expect("create source dir");
+    fs::write(source.path().join("input.txt"), b"twelve bytes").expect("write the input");
+    let output = tempfile::tempdir().expect("create output dir");
+    let process = |target| {
+        let artifact = example_component("archive_v1_2", target);
+        let (mut store, instance) = instance(&artifact, source.path(), output.path());
+        let process = instance
+            .get_func(&mut store, "process")
+            .expect("the component exports `process`");
+        assert!(!process.ty(&store).async_(), "`process` of 1.2 is plain");
+        let request = serde_json::to_vec(&ArchivePluginProcessRequest {
+            operation: ArchivePluginOperation::ExtractArchive {
+                archive_path: format!("{GUEST_SOURCE_ROOT}/input.txt"),
+                output_dir: GUEST_OUTPUT_ROOT.to_string(),
+                format: ArchivePluginFormat::Zip,
+                password: None,
+            },
+        })
+        .expect("serialize archive request");
+        let request = Val::List(request.into_iter().map(Val::U8).collect());
+        let mut answer = [Val::Bool(false)];
+        runtime()
+            .block_on(process.call_async(&mut store, &[request], &mut answer))
+            .map(|()| answer)
+    };
+
+    let [Val::Result(Ok(Some(answer)))] = process(WasiTarget::Wasip2).expect("no trap") else {
+        panic!("the Preview 2 component reported an error");
+    };
+    let Val::List(bytes) = *answer else {
+        panic!("the answer is a list of bytes");
+    };
+    let bytes: Vec<u8> = bytes
+        .into_iter()
+        .map(|byte| match byte {
+            Val::U8(byte) => byte,
+            other => panic!("expected a byte, got {other:?}"),
+        })
+        .collect();
+    let response: ArchivePluginProcessResponse =
+        serde_json::from_slice(&bytes).expect("decode the response");
+    assert_eq!(response.status, ArchivePluginStatus::Ok);
+    assert_eq!(response.expanded_bytes, Some(12));
+
+    let error = process(WasiTarget::Wasip3).expect_err("a plain function may not wait");
+    assert_eq!(
+        error.downcast_ref::<Trap>(),
+        Some(&Trap::CannotBlockSyncTask),
+        "{error:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1538,11 +1595,7 @@ fn linker(engine: &Engine, target: WasiTarget) -> Linker<Ctx> {
 /// Instantiate the component under the host's sandbox: read-only source,
 /// writable output, private `TMPDIR` scratch, captured stdio, no env beyond
 /// `TMPDIR`, no network.
-fn instantiate(
-    artifact: &Artifact,
-    source_dir: &Path,
-    output_dir: &Path,
-) -> (Store<Ctx>, ArchiveExtractor) {
+fn instance(artifact: &Artifact, source_dir: &Path, output_dir: &Path) -> (Store<Ctx>, Instance) {
     let engine = engine();
     let component =
         Component::from_file(&engine, &artifact.path).expect("compile archive component");
@@ -1574,11 +1627,20 @@ fn instantiate(
             wasi: builder.build(),
         },
     );
-    let plugin = runtime()
-        .block_on(ArchiveExtractor::instantiate_async(
-            &mut store, &component, &linker,
-        ))
+    let instance = runtime()
+        .block_on(linker.instantiate_async(&mut store, &component))
         .expect("instantiate archive component");
+    (store, instance)
+}
+
+/// [`instance`] as a component of the world the plugin ships for.
+fn instantiate(
+    artifact: &Artifact,
+    source_dir: &Path,
+    output_dir: &Path,
+) -> (Store<Ctx>, ArchiveExtractor) {
+    let (mut store, instance) = instance(artifact, source_dir, output_dir);
+    let plugin = ArchiveExtractor::new(&mut store, &instance).expect("find the world's exports");
     (store, plugin)
 }
 
@@ -1655,20 +1717,14 @@ fn archive_plugin(target: WasiTarget) -> Artifact {
     }
 }
 
-/// Build the PDK's example component of contract 1.3.
-fn example_component(target: WasiTarget) -> Artifact {
+/// Build one of the PDK's example components.
+fn example_component(example: &str, target: WasiTarget) -> Artifact {
     let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../pdk/scryer-plugin-conformance/tests/fixtures/held_worlds");
     let built = fixture.join("target");
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
-        .args([
-            "build",
-            "--locked",
-            "--release",
-            "--example",
-            "archive_v1_3",
-        ])
+        .args(["build", "--locked", "--release", "--example", example])
         .args(["--target", target.as_str(), "--manifest-path"])
         .arg(fixture.join("Cargo.toml"))
         .arg("--target-dir")
@@ -1679,7 +1735,8 @@ fn example_component(target: WasiTarget) -> Artifact {
     Artifact {
         path: built
             .join(target.as_str())
-            .join("release/examples/archive_v1_3.wasm"),
+            .join("release/examples")
+            .join(format!("{example}.wasm")),
         target,
     }
 }
