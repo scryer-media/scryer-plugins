@@ -5,7 +5,8 @@
 //! `Cow<'a, str>` with `#[serde(borrow)]`) from the input; borrow whenever the
 //! result does not outlive the body. An answer that has the shape the plugin
 //! wants is decoded once: never decode it into a `Value` to read a few fields,
-//! never `from_value`.
+//! never `from_value`. A long list whose elements are used one after the other
+//! is read through [`lazy`], which holds one element at a time.
 //!
 //! An answer that fails that decode may be read again to say why: for its own
 //! status or error member, or the way it was read before when that accepts
@@ -37,6 +38,7 @@ mod bytes;
 mod depth;
 mod encode;
 mod error;
+pub mod lazy;
 pub mod legacy;
 pub mod loose;
 pub mod shape;
@@ -49,7 +51,7 @@ pub use answer::{Answer, AnswerSummary, content_type, describe_answer, describe_
 pub(crate) use bytes::{byte_array_len, push_byte_array};
 pub use error::{JsonError, JsonErrorKind};
 
-use depth::{Depth, Guarded};
+use depth::{Depth, Guarded, Lists};
 
 /// Bounds applied to one JSON decode.
 ///
@@ -138,12 +140,20 @@ pub fn from_slice_bounded<'a, T: Deserialize<'a>>(
     bytes: &'a [u8],
     limits: Limits,
 ) -> Result<T, JsonError> {
+    from_bytes(bytes, limits, Lists::Refused)
+}
+
+fn from_bytes<'a, T: Deserialize<'a>>(
+    bytes: &'a [u8],
+    limits: Limits,
+    lists: Lists<'a>,
+) -> Result<T, JsonError> {
     check_size(bytes.len(), limits)?;
     match std::str::from_utf8(bytes) {
-        Ok(text) => decode_text(text, limits),
-        Err(_) => decode(
+        Ok(text) => decode_text(text, limits, 0, lists),
+        Err(_) => decode_with(
             sonic_rs::Deserializer::from_slice(bytes).utf8_lossy(),
-            limits,
+            &Depth::new(depth_limit(limits)).within(0, lists),
         )
         .map_err(|error| cause_beside_stray_bytes(bytes, limits, error)),
     }
@@ -155,7 +165,7 @@ pub fn from_str_bounded<'a, T: Deserialize<'a>>(
     limits: Limits,
 ) -> Result<T, JsonError> {
     check_size(text.len(), limits)?;
-    decode_text(text, limits)
+    decode_text(text, limits, 0, Lists::Refused)
 }
 
 // Every decode of a `T` below goes through the same deserializer type, so a
@@ -163,12 +173,20 @@ pub fn from_str_bounded<'a, T: Deserialize<'a>>(
 
 type Parser<'a> = sonic_rs::Deserializer<sonic_rs::Read<'a>>;
 
-fn decode_text<'a, T: Deserialize<'a>>(text: &'a str, limits: Limits) -> Result<T, JsonError> {
-    let depth = Depth::new(depth_limit(limits));
+/// Decodes `text`, which has `level` containers of its document around it.
+fn decode_text<'a, T: Deserialize<'a>>(
+    text: &'a str,
+    limits: Limits,
+    level: usize,
+    lists: Lists<'a>,
+) -> Result<T, JsonError> {
+    let depth = Depth::new(depth_limit(limits)).within(level, lists);
     decode_with(sonic_rs::Deserializer::from_str(text), &depth).or_else(|error| {
         // The refused value may be one its member replaces further on.
         if error.kind() == JsonErrorKind::Data && depth.reached_loose_member() {
-            let depth = Depth::delimiting_members(text, depth_limit(limits));
+            let depth = Depth::new(depth_limit(limits))
+                .within(level, lists)
+                .delimiting_members(text);
             decode_with(sonic_rs::Deserializer::from_str(text), &depth).map_err(|_| error)
         } else {
             Err(error)
@@ -184,7 +202,7 @@ fn cause_beside_stray_bytes(bytes: &[u8], limits: Limits, error: JsonError) -> J
     if error.kind() != JsonErrorKind::Syntax {
         return error;
     }
-    match decode_text::<IgnoredAny>(&String::from_utf8_lossy(bytes), limits) {
+    match decode_text::<IgnoredAny>(&String::from_utf8_lossy(bytes), limits, 0, Lists::Refused) {
         Ok(IgnoredAny) => JsonError::bare(JsonErrorKind::Data),
         Err(error) => JsonError::bare(error.kind()),
     }

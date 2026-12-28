@@ -34,12 +34,16 @@ fn measure_filelist_answer() {
     let config = tests::test_config();
     for rows in [100, 5_000] {
         let body = answer(rows);
-        let (results, peak, time) =
-            measure(5, || parse_torrents(&config, &body).expect("answer parses"));
+        let (results, peak, time) = measure(5, || {
+            response_rows(&config, &Document::from_text(&body))
+                .expect("answer parses")
+                .filter_map(|row| row.expect("row reads"))
+                .count()
+        });
         eprintln!(
             "measure filelist rows={rows} body={} B results={} peak_heap={peak} B time={:.2} ms",
             body.len(),
-            results.len(),
+            results,
             time.as_secs_f64() * 1000.0
         );
     }

@@ -10,6 +10,7 @@ use newznab_common::{
     execute_full_search_rows, extract_base_metadata, polite_http_get,
 };
 use scryer_plugin_pdk::component::RowSink;
+use scryer_plugin_pdk::json::lazy::{Document, Elements};
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
@@ -335,26 +336,7 @@ async fn execute_anidb_search(
             .err();
         }
         check_http_status(status, None)?;
-        let items = parse_native_page(&body)?;
-        let page_len = items.len();
-
-        for item in items {
-            let Some(result) = item
-                .into_object()
-                .and_then(|item| native_search_result(&item, mode))
-            else {
-                continue;
-            };
-            let Some(download_url) = result.download_url.as_deref() else {
-                continue;
-            };
-            if seen.insert(download_url.to_ascii_lowercase()) {
-                rows.push(annotated(result, mode)).await?;
-            }
-            if rows.pushed() >= max_results {
-                break;
-            }
-        }
+        let page_len = push_native_page(&body, mode, max_results, &mut seen, rows).await?;
 
         if rows.pushed() >= max_results || page_len < NATIVE_PAGE_SIZE {
             break;
@@ -438,13 +420,48 @@ fn native_search_url(
     )
 }
 
-/// One page of the JSON feed: entries that are not objects count toward the
-/// page but are skipped.
-fn parse_native_page(body: &str) -> Result<Vec<ObjectOr<NativeItem<'_>>>, Error> {
-    scryer_plugin_pdk::json::from_str(body).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "AnimeTosho returned a response that could not be read",
-    )
+/// Pushes the rows of one page of the JSON feed until `max_results` have gone
+/// out, and gives the number of entries on it. One entry is decoded at a time,
+/// so nothing but the body and that entry is in memory. Entries that are not
+/// objects count toward the page but are skipped, and an entry past the limit
+/// still has to be one that reads.
+async fn push_native_page(
+    body: &str,
+    mode: DownloadMode,
+    max_results: usize,
+    seen: &mut HashSet<String>,
+    rows: &mut RowSink,
+) -> Result<usize, Error> {
+    const UNREADABLE: &str = "AnimeTosho returned a response that could not be read";
+    type Page<'a> = Elements<'a, ObjectOr<NativeItem<'a>>>;
+
+    let body = Document::from_text(body);
+    let page: Page<'_> = body
+        .read()
+        .or_plugin_error(codes::INVALID_RESPONSE, UNREADABLE)?;
+    let mut page_len = 0;
+    for entry in page.iter() {
+        let entry = entry
+            .map_err(|_| body.refusal::<Page<'_>>())
+            .or_plugin_error(codes::INVALID_RESPONSE, UNREADABLE)?;
+        page_len += 1;
+        if rows.pushed() >= max_results {
+            continue;
+        }
+        let Some(result) = entry
+            .into_object()
+            .and_then(|item| native_search_result(&item, mode))
+        else {
+            continue;
+        };
+        let Some(download_url) = result.download_url.as_deref() else {
+            continue;
+        };
+        if seen.insert(download_url.to_ascii_lowercase()) {
+            rows.push(annotated(result, mode)).await?;
+        }
+    }
+    Ok(page_len)
 }
 
 scryer_plugin_pdk::json::loose_object! {
@@ -1056,13 +1073,8 @@ mod tests {
             {"title": "", "nzb_url": "https://example.test/nzb/2"},
             {"title": 5, "nzb_url": "https://example.test/nzb/3"}
         ]"#;
-        let items = parse_native_page(body).expect("page parses");
-        assert_eq!(items.len(), 7);
-        let results: Vec<SearchResult> = items
-            .into_iter()
-            .filter_map(ObjectOr::into_object)
-            .filter_map(|item| native_search_result(&item, DownloadMode::Nzb))
-            .collect();
+        let (outcome, results) = native_page(body, DownloadMode::Nzb, 10);
+        assert_eq!(outcome.expect("page parses"), 7);
         assert_eq!(results.len(), 1);
         let result = &results[0];
         assert_eq!(result.title, "Synthetic Show 01");
@@ -1084,7 +1096,11 @@ mod tests {
             .map(|(key, value)| (key.as_str(), value.to_string()))
             .collect();
         extra.sort();
-        assert_eq!(extra, [("anidb_eid", "9".to_string())]);
+        assert_eq!(
+            extra,
+            [("anidb_eid", "9"), ("download_mode", "\"nzb\"")]
+                .map(|(key, value)| (key, value.to_string()))
+        );
 
         let torrent: NativeItem<'_> = scryer_plugin_pdk::json::from_str(
             r#"{"title":"T","torrent_url":"u","seeders":"4","leechers":2.0,"info_hash":"AB"}"#,
@@ -1098,8 +1114,67 @@ mod tests {
         assert_eq!(result.info_hash_v1, None);
 
         for body in [r#"{"title":"T"}"#, "", "[", "12"] {
-            assert!(parse_native_page(body).is_err(), "{body}");
+            let (outcome, results) = native_page(body, DownloadMode::Nzb, 10);
+            assert!(outcome.is_err(), "{body}");
+            assert!(results.is_empty(), "{body}");
         }
+    }
+
+    /// The outcome of one page of the JSON feed and the rows it pushed.
+    fn native_page(
+        body: &str,
+        mode: DownloadMode,
+        max_results: usize,
+    ) -> (Result<usize, Error>, Vec<SearchResult>) {
+        let mut seen = HashSet::new();
+        let mut rows = RowSink::collecting();
+        let outcome = {
+            let push = push_native_page(body, mode, max_results, &mut seen, &mut rows);
+            let mut push = std::pin::pin!(push);
+            match push
+                .as_mut()
+                .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+            {
+                std::task::Poll::Ready(outcome) => outcome,
+                std::task::Poll::Pending => panic!("the sink never suspends"),
+            }
+        };
+        (outcome, rows.into_collected())
+    }
+
+    fn native_entry(number: usize) -> String {
+        format!(r#"{{"title":"Show {number}","nzb_url":"https://example.test/nzb/{number}"}}"#)
+    }
+
+    #[test]
+    fn a_native_page_is_pushed_once_each_in_order_up_to_the_limit() {
+        let body = format!("[{}]", [1, 2, 1, 3, 4].map(native_entry).join(","));
+        for (max_results, expected) in [
+            (10, &["Show 1", "Show 2", "Show 3", "Show 4"][..]),
+            (3, &["Show 1", "Show 2", "Show 3"]),
+        ] {
+            let (outcome, results) = native_page(&body, DownloadMode::Nzb, max_results);
+            assert_eq!(outcome.expect("page parses"), 5);
+            let titles: Vec<&str> = results.iter().map(|row| row.title.as_str()).collect();
+            assert_eq!(titles, expected);
+        }
+    }
+
+    #[test]
+    fn a_native_page_cut_inside_an_entry_fails() {
+        let whole = format!("[{}]", [1, 2].map(native_entry).join(","));
+        let (outcome, results) = native_page(&whole[..whole.len() - 20], DownloadMode::Nzb, 1);
+        let error = scryer_plugin_pdk::error::plugin_error_from(&outcome.unwrap_err());
+        assert!(results.is_empty());
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        assert_eq!(
+            error.public_message,
+            "AnimeTosho returned a response that could not be read"
+        );
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("JSON input ended early at line 1 column 97: EOF while parsing")
+        );
     }
 }
 

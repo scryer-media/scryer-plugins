@@ -5,6 +5,7 @@
 //! native tests.
 
 use scryer_plugin_pdk::component::RowSink;
+use scryer_plugin_pdk::json::lazy::Document;
 use scryer_plugin_sdk::{
     PluginSearchRequest as SearchRequest, PluginSearchResponse as SearchResponse,
 };
@@ -94,8 +95,9 @@ pub fn keep(config: &MvwConfig, entry: &Entry) -> bool {
     true
 }
 
-/// Reads one page and pushes its releases in the API's order, each entry
-/// dropped as its release goes out.
+/// Reads one page and pushes its releases in the API's order. An entry is
+/// decoded when its turn comes and dropped as its release goes out, so the
+/// reply and one entry are in memory.
 pub async fn run_page<F: Fetch>(
     config: &MvwConfig,
     request: &SearchRequest,
@@ -139,11 +141,13 @@ pub async fn run_page<F: Fetch>(
         size,
     };
     let reply = fetch.post(&call).await?;
-    let result = api::parse_reply(reply.status, reply.retry_after.as_deref(), &reply.body)?;
+    let body = Document::new(&reply.body);
+    let result = api::parse_reply(reply.status, reply.retry_after.as_deref(), &body)?;
 
-    let read = result.results.len();
-    drop(reply);
-    for entry in result.results {
+    let mut read = 0_usize;
+    for entry in result.results.iter() {
+        let entry = entry.map_err(|_| api::refused_entry(&body))?;
+        read += 1;
         if keep(config, &entry)
             && let Some(row) = build_result(&entry)
         {

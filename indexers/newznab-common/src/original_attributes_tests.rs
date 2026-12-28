@@ -1,3 +1,4 @@
+use super::whole_page::{parse_newznab_json, parse_newznab_xml};
 use super::*;
 
 #[test]

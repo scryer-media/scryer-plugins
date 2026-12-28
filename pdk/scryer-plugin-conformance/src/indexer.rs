@@ -971,4 +971,30 @@ mod tests {
             "what is held does not grow with the rows"
         );
     }
+
+    /// Both handlers push the rows of one provider page. One decodes the page
+    /// first; the other holds its body and one row.
+    #[test]
+    fn a_page_decoded_by_row_needs_less_memory() {
+        for rows in [100, 1000] {
+            let [whole, by_row] = ["page-decoded-whole", "page-decoded-by-row"].map(|query| {
+                let (mut store, plugin) = loaded_sink();
+                let mut request = request(query);
+                request.limit = rows;
+                search(&mut store, &plugin, &request).unwrap().unwrap();
+                let search = &store.data().search;
+                let titles = titles(&search.rows(None));
+                assert_eq!(titles.len(), rows);
+                for (number, title) in titles.iter().enumerate() {
+                    assert!(title.contains(&format!("S01E{number:04}.")), "{title}");
+                }
+                store.data().memory.bytes
+            });
+            println!("{rows} items: {whole} bytes of linear memory decoded whole, {by_row} by row");
+            assert!(
+                by_row < whole,
+                "{rows} items: {by_row} bytes by row, {whole} decoded whole"
+            );
+        }
+    }
 }

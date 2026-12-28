@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
-use scryer_plugin_pdk::component::{self, LogLevel, RowSink, RowSinkError, StartRateGate};
+use scryer_plugin_pdk::component::{self, LogLevel, RowSink, StartRateGate};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -365,24 +365,24 @@ async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchRe
     }
 
     let body = fetch_feed(&config).await?;
-    let items = feed_items(&body)?;
-    drop(body);
-    push_items(items, &config.feed_url, result_limit(&request), rows).await?;
+    push_feed(&body, &config.feed_url, result_limit(&request), rows).await?;
     Ok(SearchResponse::default())
 }
 
-/// Pushes the releases of a feed in order, each built from its item, and the
-/// item dropped, before the next is.
-async fn push_items(
-    items: Vec<FeedItem>,
+/// Pushes the releases of a feed in order, each read, built and dropped before
+/// the next is. The feed is read to its end past the limit too: one that does
+/// not read fails the search.
+async fn push_feed(
+    body: &str,
     feed_url: &str,
     limit: Option<usize>,
     rows: &mut RowSink,
-) -> Result<(), RowSinkError> {
+) -> Result<(), Error> {
     let mut seen = SeenReleases::default();
-    for item in items {
+    for item in FeedItems::new(body) {
+        let item = item?;
         if limit.is_some_and(|limit| rows.pushed() >= limit) {
-            break;
+            continue;
         }
         if let Some(result) = build_result(item, feed_url)
             && seen.is_new(&result)
@@ -792,117 +792,131 @@ struct FeedItem {
     enclosure_length: Option<i64>,
 }
 
-/// Parse one RSS 2.0 document into releases.
+/// Reads one RSS 2.0 document item by item, so that the body and one item are
+/// all there is in memory. A document that does not read ends with its error,
+/// after the items ahead of it.
 ///
 /// Sonarr's `RssParser.GetItems` walks `rss > channel > item`; a document
 /// without a `channel` yields nothing. Here a document with no `channel` at all
 /// is reported as `InvalidResponse(InvalidRoot)` rather than silently returning
 /// zero releases, because an empty feed and a wrong endpoint are different
 /// operator problems. An **empty** `channel` is a legitimate quiet feed.
-fn feed_items(body: &str) -> Result<Vec<FeedItem>, Error> {
-    let mut reader = Reader::from_str(body);
-    // Text is NOT trimmed at the reader: quick-xml splits a text node at every
-    // entity reference (`Rosemary&#39;s` is three events), and trimming each
-    // piece would silently eat the spaces around an `&amp;`. Whitespace between
-    // elements is ignored because `current_tag` is `None` there, and the
-    // assembled values are trimmed once in `build_result`.
-    reader.config_mut().trim_text(false);
+struct FeedItems<'a> {
+    reader: Reader<&'a [u8]>,
+    buf: Vec<u8>,
+    saw_channel: bool,
+    done: bool,
+}
 
-    let mut buf = Vec::new();
-    let mut items: Vec<FeedItem> = Vec::new();
-    let mut item = FeedItem::default();
-    let mut in_item = false;
-    let mut saw_channel = false;
-    let mut current_tag: Option<String> = None;
+impl<'a> FeedItems<'a> {
+    fn new(body: &'a str) -> Self {
+        let mut reader = Reader::from_str(body);
+        // Text is NOT trimmed at the reader: quick-xml splits a text node at every
+        // entity reference (`Rosemary&#39;s` is three events), and trimming each
+        // piece would silently eat the spaces around an `&amp;`. Whitespace between
+        // elements is ignored because `current_tag` is `None` there, and the
+        // assembled values are trimmed once in `build_result`.
+        reader.config_mut().trim_text(false);
+        Self {
+            reader,
+            buf: Vec::new(),
+            saw_channel: false,
+            done: false,
+        }
+    }
+}
 
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref event)) => {
-                let local = local_name(event.name().as_ref());
-                match local.as_str() {
-                    "channel" => saw_channel = true,
-                    "item" => {
-                        in_item = true;
-                        item = FeedItem::default();
-                        current_tag = None;
+impl Iterator for FeedItems<'_> {
+    type Item = Result<FeedItem, Error>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        let mut item = FeedItem::default();
+        let mut in_item = false;
+        let mut current_tag: Option<String> = None;
+
+        loop {
+            self.buf.clear();
+            match self.reader.read_event_into(&mut self.buf) {
+                Ok(Event::Start(ref event)) => {
+                    let local = local_name(event.name().as_ref());
+                    match local.as_str() {
+                        "channel" => self.saw_channel = true,
+                        "item" => {
+                            in_item = true;
+                            item = FeedItem::default();
+                            current_tag = None;
+                        }
+                        "enclosure" if in_item => {
+                            parse_enclosure(event, &mut item);
+                            current_tag = None;
+                        }
+                        _ if in_item => current_tag = Some(local),
+                        _ => current_tag = None,
                     }
-                    "enclosure" if in_item => {
+                }
+                Ok(Event::Empty(ref event)) if in_item => {
+                    if local_name(event.name().as_ref()) == "enclosure" {
                         parse_enclosure(event, &mut item);
+                    }
+                }
+                Ok(Event::Text(text)) if in_item => {
+                    apply_text(&mut item, current_tag.as_deref(), text.as_ref());
+                }
+                Ok(Event::CData(text)) if in_item => {
+                    apply_text(&mut item, current_tag.as_deref(), text.as_ref());
+                }
+                // `&amp;`, `&#39;`, … arrive as their own event, and Sonarr's
+                // `GetTitle` runs `WebUtility.HtmlDecode` over the result — the
+                // fixture's `Rosemary&#39;s Baby` only parses correctly with this.
+                Ok(Event::GeneralRef(ref reference)) if in_item => {
+                    if let Some(decoded) = decode_reference(reference.as_ref()) {
+                        apply_text(&mut item, current_tag.as_deref(), &decoded);
+                    }
+                }
+                Ok(Event::End(ref event)) => {
+                    let local = local_name(event.name().as_ref());
+                    if local == "item" {
+                        return Some(Ok(item));
+                    } else if current_tag.as_deref() == Some(local.as_str()) {
+                        if local == "category"
+                            && let Some(value) = item.category_buffer.take()
+                            && !value.trim().is_empty()
+                        {
+                            item.categories.push(value.trim().to_string());
+                        }
                         current_tag = None;
                     }
-                    _ if in_item => current_tag = Some(local),
-                    _ => current_tag = None,
                 }
-            }
-            Ok(Event::Empty(ref event)) if in_item => {
-                if local_name(event.name().as_ref()) == "enclosure" {
-                    parse_enclosure(event, &mut item);
+                Ok(Event::Eof) => break,
+                Ok(_) => {}
+                Err(error) => {
+                    self.done = true;
+                    return Some(Err(invalid_response_error(
+                        IndexerSearchInvalidResponseKind::MalformedBody,
+                        format!(
+                            "IPTorrents feed is not well-formed XML at byte {}: {error}",
+                            self.reader.buffer_position()
+                        ),
+                    )));
                 }
-            }
-            Ok(Event::Text(text)) if in_item => {
-                apply_text(&mut item, current_tag.as_deref(), text.as_ref());
-            }
-            Ok(Event::CData(text)) if in_item => {
-                apply_text(&mut item, current_tag.as_deref(), text.as_ref());
-            }
-            // `&amp;`, `&#39;`, … arrive as their own event, and Sonarr's
-            // `GetTitle` runs `WebUtility.HtmlDecode` over the result — the
-            // fixture's `Rosemary&#39;s Baby` only parses correctly with this.
-            Ok(Event::GeneralRef(ref reference)) if in_item => {
-                if let Some(decoded) = decode_reference(reference.as_ref()) {
-                    apply_text(&mut item, current_tag.as_deref(), &decoded);
-                }
-            }
-            Ok(Event::End(ref event)) => {
-                let local = local_name(event.name().as_ref());
-                if local == "item" {
-                    in_item = false;
-                    current_tag = None;
-                    items.push(std::mem::take(&mut item));
-                } else if current_tag.as_deref() == Some(local.as_str()) {
-                    if local == "category"
-                        && let Some(value) = item.category_buffer.take()
-                        && !value.trim().is_empty()
-                    {
-                        item.categories.push(value.trim().to_string());
-                    }
-                    current_tag = None;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Ok(_) => {}
-            Err(error) => {
-                return Err(invalid_response_error(
-                    IndexerSearchInvalidResponseKind::MalformedBody,
-                    format!(
-                        "IPTorrents feed is not well-formed XML at byte {}: {error}",
-                        reader.buffer_position()
-                    ),
-                ));
             }
         }
 
-        buf.clear();
-    }
-
-    if !saw_channel {
-        return Err(invalid_response_error(
+        self.done = true;
+        if !self.saw_channel {
+            return Some(Err(invalid_response_error(
             IndexerSearchInvalidResponseKind::InvalidRoot,
             "IPTorrents response has no RSS <channel> element; the configured 'feed_url' is not \
              an RSS feed"
                 .to_string(),
-        ));
+        )));
+        }
+
+        None
     }
-
-    Ok(items)
-}
-
-#[cfg(test)]
-fn parse_feed(body: &str, feed_url: &str) -> Result<Vec<SearchResult>, Error> {
-    Ok(feed_items(body)?
-        .into_iter()
-        .filter_map(|item| build_result(item, feed_url))
-        .collect())
 }
 
 fn local_name(name: &str) -> String {
@@ -1120,15 +1134,6 @@ impl SeenReleases {
                 .to_ascii_lowercase(),
         )
     }
-}
-
-#[cfg(test)]
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen = SeenReleases::default();
-    results
-        .into_iter()
-        .filter(|result| seen.is_new(result))
-        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1708,6 +1713,18 @@ mod tests {
             }),
             ..SearchRequest::default()
         }
+    }
+
+    fn parse_feed(body: &str, feed_url: &str) -> Result<Vec<SearchResult>, Error> {
+        FeedItems::new(body)
+            .filter_map(|item| item.map(|item| build_result(item, feed_url)).transpose())
+            .collect()
+    }
+
+    fn dedupe_results(mut results: Vec<SearchResult>) -> Vec<SearchResult> {
+        let mut seen = SeenReleases::default();
+        results.retain(|result| seen.is_new(result));
+        results
     }
 
     fn plugin_error(error: &Error) -> PluginError {
@@ -2660,8 +2677,7 @@ mod tests {
         );
         let pushed = |limit| {
             let mut rows = RowSink::collecting();
-            let items = feed_items(&feed).expect("the feed parses");
-            ready(push_items(items, NEW_FEED_URL, limit, &mut rows)).expect("the sink takes rows");
+            ready(push_feed(&feed, NEW_FEED_URL, limit, &mut rows)).expect("the sink takes rows");
             rows.into_collected()
                 .into_iter()
                 .map(|row| row.title)
@@ -2670,4 +2686,33 @@ mod tests {
         assert_eq!(pushed(None), ["One", "Two", "Three"]);
         assert_eq!(pushed(Some(2)), ["One", "Two"]);
     }
+
+    #[test]
+    fn a_feed_cut_inside_an_item_fails_with_its_place() {
+        let mut items = FeedItems::new(CUT_FEED);
+        assert_eq!(
+            items
+                .next()
+                .expect("an item")
+                .expect("it reads")
+                .title
+                .as_deref(),
+            Some("One")
+        );
+        let error = items
+            .next()
+            .expect("an error")
+            .expect_err("the feed is cut");
+        assert!(items.next().is_none());
+        assert_eq!(plugin_error(&error).debug_message.as_deref(), Some(CUT));
+
+        // The search fails even when the limit was reached ahead of the cut.
+        let mut rows = RowSink::collecting();
+        let error = ready(push_feed(CUT_FEED, NEW_FEED_URL, Some(1), &mut rows))
+            .expect_err("the feed is cut");
+        assert_eq!(plugin_error(&error).debug_message.as_deref(), Some(CUT));
+    }
+
+    const CUT: &str = "IPTorrents feed is not well-formed XML at byte 124: syntax error: tag not closed: `>` not found before end of input";
+    const CUT_FEED: &str = "<rss><channel><item><title>One</title><link>https://feed.example.invalid/download/1.torrent</link></item><item><title>Tw</ti";
 }

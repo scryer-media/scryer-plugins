@@ -29,7 +29,7 @@ use scryer_plugin_pdk::json::{content_type, describe_answer};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use scryer_plugin_pdk::component::{self, RowSink, StartRateGate};
-use scryer_plugin_pdk::json::shape::ArrayOr;
+use scryer_plugin_pdk::json::lazy::{Document, ElementsOr};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -401,7 +401,8 @@ async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchRe
         };
         return catch_up_search(
             marker,
-            |page| fetch_page(&config, &query, page),
+            &config,
+            async |page| post_query(&config, &page_query(&query, page)).await,
             has_time_for_a_page,
             rows,
         )
@@ -424,12 +425,10 @@ async fn search_tiers(
         let body = post_query(config, &query).await?;
         let mut seen = SeenReleases::default();
         let mut produced = false;
-        for result in response_rows(config, &body)?.flatten() {
+        for row in response_rows(config, &Document::new(&body), false)? {
+            let Some(result) = row? else { continue };
             produced = true;
-            if rows.pushed() >= limit {
-                break;
-            }
-            if seen.is_new(&result) {
+            if rows.pushed() < limit && seen.is_new(&result) {
                 rows.push(result).await?;
             }
         }
@@ -454,30 +453,10 @@ fn catch_up_marker(request: &SearchRequest) -> Option<&PluginRssCatchUp> {
         .filter(|_| is_recent_request(request))
 }
 
-/// One page of the recent feed, with whether it was full (a short page is the
-/// end of the feed).
-struct CatchUpPage {
-    results: Vec<SearchResult>,
-    full: bool,
-}
-
-/// Read page `page` (zero-based) of `query`. The first page goes out exactly
-/// as the plain recent poll does; later ones add HDBits' `page` member, which
-/// Prowlarr pages this API with (`HDBitsRequestGenerator.GetRequest`:
+/// The query for page `page` (zero-based) of `query`. The first page goes out
+/// exactly as the plain recent poll does; later ones add HDBits' `page` member,
+/// which Prowlarr pages this API with (`HDBitsRequestGenerator.GetRequest`:
 /// `query.Page = Offset / Limit`).
-async fn fetch_page(
-    config: &HdbitsConfig,
-    query: &TorrentQuery,
-    page: usize,
-) -> Result<CatchUpPage, Error> {
-    let body = post_query(config, &page_query(query, page)).await?;
-    let (results, rows) = parse_response_rows(config, &body)?;
-    Ok(CatchUpPage {
-        results,
-        full: rows >= MAX_PAGE_SIZE,
-    })
-}
-
 fn page_query(query: &TorrentQuery, page: usize) -> TorrentQuery {
     TorrentQuery {
         page: (page > 0).then_some(page as i64),
@@ -502,18 +481,15 @@ fn has_time_for_a_page() -> bool {
 /// page, at `MAX_CATCH_UP_PAGES`, or when `has_time` says the operation
 /// deadline is too close for another page. Only those last two, or an upstream
 /// failure after at least one page was read, report the poll as incomplete,
-/// carrying every release read so far. One page of releases is in memory at a
-/// time.
-async fn catch_up_search<F, Fut>(
+/// carrying every release read so far. The body of one page and one of its rows
+/// are in memory at a time.
+async fn catch_up_search(
     marker: &PluginRssCatchUp,
-    mut fetch: F,
+    config: &HdbitsConfig,
+    fetch: impl AsyncFn(usize) -> Result<Vec<u8>, Error>,
     has_time: impl Fn() -> bool,
     rows: &mut RowSink,
-) -> Result<SearchResponse, Error>
-where
-    F: FnMut(usize) -> Fut,
-    Fut: std::future::Future<Output = Result<CatchUpPage, Error>>,
-{
+) -> Result<SearchResponse, Error> {
     let mut seen = SeenReleases::default();
     let mut stopped: Option<(IndexerSearchIncompleteReason, Option<i64>, String)> = None;
     for page in 0..MAX_CATCH_UP_PAGES {
@@ -527,23 +503,48 @@ where
             ));
             break;
         }
-        let fetched = match fetch(page).await {
-            Ok(fetched) => fetched,
-            Err(error) if page == 0 => return Err(error),
+        // A first page that fails is the whole answer; a later one ends a
+        // partial answer.
+        let failed = |error: Error| {
+            if page == 0 {
+                return Err(error);
+            }
+            let (reason, retry_after_seconds) = incomplete_reason(&error);
+            Ok((reason, retry_after_seconds, error.to_string()))
+        };
+        let body = match fetch(page).await {
+            Ok(body) => body,
             Err(error) => {
-                let (reason, retry_after_seconds) = incomplete_reason(&error);
-                stopped = Some((reason, retry_after_seconds, error.to_string()));
+                stopped = Some(failed(error)?);
                 break;
             }
         };
-        let reached = page_reaches_marker(&fetched.results, marker);
-        let more = fetched.full && !fetched.results.is_empty();
-        for result in fetched.results {
+        let body = Document::new(&body);
+        // No row of a page that fails is in a partial answer, so a later page
+        // is proved sound before its first row goes out.
+        let page_rows = match response_rows(config, &body, page > 0) {
+            Ok(page_rows) => page_rows,
+            Err(error) => {
+                stopped = Some(failed(error)?);
+                break;
+            }
+        };
+        let mut reach = MarkerReach::new(marker);
+        let mut sent = 0;
+        let mut releases = 0;
+        for row in page_rows {
+            let row = row?;
+            // A row that is no release still counts toward a full page.
+            sent += 1;
+            let Some(result) = row else { continue };
+            releases += 1;
+            reach.see(&result);
             if seen.is_new(&result) {
                 rows.push(result).await?;
             }
         }
-        if reached || !more {
+        let more = sent >= MAX_PAGE_SIZE && releases > 0;
+        if reach.reached || !more {
             break;
         }
         if page + 1 == MAX_CATCH_UP_PAGES {
@@ -569,22 +570,34 @@ where
     }
 }
 
-/// Whether this page reaches the release the previous poll ended on: it holds
+/// Whether a page reaches the release the previous poll ended on: it holds
 /// that release, or something published before it. A marker whose time cannot
 /// be read and that names no release gives nothing to page toward, so the
 /// first page is the whole poll, as it was before catch-up existed.
-fn page_reaches_marker(page: &[SearchResult], marker: &PluginRssCatchUp) -> bool {
-    if page.iter().any(|result| marker.names(result)) {
-        return true;
+struct MarkerReach<'m> {
+    marker: &'m PluginRssCatchUp,
+    last_seen: Option<i64>,
+    reached: bool,
+}
+
+impl<'m> MarkerReach<'m> {
+    fn new(marker: &'m PluginRssCatchUp) -> Self {
+        let last_seen = rfc3339_to_unix(&marker.last_seen_published_at);
+        Self {
+            marker,
+            last_seen,
+            reached: last_seen.is_none() && marker.last_seen_identity.is_none(),
+        }
     }
-    let Some(last_seen) = rfc3339_to_unix(&marker.last_seen_published_at) else {
-        return marker.last_seen_identity.is_none();
-    };
-    page.iter()
-        .filter_map(|result| result.published_at.as_deref())
-        .filter_map(rfc3339_to_unix)
-        .min()
-        .is_some_and(|oldest| oldest < last_seen)
+
+    /// Takes one release of the page into account.
+    fn see(&mut self, result: &SearchResult) {
+        let published = result.published_at.as_deref().and_then(rfc3339_to_unix);
+        self.reached |= self.marker.names(result)
+            || published
+                .zip(self.last_seen)
+                .is_some_and(|(published, last_seen)| published < last_seen);
+    }
 }
 
 /// The incomplete reason a failed later page carries, from its typed error.
@@ -942,7 +955,7 @@ fn union_categories(lists: &[&Vec<i64>]) -> Vec<i64> {
 // Transport and delivery classification
 // ---------------------------------------------------------------------------
 
-async fn post_query(config: &HdbitsConfig, query: &TorrentQuery) -> Result<String, Error> {
+async fn post_query(config: &HdbitsConfig, query: &TorrentQuery) -> Result<Vec<u8>, Error> {
     StartRateGate::new("hdbits.request-start", 1, REQUEST_INTERVAL_MS)
         .acquire()
         .await
@@ -978,7 +991,8 @@ async fn post_query(config: &HdbitsConfig, query: &TorrentQuery) -> Result<Strin
         )
     })?;
 
-    classify_response(response.status, &response.headers, &response.body)
+    classify_response(response.status, &response.headers, &response.body)?;
+    Ok(response.body)
 }
 
 /// Map one HTTP delivery onto Scryer's typed indexer error lanes.
@@ -993,7 +1007,7 @@ fn classify_response(
     status: u16,
     headers: &BTreeMap<String, String>,
     body: &[u8],
-) -> Result<String, Error> {
+) -> Result<(), Error> {
     match status {
         200 => {}
         300..=399 => {
@@ -1092,7 +1106,7 @@ fn classify_response(
         ));
     }
 
-    Ok(text.to_string())
+    Ok(())
 }
 
 fn looks_like_rate_limit(excerpt: &str) -> bool {
@@ -1303,44 +1317,26 @@ fn classify_api_status(status: i64, message: &str) -> Error {
 // Response parsing
 // ---------------------------------------------------------------------------
 
-#[cfg(test)]
-fn parse_response(config: &HdbitsConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
-    parse_response_rows(config, body).map(|(results, _)| results)
-}
-
-/// The releases in one response, with the number of rows HDBits sent (some
-/// rows may not become releases), which is what tells a full page from the
-/// last one.
-fn parse_response_rows(
-    config: &HdbitsConfig,
-    body: &str,
-) -> Result<(Vec<SearchResult>, usize), Error> {
-    let mut sent = 0;
-    let results = response_rows(config, body)?
-        .inspect(|_| sent += 1)
-        .flatten()
-        .collect();
-    Ok((results, sent))
-}
-
-/// The rows of one response in order, `None` for one that is no release. The
-/// answer is decoded whole, because it can turn out to be unreadable at its
-/// last byte; each release is built when it is asked for, and its row dropped.
-fn response_rows(
-    config: &HdbitsConfig,
-    body: &str,
-) -> Result<impl Iterator<Item = Option<SearchResult>>, Error> {
-    let response: HdbitsResponse = scryer_plugin_pdk::json::from_str(body).map_err(|error| {
+/// The rows of one response in order, `None` for one that is no release. Each
+/// is decoded when it is asked for, so an answer costs its body and one row. A
+/// row that does not decode fails the answer: when the iteration reaches it,
+/// or here when `prove` is set.
+fn response_rows<'d>(
+    config: &'d HdbitsConfig,
+    body: &'d Document<'_>,
+    prove: bool,
+) -> Result<impl Iterator<Item = Result<Option<SearchResult>, Error>> + use<'d>, Error> {
+    let response: HdbitsResponse<'d> = if prove {
+        body.read_proved()
+    } else {
+        body.read()
+    }
+    .map_err(|error| {
         // A refusal is a refusal whatever its rows look like.
-        scryer_plugin_pdk::json::from_str::<HdbitsStatus>(body)
+        body.read::<HdbitsStatus>()
             .ok()
             .and_then(|answer| api_refusal(answer.status.as_ref(), answer.message.as_deref()))
-            .unwrap_or_else(|| {
-                invalid_response_error(
-                    IndexerSearchInvalidResponseKind::MalformedBody,
-                    format!("HDBits JSON parse failed: {error}"),
-                )
-            })
+            .unwrap_or_else(|| malformed_answer(&error))
     })?;
 
     if let Some(refusal) = api_refusal(response.status.as_ref(), response.message.as_deref()) {
@@ -1348,16 +1344,24 @@ fn response_rows(
     }
 
     // Sonarr: "Indexer API call response missing result data".
-    let Some(items) = response.data.and_then(ArrayOr::into_array) else {
+    let Some(items) = response.data.and_then(ElementsOr::into_elements) else {
         return Err(invalid_response_error(
             IndexerSearchInvalidResponseKind::InvalidRoot,
             "HDBits response carried no torrent array in 'data'".to_string(),
         ));
     };
 
-    Ok(items
-        .into_iter()
-        .map(|torrent| torrent_to_result(config, torrent)))
+    Ok(items.iter().map(move |torrent| match torrent {
+        Ok(torrent) => Ok(torrent_to_result(config, torrent)),
+        Err(_) => Err(malformed_answer(&body.refusal::<HdbitsResponse<'d>>())),
+    }))
+}
+
+fn malformed_answer(error: &scryer_plugin_pdk::json::JsonError) -> Error {
+    invalid_response_error(
+        IndexerSearchInvalidResponseKind::MalformedBody,
+        format!("HDBits JSON parse failed: {error}"),
+    )
 }
 
 /// The failure an answer's own `status` reports; nothing for a success.
@@ -1680,15 +1684,6 @@ impl SeenReleases {
     }
 }
 
-#[cfg(test)]
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen = SeenReleases::default();
-    results
-        .into_iter()
-        .filter(|result| seen.is_new(result))
-        .collect()
-}
-
 // ---------------------------------------------------------------------------
 // Dates
 // ---------------------------------------------------------------------------
@@ -1938,7 +1933,7 @@ struct HdbitsResponse<'a> {
     /// Torrent rows when HDBits sent an array; a row that does not fit
     /// [`HdbitsTorrent`] fails the whole answer, as it always has.
     #[serde(default, borrow)]
-    data: Option<ArrayOr<HdbitsTorrent<'a>>>,
+    data: Option<ElementsOr<'a, HdbitsTorrent<'a>>>,
 }
 
 /// What an answer says about itself, its rows skipped unread.
@@ -2409,6 +2404,26 @@ mod tests {
     }
 
     // -- H1: both fixture shapes -------------------------------------------
+
+    /// Every row of one answer in order, `None` for one that is no release.
+    fn read_rows(config: &HdbitsConfig, body: &str) -> Result<Vec<Option<SearchResult>>, Error> {
+        response_rows(config, &Document::from_text(body), false)?.collect()
+    }
+
+    /// The releases of one answer.
+    fn parse_response(config: &HdbitsConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
+        Ok(read_rows(config, body)?.into_iter().flatten().collect())
+    }
+
+    /// The releases of one answer, and how many rows it held.
+    fn parse_response_rows(
+        config: &HdbitsConfig,
+        body: &str,
+    ) -> Result<(Vec<SearchResult>, usize), Error> {
+        let rows = read_rows(config, body)?;
+        let sent = rows.len();
+        Ok((rows.into_iter().flatten().collect(), sent))
+    }
 
     #[test]
     fn parses_sonarrs_long_id_recent_feed() {
@@ -3048,9 +3063,8 @@ mod tests {
 
     #[test]
     fn an_unlabelled_json_body_is_still_accepted() {
-        let body = classify_response(200, &BTreeMap::new(), b"{\"status\":0,\"data\":[]}")
+        classify_response(200, &BTreeMap::new(), b"{\"status\":0,\"data\":[]}")
             .expect("json body accepted");
-        assert!(body.starts_with('{'));
     }
 
     #[test]
@@ -3684,17 +3698,6 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_releases_are_dropped_once_only() {
-        let body = r#"{"status":0,"data":[
-            {"id":1,"name":"A"},
-            {"id":1,"name":"A"},
-            {"id":2,"name":"B"}
-        ]}"#;
-        let results = dedupe_results(parse_response(&config(), body).expect("feed parses"));
-        assert_eq!(results.len(), 2);
-    }
-
-    #[test]
     fn a_rate_limit_window_is_read_out_of_the_body_text() {
         assert_eq!(retry_minutes_from_body("try again in 15 minutes"), Some(15));
         assert_eq!(retry_minutes_from_body("try again in 5 minute"), Some(5));
@@ -3725,28 +3728,31 @@ mod tests {
     const NEWEST_TIME: i64 = 1_800_000_000;
     const NEWEST_ID: i64 = 500_000;
 
-    fn release(id: i64) -> SearchResult {
-        SearchResult {
-            title: format!("Synthetic.Series.S01E{id}.1080p.BluRay.x264-GROUP"),
-            guid: Some(format!("HDBits-{id}")),
-            published_at: unix_to_rfc3339(NEWEST_TIME - (NEWEST_ID - id) * 60),
-            ..SearchResult::default()
-        }
+    fn upload_time(id: i64) -> i64 {
+        NEWEST_TIME - (NEWEST_ID - id) * 60
     }
 
     fn published_at(id: i64) -> String {
-        release(id).published_at.unwrap()
+        unix_to_rfc3339(upload_time(id)).unwrap()
     }
 
-    /// Page `index` of a feed listing ids newest first, a full page each.
-    fn feed_page(index: usize) -> CatchUpPage {
+    fn feed_row(id: i64) -> String {
+        format!(
+            r#"{{"id":{id},"name":"Synthetic.Series.S01E{id}.1080p.BluRay.x264-GROUP","utadded":{}}}"#,
+            upload_time(id)
+        )
+    }
+
+    /// The answer for page `index` of a feed listing ids newest first, with
+    /// `rows` rows.
+    fn short_page(index: usize, rows: usize) -> Vec<u8> {
         let newest = NEWEST_ID - (index * MAX_PAGE_SIZE) as i64;
-        CatchUpPage {
-            results: (0..MAX_PAGE_SIZE as i64)
-                .map(|n| release(newest - n))
-                .collect(),
-            full: true,
-        }
+        let rows: Vec<String> = (0..rows as i64).map(|n| feed_row(newest - n)).collect();
+        format!(r#"{{"status":0,"data":[{}]}}"#, rows.join(",")).into_bytes()
+    }
+
+    fn feed_page(index: usize) -> Vec<u8> {
+        short_page(index, MAX_PAGE_SIZE)
     }
 
     fn marker(identity: Option<&str>, published: String) -> PluginRssCatchUp {
@@ -3760,15 +3766,16 @@ mod tests {
     /// for.
     fn run_catch_up(
         marker: &PluginRssCatchUp,
-        mut respond: impl FnMut(usize) -> Result<CatchUpPage, Error>,
+        respond: impl Fn(usize) -> Result<Vec<u8>, Error>,
     ) -> (Result<SearchResponse, Error>, Vec<usize>) {
         let pages = RefCell::new(Vec::new());
         let outcome = block_on(collect_rows(async |rows: &mut RowSink| {
             catch_up_search(
                 marker,
-                |page| {
+                &config(),
+                async |page| {
                     pages.borrow_mut().push(page);
-                    std::future::ready(respond(page))
+                    respond(page)
                 },
                 || true,
                 rows,
@@ -3842,12 +3849,10 @@ mod tests {
         let marker = marker(None, published_at(1));
 
         let (outcome, pages) = run_catch_up(&marker, |page| {
-            let mut fetched = feed_page(page);
-            fetched.full = page == 0;
-            Ok(fetched)
+            Ok(short_page(page, if page == 0 { MAX_PAGE_SIZE } else { 40 }))
         });
 
-        assert_eq!(outcome.expect("complete").results.len(), 2 * MAX_PAGE_SIZE);
+        assert_eq!(outcome.expect("complete").results.len(), MAX_PAGE_SIZE + 40);
         assert_eq!(pages, vec![0, 1]);
     }
 
@@ -3899,9 +3904,10 @@ mod tests {
         let outcome = block_on(collect_rows(async |rows: &mut RowSink| {
             catch_up_search(
                 &marker,
-                |page| {
+                &config(),
+                async |page| {
                     pages.borrow_mut().push(page);
-                    std::future::ready(Ok(feed_page(page)))
+                    Ok(feed_page(page))
                 },
                 || pages.borrow().len() < 2,
                 rows,
@@ -4119,7 +4125,7 @@ mod tests {
         canned_host::answer(&[], status, body);
         let error = canned_host::run(async {
             let body = post_query(&config(), &TorrentQuery::default()).await?;
-            parse_response(&config(), &body)
+            response_rows(&config(), &Document::new(&body), false).map(drop)
         })
         .expect_err("the query fails");
         scryer_plugin_pdk::error::plugin_error_from(&error)
@@ -4160,5 +4166,83 @@ mod tests {
             .map(|row| row.title)
             .collect();
         assert_eq!(titles, ["One", "Two"]);
+    }
+
+    /// A page cut inside its third row.
+    fn cut_page(index: usize) -> Vec<u8> {
+        let first = NEWEST_ID - (index * MAX_PAGE_SIZE) as i64;
+        format!(
+            r#"{{"status":0,"data":[{},{},{{"id":7,"na"#,
+            feed_row(first),
+            feed_row(first - 1)
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn a_page_cut_inside_a_row_fails_with_its_place() {
+        let body = r#"{"status":0,"data":[{"id":1,"name":"One"},{"id":2,"na"#;
+        canned_host::answer(&[], 200, body);
+        let mut rows = RowSink::collecting();
+        let error = canned_host::run(search_tiers(&config(), &request(), &mut rows)).unwrap_err();
+
+        assert!(matches!(
+            details(&error),
+            IndexerSearchPluginError::InvalidResponse {
+                kind: IndexerSearchInvalidResponseKind::MalformedBody
+            }
+        ));
+        assert_eq!(
+            plugin_error(&error).debug_message.as_deref(),
+            Some(
+                "HDBits JSON parse failed: JSON input ended early at line 1 column 53: EOF while parsing"
+            )
+        );
+        assert!(rows.into_collected().is_empty());
+    }
+
+    #[test]
+    fn a_later_page_that_fails_gives_the_partial_answer_none_of_its_rows() {
+        let marker = marker(None, published_at(1));
+        let bad_row = |page: usize| {
+            let first = NEWEST_ID - (page * MAX_PAGE_SIZE) as i64;
+            format!(
+                r#"{{"status":0,"data":[{},{{"id":7,"imdb":{{"genres":9}}}}]}}"#,
+                feed_row(first)
+            )
+            .into_bytes()
+        };
+        let pages: [&dyn Fn(usize) -> Vec<u8>; 2] = [&cut_page, &bad_row];
+        for later in pages {
+            let (outcome, pages) = run_catch_up(&marker, |page| {
+                Ok(if page == 0 { feed_page(0) } else { later(page) })
+            });
+
+            assert_eq!(pages, vec![0, 1]);
+            let (response, reason) = partial_results(&outcome.expect_err("incomplete"));
+            assert_eq!(reason, IndexerSearchIncompleteReason::UpstreamFailure);
+            assert_eq!(response.results.len(), MAX_PAGE_SIZE);
+        }
+    }
+
+    #[test]
+    fn a_bad_row_past_the_limit_still_fails_the_search() {
+        canned_host::answer(
+            &[],
+            200,
+            r#"{"status":0,"data":[{"id":1,"name":"One"},{"id":2,"name":"Two"},{"id":3,"imdb":{"genres":9}}]}"#,
+        );
+        let limited = SearchRequest {
+            limit: 1,
+            ..request()
+        };
+        let mut rows = RowSink::collecting();
+        let error = canned_host::run(search_tiers(&config(), &limited, &mut rows)).unwrap_err();
+        assert!(matches!(
+            details(&error),
+            IndexerSearchPluginError::InvalidResponse {
+                kind: IndexerSearchInvalidResponseKind::MalformedBody
+            }
+        ));
     }
 }

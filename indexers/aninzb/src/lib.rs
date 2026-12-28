@@ -8,9 +8,9 @@ use newznab_common::{
     PluginSearchSubjectKind, ProviderDescriptor, SDK_VERSION, SearchRequest, SearchResponse,
     SearchResult, current_sdk_constraint, hit_budget_retry_after_seconds, reserve_hit_budget_uses,
 };
-use scryer_plugin_pdk::component::{
-    self, LogLevel, RowSink, RowSinkError, StartRateGate, StreamExt,
-};
+use scryer_plugin_pdk::component::{self, LogLevel, RowSink, StartRateGate, StreamExt};
+use scryer_plugin_pdk::json::JsonError;
+use scryer_plugin_pdk::json::lazy::{Document, Elements};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource,
@@ -114,12 +114,31 @@ fn migrate_legacy_config(_legacy: LegacyAniNzbConfig) -> AniNzbConfig {
     }
 }
 
+/// One answer, its items still in the body they arrived in.
 #[derive(Debug, Deserialize)]
-struct AniNzbApiResponse {
+struct AniNzbApiResponse<'a> {
     #[serde(default, rename = "total_count")]
     total_count: Option<u64>,
-    #[serde(default)]
-    items: Option<Vec<AniNzbApiItem>>,
+    #[serde(borrow, default)]
+    items: Option<Elements<'a, AniNzbApiItem>>,
+}
+
+impl<'a> AniNzbApiResponse<'a> {
+    /// The items in order, each decoded when it is asked for. One that does
+    /// not decode fails with the error of its answer.
+    fn items(
+        &self,
+        body: &'a Document<'_>,
+    ) -> impl Iterator<Item = Result<AniNzbApiItem, Error>> + use<'a> {
+        self.items
+            .as_ref()
+            .map(Elements::iter)
+            .into_iter()
+            .flatten()
+            .map(move |item| {
+                item.map_err(|_| unreadable_answer(body.refusal::<AniNzbApiResponse<'a>>()))
+            })
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -324,7 +343,7 @@ async fn execute_api_search(
                 Ok(page) => {
                     completed_request = true;
                     if page.is_saturated() && query.partitions_when_saturated() {
-                        if let Some((lower, upper)) = query.size_partitions(&page.items) {
+                        if let Some((lower, upper)) = query.size_partitions(&page.sizes) {
                             queries.push(upper);
                             queries.push(lower);
                         } else {
@@ -332,7 +351,7 @@ async fn execute_api_search(
                                 Some(IndexerSearchIncompleteReason::SaturatedPartition);
                         }
                     }
-                    push_page_rows(page, &mut seen_results, rows).await?;
+                    push_page_rows(&page.body, &mut seen_results, rows).await?;
                 }
                 Err(failure) => {
                     completed_request |= failure.is_provider_answer();
@@ -388,12 +407,14 @@ impl ApiSearchQuery {
         self.branch != ApiSearchBranch::Recent
     }
 
-    fn size_partitions(&self, items: &[AniNzbApiItem]) -> Option<(Self, Self)> {
+    /// The two halves of this query's size range, split at the median of the
+    /// sizes its answer named.
+    fn size_partitions(&self, sizes: &[i64]) -> Option<(Self, Self)> {
         if self.partition_depth >= MAX_SIZE_PARTITION_DEPTH {
             return None;
         }
 
-        let mut sizes: Vec<i64> = items.iter().filter_map(|item| item.size).collect();
+        let mut sizes = sizes.to_vec();
         sizes.sort_unstable();
         let pivot = *sizes.get(sizes.len() / 2)?;
         let lower_bound = self.min_size.unwrap_or(0);
@@ -413,27 +434,36 @@ impl ApiSearchQuery {
     }
 }
 
+/// One answer proved to decode, kept as the body it arrived in until its rows
+/// are pushed.
 struct ApiSearchPage {
+    body: String,
     total_count: Option<u64>,
-    items: Vec<AniNzbApiItem>,
+    item_count: usize,
+    /// The sizes the items name, in answer order.
+    sizes: Vec<i64>,
 }
 
 impl ApiSearchPage {
     fn is_saturated(&self) -> bool {
         self.total_count
-            .map_or(self.items.len() >= API_MAX_RESULTS, |total_count| {
-                total_count > self.items.len() as u64
+            .map_or(self.item_count >= API_MAX_RESULTS, |total_count| {
+                total_count > self.item_count as u64
             })
     }
 }
 
+/// Pushes the rows of one answer. One item is decoded at a time, so nothing but
+/// the body and that item is in memory.
 async fn push_page_rows(
-    page: ApiSearchPage,
+    body: &str,
     seen_results: &mut HashSet<String>,
     rows: &mut RowSink,
-) -> Result<(), RowSinkError> {
-    for item in page.items {
-        let Some(result) = api_item_to_search_result(&item) else {
+) -> Result<(), Error> {
+    let body = Document::from_text(body);
+    let answer: AniNzbApiResponse<'_> = body.read().map_err(unreadable_answer)?;
+    for item in answer.items(&body) {
+        let Some(result) = api_item_to_search_result(&item?) else {
             continue;
         };
         if seen_results.insert(result_identity(&result)) {
@@ -679,28 +709,48 @@ fn parse_api_http_response(
             error.to_string(),
         )
     })?;
-    let body = std::str::from_utf8(&response.body).map_err(|error| {
+    let body = String::from_utf8(response.body).map_err(|error| {
         ApiRequestFailure::Invalid(
             IndexerSearchInvalidResponseKind::MalformedBody,
             format!("AniNZB API response was not valid UTF-8: {error}"),
         )
     })?;
-    let parsed = parse_api_response(body).map_err(|error| {
+    read_api_page(body)
+}
+
+/// Reads an answer through once. A branch that fails gives none of its rows
+/// while the other branches keep theirs, so every item is decoded and dropped
+/// here, before the first row of the answer is pushed.
+fn read_api_page(body: String) -> Result<ApiSearchPage, ApiRequestFailure> {
+    let malformed = |error: Error| {
         ApiRequestFailure::Invalid(
             IndexerSearchInvalidResponseKind::MalformedBody,
             error.to_string(),
         )
-    })?;
-    if parsed.total_count.is_none() && parsed.items.is_none() {
+    };
+    let document = Document::from_text(&body);
+    let answer: AniNzbApiResponse<'_> = document
+        .read()
+        .map_err(|error| malformed(unreadable_answer(error)))?;
+    let mut item_count = 0;
+    let mut sizes = Vec::new();
+    for item in answer.items(&document) {
+        let item = item.map_err(malformed)?;
+        item_count += 1;
+        sizes.extend(item.size);
+    }
+    if answer.total_count.is_none() && answer.items.is_none() {
         return Err(ApiRequestFailure::Invalid(
             IndexerSearchInvalidResponseKind::InvalidRoot,
             "AniNZB API response did not contain a result root".to_string(),
         ));
     }
-
+    let total_count = answer.total_count;
     Ok(ApiSearchPage {
-        total_count: parsed.total_count,
-        items: parsed.items.unwrap_or_default(),
+        body,
+        total_count,
+        item_count,
+        sizes,
     })
 }
 
@@ -763,12 +813,13 @@ fn incomplete_search_error(
     error.into_error()
 }
 
-fn parse_api_response(body: &str) -> Result<AniNzbApiResponse, Error> {
-    validate_api_response_size(body.len())?;
-    scryer_plugin_pdk::json::from_str(body).or_plugin_error(
+fn unreadable_answer(error: JsonError) -> Error {
+    plugin_error(
         codes::INVALID_RESPONSE,
         "AniNZB returned a response that could not be read",
     )
+    .debug(error.to_string())
+    .into_error()
 }
 
 fn validate_api_response_size(response_bytes: usize) -> Result<(), Error> {
@@ -1305,29 +1356,9 @@ mod tests {
             max_size: None,
             partition_depth: 0,
         };
-        let items = [100, 200, 300]
-            .into_iter()
-            .map(|size| AniNzbApiItem {
-                source: None,
-                id: None,
-                filename: None,
-                anidb: None,
-                series_name: None,
-                episode: None,
-                season: None,
-                tvdb: None,
-                size: Some(size),
-                group: None,
-                date: None,
-                nzb: None,
-                poster: None,
-                subtitles: None,
-                screenshots: None,
-                thumbnails: None,
-            })
-            .collect::<Vec<_>>();
-
-        let (lower, upper) = query.size_partitions(&items).expect("partitionable");
+        let (lower, upper) = query
+            .size_partitions(&[100, 200, 300])
+            .expect("partitionable");
         assert_eq!(lower.max_size, Some(200));
         assert_eq!(upper.min_size, Some(201));
         assert!(matches!(lower.branch, ApiSearchBranch::AniDb(_)));
@@ -1344,70 +1375,67 @@ mod tests {
             max_size: Some(1_000),
             partition_depth: 0,
         };
-        let item = AniNzbApiItem {
-            source: None,
-            id: None,
-            filename: None,
-            anidb: None,
-            series_name: None,
-            episode: None,
-            season: None,
-            tvdb: None,
-            size: Some(1_000),
-            group: None,
-            date: None,
-            nzb: None,
-            poster: None,
-            subtitles: None,
-            screenshots: None,
-            thumbnails: None,
-        };
-        assert!(query.size_partitions(&[item]).is_none());
+        assert!(query.size_partitions(&[1_000]).is_none());
     }
 
     #[test]
     fn api_page_recognizes_reported_or_returned_saturation() {
-        assert!(
-            ApiSearchPage {
-                total_count: Some(API_MAX_RESULTS as u64),
-                items: Vec::new(),
-            }
-            .is_saturated()
-        );
-        assert!(
-            ApiSearchPage {
-                total_count: None,
-                items: vec![
-                    AniNzbApiItem {
-                        source: None,
-                        id: None,
-                        filename: None,
-                        anidb: None,
-                        series_name: None,
-                        episode: None,
-                        season: None,
-                        tvdb: None,
-                        size: None,
-                        group: None,
-                        date: None,
-                        nzb: None,
-                        poster: None,
-                        subtitles: None,
-                        screenshots: None,
-                        thumbnails: None,
-                    };
-                    API_MAX_RESULTS
-                ],
-            }
-            .is_saturated()
-        );
-        assert!(
-            !ApiSearchPage {
-                total_count: Some(API_MAX_RESULTS as u64),
-                items: vec![AniNzbApiItem::default(); API_MAX_RESULTS],
-            }
-            .is_saturated()
-        );
+        let full = vec!["{}"; API_MAX_RESULTS].join(",");
+        for (body, saturated) in [
+            (r#"{"total_count":50,"items":[]}"#.to_string(), true),
+            (format!(r#"{{"items":[{full}]}}"#), true),
+            (
+                // The count stands behind the items.
+                format!(r#"{{"items":[{full}],"total_count":{API_MAX_RESULTS}}}"#),
+                false,
+            ),
+        ] {
+            assert_eq!(api_page(&body).is_saturated(), saturated);
+        }
+    }
+
+    fn api_page(body: &str) -> ApiSearchPage {
+        read_api_page(body.to_string()).unwrap_or_else(|failure| panic!("{failure:?}"))
+    }
+
+    fn refused(body: &str) -> (IndexerSearchInvalidResponseKind, String) {
+        match read_api_page(body.to_string()) {
+            Err(ApiRequestFailure::Invalid(kind, message)) => (kind, message),
+            Err(failure) => panic!("{failure:?}"),
+            Ok(_) => panic!("the answer is refused"),
+        }
+    }
+
+    #[test]
+    fn an_answer_names_its_count_and_sizes() {
+        let page = api_page(r#"{"items":[{"size":300},{"id":2},{"size":100}],"total_count":9}"#);
+        assert_eq!(page.total_count, Some(9));
+        assert_eq!(page.item_count, 3);
+        assert_eq!(page.sizes, [300, 100]);
+    }
+
+    #[test]
+    fn an_answer_cut_inside_an_item_is_malformed() {
+        let (kind, message) = refused(r#"{"items":[{"filename":"One.mkv"},{"filen"#);
+        assert_eq!(kind, IndexerSearchInvalidResponseKind::MalformedBody);
+        assert_eq!(message, "AniNZB returned a response that could not be read");
+    }
+
+    #[test]
+    fn an_answer_with_an_item_that_does_not_decode_is_malformed() {
+        let (kind, message) = refused(r#"{"items":[{"id":1},{"id":"x"}]}"#);
+        assert_eq!(kind, IndexerSearchInvalidResponseKind::MalformedBody);
+        assert_eq!(message, "AniNZB returned a response that could not be read");
+    }
+
+    #[test]
+    fn an_answer_without_a_count_or_items_has_no_root() {
+        for body in ["{}", r#"{"items":null}"#] {
+            assert_eq!(
+                refused(body).0,
+                IndexerSearchInvalidResponseKind::InvalidRoot
+            );
+        }
     }
 
     #[test]
@@ -1436,9 +1464,10 @@ mod tests {
             "thumbnails": ["https://api.aninzb.moe/thumbnails/1.jpg"]
           }]
         }"#;
-        let response: AniNzbApiResponse = serde_json::from_str(body).unwrap();
-        let result = api_item_to_search_result(&response.items.as_ref().expect("items")[0])
-            .expect("usable result");
+        let body = Document::from_text(body);
+        let response: AniNzbApiResponse<'_> = body.read().unwrap();
+        let item = response.items(&body).next().unwrap().unwrap();
+        let result = api_item_to_search_result(&item).expect("usable result");
 
         assert_eq!(result.title, "Example.Animation.S03E01.1080p-VARYG");
         assert_eq!(
@@ -1511,9 +1540,9 @@ mod tests {
 
     #[test]
     fn api_response_accepts_null_items_as_an_empty_list() {
-        let response = parse_api_response(r#"{"total_count": 0, "items": null}"#).unwrap();
+        let page = api_page(r#"{"total_count": 0, "items": null}"#);
 
-        assert!(response.items.unwrap_or_default().is_empty());
+        assert_eq!(page.item_count, 0);
     }
 
     #[test]
@@ -1687,19 +1716,19 @@ mod tests {
 
     #[test]
     fn a_page_is_pushed_once_each_in_answer_order() {
-        let item = |name: &str| AniNzbApiItem {
-            filename: Some(format!("{name}.mkv")),
-            nzb: Some(format!("https://api.aninzb.moe/nzb/{name}")),
-            ..AniNzbApiItem::default()
-        };
         let mut seen = HashSet::new();
         let mut rows = RowSink::collecting();
         for names in [&["One", "Two", "One"][..], &["Two", "Three"][..]] {
-            let page = ApiSearchPage {
-                total_count: None,
-                items: names.iter().map(|name| item(name)).collect(),
-            };
-            ready(push_page_rows(page, &mut seen, &mut rows)).expect("the sink takes rows");
+            let items: Vec<String> = names
+                .iter()
+                .map(|name| {
+                    format!(
+                        r#"{{"filename":"{name}.mkv","nzb":"https://api.aninzb.moe/nzb/{name}"}}"#
+                    )
+                })
+                .collect();
+            let page = api_page(&format!(r#"{{"items":[{}]}}"#, items.join(",")));
+            ready(push_page_rows(&page.body, &mut seen, &mut rows)).expect("the sink takes rows");
         }
         let titles: Vec<String> = rows
             .into_collected()

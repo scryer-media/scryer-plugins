@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use scryer_plugin_pdk::component::RowSink;
+use scryer_plugin_pdk::json::lazy::{Document, Elements, ElementsOr};
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::runtime::PluginHttpRequest;
@@ -420,8 +421,12 @@ impl<T> TransposeOption<T> for Option<Option<T>> {
     }
 }
 
-struct Page {
-    rows: Vec<Value>,
+/// The largest page body read.
+const MAX_PAGE_BYTES: usize = 8 * 1024 * 1024;
+
+/// One page: its numbers, and its rows still in the body they arrived in.
+struct Page<'a> {
+    rows: Elements<'a, Value>,
     total: usize,
     page: usize,
     limit: usize,
@@ -436,33 +441,50 @@ fn invalid(kind: IndexerSearchInvalidResponseKind) -> Error {
     ))
     .into_error()
 }
-fn parse_page(body: &[u8]) -> Result<Page, Error> {
-    if body.len() > 8 * 1024 * 1024 {
-        return Err(invalid(IndexerSearchInvalidResponseKind::MalformedBody));
+fn malformed_body() -> Error {
+    invalid(IndexerSearchInvalidResponseKind::MalformedBody)
+}
+
+/// The refusal of a page whose numbers or rows member are not usable. A page
+/// that also holds a row that does not decode is malformed first.
+fn unusable(body: &Document<'_>) -> Error {
+    match body.fault::<ObjectOr<EztvPage<'_>>>() {
+        Some(_) => malformed_body(),
+        None => invalid(IndexerSearchInvalidResponseKind::InvalidRoot),
     }
-    let root: ObjectOr<EztvPage<'_>> = scryer_plugin_pdk::json::from_slice(body)
-        .map_err(|_| invalid(IndexerSearchInvalidResponseKind::MalformedBody))?;
-    let root = root.into_object().unwrap_or_default();
+}
+
+/// Reads a page without decoding its rows, or, when `prove` is set, after
+/// checking that every one of them decodes.
+fn parse_page<'d>(body: &'d Document<'_>, prove: bool) -> Result<Page<'d>, Error> {
+    let root: ObjectOr<EztvPage<'d>> = if prove {
+        body.read_proved()
+    } else {
+        body.read()
+    }
+    .map_err(|_| malformed_body())?;
+    page_of(root.into_object().unwrap_or_default()).ok_or_else(|| unusable(body))
+}
+
+fn page_of(root: EztvPage<'_>) -> Option<Page<'_>> {
     let total = root
         .torrents_count
         .as_ref()
         .and_then(loose_number)
-        .and_then(|n| usize::try_from(n).ok())
-        .ok_or_else(|| invalid(IndexerSearchInvalidResponseKind::InvalidRoot))?;
+        .and_then(|n| usize::try_from(n).ok())?;
     let echoed_number = |member: &Option<Loose<'_>>| {
         member
             .as_ref()
             .and_then(loose_number)
             .and_then(|n| usize::try_from(n).ok())
             .filter(|n| *n > 0)
-            .ok_or_else(|| invalid(IndexerSearchInvalidResponseKind::InvalidRoot))
     };
     let rows = match root.torrents {
-        None if total == 0 => Vec::new(),
-        Some(Value::Array(rows)) if rows.len() <= 100 => rows,
-        _ => return Err(invalid(IndexerSearchInvalidResponseKind::InvalidRoot)),
+        None if total == 0 => Elements::default(),
+        Some(ElementsOr::Array(rows)) if rows.count() <= 100 => rows,
+        _ => return None,
     };
-    Ok(Page {
+    Some(Page {
         rows,
         total,
         page: echoed_number(&root.page)?,
@@ -471,11 +493,11 @@ fn parse_page(body: &[u8]) -> Result<Page, Error> {
 }
 
 scryer_plugin_pdk::json::loose_object! {
-    /// One page of the `get-torrents` answer. Rows stay JSON values: every
-    /// member of a row is handed to the host as provider data.
+    /// One page of the `get-torrents` answer. A row is read as a JSON value:
+    /// every member of it is handed to the host as provider data.
     struct EztvPage<'a> {
         torrents_count: Loose<'a> = "torrents_count",
-        torrents: Value = "torrents",
+        torrents: ElementsOr<'a, Value, Value> = "torrents",
         page: Loose<'a> = "page",
         limit: Loose<'a> = "limit",
     }
@@ -555,7 +577,7 @@ async fn fetch(
     page: usize,
     limit: usize,
     imdb: Option<&str>,
-) -> Result<Page, Error> {
+) -> Result<Vec<u8>, Error> {
     let cooldown = runtime::CooldownGate::new("eztv.cooldown");
     cooldown
         .wait()
@@ -620,13 +642,45 @@ async fn fetch(
             IndexerSearchInvalidResponseKind::UnexpectedContentType,
         ));
     }
-    let data = parse_page(&response.body)?;
-    if data.rows.len() > limit || data.page != page || data.limit != limit {
-        return Err(invalid(IndexerSearchInvalidResponseKind::InvalidRoot));
+    if response.body.len() > MAX_PAGE_BYTES {
+        return Err(malformed_body());
+    }
+    Ok(response.body)
+}
+
+/// Reads the page asked for. See [`parse_page`] for `prove`.
+fn requested_page<'d>(
+    body: &'d Document<'_>,
+    page: usize,
+    limit: usize,
+    prove: bool,
+) -> Result<Page<'d>, Error> {
+    let data = parse_page(body, prove)?;
+    if data.rows.count() > limit || data.page != page || data.limit != limit {
+        return Err(unusable(body));
     }
     Ok(data)
 }
 
+/// The failure of a page read after others: an error of its own while no row
+/// has gone out, and the end of a partial answer once some have.
+fn page_failure(error: Error, response: PluginSearchResponse, earlier_rows: bool) -> Error {
+    if !earlier_rows {
+        return error;
+    }
+    let error = scryer_plugin_pdk::error::plugin_error_from(&error);
+    let reason = if error.code == PluginErrorCode::RateLimited {
+        IndexerSearchIncompleteReason::RateLimited
+    } else if error.code == PluginErrorCode::from(codes::INVALID_RESPONSE) {
+        IndexerSearchIncompleteReason::MalformedContent
+    } else {
+        IndexerSearchIncompleteReason::UpstreamFailure
+    };
+    partial(response, reason, error.retry_after_seconds)
+}
+
+/// Reads the pages asked for and pushes their releases. The body of one page
+/// and one decoded row are in memory at a time.
 async fn execute_rows(
     req: &PluginSearchRequest,
     rows: &mut RowSink,
@@ -665,27 +719,24 @@ async fn execute_rows(
     let mut response = PluginSearchResponse::default();
     let mut seen = HashSet::new();
     loop {
-        let data = match fetch(&base, page, limit, imdb.as_deref()).await {
+        // Rows of a page that fails are not part of a partial answer, so a
+        // page behind others is proved sound before its first row goes out.
+        let earlier_rows = rows.pushed() > 0;
+        let body = match fetch(&base, page, limit, imdb.as_deref()).await {
+            Ok(body) => body,
+            Err(error) => return Err(page_failure(error, response, earlier_rows)),
+        };
+        let body = Document::new(&body);
+        let data = match requested_page(&body, page, limit, earlier_rows) {
             Ok(data) => data,
-            Err(error) => {
-                if rows.pushed() == 0 {
-                    return Err(error);
-                }
-                let error = scryer_plugin_pdk::error::plugin_error_from(&error);
-                let reason = if error.code == PluginErrorCode::RateLimited {
-                    IndexerSearchIncompleteReason::RateLimited
-                } else if error.code == PluginErrorCode::from(codes::INVALID_RESPONSE) {
-                    IndexerSearchIncompleteReason::MalformedContent
-                } else {
-                    IndexerSearchIncompleteReason::UpstreamFailure
-                };
-                return Err(partial(response, reason, error.retry_after_seconds));
-            }
+            Err(error) => return Err(page_failure(error, response, earlier_rows)),
         };
         let exhausted = page.saturating_mul(limit) >= data.total;
         let mut reached = false;
         let mut malformed = false;
-        for row in data.rows {
+        for row in data.rows.iter() {
+            let row =
+                row.map_err(|_| page_failure(malformed_body(), response.clone(), earlier_rows))?;
             let Some(result) = map_row(&row) else {
                 malformed = true;
                 continue;

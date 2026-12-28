@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::future::Future;
 
-use chrono::DateTime;
+use chrono::{DateTime, FixedOffset};
 use scryer_plugin_pdk::component::{RowSink, StructuredPluginError};
-use scryer_plugin_pdk::json::{content_type, describe_answer};
+use scryer_plugin_pdk::json::lazy::{Document, Members};
+use scryer_plugin_pdk::json::{JsonError, content_type, describe_answer};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -127,7 +127,8 @@ async fn search(req: SearchRequest, rows: &mut RowSink) -> FnResult<SearchRespon
     if let Some(marker) = catch_up_marker(&req) {
         return catch_up_search(
             marker,
-            |query, offset| fetch_page(&base_url, &api_key, query, offset),
+            &base_url,
+            async |query, offset| post_query(&base_url, &api_key, query, offset).await,
             has_time_for_a_page,
             rows,
         )
@@ -151,15 +152,18 @@ async fn search_tiers(
     for query in queries {
         for page in 0..MAX_PAGES {
             let offset = page * PAGE_SIZE;
-            let response = execute_query(base_url, api_key, &query, offset).await?;
+            let body = post_query(base_url, api_key, &query, offset).await?;
+            let body = Document::from_text(&body);
+            let answer = read_answer(&body, false)?;
             // BTN reports the total match count; stop once this page reaches it
             // instead of spending another round trip to discover an empty page.
             // BTN cannot filter some series server-side (it returns the whole
             // series), and each call can take >10s, which overran Scryer's
             // search timeout on a 161-torrent series (observed 2026-08-22).
-            let total = response.results as usize;
+            let total = answer.results as usize;
             let before = read;
-            for result in response_rows(base_url, response) {
+            for result in response_rows(base_url, &body, &answer) {
+                let result = result?;
                 read += 1;
                 if rows.pushed() < limit && seen.is_new(&result) {
                     rows.push(result).await?;
@@ -224,27 +228,6 @@ fn catch_up_queries(marker: &PluginRssCatchUp) -> Vec<BtnQuery> {
     queries
 }
 
-/// One page of a BTN query, with whether BTN reports more matches past it.
-struct CatchUpPage {
-    results: Vec<SearchResult>,
-    more: bool,
-}
-
-async fn fetch_page(
-    base_url: &str,
-    api_key: &str,
-    query: BtnQuery,
-    offset: usize,
-) -> Result<CatchUpPage, Error> {
-    let response = execute_query(base_url, api_key, &query, offset).await?;
-    let total = response.results as usize;
-    let results: Vec<SearchResult> = response_rows(base_url, response).collect();
-    Ok(CatchUpPage {
-        more: !results.is_empty() && offset + PAGE_SIZE < total,
-        results,
-    })
-}
-
 /// Time an RSS catch-up keeps in hand before the operation deadline. A page is
 /// only started with at least this much left, so the pages already read are
 /// returned instead of being lost to a host timeout.
@@ -262,18 +245,15 @@ fn has_time_for_a_page() -> bool {
 /// BTN reports as the last, at `MAX_PAGES`, or when `has_time` says the
 /// operation deadline is too close for another page. Only those last two, or
 /// an upstream failure after at least one page was read, report the poll as
-/// incomplete, carrying every release read so far. One page of releases is in
-/// memory at a time.
-async fn catch_up_search<F, Fut>(
+/// incomplete, carrying every release read so far. The body of one page and one
+/// of its torrents are in memory at a time.
+async fn catch_up_search(
     marker: &PluginRssCatchUp,
-    mut fetch: F,
+    base_url: &str,
+    fetch: impl AsyncFn(&BtnQuery, usize) -> Result<String, Error>,
     has_time: impl Fn() -> bool,
     rows: &mut RowSink,
-) -> Result<SearchResponse, Error>
-where
-    F: FnMut(BtnQuery, usize) -> Fut,
-    Fut: Future<Output = Result<CatchUpPage, Error>>,
-{
+) -> Result<SearchResponse, Error> {
     for query in catch_up_queries(marker) {
         let mut seen = SeenReleases::default();
         let mut read = 0;
@@ -289,24 +269,45 @@ where
                 ));
                 break;
             }
-            let fetched = match fetch(query.clone(), page * PAGE_SIZE).await {
-                Ok(fetched) => fetched,
-                Err(error) if page == 0 => return Err(error),
+            // A first page that fails is the whole answer; a later one ends a
+            // partial answer.
+            let failed = |error: Error| {
+                if page == 0 {
+                    return Err(error);
+                }
+                let (reason, retry_after_seconds) = incomplete_reason(&error);
+                Ok((reason, retry_after_seconds, error.to_string()))
+            };
+            let offset = page * PAGE_SIZE;
+            let body = match fetch(&query, offset).await {
+                Ok(body) => body,
                 Err(error) => {
-                    let (reason, retry_after_seconds) = incomplete_reason(&error);
-                    stopped = Some((reason, retry_after_seconds, error.to_string()));
+                    stopped = Some(failed(error)?);
                     break;
                 }
             };
-            let reached = page_reaches_marker(&fetched.results, marker);
-            let more = fetched.more;
-            for result in fetched.results {
+            let body = Document::from_text(&body);
+            // No row of a page that fails is in a partial answer, so a later
+            // page is proved sound before its first row goes out.
+            let answer = match read_answer(&body, page > 0) {
+                Ok(answer) => answer,
+                Err(error) => {
+                    stopped = Some(failed(error)?);
+                    break;
+                }
+            };
+            let mut reach = MarkerReach::new(marker);
+            let before = read;
+            for result in response_rows(base_url, &body, &answer) {
+                let result = result?;
                 read += 1;
+                reach.see(&result);
                 if seen.is_new(&result) {
                     rows.push(result).await?;
                 }
             }
-            if reached || !more {
+            let more = read > before && offset + PAGE_SIZE < answer.results as usize;
+            if reach.reached || !more {
                 break;
             }
             if page + 1 == MAX_PAGES {
@@ -336,22 +337,38 @@ where
     Ok(SearchResponse::default())
 }
 
-/// Whether this page reaches the release the previous poll ended on: it holds
+/// Whether a page reaches the release the previous poll ended on: it holds
 /// that release, or something published before it. A marker whose time cannot
 /// be read and that names no release gives nothing to page toward, so the
 /// first page is the whole poll, as it was before catch-up existed.
-fn page_reaches_marker(page: &[SearchResult], marker: &PluginRssCatchUp) -> bool {
-    if page.iter().any(|result| marker.names(result)) {
-        return true;
+struct MarkerReach<'m> {
+    marker: &'m PluginRssCatchUp,
+    last_seen: Option<DateTime<FixedOffset>>,
+    reached: bool,
+}
+
+impl<'m> MarkerReach<'m> {
+    fn new(marker: &'m PluginRssCatchUp) -> Self {
+        let last_seen = read_time(&marker.last_seen_published_at);
+        Self {
+            marker,
+            last_seen,
+            reached: last_seen.is_none() && marker.last_seen_identity.is_none(),
+        }
     }
-    let Ok(last_seen) = DateTime::parse_from_rfc3339(marker.last_seen_published_at.trim()) else {
-        return marker.last_seen_identity.is_none();
-    };
-    page.iter()
-        .filter_map(|result| result.published_at.as_deref())
-        .filter_map(|published| DateTime::parse_from_rfc3339(published.trim()).ok())
-        .min()
-        .is_some_and(|oldest| oldest < last_seen)
+
+    /// Takes one release of the page into account.
+    fn see(&mut self, result: &SearchResult) {
+        let published = result.published_at.as_deref().and_then(read_time);
+        self.reached |= self.marker.names(result)
+            || published
+                .zip(self.last_seen)
+                .is_some_and(|(published, last_seen)| published < last_seen);
+    }
+}
+
+fn read_time(value: &str) -> Option<DateTime<FixedOffset>> {
+    DateTime::parse_from_rfc3339(value.trim()).ok()
 }
 
 /// The incomplete reason a failed later page carries, from its typed error
@@ -559,12 +576,13 @@ fn query_body(api_key: &str, query: &BtnQuery, offset: usize) -> serde_json::Val
     })
 }
 
-async fn execute_query(
+/// The body of one page of `query`, as text.
+async fn post_query(
     base_url: &str,
     api_key: &str,
     query: &BtnQuery,
     offset: usize,
-) -> Result<BtnTorrents, Error> {
+) -> Result<String, Error> {
     let body = query_body(api_key, query, offset);
     component::StartRateGate::new("broadcasthe-net.request-start", 1, 5_000)
         .acquire()
@@ -604,7 +622,7 @@ async fn execute_query(
             .debug("BTN API returned NotFound; the API may have changed")
             .err();
         }
-        503 => return quota_exceeded("BTN API returned HTTP 503"),
+        503 => return Err(quota_exceeded("BTN API returned HTTP 503")),
         _ => {
             check_http_status(status, retry_after_header(&response.headers))?;
             return plugin_error(
@@ -618,9 +636,11 @@ async fn execute_query(
             .err();
         }
     }
-    let body_text = String::from_utf8_lossy(&response.body);
+    // Only a body with stray bytes is copied.
+    let body_text = String::from_utf8(response.body)
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
     if body_text.contains("Call Limit Exceeded") {
-        return quota_exceeded("BTN API answered Call Limit Exceeded");
+        return Err(quota_exceeded("BTN API answered Call Limit Exceeded"));
     }
     if body_text == "Query execution was interrupted" {
         return plugin_error(
@@ -630,39 +650,63 @@ async fn execute_query(
         .debug("BTN API returned an internal server error")
         .err();
     }
+    Ok(body_text)
+}
 
-    let rpc: JsonRpcResponse<BtnTorrents> = scryer_plugin_pdk::json::from_str(&body_text)
-        .or_plugin_error(
-            codes::INVALID_RESPONSE,
-            "BTN returned a response that could not be read",
-        )?;
-    if let Some(error) = rpc.error {
-        return rpc_error(&error);
+fn unreadable_answer(detail: impl std::fmt::Display) -> Error {
+    plugin_error(
+        codes::INVALID_RESPONSE,
+        "BTN returned a response that could not be read",
+    )
+    .debug(detail)
+    .into_error()
+}
+
+/// The first torrent or member of an answer that does not decode.
+fn fault(body: &Document<'_>) -> Option<JsonError> {
+    body.fault::<JsonRpcResponse<BtnTorrents<'_>>>()
+}
+
+/// Reads an answer without decoding its torrents, or, when `prove` is set,
+/// after checking that every one of them decodes.
+fn read_answer<'d>(body: &'d Document<'_>, prove: bool) -> Result<BtnTorrents<'d>, Error> {
+    let rpc: JsonRpcResponse<BtnTorrents<'d>> = if prove {
+        body.read_proved()
+    } else {
+        body.read()
     }
-    rpc.result.ok_or_else(|| {
-        plugin_error(
-            codes::INVALID_RESPONSE,
-            "BTN returned a response that could not be read",
-        )
-        .debug("BTN API response missing result")
-        .into_error()
-    })
+    .map_err(unreadable_answer)?;
+    // An answer with a torrent that does not decode is unreadable before it is
+    // anything else, one that says it holds none included.
+    let refused = |error: Error| fault(body).map_or(error, unreadable_answer);
+    if let Some(error) = rpc.error {
+        return Err(refused(rpc_error(&error)));
+    }
+    let answer = rpc
+        .result
+        .ok_or_else(|| unreadable_answer("BTN API response missing result"))?;
+    if answer.results == 0
+        && let Some(error) = fault(body)
+    {
+        return Err(unreadable_answer(error));
+    }
+    Ok(answer)
 }
 
 /// BTN's hourly call limit: 150 API requests per hour.
-fn quota_exceeded<T>(detail: &str) -> Result<T, Error> {
+fn quota_exceeded(detail: &str) -> Error {
     plugin_error(
         codes::QUOTA_EXCEEDED,
         "BTN allows no more than 150 API requests per hour",
     )
     .debug(detail)
-    .err()
+    .into_error()
 }
 
 /// A JSON-RPC `error` member. BTN answers a bad key with code -32001
 /// ("Invalid API Key") and its hourly limit with -32002 ("Call Limit
 /// Exceeded").
-fn rpc_error<T>(error: &serde_json::Value) -> Result<T, Error> {
+fn rpc_error(error: &serde_json::Value) -> Error {
     let code = error.get("code").and_then(serde_json::Value::as_i64);
     let message = error
         .get("message")
@@ -681,14 +725,14 @@ fn rpc_error<T>(error: &serde_json::Value) -> Result<T, Error> {
     if code == Some(-32001) || lowered.contains("api key") {
         return plugin_error(codes::INVALID_API_KEY, "BTN rejected the API key")
             .debug(detail)
-            .err();
+            .into_error();
     }
     if code == Some(-32002) || lowered.contains("call limit") {
         return quota_exceeded(&detail);
     }
     plugin_error(PluginErrorCode::Temporary, "BTN answered with an error")
         .debug(detail)
-        .err()
+        .into_error()
 }
 
 fn retry_after_header(headers: &BTreeMap<String, String>) -> Option<&str> {
@@ -698,24 +742,31 @@ fn retry_after_header(headers: &BTreeMap<String, String>) -> Option<&str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// The releases in one answer, each built when it is asked for, and its torrent
-/// dropped.
-fn response_rows(
+/// The releases in one answer, in the order they were sent. Each torrent is
+/// decoded when it is asked for, so an answer costs its body and one torrent.
+fn response_rows<'d>(
     base_url: &str,
-    response: BtnTorrents,
-) -> impl Iterator<Item = SearchResult> + use<> {
+    body: &'d Document<'_>,
+    answer: &BtnTorrents<'d>,
+) -> impl Iterator<Item = Result<SearchResult, Error>> + use<'d> {
     let protocol = if base_url.starts_with("http://") {
         "http:"
     } else {
         "https:"
     };
 
-    response
+    answer
         .torrents
-        .filter(|_| response.results != 0)
+        .as_ref()
+        .filter(|_| answer.results != 0)
+        .map(Members::values)
         .into_iter()
-        .flat_map(HashMap::into_values)
+        .flatten()
         .map(move |torrent| {
+            let torrent = torrent.map_err(|_| match fault(body) {
+                Some(error) => unreadable_answer(error),
+                None => unreadable_answer("a torrent could not be read"),
+            })?;
             let seeders = torrent.seeders.unwrap_or_default();
             let leechers = torrent.leechers.unwrap_or_default();
             let mut external_ids = HashMap::new();
@@ -769,7 +820,7 @@ fn response_rows(
                 );
             }
 
-            SearchResult {
+            Ok(SearchResult {
                 title: torrent.release_name.replace('\\', ""),
                 link: None,
                 download_url: Some(replace_protocol(&torrent.download_url, protocol)),
@@ -797,7 +848,7 @@ fn response_rows(
                 resolution: torrent.resolution,
                 indexer_flags,
                 ..SearchResult::default()
-            }
+            })
         })
 }
 
@@ -937,11 +988,11 @@ struct JsonRpcResponse<T> {
 }
 
 #[derive(Deserialize)]
-struct BtnTorrents {
+struct BtnTorrents<'a> {
     // BTN returns the wrapper keys in lowercase ("torrents"/"results"); only
     // the per-torrent fields are CamelCase. Accept both spellings.
-    #[serde(rename = "Torrents", alias = "torrents")]
-    torrents: Option<HashMap<String, BtnTorrent>>,
+    #[serde(borrow, default, rename = "Torrents", alias = "torrents")]
+    torrents: Option<Members<'a, BtnTorrent>>,
     #[serde(rename = "Results", alias = "results", deserialize_with = "de_u32")]
     results: u32,
 }
@@ -1220,47 +1271,45 @@ mod tests {
     // -- RSS catch-up ------------------------------------------------------
 
     use std::cell::RefCell;
-    use std::pin::pin;
-    use std::task::{Context, Poll, Waker};
-
-    /// Drive a future whose awaits all resolve immediately.
-    fn block_on<F: Future>(future: F) -> F::Output {
-        let mut future = pin!(future);
-        let mut context = Context::from_waker(Waker::noop());
-        loop {
-            if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-                return output;
-            }
-        }
-    }
 
     /// Unix time of the newest synthetic release; each older id is a minute
     /// older.
     const NEWEST_TIME: i64 = 1_800_000_000;
     const NEWEST_ID: i64 = 90_000;
 
-    fn release(torrent_id: i64) -> SearchResult {
-        let time = NEWEST_TIME - (NEWEST_ID - torrent_id) * 60;
-        SearchResult {
-            title: format!("Synthetic.Series.S01E{torrent_id}.1080p.WEB-DL-GROUP"),
-            guid: Some(format!("BTN-{torrent_id}")),
-            published_at: DateTime::from_timestamp(time, 0).map(|dt| dt.to_rfc3339()),
-            ..SearchResult::default()
-        }
+    fn upload_time(torrent_id: i64) -> i64 {
+        NEWEST_TIME - (NEWEST_ID - torrent_id) * 60
     }
 
     fn published_at(torrent_id: i64) -> String {
-        release(torrent_id).published_at.unwrap()
+        DateTime::from_timestamp(upload_time(torrent_id), 0)
+            .unwrap()
+            .to_rfc3339()
     }
 
-    /// Page `index` of a feed that lists ids newest first, `PAGE_SIZE` a page,
-    /// with more pages after it while `more` says so.
-    fn feed_page(index: usize, more: bool) -> CatchUpPage {
+    /// The member of an answer's `torrents` for one torrent.
+    fn member(key: &str, torrent_id: i64) -> String {
+        format!(
+            r#""{key}":{{"GroupName":"Synthetic","GroupID":1,"TorrentID":{torrent_id},"SeriesID":1,"Series":"Synthetic","SeriesBanner":"","SeriesPoster":"","YoutubeTrailer":"","Category":"Episode","Snatched":0,"Seeders":1,"Leechers":0,"Source":"HDTV","Container":"MKV","Codec":"H.264","Resolution":"720p","Origin":"Scene","ReleaseName":"Synthetic.{torrent_id}","Size":1,"Time":{},"TvdbID":1,"TvrageID":1,"ImdbID":"1","InfoHash":"ab","DownloadURL":"https://btn.example.invalid/{torrent_id}"}}"#,
+            upload_time(torrent_id)
+        )
+    }
+
+    fn answer(members: &[String], results: usize) -> String {
+        format!(
+            r#"{{"result":{{"torrents":{{{}}},"results":"{results}"}}}}"#,
+            members.join(",")
+        )
+    }
+
+    /// The answer for page `index` of a feed that lists ids newest first,
+    /// `PAGE_SIZE` a page, with more pages after it while `more` says so.
+    fn feed_page(index: usize, more: bool) -> String {
         let newest = NEWEST_ID - (index * PAGE_SIZE) as i64;
-        CatchUpPage {
-            results: (0..PAGE_SIZE as i64).map(|n| release(newest - n)).collect(),
-            more,
-        }
+        let members: Vec<String> = (0..PAGE_SIZE as i64)
+            .map(|n| member(&(newest - n).to_string(), newest - n))
+            .collect();
+        answer(&members, (index + 1) * PAGE_SIZE + usize::from(more))
     }
 
     fn marker(identity: Option<&str>, published: String) -> PluginRssCatchUp {
@@ -1270,23 +1319,26 @@ mod tests {
         }
     }
 
+    const BASE_URL: &str = "https://btn.example.invalid/";
+
     type Call = (Option<String>, Option<String>, usize);
 
     /// Run a catch-up poll against a scripted feed, recording each request as
     /// (`Id`, `Age`, offset).
     fn run_catch_up(
         marker: &PluginRssCatchUp,
-        mut respond: impl FnMut(&BtnQuery, usize) -> Result<CatchUpPage, Error>,
+        respond: impl Fn(&BtnQuery, usize) -> Result<String, Error>,
     ) -> (Result<SearchResponse, Error>, Vec<Call>) {
         let calls = RefCell::new(Vec::new());
-        let outcome = block_on(collect_rows(async |rows: &mut RowSink| {
+        let outcome = canned_host::run(collect_rows(async |rows: &mut RowSink| {
             catch_up_search(
                 marker,
-                |query, offset| {
+                BASE_URL,
+                async |query, offset| {
                     calls
                         .borrow_mut()
                         .push((query.id.clone(), query.age.clone(), offset));
-                    std::future::ready(respond(&query, offset))
+                    respond(query, offset)
                 },
                 || true,
                 rows,
@@ -1447,12 +1499,13 @@ mod tests {
         let marker = marker(Some("BTN-1"), published_at(1));
         let calls = RefCell::new(0usize);
 
-        let outcome = block_on(collect_rows(async |rows: &mut RowSink| {
+        let outcome = canned_host::run(collect_rows(async |rows: &mut RowSink| {
             catch_up_search(
                 &marker,
-                |_, offset| {
+                BASE_URL,
+                async |_, offset| {
                     *calls.borrow_mut() += 1;
-                    std::future::ready(Ok(feed_page(offset / PAGE_SIZE, true)))
+                    Ok(feed_page(offset / PAGE_SIZE, true))
                 },
                 || *calls.borrow() < 2,
                 rows,
@@ -1486,10 +1539,7 @@ mod tests {
 
         let (outcome, calls) = run_catch_up(&marker, |query, _| {
             if query.id.is_some() {
-                Ok(CatchUpPage {
-                    results: Vec::new(),
-                    more: false,
-                })
+                Ok(answer(&[], 0))
             } else {
                 Ok(feed_page(0, true))
             }
@@ -1642,12 +1692,10 @@ mod tests {
 
     fn query_error(status: u16, body: &str) -> PluginError {
         canned_host::answer(&[], status, body);
-        let error = canned_host::run(execute_query(
-            "https://btn.example.invalid/",
-            "synthetic-key",
-            &recent_query(),
-            0,
-        ))
+        let error = canned_host::run(async {
+            let body = post_query(BASE_URL, "synthetic-key", &recent_query(), 0).await?;
+            read_answer(&Document::from_text(&body), false).map(drop)
+        })
         .err()
         .expect("the query fails");
         scryer_plugin_pdk::error::plugin_error_from(&error)
@@ -1734,44 +1782,99 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_page_is_pushed_once_each_up_to_the_limit() {
-        // The answer is an object keyed by torrent id, whose order is not kept.
-        let row = |key: &str, id: i64| {
-            format!(
-                r#""{key}":{{"GroupName":"Synthetic","GroupID":1,"TorrentID":{id},"SeriesID":1,"Series":"Synthetic","SeriesBanner":"","SeriesPoster":"","YoutubeTrailer":"","Category":"Episode","Snatched":0,"Seeders":1,"Leechers":0,"Source":"HDTV","Container":"MKV","Codec":"H.264","Resolution":"720p","Origin":"Scene","ReleaseName":"Synthetic.{id}","Size":1,"Time":1800000000,"TvdbID":1,"TvrageID":1,"ImdbID":"1","InfoHash":"ab","DownloadURL":"https://btn.example.invalid/{id}"}}"#
-            )
+    /// Searches against one answer, and gives the titles pushed with the
+    /// outcome.
+    fn search_page(body: &str, limit: usize) -> (Vec<String>, Result<SearchResponse, Error>) {
+        canned_host::answer(&[], 200, body);
+        let mut rows = RowSink::collecting();
+        let request = SearchRequest {
+            limit,
+            ..rss_request(None)
         };
-        let body = format!(
-            r#"{{"result":{{"results":4,"torrents":{{{},{},{},{}}}}}}}"#,
-            row("1", 1),
-            row("2", 1),
-            row("3", 2),
-            row("4", 3)
+        let outcome =
+            canned_host::run(search_tiers(BASE_URL, "synthetic-key", &request, &mut rows));
+        let titles = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        (titles, outcome)
+    }
+
+    fn unreadable(outcome: Result<SearchResponse, Error>) -> Option<String> {
+        let error = scryer_plugin_pdk::error::plugin_error_from(
+            &outcome.expect_err("the answer is refused"),
         );
-        let pushed = |limit| {
-            canned_host::answer(&[], 200, &body);
-            let mut rows = RowSink::collecting();
-            let request = SearchRequest {
-                limit,
-                ..rss_request(None)
-            };
-            canned_host::run(search_tiers(
-                "https://btn.example.invalid/",
-                "synthetic-key",
-                &request,
-                &mut rows,
-            ))
-            .expect("the answer is read");
-            let mut titles: Vec<String> = rows
-                .into_collected()
-                .into_iter()
-                .map(|row| row.title)
-                .collect();
-            titles.sort();
-            titles
-        };
-        assert_eq!(pushed(0), ["Synthetic.1", "Synthetic.2", "Synthetic.3"]);
-        assert_eq!(pushed(2).len(), 2);
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        error.debug_message
+    }
+
+    #[test]
+    fn a_page_is_pushed_once_each_in_the_order_sent_up_to_the_limit() {
+        let body = answer(
+            &[
+                member("9", 3),
+                member("2", 1),
+                member("3", 1),
+                member("4", 2),
+            ],
+            4,
+        );
+        let (titles, outcome) = search_page(&body, 0);
+        outcome.expect("the answer is read");
+        assert_eq!(titles, ["Synthetic.3", "Synthetic.1", "Synthetic.2"]);
+        let (titles, outcome) = search_page(&body, 2);
+        outcome.expect("the answer is read");
+        assert_eq!(titles, ["Synthetic.3", "Synthetic.1"]);
+    }
+
+    #[test]
+    fn a_page_cut_inside_a_torrent_fails_with_its_place() {
+        let whole = answer(&[member("1", 1), member("2", 2)], 2);
+        let cut = &whole[..whole.rfind("InfoHash").unwrap()];
+        let (titles, outcome) = search_page(cut, 0);
+        assert!(titles.is_empty());
+        assert_eq!(
+            unreadable(outcome).as_deref(),
+            Some("JSON input ended early at line 1 column 853: EOF while parsing")
+        );
+    }
+
+    #[test]
+    fn a_torrent_that_does_not_decode_fails_the_answer_wherever_it_stands() {
+        let bad = r#""2":{"GroupID":"x"}"#.to_string();
+        // Past the limit, and under a total of none.
+        for (limit, results) in [(1, 2), (0, 0)] {
+            let body = answer(&[member("1", 1), bad.clone()], results);
+            assert_eq!(
+                unreadable(search_page(&body, limit).1).as_deref(),
+                Some("JSON does not match the expected shape at line 1 column 488")
+            );
+        }
+        // Beside an error of BTN's own.
+        let body = format!(
+            r#"{{"error":{{"code":-32001,"message":"Invalid API Key"}},"result":{{"torrents":{{{bad}}},"results":1}}}}"#
+        );
+        assert_eq!(
+            unreadable(search_page(&body, 0).1).as_deref(),
+            Some("JSON does not match the expected shape at line 1 column 94")
+        );
+    }
+
+    #[test]
+    fn a_later_page_that_fails_gives_the_partial_answer_none_of_its_rows() {
+        let marker = marker(None, published_at(1));
+        let (outcome, calls) = run_catch_up(&marker, |_, offset| {
+            Ok(if offset == 0 {
+                feed_page(0, true)
+            } else {
+                answer(&[member("1", 1), r#""2":{"GroupID":"x"}"#.to_string()], 500)
+            })
+        });
+        assert_eq!(calls.len(), 2);
+        let error = outcome.expect_err("incomplete");
+        let (response, reason) = partial_results(&error);
+        assert_eq!(reason, IndexerSearchIncompleteReason::UpstreamFailure);
+        assert_eq!(response.results.len(), PAGE_SIZE);
     }
 }
