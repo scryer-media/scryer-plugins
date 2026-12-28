@@ -116,6 +116,8 @@ pub struct SearchDelivery {
     pub delivered: Vec<Delivery>,
     /// The host stops listening to a stream after this many of its rows.
     pub stop_after: Option<NonZeroUsize>,
+    /// How many streams of rows the component handed over.
+    pub streams: usize,
     accepted: Option<Accepted>,
 }
 
@@ -133,6 +135,7 @@ impl SearchDelivery {
 
     fn begin(&mut self) {
         self.delivered.clear();
+        self.streams = 0;
         self.accepted = None;
     }
 
@@ -240,6 +243,7 @@ impl<R: HostResponder> results::HostWithStore<Ctx<R>> for HasSelf<Ctx<R>> {
         if search.accepted.is_some() {
             return Err(RowsRefusal::SecondStream.into());
         }
+        search.streams += 1;
         let open = Arc::new(AtomicBool::new(true));
         search.accepted = Some(Accepted {
             strategy: strategy.clone(),
@@ -458,33 +462,50 @@ mod tests {
     use super::*;
     use crate::{DefaultResponder, Script, WasiTarget, assert_describe_was_pure, descriptor_from};
 
-    /// The example indexer, built the way a plugin is.
-    fn example() -> &'static Path {
+    /// The folder of the example indexers, built the way a plugin is.
+    fn built() -> &'static Path {
         static BUILT: OnceLock<PathBuf> = OnceLock::new();
         BUILT.get_or_init(|| {
             let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/search_rows");
             let target = fixture.join("target");
             let wasi = WasiTarget::Wasip2.as_str();
             let status = Command::new(env!("CARGO"))
-                .args(["build", "--locked", "--release"])
+                .args(["build", "--locked", "--release", "--lib", "--examples"])
                 .args(["--target", wasi, "--manifest-path"])
                 .arg(fixture.join("Cargo.toml"))
                 .arg("--target-dir")
                 .arg(&target)
                 .status()
                 .expect("cargo runs");
-            assert!(status.success(), "the example indexer does not build");
-            target.join(wasi).join("release/search_rows_fixture.wasm")
+            assert!(status.success(), "the example indexers do not build");
+            target.join(wasi).join("release")
         })
     }
 
+    fn loaded_from(artifact: &str) -> (Store<Ctx>, IndexerPlugin) {
+        instantiate(
+            &built().join(artifact),
+            Ctx::new(Script::default(), DefaultResponder),
+        )
+    }
+
+    /// The example whose handler returns its rows.
     fn loaded() -> (Store<Ctx>, IndexerPlugin) {
-        instantiate(example(), Ctx::new(Script::default(), DefaultResponder))
+        loaded_from("search_rows_fixture.wasm")
+    }
+
+    /// The example whose handler pushes them.
+    fn loaded_sink() -> (Store<Ctx>, IndexerPlugin) {
+        loaded_from("examples/search_row_sink.wasm")
     }
 
     /// The example answers by the query it is given.
     fn request(query: &str) -> PluginSearchRequest {
         serde_json::from_value(serde_json::json!({ "query": query })).unwrap()
+    }
+
+    fn titles<'a>(rows: &[&'a SearchRow]) -> Vec<&'a str> {
+        rows.iter().map(|row| row.title.as_str()).collect()
     }
 
     fn text(value: &str) -> Option<String> {
@@ -698,7 +719,15 @@ mod tests {
 
     #[test]
     fn a_row_keeps_every_field() {
-        let (mut store, plugin) = loaded();
+        every_field_arrives(loaded());
+    }
+
+    #[test]
+    fn a_pushed_row_keeps_every_field() {
+        every_field_arrives(loaded_sink());
+    }
+
+    fn every_field_arrives((mut store, plugin): (Store<Ctx>, IndexerPlugin)) {
         let reply = search(&mut store, &plugin, &request("every-field"))
             .unwrap()
             .unwrap();
@@ -719,7 +748,15 @@ mod tests {
 
     #[test]
     fn partial_rows_come_before_the_error() {
-        let (mut store, plugin) = loaded();
+        partial_rows_arrive(loaded());
+    }
+
+    #[test]
+    fn rows_pushed_before_an_error_are_its_partial_rows() {
+        partial_rows_arrive(loaded_sink());
+    }
+
+    fn partial_rows_arrive((mut store, plugin): (Store<Ctx>, IndexerPlugin)) {
         let reply = search(&mut store, &plugin, &request("partial"))
             .unwrap()
             .unwrap();
@@ -820,6 +857,118 @@ mod tests {
             error.downcast_ref::<RowsRefusal>(),
             Some(&RowsRefusal::SecondStream),
             "{error:?}"
+        );
+    }
+
+    #[test]
+    fn a_handler_that_pushes_nothing_opens_no_stream() {
+        let (mut store, plugin) = loaded_sink();
+        let reply = search(&mut store, &plugin, &request("nothing"))
+            .unwrap()
+            .unwrap();
+        assert!(matches!(reply, PluginResult::Ok(_)));
+        assert!(store.data().search.delivered.is_empty());
+        assert_eq!(store.data().search.streams, 0);
+    }
+
+    #[test]
+    fn rows_a_handler_returns_follow_the_ones_it_pushed() {
+        let (mut store, plugin) = loaded_sink();
+        let reply = search(&mut store, &plugin, &request("pushed-and-returned"))
+            .unwrap()
+            .unwrap();
+        assert!(matches!(reply, PluginResult::Ok(_)));
+        let search = &store.data().search;
+        assert_eq!(
+            titles(&search.rows(None)),
+            ["Example.Show.S01E02.1080p", "Example.Show.S01E03"]
+        );
+        assert_eq!(search.streams, 1);
+    }
+
+    #[test]
+    fn a_pushing_handler_ends_when_the_host_stops_reading() {
+        // The second one ignores what `push` tells it.
+        for query in ["many", "many-regardless"] {
+            let (mut store, plugin) = loaded_sink();
+            store.data_mut().search.stop_after = NonZeroUsize::new(3);
+            let answer = search(&mut store, &plugin, &request(query)).unwrap();
+            assert!(matches!(answer, Err(InvocationError::Cancelled)), "{query}");
+            assert_eq!(store.data().search.rows(None).len(), 3, "{query}");
+        }
+    }
+
+    /// Four strategies run at once and give way to each other between their
+    /// rows. The harness refuses a second open stream and an event that is not
+    /// the open stream's own.
+    #[test]
+    fn strategies_that_run_together_send_their_rows_one_after_another() {
+        let (mut store, plugin) = loaded_sink();
+        let ids = ["first", "second", "empty", "third", "fourth"];
+        let plan = PluginSearchPlanRequest {
+            plan_id: "plan".to_string(),
+            strategies: ids
+                .map(|id| PluginSearchStrategyRequest {
+                    strategy_id: id.to_string(),
+                    labels: vec![],
+                    request: request(if id == "empty" { "nothing" } else { "paged" }),
+                })
+                .into(),
+        };
+        let summary = search_plan(&mut store, &plugin, &plan).unwrap().unwrap();
+
+        // Row after row, then the event, whichever strategy comes first.
+        let search = &store.data().search;
+        let mut events = Vec::new();
+        let mut rows = 0;
+        for delivery in &search.delivered {
+            match delivery {
+                Delivery::Row { row, .. } => {
+                    assert!(
+                        row.title.contains(&format!("S01E{rows:04}")),
+                        "{}",
+                        row.title
+                    );
+                    rows += 1;
+                }
+                Delivery::Event(event) => {
+                    let expected = if event.strategy_id == "empty" { 0 } else { 3 };
+                    assert_eq!(rows, expected, "{}", event.strategy_id);
+                    assert_eq!(search.rows(Some(&event.strategy_id)).len(), expected);
+                    events.push(event.strategy_id.clone());
+                    rows = 0;
+                }
+            }
+        }
+        assert_eq!(rows, 0);
+        assert_eq!(summary.emitted_strategy_ids, events);
+        events.sort();
+        assert_eq!(events, ["empty", "first", "fourth", "second", "third"]);
+    }
+
+    /// Linear memory never shrinks, so its size after a search is the most the
+    /// component ever held.
+    #[test]
+    fn a_handler_that_pushes_its_rows_needs_less_memory() {
+        let mut pushed = Vec::new();
+        for rows in [100, 1000] {
+            let mut request = request("releases");
+            request.limit = rows;
+            let [list, sink] = [loaded(), loaded_sink()].map(|(mut store, plugin)| {
+                search(&mut store, &plugin, &request).unwrap().unwrap();
+                assert_eq!(store.data().search.rows(None).len(), rows);
+                store.data().memory.bytes
+            });
+            println!("{rows} rows: {list} bytes of linear memory returned, {sink} pushed");
+            assert!(
+                sink < list,
+                "{rows} rows: {sink} bytes pushed, {list} returned"
+            );
+            pushed.push(sink);
+        }
+        assert_eq!(
+            pushed[0], pushed[1],
+            "what is held does not grow with the rows"
         );
     }
 }

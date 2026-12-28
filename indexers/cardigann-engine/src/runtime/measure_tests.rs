@@ -14,7 +14,8 @@ use scryer_plugin_sdk::host::PluginHttpRequest;
 
 use super::{
     Definition, EngineAction, EngineError, EngineHost, PluginHttpResponse, action_with_host,
-    parse_definition, search_with_host,
+    parse_definition,
+    test_support::{block_on, parse_json_results, search_with_host},
 };
 
 /// A host that answers each request with the next prepared response.
@@ -48,17 +49,6 @@ impl EngineHost for FixedHost {
 
     async fn pace_request(&mut self, _state_key: &str, _delay: Duration) -> Result<(), String> {
         Ok(())
-    }
-}
-
-fn block_on<F: std::future::Future>(future: F) -> F::Output {
-    let waker = std::task::Waker::noop();
-    let mut context = std::task::Context::from_waker(waker);
-    let mut future = std::pin::pin!(future);
-    loop {
-        if let std::task::Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
     }
 }
 
@@ -564,8 +554,6 @@ fn rows_without_a_title_give_no_release() {
     }
 }
 
-/// Rows whose title only another field supplies cannot be counted ahead; the
-/// results grow instead.
 #[test]
 fn a_title_built_from_another_field_yields_every_row_exactly() {
     for (definition, page) in [
@@ -603,7 +591,7 @@ fn a_title_built_from_another_field_yields_every_row_exactly() {
 }
 
 /// A release takes far more memory than a short row, so the peak shows whether
-/// rows that give none have room set aside for one each.
+/// rows that give none are paid for as releases.
 #[test]
 #[ignore = "measurement; run explicitly in release"]
 fn measure_skipped_rows() {
@@ -751,7 +739,7 @@ fn an_invalid_json_answer_fails_with_the_decoder_s_reason() {
         ),
     ] {
         let error =
-            super::parse_json_results(&definition, body, &mut super::Variables::new()).unwrap_err();
+            parse_json_results(&definition, body, &mut super::Variables::new()).unwrap_err();
         assert_eq!(error, reason);
     }
 }

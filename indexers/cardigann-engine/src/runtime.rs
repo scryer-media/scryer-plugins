@@ -10,7 +10,7 @@ use chrono::{DateTime, Datelike, Utc};
 use html5ever::{LocalName, QualName, ns};
 use roxmltree::{Document as XmlDocument, Node as XmlNode};
 use scraper::{ElementRef, Html, Node, Selector, StrTendril};
-use scryer_plugin_pdk::component::{ActionReply, GrabReply};
+use scryer_plugin_pdk::component::{ActionReply, GrabReply, RowSink, RowSinkError};
 use scryer_plugin_pdk::{codes, component, plugin_error};
 use scryer_plugin_sdk::command::PluginActionResponse;
 use scryer_plugin_sdk::host::PluginHttpRequest;
@@ -37,6 +37,8 @@ mod measure_tests;
 mod nab;
 #[cfg(test)]
 mod nab_tests;
+#[cfg(test)]
+mod test_support;
 
 #[derive(Debug)]
 pub enum Operation {
@@ -136,7 +138,12 @@ pub enum Step {
     Grabbed {
         reply: GrabReply,
     },
-    /// A search finished with these releases.
+    /// A search page whose releases are still to be read, by
+    /// [`read_search_page`].
+    SearchPage {
+        page: SearchPage,
+    },
+    /// A search finished. Its releases went to the row sink.
     SearchComplete {
         response: PluginSearchResponse,
     },
@@ -156,6 +163,8 @@ pub enum EngineError {
     Message(String),
     /// A typed SDK error whose `public_message` is safe to show the operator.
     Plugin(PluginError),
+    /// The row sink takes no more releases.
+    RowsEnded(RowSinkError),
 }
 
 impl From<String> for EngineError {
@@ -169,6 +178,7 @@ impl std::fmt::Display for EngineError {
         match self {
             Self::Message(message) => formatter.write_str(message),
             Self::Plugin(error) => formatter.write_str(&error.public_message),
+            Self::RowsEnded(ended) => ended.fmt(formatter),
         }
     }
 }
@@ -188,8 +198,6 @@ struct Context {
     operation: StoredOperation,
     #[serde(default)]
     search_path: usize,
-    #[serde(default)]
-    results: Vec<PluginSearchResult>,
     #[serde(default)]
     variables: Variables,
     #[serde(default)]
@@ -220,6 +228,16 @@ struct RequestState {
 /// memory between steps: the whole operation runs inside one call.
 #[derive(Debug, Clone, Serialize)]
 pub struct Suspended(Box<Continuation>);
+
+/// A search response that passed every check on the page as a whole.
+#[derive(Debug)]
+pub struct SearchPage {
+    context: Context,
+    definition: Definition,
+    body: Vec<u8>,
+    /// The body as HTML, if a check already parsed it.
+    document: Option<Html>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "phase", content = "context", rename_all = "snake_case")]
@@ -298,7 +316,6 @@ fn begin_definition(
         cookies,
         operation: stored_operation,
         search_path: 0,
-        results: Vec::new(),
         variables,
         grab_before_body: None,
         grab_selector_page_body: None,
@@ -311,11 +328,14 @@ fn begin_definition(
     begin_after_optional_login(&definition, context)
 }
 
+/// Run a search. Each release goes to `rows` as it is read; the response has
+/// none.
 pub async fn search_with_host<H: EngineHost>(
     host: &mut H,
     definition: Definition,
     request: PluginSearchRequest,
     config: BTreeMap<String, String>,
+    rows: &mut RowSink,
 ) -> Result<PluginSearchResponse, EngineError> {
     match drive_operation(
         host,
@@ -323,6 +343,7 @@ pub async fn search_with_host<H: EngineHost>(
         Operation::Search(Box::new(request)),
         config,
         false,
+        rows,
     )
     .await?
     {
@@ -347,7 +368,18 @@ pub async fn action_with_host<H: EngineHost>(
         EngineAction::CheckCaptcha => Operation::TestConnection,
         EngineAction::Grab(url) => Operation::Grab(url),
     };
-    match drive_operation(host, definition, operation, config, wants_captcha).await? {
+    // No action is a search, so the sink stays empty.
+    let mut rows = RowSink::collecting();
+    match drive_operation(
+        host,
+        definition,
+        operation,
+        config,
+        wants_captcha,
+        &mut rows,
+    )
+    .await?
+    {
         Completion::Grab(reply) => Ok(reply.into()),
         Completion::Output(payload) => Ok(PluginActionResponse { payload }.into()),
         Completion::Search(response) => serde_json::to_value(response)
@@ -369,9 +401,10 @@ pub async fn search(
     definition: Definition,
     request: PluginSearchRequest,
     config: BTreeMap<String, String>,
+    rows: &mut RowSink,
 ) -> Result<PluginSearchResponse, EngineError> {
     let mut host = ComponentEngineHost;
-    search_with_host(&mut host, definition, request, config).await
+    search_with_host(&mut host, definition, request, config, rows).await
 }
 
 pub async fn action(
@@ -476,6 +509,7 @@ async fn drive_operation<H: EngineHost>(
     operation: Operation,
     mut config: BTreeMap<String, String>,
     wants_captcha: bool,
+    rows: &mut RowSink,
 ) -> Result<Completion, EngineError> {
     let state_key = session_state_key(&definition, &config).map_err(|error| {
         rejection_error(
@@ -586,7 +620,10 @@ async fn drive_operation<H: EngineHost>(
                 if wants_captcha {
                     last_response = Some(response.clone());
                 }
-                step = resume(continuation, ResumeInput::Http(response))?;
+                step = match resume(continuation, ResumeInput::Http(response))? {
+                    Step::SearchPage { page } => read_search_page(page, rows).await?,
+                    step => step,
+                };
             }
             Step::NeedManualInteraction { .. } if wants_captcha => {
                 let response = last_response.ok_or_else(|| {
@@ -635,6 +672,8 @@ async fn drive_operation<H: EngineHost>(
                     )])),
                 )?;
             }
+            // Only a tracker response leads to one, and it is read right there.
+            Step::SearchPage { page } => step = read_search_page(page, rows).await?,
             Step::Complete { output } => {
                 persist_session(host, &state_key, &session)
                     .await
@@ -716,6 +755,44 @@ async fn persist_session<H: EngineHost>(
 
 pub fn resume(continuation: Suspended, input: ResumeInput) -> Result<Step, EngineError> {
     crate::step_cache::scoped(|| resume_step(*continuation.0, input))
+}
+
+/// Hand every release of the page to `rows`, then go on with the search.
+async fn read_search_page(page: SearchPage, rows: &mut RowSink) -> Result<Step, EngineError> {
+    let _scope = crate::step_cache::enter();
+    let SearchPage {
+        mut context,
+        definition,
+        body,
+        document,
+    } = page;
+    let path = definition
+        .search
+        .paths
+        .get(context.search_path)
+        .ok_or_else(|| "search continuation refers to a missing path".to_string())?;
+    match read_search_body(
+        &definition,
+        path,
+        body,
+        document,
+        &mut context.variables,
+        rows,
+    )
+    .await
+    {
+        Ok(()) => {}
+        Err(PageError::RowsEnded(ended)) => return Err(EngineError::RowsEnded(ended)),
+        Err(PageError::Unreadable(error)) => {
+            return Ok(rejected(
+                codes::INVALID_RESPONSE.into(),
+                "The tracker's search page could not be read with this definition.".to_string(),
+                format!("Cardigann search response: {error}"),
+            ));
+        }
+    }
+    context.search_path += 1;
+    next_search(&definition, context)
 }
 
 fn resume_step(continuation: Continuation, input: ResumeInput) -> Result<Step, EngineError> {
@@ -896,35 +973,14 @@ fn resume_step(continuation: Continuation, input: ResumeInput) -> Result<Step, E
             {
                 return Ok(step);
             }
-            let path = definition
-                .search
-                .paths
-                .get(context.search_path)
-                .ok_or_else(|| "search continuation refers to a missing path".to_string())?;
-            let parsed = match parse_search_body(
-                &definition,
-                path,
-                std::mem::take(&mut response.body),
-                document,
-                &mut context.variables,
-            ) {
-                Ok(parsed) => parsed,
-                Err(error) => {
-                    return Ok(rejected(
-                        codes::INVALID_RESPONSE.into(),
-                        "The tracker's search page could not be read with this definition."
-                            .to_string(),
-                        format!("Cardigann search response: {error}"),
-                    ));
-                }
-            };
-            if context.results.is_empty() {
-                context.results = parsed;
-            } else {
-                context.results.extend(parsed);
-            }
-            context.search_path += 1;
-            next_search(&definition, context)
+            Ok(Step::SearchPage {
+                page: SearchPage {
+                    context,
+                    definition,
+                    body: std::mem::take(&mut response.body),
+                    document,
+                },
+            })
         }
         (Continuation::GrabResolveBefore(mut context), ResumeInput::Http(response)) => {
             merge_response_cookies(&mut context.cookies, &response);
@@ -1348,7 +1404,7 @@ fn continue_operation(definition: &Definition, context: Context) -> Result<Step,
 
 /// JSON has no infinity or NaN: a tracker value that parsed to one is no
 /// value at all, as it reads once the response is encoded.
-fn drop_non_finite_numbers(result: &mut PluginSearchResult) {
+fn drop_non_finite_numbers(mut result: PluginSearchResult) -> PluginSearchResult {
     for value in [
         &mut result.download_volume_factor,
         &mut result.upload_volume_factor,
@@ -1359,19 +1415,13 @@ fn drop_non_finite_numbers(result: &mut PluginSearchResult) {
             *value = None;
         }
     }
+    result
 }
 
 fn next_search(definition: &Definition, mut context: Context) -> Result<Step, EngineError> {
     if context.search_path >= definition.search.paths.len() {
-        let mut results = context.results;
-        for result in &mut results {
-            drop_non_finite_numbers(result);
-        }
         return Ok(Step::SearchComplete {
-            response: PluginSearchResponse {
-                results,
-                ..PluginSearchResponse::default()
-            },
+            response: PluginSearchResponse::default(),
         });
     }
     let request = match &context.operation {
@@ -3808,27 +3858,39 @@ fn select_element_value(
     Ok(value)
 }
 
-#[cfg(test)]
-fn parse_search_response(
-    definition: &Definition,
-    path: &SearchPath,
-    response: &PluginHttpResponse,
-    variables: &mut Variables,
-) -> Result<Vec<PluginSearchResult>, String> {
-    parse_search_body(definition, path, response.body.clone(), None, variables)
+/// Why the releases of a search page were not all handed over.
+#[derive(Debug)]
+enum PageError {
+    /// The definition cannot read the page.
+    Unreadable(String),
+    RowsEnded(RowSinkError),
 }
 
-/// The releases in one search response body.
+impl From<String> for PageError {
+    fn from(error: String) -> Self {
+        Self::Unreadable(error)
+    }
+}
+
+impl From<RowSinkError> for PageError {
+    fn from(ended: RowSinkError) -> Self {
+        Self::RowsEnded(ended)
+    }
+}
+
+/// Hands the releases in one search response body to `rows`, each as soon as
+/// its row is read.
 ///
 /// `document` is the body already parsed as HTML by an earlier check of the
 /// same response, if one ran. The body is released once nothing reads it.
-fn parse_search_body(
+async fn read_search_body(
     definition: &Definition,
     path: &SearchPath,
     body: Vec<u8>,
     document: Option<Html>,
     variables: &mut Variables,
-) -> Result<Vec<PluginSearchResult>, String> {
+    rows: &mut RowSink,
+) -> Result<(), PageError> {
     // Only the HTML parse reads a document an earlier check built; the other
     // parses release it first.
     match path.response.response_type {
@@ -3836,15 +3898,13 @@ fn parse_search_body(
             drop(document);
             let text = decode_body(definition, &body);
             if matches_no_results_message(&text, path.response.no_results_message.as_ref()) {
-                return Ok(Vec::new());
+                return Ok(());
             }
-            json_doc::validate(&text)
-                .map_err(|error| format!("invalid JSON search response: {error}"))?;
-            parse_json_document(definition, JsonNode::root(&text), variables)
+            read_json_rows(definition, &text, variables, rows).await
         }
         ResponseType::Xml => {
             drop(document);
-            parse_xml_results(definition, &decode_body(definition, &body), variables)
+            read_xml_rows(definition, &decode_body(definition, &body), variables, rows).await
         }
         ResponseType::Html => {
             // Preprocessing filters rewrite the body, so a document parsed
@@ -3858,7 +3918,7 @@ fn parse_search_body(
                 )?),
             };
             drop(body);
-            parse_markup_results(definition, document, variables)
+            read_markup_rows(definition, document, variables, rows).await
         }
     }
 }
@@ -3917,78 +3977,12 @@ fn matches_no_results_message(body: &str, message: Option<&String>) -> bool {
     })
 }
 
-/// Where a definition's rows hold their title, when a row can be asked for it
-/// without running the field: plain selectors, with nothing that supplies a
-/// title to a row that has none.
-///
-/// A row without a title is never a release, and a release takes about a
-/// kilobyte however short its row is. Counting the titles therefore bounds the
-/// result storage by rows that can fill it; the selector's match count does
-/// not. `None` leaves the results to grow as releases are found.
-fn plain_title_fields(definition: &Definition) -> Option<Vec<(&str, Option<&str>)>> {
-    let titles = definition
-        .search
-        .fields
-        .iter()
-        .filter(|(name, _)| split_field_name(name).0 == "title")
-        .map(|(_, field)| {
-            let selector = field.selector.as_deref()?;
-            let plain = field.text.is_none()
-                && field.case.is_none()
-                && field.default_value.is_none()
-                && !selector.contains("{{")
-                && !selector.trim_start().starts_with("..");
-            plain.then_some((selector, field.attribute.as_deref()))
-        })
-        .collect::<Option<Vec<_>>>()?;
-    (!titles.is_empty()).then_some(titles)
-}
-
-fn xml_row_has_title(row: XmlNode<'_, '_>, titles: &[(&str, Option<&str>)]) -> bool {
-    titles.iter().any(|(selector, attribute)| {
-        xml_select_many(row, selector).is_ok_and(|nodes| {
-            nodes
-                .first()
-                .and_then(|node| match attribute {
-                    Some(attribute) => node.attribute(*attribute),
-                    None => node.text(),
-                })
-                .is_some_and(|title| !title.trim().is_empty())
-        })
-    })
-}
-
-fn markup_row_has_title(row: &ElementRef<'_>, titles: &[(&str, Option<&str>)]) -> bool {
-    titles.iter().any(|(selector, attribute)| {
-        parse_selector(selector)
-            .ok()
-            .and_then(|selector| select_matching_element(row, &selector))
-            .is_some_and(|element| match attribute {
-                Some(attribute) => element
-                    .value()
-                    .attr(attribute)
-                    .is_some_and(|title| !title.is_empty()),
-                None => element.text().any(|text| !text.trim().is_empty()),
-            })
-    })
-}
-
-fn json_row_has_title(row: JsonNode<'_>, titles: &[(&str, Option<&str>)]) -> bool {
-    titles.iter().any(|(selector, attribute)| {
-        json_select_one(row, selector)
-            .and_then(|value| match attribute {
-                Some(attribute) => json_select_one(value, attribute),
-                None => Some(value),
-            })
-            .is_some_and(|title| !title.text().is_empty())
-    })
-}
-
-fn parse_xml_results(
+async fn read_xml_rows(
     definition: &Definition,
     body: &str,
     variables: &mut Variables,
-) -> Result<Vec<PluginSearchResult>, String> {
+    sink: &mut RowSink,
+) -> Result<(), PageError> {
     let preprocessed = preprocess_search_body(definition, body, variables)?;
     let document = XmlDocument::parse(&preprocessed)
         .map_err(|error| format!("invalid XML search response: {error}"))?;
@@ -3996,12 +3990,6 @@ fn parse_xml_results(
         document.root(),
         &render(&definition.search.rows.selector, variables)?,
     )?;
-    let titled = plain_title_fields(definition).map_or(0, |titles| {
-        rows.iter()
-            .filter(|row| xml_row_has_title(**row, &titles))
-            .count()
-    });
-    let mut results = Vec::with_capacity(titled);
     let bindings = ResultBindings::new(definition);
     for row in rows {
         let saved = bindings.save(variables);
@@ -4012,15 +4000,14 @@ fn parse_xml_results(
                 if let Some(mut result) = parsed {
                     normalize_result(definition, &mut result);
                     if should_keep_row(definition, &result, variables) {
-                        results.push(result);
+                        sink.push(drop_non_finite_numbers(result)).await?;
                     }
                 }
             }
             Err(_) => bindings.restore(variables, saved),
         }
     }
-    results.shrink_to_fit();
-    Ok(results)
+    Ok(())
 }
 
 fn parse_xml_row(
@@ -4184,11 +4171,12 @@ fn xml_matches(node: XmlNode<'_, '_>, selector: &str) -> bool {
         && expected_text.is_none_or(|expected| node.text().unwrap_or_default().contains(&expected))
 }
 
-fn parse_markup_results(
+async fn read_markup_rows(
     definition: &Definition,
     mut document: Html,
     variables: &mut Variables,
-) -> Result<Vec<PluginSearchResult>, String> {
+    sink: &mut RowSink,
+) -> Result<(), PageError> {
     let needles = search_response_needles(definition, variables);
     mark_contains(&mut document, &needles);
     if let Some(count) = definition.search.rows.count.as_ref() {
@@ -4200,20 +4188,12 @@ fn parse_markup_results(
             false,
         )?;
         if parse_i64(&value).is_some_and(|count| count < 1) {
-            return Ok(Vec::new());
+            return Ok(());
         }
     }
     let row_selector_text = render(&definition.search.rows.selector, variables)?;
     let row_selector = parse_selector(&row_selector_text)?;
     let rows = document.select(&row_selector.css).collect::<Vec<_>>();
-    // At most one release per row group.
-    let groups = rows.len().div_ceil(definition.search.rows.after + 1);
-    let titled = plain_title_fields(definition).map_or(0, |titles| {
-        rows.iter()
-            .filter(|row| markup_row_has_title(row, &titles))
-            .count()
-    });
-    let mut results = Vec::with_capacity(titled.min(groups));
     let bindings = ResultBindings::new(definition);
     let mut index = 0;
     while index < rows.len() {
@@ -4253,14 +4233,13 @@ fn parse_markup_results(
         // a header row matched by `rows.selector`, a "no results" row, or a
         // Cloudflare interstitial must not turn into a failing indexer.
         match parsed {
-            Ok(Some(result)) => results.push(result),
+            Ok(Some(result)) => sink.push(drop_non_finite_numbers(result)).await?,
             Ok(None) => {}
             Err(_) => bindings.restore(variables, saved),
         }
         index += definition.search.rows.after + 1;
     }
-    results.shrink_to_fit();
-    Ok(results)
+    Ok(())
 }
 
 /// The `.Result.<field>` bindings a search row writes — the only variables a
@@ -4463,34 +4442,25 @@ fn parse_markup_row(
     }
 }
 
-#[cfg(test)]
-fn parse_json_results(
+async fn read_json_rows(
     definition: &Definition,
     body: &str,
     variables: &mut Variables,
-) -> Result<Vec<PluginSearchResult>, String> {
+    sink: &mut RowSink,
+) -> Result<(), PageError> {
     json_doc::validate(body).map_err(|error| format!("invalid JSON search response: {error}"))?;
-    parse_json_document(definition, JsonNode::root(body), variables)
-}
-
-fn parse_json_document(
-    definition: &Definition,
-    document: JsonNode<'_>,
-    variables: &mut Variables,
-) -> Result<Vec<PluginSearchResult>, String> {
+    let document = JsonNode::root(body);
     if let Some(count) = definition.search.rows.count.as_ref() {
         let count = json_field_value(definition, document, count, variables, false)?;
         if parse_i64(&count).is_some_and(|count| count < 1) {
-            return Ok(Vec::new());
+            return Ok(());
         }
     }
     let rows_selector = render(&definition.search.rows.selector, variables)?;
     let rows = match json_select_rows(document, &rows_selector) {
         Ok(rows) => rows,
-        Err(_) if definition.search.rows.missing_attribute_equals_no_results => {
-            return Ok(Vec::new());
-        }
-        Err(error) => return Err(error),
+        Err(_) if definition.search.rows.missing_attribute_equals_no_results => return Ok(()),
+        Err(error) => return Err(error.into()),
     };
     let rows = rows
         .into_iter()
@@ -4502,25 +4472,14 @@ fn parse_json_document(
             }
         })
         .collect::<Vec<_>>();
-    // Without `multiple` a row yields at most one release.
-    let titled = plain_title_fields(definition)
-        .filter(|_| !definition.search.rows.multiple)
-        .map_or(0, |titles| {
-            rows.iter()
-                .filter(|row| match definition.search.rows.attribute.as_deref() {
-                    Some(attribute) => json_select_one(**row, attribute)
-                        .is_some_and(|row| json_row_has_title(row, &titles)),
-                    None => json_row_has_title(**row, &titles),
-                })
-                .count()
-        });
-    let mut results = Vec::with_capacity(titled);
     for parent in rows {
         let selected = if let Some(attribute) = definition.search.rows.attribute.as_deref() {
             match json_select_one(parent, attribute) {
                 Some(value) => value,
                 None if definition.search.rows.missing_attribute_equals_no_results => continue,
-                None => return Err(format!("JSON rows attribute `{attribute}` did not match")),
+                None => {
+                    return Err(format!("JSON rows attribute `{attribute}` did not match").into());
+                }
             }
         } else {
             parent
@@ -4569,12 +4528,11 @@ fn parse_json_document(
             }
             normalize_result(definition, &mut result);
             if !result.title.is_empty() && should_keep_row(definition, &result, variables) {
-                results.push(result);
+                sink.push(drop_non_finite_numbers(result)).await?;
             }
         }
     }
-    results.shrink_to_fit();
-    Ok(results)
+    Ok(())
 }
 
 fn json_field_value(
@@ -5111,6 +5069,9 @@ fn parse_size(value: &str) -> Option<i64> {
 mod tests {
     use scryer_plugin_sdk::PluginSearchContext;
 
+    use super::test_support::{
+        block_on, parse_json_results, parse_search_response, resume, search_with_host,
+    };
     use super::*;
 
     #[test]
@@ -5267,20 +5228,6 @@ mod tests {
                 .unwrap()
                 .contains(&"https://alternate.example:8080".into())
         );
-    }
-
-    /// Drive one engine future to completion. Every mock boundary below
-    /// resolves immediately, so a bare poll loop is enough and keeps the crate
-    /// free of an async runtime it would never ship.
-    fn block_on<F: std::future::Future>(future: F) -> F::Output {
-        let waker = std::task::Waker::noop();
-        let mut context = std::task::Context::from_waker(waker);
-        let mut future = std::pin::pin!(future);
-        loop {
-            if let std::task::Poll::Ready(output) = future.as_mut().poll(&mut context) {
-                return output;
-            }
-        }
     }
 
     #[derive(Default)]
@@ -6480,6 +6427,7 @@ search:
                 .collect()),
             Err(EngineError::Plugin(error)) => Err(error),
             Err(EngineError::Message(message)) => panic!("untyped failure: {message}"),
+            Err(EngineError::RowsEnded(ended)) => panic!("the sink ended: {ended}"),
         }
     }
 
@@ -8875,7 +8823,6 @@ search:
             cookies: BTreeMap::from([("session".to_string(), "secret".to_string())]),
             operation: StoredOperation::TestConnection,
             search_path: 0,
-            results: Vec::new(),
             variables: Variables::new(),
             grab_before_body: None,
             grab_selector_page_body: None,
@@ -8924,7 +8871,6 @@ search:
             cookies: BTreeMap::from([("session".to_string(), "secret".to_string())]),
             operation: StoredOperation::TestConnection,
             search_path: 0,
-            results: Vec::new(),
             variables: Variables::new(),
             grab_before_body: None,
             grab_selector_page_body: None,

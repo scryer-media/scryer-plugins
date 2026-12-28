@@ -17,10 +17,10 @@
 //!   account, so a search must never fan out where a fall-through will do.
 
 use scryer_plugin_pdk::json::{content_type, describe_answer};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::component::{self, RowSink, StartRateGate};
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ArrayOrObject;
 use scryer_plugin_pdk::*;
@@ -377,21 +377,36 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // Search
 // ---------------------------------------------------------------------------
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let config = FileListConfig::from_host()?;
-    let limit = result_limit(&request);
+    search_tiers(&config, &request, rows).await
+}
+
+async fn search_tiers(
+    config: &FileListConfig,
+    request: &SearchRequest,
+    rows: &mut RowSink,
+) -> FnResult<SearchResponse> {
+    let limit = result_limit(request);
 
     // Sonarr's tier chain: run a tier, and only fall through to the next one
     // when the tier before it produced nothing (`HttpIndexerBase.FetchReleases`
     // breaks out of the tier loop as soon as `releases.Any()`).
-    for url in build_request_tiers(&config, &request) {
+    for url in build_request_tiers(config, request) {
         let body = fetch_json(&url).await?;
-        let results = parse_torrents(&config, &body)?;
-        if !results.is_empty() {
-            return Ok(SearchResponse {
-                results: dedupe_results(results).into_iter().take(limit).collect(),
-                ..Default::default()
-            });
+        let mut seen = SeenReleases::default();
+        let mut produced = false;
+        for result in response_rows(config, &body)? {
+            produced = true;
+            if rows.pushed() >= limit {
+                break;
+            }
+            if seen.is_new(&result) {
+                rows.push(result).await?;
+            }
+        }
+        if produced {
+            break;
         }
     }
 
@@ -973,7 +988,18 @@ fn invalid_response_error(kind: IndexerSearchInvalidResponseKind, detail: String
 // Response parsing
 // ---------------------------------------------------------------------------
 
+#[cfg(test)]
 fn parse_torrents(config: &FileListConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
+    response_rows(config, body).map(Iterator::collect)
+}
+
+/// The releases in one response. The torrents are decoded together, because the
+/// answer can turn out to be unreadable at its last byte; each release is built
+/// when it is asked for, and its torrent dropped.
+fn response_rows(
+    config: &FileListConfig,
+    body: &str,
+) -> Result<impl Iterator<Item = SearchResult>, Error> {
     let root: ArrayOrObject<FileListTorrent<'_>, FileListFault<'_>> =
         scryer_plugin_pdk::json::from_str(body).map_err(|error| {
             invalid_response_error(
@@ -994,13 +1020,9 @@ fn parse_torrents(config: &FileListConfig, body: &str) -> Result<Vec<SearchResul
         ArrayOrObject::Other => return Err(root_not_an_array()),
     };
 
-    let mut results = Vec::with_capacity(items.len());
-    for torrent in items {
-        if let Some(result) = torrent_to_result(config, torrent) {
-            results.push(result);
-        }
-    }
-    Ok(results)
+    Ok(items
+        .into_iter()
+        .filter_map(|torrent| torrent_to_result(config, torrent)))
 }
 
 fn root_not_an_array() -> Error {
@@ -1237,18 +1259,27 @@ fn matches_mask(value: &str, mask: &str) -> bool {
     })
 }
 
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    for result in results {
-        let key = result.guid.clone().unwrap_or_else(|| result.title.clone());
-        if seen.iter().any(|existing| existing == &key) {
-            continue;
-        }
-        seen.push(key);
-        out.push(result);
+/// The releases already pushed, by guid, or by title without one.
+#[derive(Default)]
+struct SeenReleases {
+    keys: HashSet<String>,
+}
+
+impl SeenReleases {
+    /// Records `result` and says whether it is the first of its kind.
+    fn is_new(&mut self, result: &SearchResult) -> bool {
+        self.keys
+            .insert(result.guid.clone().unwrap_or_else(|| result.title.clone()))
     }
-    out
+}
+
+#[cfg(test)]
+fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
+    let mut seen = SeenReleases::default();
+    results
+        .into_iter()
+        .filter(|result| seen.is_new(result))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1536,7 +1567,7 @@ fn tag_field(
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 // ---------------------------------------------------------------------------
@@ -3028,5 +3059,29 @@ mod tests {
             plugin_error(&error).code,
             PluginErrorCode::from(codes::INVALID_PASSKEY)
         );
+    }
+
+    #[test]
+    fn releases_are_pushed_once_each_in_answer_order_up_to_the_limit() {
+        canned_host::answer(
+            &[],
+            200,
+            r#"[{"id":1,"name":"One"},{"id":1,"name":"One again"},{"id":2,"name":"Two"},{"id":3,"name":"Three"}]"#,
+        );
+        let request = SearchRequest {
+            limit: 2,
+            ..SearchRequest::default()
+        };
+
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search_tiers(&test_config(), &request, &mut rows))
+            .expect("the answer is read");
+        assert!(response.results.is_empty());
+        let titles: Vec<String> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, ["One", "Two"]);
     }
 }

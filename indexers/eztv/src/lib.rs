@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use scryer_plugin_pdk::component::RowSink;
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::runtime::PluginHttpRequest;
@@ -626,7 +627,10 @@ async fn fetch(
     Ok(data)
 }
 
-async fn execute(req: &PluginSearchRequest) -> Result<PluginSearchResponse, Error> {
+async fn execute_rows(
+    req: &PluginSearchRequest,
+    rows: &mut RowSink,
+) -> Result<PluginSearchResponse, Error> {
     let imdb = route(req)?;
     if imdb.is_none() && req.page_cursor.is_some() && !req.recent_paging {
         return Err(unsupported());
@@ -664,7 +668,7 @@ async fn execute(req: &PluginSearchRequest) -> Result<PluginSearchResponse, Erro
         let data = match fetch(&base, page, limit, imdb.as_deref()).await {
             Ok(data) => data,
             Err(error) => {
-                if response.results.is_empty() {
+                if rows.pushed() == 0 {
                     return Err(error);
                 }
                 let error = scryer_plugin_pdk::error::plugin_error_from(&error);
@@ -701,7 +705,7 @@ async fn execute(req: &PluginSearchRequest) -> Result<PluginSearchResponse, Erro
             let fresh_hash = seen.insert(identity);
             let fresh_id = seen.insert(guid);
             if fresh_hash && fresh_id {
-                response.results.push(result);
+                rows.push(result).await?;
             }
         }
         if malformed {
@@ -747,8 +751,11 @@ async fn execute(req: &PluginSearchRequest) -> Result<PluginSearchResponse, Erro
     }
 }
 
-async fn search(req: PluginSearchRequest) -> Result<PluginSearchResponse, Error> {
-    execute(&req).await
+async fn search(
+    req: PluginSearchRequest,
+    rows: &mut RowSink,
+) -> Result<PluginSearchResponse, Error> {
+    execute_rows(&req, rows).await
 }
 async fn action(
     _: scryer_plugin_sdk::command::PluginActionRequest,
@@ -757,7 +764,7 @@ async fn action(
 }
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = action,
 );
 

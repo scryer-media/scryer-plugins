@@ -1,8 +1,8 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 
 use chrono::DateTime;
-use scryer_plugin_pdk::component::StructuredPluginError;
+use scryer_plugin_pdk::component::{RowSink, StructuredPluginError};
 use scryer_plugin_pdk::json::{content_type, describe_answer};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -121,7 +121,7 @@ fn build_descriptor() -> PluginDescriptor {
     }
 }
 
-async fn search(req: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(req: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let base_url = config_value("base_url").unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
     let api_key = required_config("api_key")?;
     if let Some(marker) = catch_up_marker(&req) {
@@ -129,42 +129,54 @@ async fn search(req: SearchRequest) -> FnResult<SearchResponse> {
             marker,
             |query, offset| fetch_page(&base_url, &api_key, query, offset),
             has_time_for_a_page,
+            rows,
         )
         .await;
     }
-    let limit = request_limit(&req);
-    let queries = build_queries(&req);
-    let mut results = Vec::new();
+    search_tiers(&base_url, &api_key, &req, rows).await
+}
+
+async fn search_tiers(
+    base_url: &str,
+    api_key: &str,
+    req: &SearchRequest,
+    rows: &mut RowSink,
+) -> FnResult<SearchResponse> {
+    let limit = request_limit(req);
+    let queries = build_queries(req);
+    let mut seen = SeenReleases::default();
+    // Every release BTN sent, repeats included: the page limit counts those.
+    let mut read = 0;
 
     for query in queries {
         for page in 0..MAX_PAGES {
             let offset = page * PAGE_SIZE;
-            let response = execute_query(&base_url, &api_key, &query, offset).await?;
+            let response = execute_query(base_url, api_key, &query, offset).await?;
             // BTN reports the total match count; stop once this page reaches it
             // instead of spending another round trip to discover an empty page.
             // BTN cannot filter some series server-side (it returns the whole
             // series), and each call can take >10s, which overran Scryer's
             // search timeout on a 161-torrent series (observed 2026-08-22).
             let total = response.results as usize;
-            let mut page_results = parse_response(&base_url, response)?;
-            let empty = page_results.is_empty();
-            results.append(&mut page_results);
-            if empty || results.len() >= limit || offset + PAGE_SIZE >= total {
+            let before = read;
+            for result in response_rows(base_url, response) {
+                read += 1;
+                if rows.pushed() < limit && seen.is_new(&result) {
+                    rows.push(result).await?;
+                }
+            }
+            if read == before || read >= limit || offset + PAGE_SIZE >= total {
                 break;
             }
         }
         // Tier semantics: the first query that produces anything wins, so the
         // expensive whole-series fallback never runs when a Name tier matched.
-        if !results.is_empty() || results.len() >= limit {
+        if read > 0 {
             break;
         }
     }
 
-    let results = dedupe_results(results).into_iter().take(limit).collect();
-    Ok(SearchResponse {
-        results,
-        ..Default::default()
-    })
+    Ok(SearchResponse::default())
 }
 
 /// The recent (RSS) poll carries no search criteria at all.
@@ -226,7 +238,7 @@ async fn fetch_page(
 ) -> Result<CatchUpPage, Error> {
     let response = execute_query(base_url, api_key, &query, offset).await?;
     let total = response.results as usize;
-    let results = parse_response(base_url, response)?;
+    let results: Vec<SearchResult> = response_rows(base_url, response).collect();
     Ok(CatchUpPage {
         more: !results.is_empty() && offset + PAGE_SIZE < total,
         results,
@@ -250,18 +262,21 @@ fn has_time_for_a_page() -> bool {
 /// BTN reports as the last, at `MAX_PAGES`, or when `has_time` says the
 /// operation deadline is too close for another page. Only those last two, or
 /// an upstream failure after at least one page was read, report the poll as
-/// incomplete, carrying every release read so far.
+/// incomplete, carrying every release read so far. One page of releases is in
+/// memory at a time.
 async fn catch_up_search<F, Fut>(
     marker: &PluginRssCatchUp,
     mut fetch: F,
     has_time: impl Fn() -> bool,
+    rows: &mut RowSink,
 ) -> Result<SearchResponse, Error>
 where
     F: FnMut(BtnQuery, usize) -> Fut,
     Fut: Future<Output = Result<CatchUpPage, Error>>,
 {
     for query in catch_up_queries(marker) {
-        let mut results = Vec::new();
+        let mut seen = SeenReleases::default();
+        let mut read = 0;
         let mut stopped: Option<(IndexerSearchIncompleteReason, Option<i64>, String)> = None;
         for page in 0..MAX_PAGES {
             if page > 0 && !has_time() {
@@ -285,7 +300,12 @@ where
             };
             let reached = page_reaches_marker(&fetched.results, marker);
             let more = fetched.more;
-            results.extend(fetched.results);
+            for result in fetched.results {
+                read += 1;
+                if seen.is_new(&result) {
+                    rows.push(result).await?;
+                }
+            }
             if reached || !more {
                 break;
             }
@@ -299,13 +319,10 @@ where
                 ));
             }
         }
-        if results.is_empty() && stopped.is_none() {
+        if read == 0 && stopped.is_none() {
             continue;
         }
-        let response = SearchResponse {
-            results: dedupe_results(results),
-            ..Default::default()
-        };
+        let response = SearchResponse::default();
         return match stopped {
             None => Ok(response),
             Some((reason, retry_after_seconds, detail)) => Err(incomplete_search_error(
@@ -681,22 +698,24 @@ fn retry_after_header(headers: &BTreeMap<String, String>) -> Option<&str> {
         .map(|(_, value)| value.as_str())
 }
 
-fn parse_response(base_url: &str, response: BtnTorrents) -> Result<Vec<SearchResult>, Error> {
-    if response.results == 0 {
-        return Ok(Vec::new());
-    }
+/// The releases in one answer, each built when it is asked for, and its torrent
+/// dropped.
+fn response_rows(
+    base_url: &str,
+    response: BtnTorrents,
+) -> impl Iterator<Item = SearchResult> + use<> {
     let protocol = if base_url.starts_with("http://") {
         "http:"
     } else {
         "https:"
     };
 
-    let Some(torrents) = response.torrents else {
-        return Ok(Vec::new());
-    };
-    Ok(torrents
-        .into_values()
-        .map(|torrent| {
+    response
+        .torrents
+        .filter(|_| response.results != 0)
+        .into_iter()
+        .flat_map(HashMap::into_values)
+        .map(move |torrent| {
             let seeders = torrent.seeders.unwrap_or_default();
             let leechers = torrent.leechers.unwrap_or_default();
             let mut external_ids = HashMap::new();
@@ -780,7 +799,6 @@ fn parse_response(base_url: &str, response: BtnTorrents) -> Result<Vec<SearchRes
                 ..SearchResult::default()
             }
         })
-        .collect())
 }
 
 fn replace_protocol(value: &str, protocol: &str) -> String {
@@ -876,17 +894,18 @@ fn normalize_imdb(value: Option<&str>) -> Option<String> {
     }
 }
 
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut out = Vec::new();
-    for result in results {
-        let key = result.guid.clone().unwrap_or_else(|| result.title.clone());
-        if out.iter().all(|existing: &SearchResult| {
-            existing.guid.as_ref().unwrap_or(&existing.title).ne(&key)
-        }) {
-            out.push(result);
-        }
+/// The releases already pushed, by guid, or by title without one.
+#[derive(Default)]
+struct SeenReleases {
+    keys: HashSet<String>,
+}
+
+impl SeenReleases {
+    /// Records `result` and says whether it is the first of its kind.
+    fn is_new(&mut self, result: &SearchResult) -> bool {
+        self.keys
+            .insert(result.guid.clone().unwrap_or_else(|| result.title.clone()))
     }
-    out
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -1033,12 +1052,13 @@ where
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scryer_plugin_pdk::component::collect_rows;
 
     fn episode_request(season: u32, episode: u32) -> SearchRequest {
         SearchRequest {
@@ -1259,16 +1279,20 @@ mod tests {
         mut respond: impl FnMut(&BtnQuery, usize) -> Result<CatchUpPage, Error>,
     ) -> (Result<SearchResponse, Error>, Vec<Call>) {
         let calls = RefCell::new(Vec::new());
-        let outcome = block_on(catch_up_search(
-            marker,
-            |query, offset| {
-                calls
-                    .borrow_mut()
-                    .push((query.id.clone(), query.age.clone(), offset));
-                std::future::ready(respond(&query, offset))
-            },
-            || true,
-        ));
+        let outcome = block_on(collect_rows(async |rows: &mut RowSink| {
+            catch_up_search(
+                marker,
+                |query, offset| {
+                    calls
+                        .borrow_mut()
+                        .push((query.id.clone(), query.age.clone(), offset));
+                    std::future::ready(respond(&query, offset))
+                },
+                || true,
+                rows,
+            )
+            .await
+        }));
         (outcome, calls.into_inner())
     }
 
@@ -1423,14 +1447,18 @@ mod tests {
         let marker = marker(Some("BTN-1"), published_at(1));
         let calls = RefCell::new(0usize);
 
-        let outcome = block_on(catch_up_search(
-            &marker,
-            |_, offset| {
-                *calls.borrow_mut() += 1;
-                std::future::ready(Ok(feed_page(offset / PAGE_SIZE, true)))
-            },
-            || *calls.borrow() < 2,
-        ));
+        let outcome = block_on(collect_rows(async |rows: &mut RowSink| {
+            catch_up_search(
+                &marker,
+                |_, offset| {
+                    *calls.borrow_mut() += 1;
+                    std::future::ready(Ok(feed_page(offset / PAGE_SIZE, true)))
+                },
+                || *calls.borrow() < 2,
+                rows,
+            )
+            .await
+        }));
 
         assert_eq!(*calls.borrow(), 2);
         let error = outcome.expect_err("deadline nears before the marker");
@@ -1704,5 +1732,46 @@ mod tests {
             scryer_plugin_pdk::json::to_string(&query_body("key", &query, 100)).unwrap(),
             r#"{"jsonrpc":"2.0","method":"getTorrents","params":["key",{"Category":"Episode","Name":"Café \"Quote\" \\ a/b <i>&\t\u0001\n😀","Tvdb":"78901"},100,100],"id":"scryer"}"#
         );
+    }
+
+    #[test]
+    fn a_page_is_pushed_once_each_up_to_the_limit() {
+        // The answer is an object keyed by torrent id, whose order is not kept.
+        let row = |key: &str, id: i64| {
+            format!(
+                r#""{key}":{{"GroupName":"Synthetic","GroupID":1,"TorrentID":{id},"SeriesID":1,"Series":"Synthetic","SeriesBanner":"","SeriesPoster":"","YoutubeTrailer":"","Category":"Episode","Snatched":0,"Seeders":1,"Leechers":0,"Source":"HDTV","Container":"MKV","Codec":"H.264","Resolution":"720p","Origin":"Scene","ReleaseName":"Synthetic.{id}","Size":1,"Time":1800000000,"TvdbID":1,"TvrageID":1,"ImdbID":"1","InfoHash":"ab","DownloadURL":"https://btn.example.invalid/{id}"}}"#
+            )
+        };
+        let body = format!(
+            r#"{{"result":{{"results":4,"torrents":{{{},{},{},{}}}}}}}"#,
+            row("1", 1),
+            row("2", 1),
+            row("3", 2),
+            row("4", 3)
+        );
+        let pushed = |limit| {
+            canned_host::answer(&[], 200, &body);
+            let mut rows = RowSink::collecting();
+            let request = SearchRequest {
+                limit,
+                ..rss_request(None)
+            };
+            canned_host::run(search_tiers(
+                "https://btn.example.invalid/",
+                "synthetic-key",
+                &request,
+                &mut rows,
+            ))
+            .expect("the answer is read");
+            let mut titles: Vec<String> = rows
+                .into_collected()
+                .into_iter()
+                .map(|row| row.title)
+                .collect();
+            titles.sort();
+            titles
+        };
+        assert_eq!(pushed(0), ["Synthetic.1", "Synthetic.2", "Synthetic.3"]);
+        assert_eq!(pushed(2).len(), 2);
     }
 }

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 
-use scryer_plugin_pdk::component::{self, GrabFile, HeldGrabReply};
+use scryer_plugin_pdk::component::{self, GrabFile, HeldGrabReply, RowSink, RowSinkError};
 use scryer_plugin_pdk::held::{self, HeldBody, HeldError, HeldHttpError, HeldPayload, HeldWriter};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::command::PluginActionRequest;
@@ -39,21 +39,18 @@ const NZB_STORAGE_URL_PREFIX: &str = "https://storage.tsukihime.org/nzbs/";
 /// The largest NZB a grab returns, compressed or not; a larger one is refused.
 const MAX_NZB_BYTES: u64 = 128 * 1024 * 1024;
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
-    let response = match search_impl(&request).await {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
+    let response = match search_impl(&request, rows).await {
         Ok(response) => response,
         Err(TsukihimeError::RateLimited(retry_after_seconds)) => {
             return Err(rate_limited_error(retry_after_seconds).into_error());
         }
         Err(TsukihimeError::Incomplete {
-            response,
             reason,
             retry_after_seconds,
             detail,
         }) => {
-            return Err(
-                partial_results_error(response, reason, retry_after_seconds, detail).into_error(),
-            );
+            return Err(partial_results_error(reason, retry_after_seconds, detail).into_error());
         }
         Err(error) => return Err(error.into_plugin_error()),
     };
@@ -87,8 +84,8 @@ fn with_retry_after(
     }
 }
 
+/// The rows of the pages read are with the host, so the error carries none.
 fn partial_results_error(
-    response: Box<SearchResponse>,
     reason: IndexerSearchIncompleteReason,
     retry_after_seconds: Option<i64>,
     detail: String,
@@ -103,7 +100,7 @@ fn partial_results_error(
             .debug(detail)
             .details(PluginErrorDetails::IndexerSearch(
                 IndexerSearchPluginError::PartialResults {
-                    response,
+                    response: Box::default(),
                     reason,
                     retry_after_seconds,
                 },
@@ -234,21 +231,24 @@ fn config_fields() -> Vec<ConfigFieldDef> {
     ]
 }
 
-async fn search_impl(request: &SearchRequest) -> Result<SearchResponse, TsukihimeError> {
+async fn search_impl(
+    request: &SearchRequest,
+    rows: &mut RowSink,
+) -> Result<SearchResponse, TsukihimeError> {
     let config = TsukihimeConfig::from_host();
     let limit = config.limit_for_request(request.limit);
-    let results = if let Some(anime_id) = resolve_anime_id(&config, request).await? {
+    let torrents = if let Some(anime_id) = resolve_anime_id(&config, request).await? {
         anime_results(&config, anime_id, request, limit).await?
     } else if let Some(pager) = catch_up_pager(request, config.include_adult) {
-        return catch_up_recent_results(&config, pager).await;
+        return catch_up_recent_results(&config, pager, rows).await;
     } else {
         text_or_recent_results(&config, request, limit).await?
     };
 
-    Ok(SearchResponse {
-        results: torrents_to_search_results(results, config.include_adult, limit),
-        ..SearchResponse::default()
-    })
+    for row in torrents_to_search_results(torrents, config.include_adult, limit) {
+        rows.push(row).await?;
+    }
+    Ok(SearchResponse::default())
 }
 
 async fn resolve_anime_id(
@@ -360,6 +360,7 @@ struct CatchUpPager {
     marker_published_at: i64,
     include_adult: bool,
     seen: HashSet<i64>,
+    /// The new releases of the page just accepted, until their rows are taken.
     torrents: Vec<Torrent>,
     pages: usize,
 }
@@ -424,16 +425,13 @@ impl CatchUpPager {
         CatchUpStep::NextPage { offset }
     }
 
-    fn response(&self) -> SearchResponse {
-        SearchResponse {
-            results: self
-                .torrents
-                .iter()
-                .filter(|torrent| include_torrent(torrent, self.include_adult))
-                .flat_map(|torrent| torrent_to_search_results(torrent, None))
-                .collect(),
-            ..SearchResponse::default()
-        }
+    /// Takes the rows of the releases accepted since the last call.
+    fn take_rows(&mut self) -> impl Iterator<Item = SearchResult> {
+        let include_adult = self.include_adult;
+        self.torrents
+            .drain(..)
+            .filter(move |torrent| include_torrent(torrent, include_adult))
+            .flat_map(|torrent| torrent_to_search_results(&torrent, None))
     }
 
     /// Stops the catch-up after a failed page. The first page failing is the
@@ -450,7 +448,6 @@ impl CatchUpPager {
             _ => (IndexerSearchIncompleteReason::UpstreamFailure, None),
         };
         TsukihimeError::Incomplete {
-            response: Box::new(self.response()),
             reason,
             retry_after_seconds,
             detail: format!(
@@ -464,12 +461,12 @@ impl CatchUpPager {
 async fn catch_up_recent_results(
     config: &TsukihimeConfig,
     mut pager: CatchUpPager,
+    rows: &mut RowSink,
 ) -> Result<SearchResponse, TsukihimeError> {
     let mut offset = 0;
     loop {
         if pager.pages > 0 && !has_time_for_a_page() {
             return Err(TsukihimeError::Incomplete {
-                response: Box::new(pager.response()),
                 reason: IndexerSearchIncompleteReason::PageCeilingReached,
                 retry_after_seconds: None,
                 detail: format!(
@@ -487,12 +484,15 @@ async fn catch_up_recent_results(
             Ok(page) => page.results,
             Err(error) => return Err(pager.interrupted(error)),
         };
-        match pager.accept(page) {
+        let step = pager.accept(page);
+        for row in pager.take_rows() {
+            rows.push(row).await?;
+        }
+        match step {
             CatchUpStep::NextPage { offset: next } => offset = next,
-            CatchUpStep::CaughtUp => return Ok(pager.response()),
+            CatchUpStep::CaughtUp => return Ok(SearchResponse::default()),
             CatchUpStep::CeilingReached => {
                 return Err(TsukihimeError::Incomplete {
-                    response: Box::new(pager.response()),
                     reason: IndexerSearchIncompleteReason::PageCeilingReached,
                     retry_after_seconds: None,
                     detail: format!(
@@ -588,17 +588,18 @@ fn include_torrent(torrent: &Torrent, include_adult: bool) -> bool {
     completed && (include_adult || !adult)
 }
 
+/// The rows of the first `limit` torrents the configuration keeps, each torrent
+/// dropped as its rows go out.
 fn torrents_to_search_results(
     torrents: Vec<Torrent>,
     include_adult: bool,
     limit: usize,
-) -> Vec<SearchResult> {
+) -> impl Iterator<Item = SearchResult> {
     torrents
         .into_iter()
-        .filter(|torrent| include_torrent(torrent, include_adult))
+        .filter(move |torrent| include_torrent(torrent, include_adult))
         .take(limit)
         .flat_map(|torrent| torrent_to_search_results(&torrent, None))
-        .collect()
 }
 
 fn torrent_to_search_results(torrent: &Torrent, parent_anime: Option<&Anime>) -> Vec<SearchResult> {
@@ -1276,13 +1277,20 @@ enum TsukihimeError {
     },
     NotFound,
     RateLimited(Option<i64>),
-    /// Paging stopped before it finished; `response` holds what was read.
+    /// Paging stopped before it finished; the rows read were pushed.
     Incomplete {
-        response: Box<SearchResponse>,
         reason: IndexerSearchIncompleteReason,
         retry_after_seconds: Option<i64>,
         detail: String,
     },
+    /// The row sink takes no more releases.
+    RowsEnded(RowSinkError),
+}
+
+impl From<RowSinkError> for TsukihimeError {
+    fn from(ended: RowSinkError) -> Self {
+        Self::RowsEnded(ended)
+    }
 }
 
 impl fmt::Display for TsukihimeError {
@@ -1298,6 +1306,7 @@ impl fmt::Display for TsukihimeError {
             }
             Self::RateLimited(None) => formatter.write_str("Tsukihime API rate limited"),
             Self::Incomplete { detail, .. } => formatter.write_str(detail),
+            Self::RowsEnded(ended) => ended.fmt(formatter),
         }
     }
 }
@@ -1349,11 +1358,11 @@ impl TsukihimeError {
             )
             .into_error(),
             Self::Incomplete {
-                response,
                 reason,
                 retry_after_seconds,
                 detail,
-            } => partial_results_error(response, reason, retry_after_seconds, detail).into_error(),
+            } => partial_results_error(reason, retry_after_seconds, detail).into_error(),
+            Self::RowsEnded(ended) => ended.into(),
         }
     }
 }
@@ -1569,7 +1578,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 
 scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = action,
 );
 
@@ -1824,7 +1833,8 @@ mod tests {
         )
         .expect("fixture parses");
 
-        let results = torrents_to_search_results(page.results, false, 1);
+        let results: Vec<SearchResult> =
+            torrents_to_search_results(page.results, false, 1).collect();
         assert_eq!(results.len(), 2);
 
         let result = &results[0];
@@ -1982,6 +1992,15 @@ mod tests {
     fn pager(identity: Option<&str>) -> CatchUpPager {
         catch_up_pager(&recent_request(Some(marker(identity))), false)
             .expect("a recent poll with a marker pages")
+    }
+
+    impl CatchUpPager {
+        fn response(&mut self) -> SearchResponse {
+            SearchResponse {
+                results: self.take_rows().collect(),
+                ..SearchResponse::default()
+            }
+        }
     }
 
     fn result_guids(response: &SearchResponse) -> Vec<String> {
@@ -2160,7 +2179,6 @@ mod tests {
         pager.accept(full_page(1_000, MARKER_UNIX));
 
         let TsukihimeError::Incomplete {
-            response,
             reason,
             retry_after_seconds,
             ..
@@ -2170,7 +2188,7 @@ mod tests {
         };
         assert_eq!(reason, IndexerSearchIncompleteReason::RateLimited);
         assert_eq!(retry_after_seconds, Some(30));
-        assert_eq!(response.results.len(), CATCH_UP_PAGE_SIZE);
+        assert_eq!(pager.response().results.len(), CATCH_UP_PAGE_SIZE);
 
         let TsukihimeError::Incomplete { reason, .. } =
             pager.interrupted(TsukihimeError::http_status(502, "HTTP 502".to_string()))
@@ -2182,12 +2200,7 @@ mod tests {
 
     #[test]
     fn the_page_ceiling_is_reported_as_typed_partial_results() {
-        let response = SearchResponse {
-            results: torrent_to_search_results(&synthetic_torrent(7, MARKER_UNIX), None),
-            ..SearchResponse::default()
-        };
         let error = partial_results_error(
-            Box::new(response),
             IndexerSearchIncompleteReason::PageCeilingReached,
             None,
             "ceiling".to_string(),
@@ -2203,7 +2216,7 @@ mod tests {
             panic!("expected typed partial results");
         };
         assert_eq!(reason, IndexerSearchIncompleteReason::PageCeilingReached);
-        assert_eq!(response.results.len(), 1);
+        assert!(response.results.is_empty(), "the rows were pushed");
     }
 
     #[test]
@@ -2530,8 +2543,35 @@ mod tests {
             query: "Synthetic Title".to_string(),
             ..SearchRequest::default()
         };
-        let error = canned_host::run(search(request)).expect_err("the body is not JSON");
+        let error = canned_host::run(search(request, &mut RowSink::collecting()))
+            .expect_err("the body is not JSON");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+    }
+
+    #[test]
+    fn rows_are_pushed_in_answer_order_up_to_the_limit() {
+        canned_host::answer(
+            &[],
+            200,
+            r#"{"results":[{"id":1,"name":"One","has_nzb":1},{"id":2,"name":"Two"},{"id":3,"name":"Three"}]}"#,
+        );
+        let request = SearchRequest {
+            query: "Synthetic Title".to_string(),
+            limit: 2,
+            ..SearchRequest::default()
+        };
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search(request, &mut rows)).expect("the answer is read");
+        assert!(response.results.is_empty());
+        let guids: Vec<Option<String>> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.guid)
+            .collect();
+        assert_eq!(
+            guids,
+            ["tsukihime-1", "tsukihime-1-nzb", "tsukihime-2"].map(|guid| Some(guid.to_string()))
+        );
     }
 }

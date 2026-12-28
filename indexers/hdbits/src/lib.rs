@@ -26,9 +26,9 @@
 //!   do — see `MAX_PAGE_SIZE`.
 
 use scryer_plugin_pdk::json::{content_type, describe_answer};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::component::{self, RowSink, StartRateGate};
 use scryer_plugin_pdk::json::shape::ArrayOr;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -392,7 +392,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // Search
 // ---------------------------------------------------------------------------
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let config = HdbitsConfig::from_host()?;
     if let Some(marker) = catch_up_marker(&request) {
         // The recent poll is a single tier.
@@ -403,22 +403,38 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
             marker,
             |page| fetch_page(&config, &query, page),
             has_time_for_a_page,
+            rows,
         )
         .await;
     }
-    let limit = result_limit(&request);
+    search_tiers(&config, &request, rows).await
+}
+
+async fn search_tiers(
+    config: &HdbitsConfig,
+    request: &SearchRequest,
+    rows: &mut RowSink,
+) -> FnResult<SearchResponse> {
+    let limit = result_limit(request);
 
     // Sonarr's tier chain: run a tier, and only fall through to the next one
     // when the tier before it produced nothing (`HttpIndexerBase.cs:145-204`
     // breaks out of the tier loop as soon as `releases.Any()`).
-    for query in build_query_tiers(&config, &request) {
-        let body = post_query(&config, &query).await?;
-        let results = parse_response(&config, &body)?;
-        if !results.is_empty() {
-            return Ok(SearchResponse {
-                results: dedupe_results(results).into_iter().take(limit).collect(),
-                ..Default::default()
-            });
+    for query in build_query_tiers(config, request) {
+        let body = post_query(config, &query).await?;
+        let mut seen = SeenReleases::default();
+        let mut produced = false;
+        for result in response_rows(config, &body)?.flatten() {
+            produced = true;
+            if rows.pushed() >= limit {
+                break;
+            }
+            if seen.is_new(&result) {
+                rows.push(result).await?;
+            }
+        }
+        if produced {
+            break;
         }
     }
 
@@ -486,17 +502,19 @@ fn has_time_for_a_page() -> bool {
 /// page, at `MAX_CATCH_UP_PAGES`, or when `has_time` says the operation
 /// deadline is too close for another page. Only those last two, or an upstream
 /// failure after at least one page was read, report the poll as incomplete,
-/// carrying every release read so far.
+/// carrying every release read so far. One page of releases is in memory at a
+/// time.
 async fn catch_up_search<F, Fut>(
     marker: &PluginRssCatchUp,
     mut fetch: F,
     has_time: impl Fn() -> bool,
+    rows: &mut RowSink,
 ) -> Result<SearchResponse, Error>
 where
     F: FnMut(usize) -> Fut,
     Fut: std::future::Future<Output = Result<CatchUpPage, Error>>,
 {
-    let mut results = Vec::new();
+    let mut seen = SeenReleases::default();
     let mut stopped: Option<(IndexerSearchIncompleteReason, Option<i64>, String)> = None;
     for page in 0..MAX_CATCH_UP_PAGES {
         if page > 0 && !has_time() {
@@ -520,7 +538,11 @@ where
         };
         let reached = page_reaches_marker(&fetched.results, marker);
         let more = fetched.full && !fetched.results.is_empty();
-        results.extend(fetched.results);
+        for result in fetched.results {
+            if seen.is_new(&result) {
+                rows.push(result).await?;
+            }
+        }
         if reached || !more {
             break;
         }
@@ -535,10 +557,7 @@ where
             ));
         }
     }
-    let response = SearchResponse {
-        results: dedupe_results(results),
-        ..Default::default()
-    };
+    let response = SearchResponse::default();
     match stopped {
         None => Ok(response),
         Some((reason, retry_after_seconds, detail)) => Err(incomplete_search_error(
@@ -1284,6 +1303,7 @@ fn classify_api_status(status: i64, message: &str) -> Error {
 // Response parsing
 // ---------------------------------------------------------------------------
 
+#[cfg(test)]
 fn parse_response(config: &HdbitsConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
     parse_response_rows(config, body).map(|(results, _)| results)
 }
@@ -1295,6 +1315,21 @@ fn parse_response_rows(
     config: &HdbitsConfig,
     body: &str,
 ) -> Result<(Vec<SearchResult>, usize), Error> {
+    let mut sent = 0;
+    let results = response_rows(config, body)?
+        .inspect(|_| sent += 1)
+        .flatten()
+        .collect();
+    Ok((results, sent))
+}
+
+/// The rows of one response in order, `None` for one that is no release. The
+/// answer is decoded whole, because it can turn out to be unreadable at its
+/// last byte; each release is built when it is asked for, and its row dropped.
+fn response_rows(
+    config: &HdbitsConfig,
+    body: &str,
+) -> Result<impl Iterator<Item = Option<SearchResult>>, Error> {
     let response: HdbitsResponse = scryer_plugin_pdk::json::from_str(body).map_err(|error| {
         // A refusal is a refusal whatever its rows look like.
         scryer_plugin_pdk::json::from_str::<HdbitsStatus>(body)
@@ -1320,12 +1355,9 @@ fn parse_response_rows(
         ));
     };
 
-    let rows = items.len();
-    let results = items
+    Ok(items
         .into_iter()
-        .filter_map(|torrent| torrent_to_result(config, torrent))
-        .collect();
-    Ok((results, rows))
+        .map(|torrent| torrent_to_result(config, torrent)))
 }
 
 /// The failure an answer's own `status` reports; nothing for a success.
@@ -1634,18 +1666,27 @@ fn percent_encode(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    for result in results {
-        let key = result.guid.clone().unwrap_or_else(|| result.title.clone());
-        if seen.iter().any(|existing| existing == &key) {
-            continue;
-        }
-        seen.push(key);
-        out.push(result);
+/// The releases already pushed, by guid, or by title without one.
+#[derive(Default)]
+struct SeenReleases {
+    keys: HashSet<String>,
+}
+
+impl SeenReleases {
+    /// Records `result` and says whether it is the first of its kind.
+    fn is_new(&mut self, result: &SearchResult) -> bool {
+        self.keys
+            .insert(result.guid.clone().unwrap_or_else(|| result.title.clone()))
     }
-    out
+}
+
+#[cfg(test)]
+fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
+    let mut seen = SeenReleases::default();
+    results
+        .into_iter()
+        .filter(|result| seen.is_new(result))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -2169,7 +2210,7 @@ fn tag_field(
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 // ---------------------------------------------------------------------------
@@ -2183,6 +2224,7 @@ mod measure_tests;
 mod tests {
     use super::*;
     use scryer_plugin_pdk::component::StructuredPluginError;
+    use scryer_plugin_pdk::component::collect_rows;
     use scryer_plugin_sdk::{PluginSearchContext, PluginSearchOrigin, PluginSearchSubjectKind};
 
     /// `src/NzbDrone.Core.Test/Files/Indexers/HdBits/RecentFeedLongIDs.json`.
@@ -3721,14 +3763,18 @@ mod tests {
         mut respond: impl FnMut(usize) -> Result<CatchUpPage, Error>,
     ) -> (Result<SearchResponse, Error>, Vec<usize>) {
         let pages = RefCell::new(Vec::new());
-        let outcome = block_on(catch_up_search(
-            marker,
-            |page| {
-                pages.borrow_mut().push(page);
-                std::future::ready(respond(page))
-            },
-            || true,
-        ));
+        let outcome = block_on(collect_rows(async |rows: &mut RowSink| {
+            catch_up_search(
+                marker,
+                |page| {
+                    pages.borrow_mut().push(page);
+                    std::future::ready(respond(page))
+                },
+                || true,
+                rows,
+            )
+            .await
+        }));
         (outcome, pages.into_inner())
     }
 
@@ -3850,14 +3896,18 @@ mod tests {
         let marker = marker(Some("HDBits-1"), published_at(1));
         let pages = RefCell::new(Vec::new());
 
-        let outcome = block_on(catch_up_search(
-            &marker,
-            |page| {
-                pages.borrow_mut().push(page);
-                std::future::ready(Ok(feed_page(page)))
-            },
-            || pages.borrow().len() < 2,
-        ));
+        let outcome = block_on(collect_rows(async |rows: &mut RowSink| {
+            catch_up_search(
+                &marker,
+                |page| {
+                    pages.borrow_mut().push(page);
+                    std::future::ready(Ok(feed_page(page)))
+                },
+                || pages.borrow().len() < 2,
+                rows,
+            )
+            .await
+        }));
 
         assert_eq!(*pages.borrow(), vec![0, 1]);
         let error = outcome.expect_err("deadline nears before the marker");
@@ -4086,5 +4136,29 @@ mod tests {
     fn a_missing_api_root_is_endpoint_not_found() {
         let error = query_error(404, "");
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
+    }
+
+    #[test]
+    fn releases_are_pushed_once_each_in_answer_order_up_to_the_limit() {
+        canned_host::answer(
+            &[],
+            200,
+            r#"{"status":0,"data":[{"id":1,"name":"One"},{"id":1,"name":"One again"},{"id":2,"name":"Two"},{"id":3,"name":"Three"}]}"#,
+        );
+        let request = SearchRequest {
+            limit: 2,
+            ..request()
+        };
+
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search_tiers(&config(), &request, &mut rows))
+            .expect("the answer is read");
+        assert!(response.results.is_empty());
+        let titles: Vec<String> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, ["One", "Two"]);
     }
 }

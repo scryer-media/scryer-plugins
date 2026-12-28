@@ -1,6 +1,11 @@
 use super::*;
+use scryer_plugin_pdk::component::collect_rows;
 use scryer_plugin_sdk::{PluginSearchContext, PluginSearchRequest, PluginSearchRequestKind};
 use serde_json::{Value, json};
+
+async fn execute(request: &PluginSearchRequest) -> Result<PluginSearchResponse, Error> {
+    collect_rows(async |rows: &mut RowSink| execute_rows(request, rows).await).await
+}
 
 fn series_request() -> PluginSearchRequest {
     PluginSearchRequest {

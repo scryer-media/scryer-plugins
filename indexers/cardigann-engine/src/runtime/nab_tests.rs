@@ -1,3 +1,4 @@
+use super::test_support::resume_into;
 use super::*;
 use scryer_plugin_sdk::{PluginNabOperation as Op, PluginNabSearch};
 
@@ -230,6 +231,7 @@ fn recent_feed_is_explicit_and_cardigann_never_accepts_a_provider_cursor() {
 fn exact_search_keeps_all_configured_paths_and_host_buffer_pagination() {
     let definition = parse_definition(DEFINITION).unwrap();
     let mut step = begin_search(definition, request(Op::Book, &[("author", "Author")])).unwrap();
+    let mut rows = RowSink::collecting();
     for path in ["/first", "/second"] {
         let Step::NeedHttp {
             request,
@@ -240,15 +242,21 @@ fn exact_search_keeps_all_configured_paths_and_host_buffer_pagination() {
         };
         assert_eq!(Url::parse(&request.url).unwrap().path(), path);
         assert_eq!(params(&request)["author"], "Author");
-        step = resume(continuation, ResumeInput::Http(PluginHttpResponse {
+        step = resume_into(continuation, ResumeInput::Http(PluginHttpResponse {
             status: 200, headers: BTreeMap::new(), set_cookie_headers: vec![],
             body: format!("<div class=release><a href='magnet:?xt=urn:btih:0123456789012345678901234567890123456789'>{path}</a></div>").into_bytes(),
-        })).unwrap();
+        }), &mut rows).unwrap();
     }
     let Step::SearchComplete { response } = step else {
         panic!("search chain did not finish")
     };
-    assert_eq!(response.results.len(), 2);
+    assert_eq!(
+        rows.into_collected()
+            .iter()
+            .map(|row| row.title.as_str())
+            .collect::<Vec<_>>(),
+        ["/first", "/second"]
+    );
     assert!(response.next_cursor.is_none());
 }
 

@@ -31,12 +31,12 @@
 //!   sentinel item TorrentLeech returns for an invalid RSS key. See the README
 //!   and the reconciliation report.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
-use scryer_plugin_pdk::component::{self, LogLevel, StartRateGate};
+use scryer_plugin_pdk::component::{self, LogLevel, RowSink, StartRateGate};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -408,7 +408,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // Search
 // ---------------------------------------------------------------------------
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let config = TorrentLeechConfig::from_host()?;
 
     // Sonarr's `TorrentleechRequestGenerator` answers every `GetSearchRequests`
@@ -422,21 +422,38 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
 
     let body = fetch_feed(&config).await?;
     let items = parse_feed(&body)?;
-    let mut results = build_results(&items, &config);
-    if results.is_empty()
-        && let Some(error) = detect_error_item(&items)
-    {
-        return Err(error);
-    }
-    results = dedupe_results(results);
-    if let Some(limit) = result_limit(&request) {
-        results.truncate(limit);
-    }
+    drop(body);
+    push_items(items, &config, result_limit(&request), rows).await?;
+    Ok(SearchResponse::default())
+}
 
-    Ok(SearchResponse {
-        results,
-        ..Default::default()
-    })
+/// Pushes the releases of a feed in order, each built from its item, and the
+/// item dropped, before the next is.
+async fn push_items(
+    items: Vec<FeedItem>,
+    config: &TorrentLeechConfig,
+    limit: Option<usize>,
+    rows: &mut RowSink,
+) -> Result<(), Error> {
+    let error = detect_error_item(&items);
+    let mut seen = SeenReleases::default();
+    let mut produced = false;
+    for item in items {
+        let Some(result) = build_result(&item, config) else {
+            continue;
+        };
+        produced = true;
+        if limit.is_some_and(|limit| rows.pushed() >= limit) {
+            break;
+        }
+        if seen.is_new(&result) {
+            rows.push(result).await?;
+        }
+    }
+    match error {
+        Some(error) if !produced => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// True for the recent/RSS poll: either the host said so, or the request
@@ -920,6 +937,7 @@ fn parse_feed(body: &str) -> Result<Vec<FeedItem>, Error> {
     Ok(items)
 }
 
+#[cfg(test)]
 fn build_results(items: &[FeedItem], config: &TorrentLeechConfig) -> Vec<SearchResult> {
     items
         .iter()
@@ -940,7 +958,7 @@ fn build_results(items: &[FeedItem], config: &TorrentLeechConfig) -> Vec<SearchR
 /// and reports "0 releases" — so an operator with a revoked key sees an indexer
 /// that quietly returns nothing, for ever. Scryer says what happened instead.
 ///
-/// Called only when nothing buildable came out of the feed, so a sentinel that
+/// Reported only when nothing buildable came out of the feed, so a sentinel that
 /// ever appeared alongside real releases could never cost a release.
 fn detect_error_item(items: &[FeedItem]) -> Option<Error> {
     let sentinel = items.iter().find(|item| {
@@ -1189,21 +1207,32 @@ fn resolve_url(feed_url: &str, value: &str) -> Option<String> {
         .map(|url| url.to_string())
 }
 
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    for result in results {
-        let key = result.guid.clone().unwrap_or_else(|| result.title.clone());
-        if seen
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(&key))
-        {
-            continue;
-        }
-        seen.push(key);
-        out.push(result);
+/// The releases already pushed, by guid, or by title without one, whatever the case.
+#[derive(Default)]
+struct SeenReleases {
+    keys: HashSet<String>,
+}
+
+impl SeenReleases {
+    /// Records `result` and says whether it is the first of its kind.
+    fn is_new(&mut self, result: &SearchResult) -> bool {
+        self.keys.insert(
+            result
+                .guid
+                .as_ref()
+                .unwrap_or(&result.title)
+                .to_ascii_lowercase(),
+        )
     }
-    out
+}
+
+#[cfg(test)]
+fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
+    let mut seen = SeenReleases::default();
+    results
+        .into_iter()
+        .filter(|result| seen.is_new(result))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1828,7 +1857,7 @@ fn connection_field(
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 // ---------------------------------------------------------------------------
@@ -3029,5 +3058,48 @@ mod tests {
         let error = plugin_error(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::CAPTCHA_REQUIRED));
         assert!(!error.public_message.contains("cf-challenge"));
+    }
+
+    /// Nothing under test waits on a host.
+    fn ready<T>(future: impl Future<Output = T>) -> T {
+        let mut future = std::pin::pin!(future);
+        match future
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        {
+            std::task::Poll::Ready(output) => output,
+            std::task::Poll::Pending => panic!("the sink never suspends"),
+        }
+    }
+
+    #[test]
+    fn releases_are_pushed_once_each_in_feed_order_up_to_the_limit() {
+        let expected: Vec<String> = parse_fixture().into_iter().map(|row| row.title).collect();
+        for (limit, count) in [(None, 5), (Some(2), 2)] {
+            let mut items = parse_feed(RECENT_FEED).expect("parses");
+            items.splice(
+                1..1,
+                parse_feed(RECENT_FEED).expect("parses").into_iter().take(1),
+            );
+            let mut rows = RowSink::collecting();
+            ready(push_items(items, &test_config(), limit, &mut rows))
+                .expect("the sink takes rows");
+            let titles: Vec<String> = rows
+                .into_collected()
+                .into_iter()
+                .map(|row| row.title)
+                .collect();
+            assert_eq!(titles, expected[..count]);
+        }
+
+        let items = parse_feed(INVALID_KEY_FEED).expect("parses");
+        let mut rows = RowSink::collecting();
+        let error = ready(push_items(items, &test_config(), None, &mut rows))
+            .expect_err("the sentinel is the answer");
+        assert_eq!(
+            plugin_error(&error).code,
+            PluginErrorCode::from(codes::INVALID_API_KEY)
+        );
+        assert_eq!(rows.pushed(), 0);
     }
 }

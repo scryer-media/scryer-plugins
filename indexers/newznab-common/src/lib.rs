@@ -2,7 +2,7 @@
 //!
 //! This crate provides the core Newznab/Torznab API client logic used by
 //! both the generic `newznab` and the NZBGeek-specific `nzbgeek` plugins.
-//! Each plugin is a thin wrapper that calls [`execute_full_search`] with
+//! Each plugin is a thin wrapper that calls [`execute_full_search_rows`] with
 //! a provider-specific [`MetadataExtractor`] callback.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -15,7 +15,7 @@ use std::time::SystemTime;
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesRef, Event, attributes::Attribute};
 use quick_xml::{Reader, XmlVersion};
-use scryer_plugin_pdk::component::{self, StructuredPluginError};
+use scryer_plugin_pdk::component::{self, RowSink, StructuredPluginError, collect_rows};
 use scryer_plugin_pdk::log::LogLevel;
 use scryer_plugin_pdk::*;
 pub use scryer_plugin_sdk::command::{PluginActionRequest, PluginActionResponse};
@@ -740,9 +740,9 @@ fn parse_newznab_feed(
     })
 }
 
-fn newznab_search_response(results: Vec<SearchResult>, limits: &ApiLimits) -> SearchResponse {
+fn newznab_search_response(limits: &ApiLimits) -> SearchResponse {
     SearchResponse {
-        results,
+        results: Vec::new(),
         api_current: limits.api_current,
         api_max: limits.api_max,
         grab_current: limits.grab_current,
@@ -808,12 +808,66 @@ fn incomplete_newznab_search_error(
 /// Searches page through the provider inside this one call, up to the page
 /// ceiling or the request's `limit`. Plugins that declare `paged_search` use
 /// [`execute_paged_search`] instead.
+///
+/// This form returns its rows; [`execute_full_search_rows`] pushes them.
 pub async fn execute_full_search(
     config: &NewznabConfig,
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
 ) -> Result<SearchResponse, Error> {
-    search_with_paging(config, req, extract_fn, SearchPaging::Accumulate).await
+    collect_rows(async |rows: &mut RowSink| {
+        execute_full_search_rows(config, req, extract_fn, SearchRows::new(rows)).await
+    })
+    .await
+}
+
+/// [`execute_full_search`] for a handler that pushes its rows.
+///
+/// One provider page of rows is in memory at a time. A page is read whole
+/// before its first row is pushed, because a feed can turn out to be cut short
+/// at its last byte and none of such a page's rows belong to the search.
+pub async fn execute_full_search_rows(
+    config: &NewznabConfig,
+    req: &SearchRequest,
+    extract_fn: MetadataExtractor,
+    mut rows: SearchRows<'_>,
+) -> Result<SearchResponse, Error> {
+    search_with_paging(config, req, extract_fn, SearchPaging::Accumulate, &mut rows).await
+}
+
+/// The rows of one search on their way to the [`RowSink`] of the handler.
+pub struct SearchRows<'a> {
+    sink: &'a mut RowSink,
+    finish: Box<dyn FnMut(SearchResult) -> Option<SearchResult> + 'a>,
+    /// Rows the search produced, counted before `finish` sees them: paging and
+    /// limits do not depend on what a plugin leaves out.
+    read: usize,
+}
+
+impl<'a> SearchRows<'a> {
+    pub fn new(sink: &'a mut RowSink) -> Self {
+        Self::mapped(sink, Some)
+    }
+
+    /// Passes every row through `finish`, which may change it or leave it out.
+    pub fn mapped(
+        sink: &'a mut RowSink,
+        finish: impl FnMut(SearchResult) -> Option<SearchResult> + 'a,
+    ) -> Self {
+        Self {
+            sink,
+            finish: Box::new(finish),
+            read: 0,
+        }
+    }
+
+    async fn push(&mut self, row: SearchResult) -> Result<(), Error> {
+        self.read += 1;
+        if let Some(row) = (self.finish)(row) {
+            self.sink.push(row).await?;
+        }
+        Ok(())
+    }
 }
 
 /// Execute one page of a Newznab search, for plugins that declare
@@ -831,8 +885,29 @@ pub async fn execute_paged_search(
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
 ) -> Result<SearchResponse, Error> {
+    collect_rows(async |rows: &mut RowSink| {
+        execute_paged_search_rows(config, req, extract_fn, SearchRows::new(rows)).await
+    })
+    .await
+}
+
+/// [`execute_paged_search`] for a handler that pushes its rows, as
+/// [`execute_full_search_rows`] does.
+pub async fn execute_paged_search_rows(
+    config: &NewznabConfig,
+    req: &SearchRequest,
+    extract_fn: MetadataExtractor,
+    mut rows: SearchRows<'_>,
+) -> Result<SearchResponse, Error> {
     let offset = decode_page_cursor(req.page_cursor.as_deref())?;
-    search_with_paging(config, req, extract_fn, SearchPaging::OnePage { offset }).await
+    search_with_paging(
+        config,
+        req,
+        extract_fn,
+        SearchPaging::OnePage { offset },
+        &mut rows,
+    )
+    .await
 }
 
 /// How a search walks the provider's pages.
@@ -898,11 +973,10 @@ fn decode_page_cursor(cursor: Option<&str>) -> Result<usize, Error> {
         })
 }
 
-/// The successful response of a search, carrying the API counters the
-/// provider or the local hit budget reported.
+/// The successful response of a search whose rows are pushed, carrying the API
+/// counters the provider or the local hit budget reported.
 fn completed_search_response(
     config: &NewznabConfig,
-    results: Vec<SearchResult>,
     limits: &ApiLimits,
     next_cursor: Option<String>,
 ) -> Result<SearchResponse, Error> {
@@ -911,7 +985,7 @@ fn completed_search_response(
         .unwrap_or((None, None));
 
     Ok(SearchResponse {
-        results,
+        results: Vec::new(),
         api_current: limits.api_current.or(budget_current),
         api_max: limits.api_max.or(budget_max),
         grab_current: limits.grab_current,
@@ -931,12 +1005,13 @@ async fn search_with_paging(
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
     paging: SearchPaging,
+    rows: &mut SearchRows<'_>,
 ) -> Result<SearchResponse, Error> {
     // A search the user typed goes to the indexer as typed, the way Prowlarr's
     // manual search sends it; title cleaning and typed search modes belong to
     // searches the host derived from a title.
     if req.nab.is_some() || req.recent_paging || is_interactive_text_search(req) {
-        return raw_search_with_paging(config, req, extract_fn, paging).await;
+        return raw_search_with_paging(config, req, extract_fn, paging, rows).await;
     }
 
     let query = req.query.trim().to_string();
@@ -987,7 +1062,7 @@ async fn search_with_paging(
         && anidb_id.is_none()
         && mal_id.is_none()
     {
-        return execute_rss_search(config, req, extract_fn).await;
+        return execute_rss_search(config, req, extract_fn, rows).await;
     }
 
     // Determine search shape from typed context first, then legacy hints.
@@ -1026,14 +1101,13 @@ async fn search_with_paging(
 
     let wanted = paging.wanted(req.limit);
 
-    let mut all_results: Vec<SearchResult> = Vec::new();
     let mut last_limits = ApiLimits::default();
     let mut completed_page = false;
 
     let mut offset = first_offset;
     for page in 0..max_pages {
         let page_params = offset_page_params(&config.additional_params, offset);
-        let page_limit = page_size.min(wanted - all_results.len());
+        let page_limit = page_size.min(wanted - rows.read);
 
         let search_result = if search_shape == NabSearchShape::AnimeExact {
             execute_exact_anime_search(
@@ -1084,7 +1158,7 @@ async fn search_with_paging(
             Err(error) if is_hit_budget_exhausted_error(&error) => {
                 let retry_after_seconds = hit_budget_retry_after_seconds(&config.http_behavior, 1)?;
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::RateLimited,
                     retry_after_seconds,
                     completed_page,
@@ -1094,7 +1168,7 @@ async fn search_with_paging(
             }
             Err(error) => {
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::UpstreamFailure,
                     None,
                     completed_page,
@@ -1116,7 +1190,7 @@ async fn search_with_paging(
                     return Err(classify_and_format_error(&code, &description));
                 }
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::UpstreamFailure,
                     None,
                     completed_page,
@@ -1129,7 +1203,7 @@ async fn search_with_paging(
                 return Err(classify_and_format_error(&code, &description));
             }
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 IndexerSearchIncompleteReason::UpstreamFailure,
                 None,
                 completed_page,
@@ -1150,7 +1224,7 @@ async fn search_with_paging(
                 IndexerSearchIncompleteReason::UpstreamFailure
             };
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 reason,
                 None,
                 completed_page,
@@ -1164,7 +1238,7 @@ async fn search_with_paging(
                 Ok(parsed) => parsed,
                 Err(failure) => {
                     return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         IndexerSearchIncompleteReason::MalformedContent,
                         None,
                         completed_page,
@@ -1175,21 +1249,24 @@ async fn search_with_paging(
             };
 
         last_limits = limits;
-        all_results.extend(page_results);
+        drop(body);
+        for result in page_results {
+            rows.push(result).await?;
+        }
         completed_page = true;
 
         if let SearchPaging::OnePage { .. } = paging {
             let next_cursor = next_page_cursor(offset, page_limit, page_count);
-            return completed_search_response(config, all_results, &last_limits, next_cursor);
+            return completed_search_response(config, &last_limits, next_cursor);
         }
         // Stop once the caller has as many results as it asked for, or once a
         // page comes back short (the indexer has nothing further).
-        if all_results.len() >= wanted || page_count < page_limit {
+        if rows.read >= wanted || page_count < page_limit {
             break;
         }
         if page + 1 == max_pages {
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 IndexerSearchIncompleteReason::PageCeilingReached,
                 None,
                 completed_page,
@@ -1205,7 +1282,7 @@ async fn search_with_paging(
         offset += page_limit;
     }
 
-    completed_search_response(config, all_results, &last_limits, None)
+    completed_search_response(config, &last_limits, None)
 }
 
 /// Run a plain `t=search` with the request's text and categories, one request
@@ -1220,7 +1297,21 @@ pub async fn execute_raw_search(
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
 ) -> Result<SearchResponse, Error> {
-    raw_search_with_paging(config, req, extract_fn, SearchPaging::Accumulate).await
+    collect_rows(async |rows: &mut RowSink| {
+        execute_raw_search_rows(config, req, extract_fn, SearchRows::new(rows)).await
+    })
+    .await
+}
+
+/// [`execute_raw_search`] for a handler that pushes its rows, as
+/// [`execute_full_search_rows`] does.
+pub async fn execute_raw_search_rows(
+    config: &NewznabConfig,
+    req: &SearchRequest,
+    extract_fn: MetadataExtractor,
+    mut rows: SearchRows<'_>,
+) -> Result<SearchResponse, Error> {
+    raw_search_with_paging(config, req, extract_fn, SearchPaging::Accumulate, &mut rows).await
 }
 
 fn raw_query_for_request(req: &SearchRequest) -> String {
@@ -1264,6 +1355,7 @@ async fn raw_search_with_paging(
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
     paging: SearchPaging,
+    rows: &mut SearchRows<'_>,
 ) -> Result<SearchResponse, Error> {
     let endpoint = build_endpoint(&config.base_url, &config.api_path)?;
     let query = raw_query_for_request(req);
@@ -1284,14 +1376,13 @@ async fn raw_search_with_paging(
     let first_offset = paging.first_offset();
     let wanted = paging.wanted(req.limit);
 
-    let mut all_results = Vec::new();
     let mut last_limits = ApiLimits::default();
     let mut completed_page = false;
 
     let mut offset = first_offset;
     for page in 0..max_pages {
         let page_params = offset_page_params(&additional_params, offset);
-        let page_limit = page_size.min(wanted - all_results.len());
+        let page_limit = page_size.min(wanted - rows.read);
 
         let search_result = execute_search(
             &endpoint,
@@ -1320,7 +1411,7 @@ async fn raw_search_with_paging(
             Err(error) if is_hit_budget_exhausted_error(&error) => {
                 let retry_after_seconds = hit_budget_retry_after_seconds(&config.http_behavior, 1)?;
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::RateLimited,
                     retry_after_seconds,
                     completed_page,
@@ -1330,7 +1421,7 @@ async fn raw_search_with_paging(
             }
             Err(error) => {
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::UpstreamFailure,
                     None,
                     completed_page,
@@ -1351,7 +1442,7 @@ async fn raw_search_with_paging(
                     return Err(classify_and_format_error(&code, &description));
                 }
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::UpstreamFailure,
                     None,
                     completed_page,
@@ -1364,7 +1455,7 @@ async fn raw_search_with_paging(
                 return Err(classify_and_format_error(&code, &description));
             }
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 IndexerSearchIncompleteReason::UpstreamFailure,
                 None,
                 completed_page,
@@ -1385,7 +1476,7 @@ async fn raw_search_with_paging(
                 IndexerSearchIncompleteReason::UpstreamFailure
             };
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 reason,
                 None,
                 completed_page,
@@ -1399,7 +1490,7 @@ async fn raw_search_with_paging(
                 Ok(parsed) => parsed,
                 Err(failure) => {
                     return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         IndexerSearchIncompleteReason::MalformedContent,
                         None,
                         completed_page,
@@ -1410,19 +1501,22 @@ async fn raw_search_with_paging(
             };
 
         last_limits = limits;
-        all_results.extend(page_results);
+        drop(body);
+        for result in page_results {
+            rows.push(result).await?;
+        }
         completed_page = true;
 
         if let SearchPaging::OnePage { .. } = paging {
             let next_cursor = next_page_cursor(offset, page_limit, page_count);
-            return completed_search_response(config, all_results, &last_limits, next_cursor);
+            return completed_search_response(config, &last_limits, next_cursor);
         }
-        if all_results.len() >= wanted || page_count < page_limit {
+        if rows.read >= wanted || page_count < page_limit {
             break;
         }
         if page + 1 == max_pages {
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 IndexerSearchIncompleteReason::PageCeilingReached,
                 None,
                 completed_page,
@@ -1438,7 +1532,7 @@ async fn raw_search_with_paging(
         offset += page_limit;
     }
 
-    completed_search_response(config, all_results, &last_limits, None)
+    completed_search_response(config, &last_limits, None)
 }
 
 /// Whether `req` is text the user typed into an interactive search, with no
@@ -1496,6 +1590,7 @@ async fn execute_rss_search(
     config: &NewznabConfig,
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
+    rows: &mut SearchRows<'_>,
 ) -> Result<SearchResponse, Error> {
     let endpoint = build_endpoint(&config.base_url, &config.api_path)?;
     let newznab_cat = build_category_param(&req.categories);
@@ -1552,7 +1647,6 @@ async fn execute_rss_search(
         1
     };
 
-    let mut all_results: Vec<SearchResult> = Vec::new();
     let mut seen_identities: HashSet<String> = HashSet::new();
     let mut last_limits = ApiLimits::default();
     let mut completed_page = false;
@@ -1597,7 +1691,7 @@ async fn execute_rss_search(
                 Err(error) if error.downcast_ref::<StructuredPluginError>().is_some() => {
                     return Err(rss_branch_structured_error(
                         error,
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         completed_page,
                     ));
                 }
@@ -1605,7 +1699,7 @@ async fn execute_rss_search(
                     let retry_after_seconds =
                         hit_budget_retry_after_seconds(&config.http_behavior, 1)?;
                     return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         IndexerSearchIncompleteReason::RateLimited,
                         retry_after_seconds,
                         completed_page,
@@ -1615,7 +1709,7 @@ async fn execute_rss_search(
                 }
                 Err(error) => {
                     return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         IndexerSearchIncompleteReason::UpstreamFailure,
                         None,
                         completed_page,
@@ -1634,7 +1728,7 @@ async fn execute_rss_search(
                 if let Some((code, description)) = parse_error_xml(&body) {
                     if completed_page {
                         return Err(incomplete_newznab_search_error(
-                            newznab_search_response(all_results, &last_limits),
+                            newznab_search_response(&last_limits),
                             IndexerSearchIncompleteReason::FanoutBranchFailed,
                             None,
                             true,
@@ -1647,7 +1741,7 @@ async fn execute_rss_search(
             } else if let Some((code, description)) = parse_error_json(&body) {
                 if completed_page {
                     return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         IndexerSearchIncompleteReason::FanoutBranchFailed,
                         None,
                         true,
@@ -1670,7 +1764,7 @@ async fn execute_rss_search(
                     IndexerSearchIncompleteReason::FanoutBranchFailed
                 };
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     reason,
                     None,
                     completed_page,
@@ -1684,7 +1778,7 @@ async fn execute_rss_search(
                     Ok(parsed) => parsed,
                     Err(failure) => {
                         return Err(incomplete_newznab_search_error(
-                            newznab_search_response(all_results, &last_limits),
+                            newznab_search_response(&last_limits),
                             IndexerSearchIncompleteReason::MalformedContent,
                             None,
                             completed_page,
@@ -1707,9 +1801,10 @@ async fn execute_rss_search(
             );
             last_limits = limits;
             let oldest_published_at = rss_page_oldest_published_at(&page_results);
+            drop(body);
             for result in page_results {
                 if seen_identities.insert(PluginRssCatchUp::identity_of(&result).to_string()) {
-                    all_results.push(result);
+                    rows.push(result).await?;
                 }
             }
             completed_page = true;
@@ -1719,7 +1814,7 @@ async fn execute_rss_search(
             }
             if rss_catch_up_limit_ends_paging(
                 req.limit,
-                all_results.len(),
+                rows.read,
                 oldest_published_at,
                 rss_now_epoch_seconds(),
             ) {
@@ -1735,13 +1830,13 @@ async fn execute_rss_search(
     log!(
         LogLevel::Debug,
         "rss_search: total {} results across {} search types",
-        all_results.len(),
+        rows.read,
         search_types.len()
     );
 
     if !out_of_time_search_types.is_empty() {
         return Err(incomplete_newznab_search_error(
-            newznab_search_response(all_results, &last_limits),
+            newznab_search_response(&last_limits),
             IndexerSearchIncompleteReason::PageCeilingReached,
             None,
             completed_page,
@@ -1755,7 +1850,7 @@ async fn execute_rss_search(
 
     if !limit_search_types.is_empty() {
         return Err(incomplete_newznab_search_error(
-            newznab_search_response(all_results, &last_limits),
+            newznab_search_response(&last_limits),
             IndexerSearchIncompleteReason::PageCeilingReached,
             None,
             completed_page,
@@ -1771,7 +1866,7 @@ async fn execute_rss_search(
 
     if !ceiling_search_types.is_empty() {
         return Err(incomplete_newznab_search_error(
-            newznab_search_response(all_results, &last_limits),
+            newznab_search_response(&last_limits),
             IndexerSearchIncompleteReason::PageCeilingReached,
             None,
             completed_page,
@@ -1788,7 +1883,7 @@ async fn execute_rss_search(
         .unwrap_or((None, None));
 
     Ok(SearchResponse {
-        results: all_results,
+        results: Vec::new(),
         api_current: last_limits.api_current.or(budget_current),
         api_max: last_limits.api_max.or(budget_max),
         grab_current: last_limits.grab_current,
@@ -3748,8 +3843,9 @@ fn append_additional_query_pairs_with_values(
     url.set_query(Some(&query));
 }
 
-/// Discard explicit movie identity conflicts, while retaining releases without IDs.
-pub fn retain_movie_identity_matches(response: &mut SearchResponse, req: &SearchRequest) {
+/// Whether a row stays in the answer to `req`: a movie search discards explicit
+/// identity conflicts, and retains releases without IDs.
+pub fn movie_identity_filter(req: &SearchRequest) -> impl Fn(&SearchResult) -> bool + '_ {
     let id = |key: &str| req.ids.get(key).map(|v| v.trim()).filter(|v| !v.is_empty());
     let shape = determine_nab_search_shape(
         req,
@@ -3763,12 +3859,8 @@ pub fn retain_movie_identity_matches(response: &mut SearchResponse, req: &Search
             tvmaze_id: id("tvmaze_id"),
         },
     );
-    if shape != NabSearchShape::Movie {
-        return;
-    }
-    response
-        .results
-        .retain(|result| movie_identity_matches(result, id("imdb_id"), id("tmdb_id")));
+    let (imdb, tmdb) = (id("imdb_id"), id("tmdb_id"));
+    move |result| shape != NabSearchShape::Movie || movie_identity_matches(result, imdb, tmdb)
 }
 
 fn movie_identity_matches(result: &SearchResult, imdb: Option<&str>, tmdb: Option<&str>) -> bool {
@@ -5424,7 +5516,7 @@ async fn resolve_search_caps_for_search(
                 None
             };
             Err(incomplete_newznab_search_error(
-                newznab_search_response(Vec::new(), &ApiLimits::default()),
+                newznab_search_response(&ApiLimits::default()),
                 if rate_limited {
                     IndexerSearchIncompleteReason::RateLimited
                 } else {
@@ -8864,7 +8956,10 @@ mod tests {
     /// rate-limited feed cost exactly one failed run instead of two.
     #[test]
     fn a_rate_limited_rss_branch_after_a_completed_page_is_partial_not_failed() {
-        let response = newznab_search_response(vec![make_result()], &ApiLimits::default());
+        let response = SearchResponse {
+            results: vec![make_result()],
+            ..SearchResponse::default()
+        };
         let folded =
             rss_branch_structured_error(rate_limited_structured_error(Some(360)), response, true);
 
@@ -8894,7 +8989,7 @@ mod tests {
     /// one failed run the host records.
     #[test]
     fn a_rate_limited_rss_branch_before_any_page_stays_a_failed_run() {
-        let response = newznab_search_response(vec![], &ApiLimits::default());
+        let response = newznab_search_response(&ApiLimits::default());
         let folded =
             rss_branch_structured_error(rate_limited_structured_error(Some(360)), response, false);
 
@@ -10427,7 +10522,7 @@ mod search_identity_regressions {
             }
             response.results.push(result);
         }
-        retain_movie_identity_matches(&mut response, &req);
+        response.results.retain(movie_identity_filter(&req));
         assert_eq!(response.results.len(), 3);
         assert!(
             response
@@ -10497,7 +10592,7 @@ mod review_regressions {
                 .insert("imdb_id".into(), "0000001".into());
             let mut response = SearchResponse::default();
             response.results.push(result);
-            retain_movie_identity_matches(&mut response, &req);
+            response.results.retain(movie_identity_filter(&req));
             assert_eq!(
                 response.results.len(),
                 usize::from(category == Some("5000"))
@@ -10510,7 +10605,7 @@ mod review_regressions {
         result.external_ids.insert("tmdb_id".into(), "1".into());
         let mut response = SearchResponse::default();
         response.results.push(result);
-        retain_movie_identity_matches(&mut response, &req);
+        response.results.retain(movie_identity_filter(&req));
         assert!(response.results.is_empty());
     }
 

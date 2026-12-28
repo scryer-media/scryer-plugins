@@ -132,6 +132,7 @@ pub mod json;
 pub mod log;
 #[cfg(feature = "payload")]
 pub mod payload;
+mod row_sink;
 pub mod runtime;
 mod wire;
 
@@ -553,19 +554,64 @@ macro_rules! scryer_indexer_v1_2_component_main {
 /// It takes the same handlers as [`scryer_indexer_v1_2_component_main!`] and
 /// does the same with them, except for the rows of a search. Those leave the
 /// component one by one as typed records, before the reply or strategy event
-/// they belong to, and are never written as JSON. A handler returns them in
-/// [`results`](sdk::PluginSearchResponse::results) as always, partial results
-/// included.
+/// they belong to, and are never written as JSON.
+///
+/// The search handler has one of two forms:
+///
+/// - `search_rows = path` takes a handler that pushes each row to a
+///   [`component::RowSink`] as soon as it is made, and returns the rest of the
+///   response. The plugin never holds its whole list of rows. Use this one.
+/// - `search = path` takes a handler that returns its rows in
+///   [`results`](sdk::PluginSearchResponse::results).
+///
+/// ```ignore
+/// async fn search(
+///     request: PluginSearchRequest,
+///     rows: &mut RowSink,
+/// ) -> FnResult<PluginSearchResponse> {
+///     let page = fetch(&request).await?;
+///     for item in page.items() {
+///         rows.push(to_result(item)).await?;
+///     }
+///     Ok(PluginSearchResponse {
+///         next_cursor: page.next_cursor(),
+///         ..PluginSearchResponse::default()
+///     })
+/// }
+///
+/// scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
+///     descriptor = descriptor,
+///     search_rows = search,
+/// );
+/// ```
+///
+/// When a handler that pushed rows fails with
+/// [`PartialResults`](sdk::IndexerSearchPluginError::PartialResults), those rows
+/// are the partial results, and the response in the error has none. Before any
+/// other error they have no reply to belong to, and the host discards them.
 ///
 /// Needs `scryer-plugin-sdk` 3.24 in the plugin.
 #[cfg(feature = "payload")]
 #[macro_export]
 macro_rules! scryer_indexer_v1_3_component_main {
     (descriptor = $descriptor:path, search = $search:path $(, action = $action:path)? $(,)?) => {
+        $crate::scryer_indexer_v1_3_component_main!(
+            @dispatch (dispatch_search, dispatch_search_plan)
+            $descriptor, $search $(, $action)?
+        );
+    };
+    (descriptor = $descriptor:path, search_rows = $search:path $(, action = $action:path)? $(,)?) => {
+        $crate::scryer_indexer_v1_3_component_main!(
+            @dispatch (dispatch_row_search, dispatch_row_search_plan)
+            $descriptor, $search $(, $action)?
+        );
+    };
+    (@dispatch $dispatch:tt $descriptor:path, $search:path $(, $action:path)?) => {
         $crate::__scryer_held_descriptor!(Indexer, $descriptor);
         $crate::__scryer_search_row!();
         $crate::__scryer_indexer_component_main!(
             bindings = component_v1_3,
+            dispatch = $dispatch,
             rows = (__scryer_search_row),
             descriptor = __scryer_held_payload_descriptor,
             search = $search
@@ -582,6 +628,7 @@ macro_rules! __scryer_indexer_v1_2_component_main {
     (descriptor = $descriptor:path, search = $search:path $(, action = $action:path)? $(,)?) => {
         $crate::__scryer_indexer_component_main!(
             bindings = component_v1_2,
+            dispatch = (dispatch_search, dispatch_search_plan),
             rows = (),
             descriptor = $descriptor,
             search = $search
@@ -591,7 +638,8 @@ macro_rules! __scryer_indexer_v1_2_component_main {
 }
 
 /// The shared body of the indexer entry macros. `bindings` is the module of the
-/// contract, and `rows` the conversion its search functions take, if any.
+/// contract, `dispatch` its functions for the search handler, and `rows` the
+/// conversion they take, if any.
 #[cfg(feature = "payload")]
 #[doc(hidden)]
 #[macro_export]
@@ -604,6 +652,7 @@ macro_rules! __scryer_indexer_component_main {
     };
     (
         bindings = $bindings:ident,
+        dispatch = ($dispatch_search:ident, $dispatch_search_plan:ident),
         rows = ($($to_row:path)?),
         descriptor = $descriptor:path,
         search = $search:path
@@ -634,7 +683,7 @@ macro_rules! __scryer_indexer_component_main {
             > {
                 __scryer_install_hooks();
                 ::std::result::Result::Ok(
-                    $crate::$bindings::dispatch_search(request, $search $(, $to_row)?).await?,
+                    $crate::$bindings::$dispatch_search(request, $search $(, $to_row)?).await?,
                 )
             }
 
@@ -648,7 +697,7 @@ macro_rules! __scryer_indexer_component_main {
                 let parallelism = $crate::component::strategy_plan_parallelism(&$descriptor())
                     .ok_or($crate::$bindings::InvocationError::InvalidResponse)?;
                 ::std::result::Result::Ok(
-                    $crate::$bindings::dispatch_search_plan(
+                    $crate::$bindings::$dispatch_search_plan(
                         request,
                         parallelism,
                         $search

@@ -6,7 +6,7 @@ use quick_xml::events::attributes::Attribute;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 use regex::Regex;
-use scryer_plugin_pdk::component::{self, LogLevel, StartRateGate};
+use scryer_plugin_pdk::component::{self, LogLevel, RowSink, StartRateGate};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -201,7 +201,7 @@ fn build_descriptor() -> PluginDescriptor {
     }
 }
 
-async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
+async fn search(req: SearchRequest, rows: &mut RowSink) -> Result<SearchResponse, Error> {
     let feed_url = read_config("feed_url")?;
     if feed_url.trim().is_empty() {
         return Err(missing_setting_error("feed_url"));
@@ -241,7 +241,7 @@ async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
     check_feed_body(&body, credentials)?;
 
     let limit = req.limit.clamp(1, 200);
-    let (mut results, parse_failed) = parse_rss_feed_reporting(&body, preference, &rewrite_rules);
+    let (results, parse_failed) = parse_rss_feed_reporting(&body, preference, &rewrite_rules);
     if results.is_empty() && (parse_failed || !has_feed_root(&body)) {
         return plugin_error(
             codes::INVALID_RESPONSE,
@@ -250,12 +250,11 @@ async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
         .debug("the body is not an RSS or Atom document")
         .err();
     }
-    results = filter_results(results, &req, limit);
-
-    Ok(SearchResponse {
-        results,
-        ..Default::default()
-    })
+    drop(body);
+    for result in filter_results(results, &req, limit) {
+        rows.push(result).await?;
+    }
+    Ok(SearchResponse::default())
 }
 
 fn config_fields() -> Vec<ConfigFieldDef> {
@@ -1177,7 +1176,7 @@ fn filter_results(
     results: Vec<SearchResult>,
     req: &SearchRequest,
     limit: usize,
-) -> Vec<SearchResult> {
+) -> impl Iterator<Item = SearchResult> + use<> {
     let normalized_query = normalize_for_match(&req.query);
     let imdb_id = req.ids.get("imdb_id").map(|value| normalize_imdb(value));
     let tvdb_id = req.ids.get("tvdb_id").map(|value| value.trim().to_string());
@@ -1186,7 +1185,7 @@ fn filter_results(
 
     results
         .into_iter()
-        .filter(|result| {
+        .filter(move |result| {
             title_matches(result, &normalized_query)
                 && imdb_matches(result, imdb_id.as_deref())
                 && tvdb_matches(result, tvdb_id.as_deref())
@@ -1194,7 +1193,6 @@ fn filter_results(
                 && category_matches(result, &category_terms)
         })
         .take(limit)
-        .collect()
 }
 
 fn title_matches(result: &SearchResult, normalized_query: &str) -> bool {
@@ -1327,7 +1325,7 @@ fn dedupe(values: Vec<String>) -> Vec<String> {
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 #[cfg(test)]
@@ -1549,7 +1547,8 @@ mod tests {
                 ..SearchRequest::default()
             },
             10,
-        );
+        )
+        .collect::<Vec<_>>();
 
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].title, "Show.S01E02.1080p.WEB");

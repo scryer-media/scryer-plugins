@@ -8,7 +8,9 @@ use newznab_common::{
     PluginSearchSubjectKind, ProviderDescriptor, SDK_VERSION, SearchRequest, SearchResponse,
     SearchResult, current_sdk_constraint, hit_budget_retry_after_seconds, reserve_hit_budget_uses,
 };
-use scryer_plugin_pdk::component::{self, LogLevel, StartRateGate, StreamExt};
+use scryer_plugin_pdk::component::{
+    self, LogLevel, RowSink, RowSinkError, StartRateGate, StreamExt,
+};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::{
     ConfigFieldDef, ConfigFieldRole, ConfigFieldType, ConfigFieldValueSource,
@@ -257,25 +259,25 @@ fn legacy_config_fields() -> Vec<ConfigFieldDef> {
     }]
 }
 
-async fn search(request: SearchRequest) -> Result<SearchResponse, Error> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> Result<SearchResponse, Error> {
     if request_is_movie_shaped(&request) {
         return Ok(SearchResponse::default());
     }
 
     let config = AniNzbConfig::from_host();
-    execute_api_search(&config, &request).await
+    execute_api_search(&config, &request, rows).await
 }
 
 async fn execute_api_search(
     config: &AniNzbConfig,
     request: &SearchRequest,
+    rows: &mut RowSink,
 ) -> Result<SearchResponse, Error> {
     // The loop pops from the end, so the initial branches are queued in
     // reverse to go out in their planned order.
     let mut queries: Vec<ApiSearchQuery> = initial_api_queries(request).into_iter().rev().collect();
     let mut seen_queries = HashSet::new();
     let mut seen_results = HashSet::new();
-    let mut results = Vec::new();
     let mut incomplete_reason = None;
     let mut invalid_kind = None;
     let mut retry_after_seconds = None;
@@ -321,8 +323,6 @@ async fn execute_api_search(
             match page {
                 Ok(page) => {
                     completed_request = true;
-                    append_page_results(&page, &mut seen_results, &mut results);
-
                     if page.is_saturated() && query.partitions_when_saturated() {
                         if let Some((lower, upper)) = query.size_partitions(&page.items) {
                             queries.push(upper);
@@ -332,6 +332,7 @@ async fn execute_api_search(
                                 Some(IndexerSearchIncompleteReason::SaturatedPartition);
                         }
                     }
+                    push_page_rows(page, &mut seen_results, rows).await?;
                 }
                 Err(failure) => {
                     completed_request |= failure.is_provider_answer();
@@ -346,10 +347,7 @@ async fn execute_api_search(
         }
     }
 
-    let response = SearchResponse {
-        results,
-        ..SearchResponse::default()
-    };
+    let response = SearchResponse::default();
     if let Some(reason) = incomplete_reason {
         return Err(incomplete_search_error(
             response,
@@ -429,19 +427,20 @@ impl ApiSearchPage {
     }
 }
 
-fn append_page_results(
-    page: &ApiSearchPage,
+async fn push_page_rows(
+    page: ApiSearchPage,
     seen_results: &mut HashSet<String>,
-    results: &mut Vec<SearchResult>,
-) {
-    for item in &page.items {
-        let Some(result) = api_item_to_search_result(item) else {
+    rows: &mut RowSink,
+) -> Result<(), RowSinkError> {
+    for item in page.items {
+        let Some(result) = api_item_to_search_result(&item) else {
             continue;
         };
         if seen_results.insert(result_identity(&result)) {
-            results.push(result);
+            rows.push(result).await?;
         }
     }
+    Ok(())
 }
 
 fn initial_api_queries(request: &SearchRequest) -> Vec<ApiSearchQuery> {
@@ -1070,7 +1069,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 #[cfg(test)]
@@ -1672,5 +1671,41 @@ mod tests {
                 Some(IndexerSearchIncompleteReason::FanoutBranchFailed)
             );
         }
+    }
+
+    /// Nothing under test waits on a host.
+    fn ready<T>(future: impl Future<Output = T>) -> T {
+        let mut future = std::pin::pin!(future);
+        match future
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        {
+            std::task::Poll::Ready(output) => output,
+            std::task::Poll::Pending => panic!("the sink never suspends"),
+        }
+    }
+
+    #[test]
+    fn a_page_is_pushed_once_each_in_answer_order() {
+        let item = |name: &str| AniNzbApiItem {
+            filename: Some(format!("{name}.mkv")),
+            nzb: Some(format!("https://api.aninzb.moe/nzb/{name}")),
+            ..AniNzbApiItem::default()
+        };
+        let mut seen = HashSet::new();
+        let mut rows = RowSink::collecting();
+        for names in [&["One", "Two", "One"][..], &["Two", "Three"][..]] {
+            let page = ApiSearchPage {
+                total_count: None,
+                items: names.iter().map(|name| item(name)).collect(),
+            };
+            ready(push_page_rows(page, &mut seen, &mut rows)).expect("the sink takes rows");
+        }
+        let titles: Vec<String> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, ["One.mkv", "Two.mkv", "Three.mkv"]);
     }
 }

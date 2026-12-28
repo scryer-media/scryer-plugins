@@ -6,9 +6,10 @@ use newznab_common::{
     IndexerProtocol, IndexerResponseFeatures, IndexerSearchInput, IndexerSourceKind,
     IndexerTorrentCapabilities, MetadataExtractor, NewznabConfig, NewznabHttpBehavior,
     PluginActionRequest, PluginActionResponse, PluginDescriptor, ProviderDescriptor, SDK_VERSION,
-    SearchRequest, SearchResponse, SearchResult, current_sdk_constraint, execute_full_search,
-    extract_base_metadata, polite_http_get,
+    SearchRequest, SearchResponse, SearchResult, SearchRows, current_sdk_constraint,
+    execute_full_search_rows, extract_base_metadata, polite_http_get,
 };
+use scryer_plugin_pdk::component::RowSink;
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
@@ -178,17 +179,15 @@ fn build_descriptor() -> PluginDescriptor {
     }
 }
 
-async fn search(mut req: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(mut req: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let mode = DownloadMode::from_config()?;
     let config = animetosho_config(mode)?;
-    let mut response = if req.ids.contains_key("anidb_id") {
-        execute_anidb_search(&config, &req, mode).await?
-    } else {
-        normalize_request(&mut req);
-        execute_full_search(&config, &req, mode.extractor()).await?
-    };
-    annotate_response(&mut response, mode);
-    Ok(response)
+    if req.ids.contains_key("anidb_id") {
+        return execute_anidb_search(&config, &req, mode, rows).await;
+    }
+    normalize_request(&mut req);
+    let rows = SearchRows::mapped(rows, |row| Some(annotated(row, mode)));
+    execute_full_search_rows(&config, &req, mode.extractor(), rows).await
 }
 
 async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> {
@@ -312,6 +311,7 @@ async fn execute_anidb_search(
     config: &NewznabConfig,
     req: &SearchRequest,
     mode: DownloadMode,
+    rows: &mut RowSink,
 ) -> Result<SearchResponse, Error> {
     let anidb_id = anidb_id(req)?;
     let query = native_episode_query(req);
@@ -320,7 +320,6 @@ async fn execute_anidb_search(
     } else {
         req.limit.min(NATIVE_PAGE_SIZE * MAX_PAGES)
     };
-    let mut results = Vec::new();
     let mut seen = HashSet::new();
 
     for page in 1..=MAX_PAGES {
@@ -350,22 +349,19 @@ async fn execute_anidb_search(
                 continue;
             };
             if seen.insert(download_url.to_ascii_lowercase()) {
-                results.push(result);
+                rows.push(annotated(result, mode)).await?;
             }
-            if results.len() >= max_results {
+            if rows.pushed() >= max_results {
                 break;
             }
         }
 
-        if results.len() >= max_results || page_len < NATIVE_PAGE_SIZE {
+        if rows.pushed() >= max_results || page_len < NATIVE_PAGE_SIZE {
             break;
         }
     }
 
-    Ok(SearchResponse {
-        results,
-        ..SearchResponse::default()
-    })
+    Ok(SearchResponse::default())
 }
 
 fn anidb_id(req: &SearchRequest) -> Result<u64, Error> {
@@ -626,24 +622,23 @@ fn is_leap_year(year: i64) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
-fn annotate_response(response: &mut SearchResponse, mode: DownloadMode) {
-    for result in &mut response.results {
-        for url in [&mut result.download_url, &mut result.info_url]
-            .into_iter()
-            .flatten()
-        {
-            *url = migrate_animetosho_url(url);
-        }
-        result.source_kind = Some(mode.source_kind());
-        result.protocol = Some(mode.protocol());
-        result.provider_extra.insert(
-            "download_mode".to_string(),
-            serde_json::Value::from(match mode {
-                DownloadMode::Nzb => "nzb",
-                DownloadMode::Torrent => "torrent",
-            }),
-        );
+fn annotated(mut result: SearchResult, mode: DownloadMode) -> SearchResult {
+    for url in [&mut result.download_url, &mut result.info_url]
+        .into_iter()
+        .flatten()
+    {
+        *url = migrate_animetosho_url(url);
     }
+    result.source_kind = Some(mode.source_kind());
+    result.protocol = Some(mode.protocol());
+    result.provider_extra.insert(
+        "download_mode".to_string(),
+        serde_json::Value::from(match mode {
+            DownloadMode::Nzb => "nzb",
+            DownloadMode::Torrent => "torrent",
+        }),
+    );
+    result
 }
 
 fn config_string(key: &str) -> Result<Option<String>, Error> {
@@ -793,7 +788,7 @@ fn dedupe(values: Vec<String>) -> Vec<String> {
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = action,
 );
 
@@ -1192,19 +1187,20 @@ mod legacy_result_tests {
     use super::*;
     #[test]
     fn download_and_info_links_migrate_without_changing_identity() {
-        let mut response = SearchResponse::default();
-        response.results.push(SearchResult {
-            download_url: Some("https://storage.animetosho.xyz/releases/42.nzb".into()),
-            info_url: Some("https://animetosho.xyz/view/42".into()),
-            ..SearchResult::default()
-        });
-        annotate_response(&mut response, DownloadMode::Nzb);
+        let result = annotated(
+            SearchResult {
+                download_url: Some("https://storage.animetosho.xyz/releases/42.nzb".into()),
+                info_url: Some("https://animetosho.xyz/view/42".into()),
+                ..SearchResult::default()
+            },
+            DownloadMode::Nzb,
+        );
         assert_eq!(
-            response.results[0].download_url.as_deref(),
+            result.download_url.as_deref(),
             Some("https://storage.animetosho.net/releases/42.nzb")
         );
         assert_eq!(
-            response.results[0].info_url.as_deref(),
+            result.info_url.as_deref(),
             Some("https://animetosho.net/view/42")
         );
     }
@@ -1373,8 +1369,12 @@ mod legacy_result_tests {
             ..SearchRequest::default()
         };
 
-        let error = canned_host::run(execute_full_search(&config, &request, mode.extractor()))
-            .expect_err("the key is rejected");
+        let error = canned_host::run(newznab_common::execute_full_search(
+            &config,
+            &request,
+            mode.extractor(),
+        ))
+        .expect_err("the key is rejected");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
         assert!(!error.public_message.contains("Invalid API Key"));
@@ -1388,7 +1388,8 @@ mod legacy_result_tests {
         let mut request = SearchRequest::default();
         request.ids.insert("anidb_id".to_string(), "42".to_string());
 
-        let error = canned_host::run(execute_anidb_search(&config, &request, mode))
+        let mut rows = RowSink::collecting();
+        let error = canned_host::run(execute_anidb_search(&config, &request, mode, &mut rows))
             .expect_err("the body is not JSON");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
@@ -1402,9 +1403,37 @@ mod legacy_result_tests {
         let mut request = SearchRequest::default();
         request.ids.insert("anidb_id".to_string(), "42".to_string());
 
-        let error = canned_host::run(execute_anidb_search(&config, &request, mode))
+        let mut rows = RowSink::collecting();
+        let error = canned_host::run(execute_anidb_search(&config, &request, mode, &mut rows))
             .expect_err("the endpoint is missing");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
+    }
+
+    #[test]
+    fn anidb_rows_are_pushed_once_each_in_feed_order() {
+        canned_host::answer(
+            &[],
+            200,
+            r#"[{"title":"One","nzb_url":"https://example.test/nzb/1"},
+                {"title":"Again","nzb_url":"https://EXAMPLE.test/nzb/1"},
+                {"title":"Two","nzb_url":"https://example.test/nzb/2"}]"#,
+        );
+        let mode = DownloadMode::Nzb;
+        let config = synthetic_config(mode);
+        let mut request = SearchRequest::default();
+        request.ids.insert("anidb_id".to_string(), "42".to_string());
+
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(execute_anidb_search(&config, &request, mode, &mut rows))
+            .expect("the page is read");
+        assert!(response.results.is_empty());
+        let rows = rows.into_collected();
+        let titles: Vec<&str> = rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, ["One", "Two"]);
+        assert!(
+            rows.iter()
+                .all(|row| row.source_kind == Some(mode.source_kind()))
+        );
     }
 }

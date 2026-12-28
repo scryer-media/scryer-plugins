@@ -22,6 +22,7 @@ use crate::engine::{self, Fetch, HttpReply, PAGE_CEILING, PageOutcome};
 use crate::release::{
     Variant, infer_height, media_geo, release_title, rfc3339_from_unix, subtitle_format, variant,
 };
+use scryer_plugin_pdk::component::RowSink;
 use scryer_plugin_pdk::error::codes;
 
 /// A real three-result answer for "Die Sendung mit der Maus".
@@ -130,7 +131,14 @@ fn run(
     request: &SearchRequest,
     fetch: &FixtureFetch,
 ) -> Result<PageOutcome, MvwError> {
-    block_on(engine::run_page(config, request, fetch))
+    let mut rows = RowSink::collecting();
+    let outcome = block_on(engine::run_page(config, request, fetch, &mut rows));
+    let rows = rows.into_collected();
+    outcome.map(|mut outcome| {
+        assert!(outcome.response.results.is_empty(), "every row is pushed");
+        outcome.response.results = rows;
+        outcome
+    })
 }
 
 fn by_id<'a>(results: &'a [PluginSearchResult], id: &str) -> &'a PluginSearchResult {
@@ -1342,15 +1350,17 @@ fn live_search_maps_releases() {
         eprintln!("MVW_LIVE is not 1; skipping the live call");
         return;
     }
+    let mut rows = RowSink::collecting();
     let outcome = block_on(engine::run_page(
         &config_with(&[]),
         &request_with("Die Sendung mit der Maus", 5, None),
         &CurlFetch,
+        &mut rows,
     ))
     .expect("live search");
-    let results = &outcome.response.results;
+    let results = rows.into_collected();
     assert!(!results.is_empty(), "no releases");
-    for result in results {
+    for result in &results {
         let http = result.http.as_ref().unwrap();
         let direct = http
             .resources

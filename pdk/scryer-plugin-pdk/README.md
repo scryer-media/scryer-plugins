@@ -96,9 +96,23 @@ An indexer is a `cdylib` using one of two entry macros of the `payload` feature:
 | `scryer_indexer_v1_3_component_main!` | `scryer:indexer@1.3.0` | Leave the plugin one by one as typed records, ahead of the reply or strategy event they belong to |
 | `scryer_indexer_v1_2_component_main!` | `scryer:indexer@1.2.0` | The `results` list in the JSON of the reply or strategy event |
 
-Both take the same handlers, and both contracts need Scryer 0.24.1 or newer. Use
-1.3 for a new indexer: a search then holds no JSON document of its rows, in the
-plugin or in Scryer.
+Both contracts need Scryer 0.24.1 or newer. Use 1.3 for a new indexer: a search
+then holds no JSON document of its rows, in the plugin or in Scryer.
+
+The 1.3 macro takes the search handler in one of two forms:
+
+| Argument | Handler | Rows |
+|---|---|---|
+| `search_rows = path` | `async fn(PluginSearchRequest, &mut RowSink) -> FnResult<PluginSearchResponse>` | Pushed with `rows.push(row).await?` as soon as each is made; the plugin never holds the whole list |
+| `search = path` | `async fn(PluginSearchRequest) -> FnResult<PluginSearchResponse>`, as on 1.2 | Returned in `results` |
+
+A plugin's memory never shrinks while it is loaded, so prefer `search_rows`.
+`push` fails when the host has stopped reading; return that error. Rows pushed
+before a `PartialResults` error are the partial results. Before any other error
+Scryer discards them. When the strategies of a search plan run at the same time,
+one of them streams while the rows of the others wait in the plugin.
+`RowSink::collecting()` keeps the rows, for tests; `collect_rows` runs a handler
+with one and puts the rows back in its response or partial results.
 
 The descriptor is exported directly by the component. Package components with
 `wasm-tools strip` followed by `wasm-tools validate`. The packaging tool then

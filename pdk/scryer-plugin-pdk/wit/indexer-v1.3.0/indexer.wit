@@ -29,7 +29,9 @@ package scryer:indexer@1.3.0;
 ///
 /// One stream is open at a time. The rows belong to the reply or event that
 /// follows them; until that arrives they are provisional, and if the invocation
-/// ends without it the host discards them.
+/// ends without it the host discards them. Rows ahead of an error whose
+/// details are not partial results have no place in it, and the host discards
+/// them too.
 ///
 /// The host may drop the read end at any point, which means it stopped
 /// listening. A plugin whose write finds it gone stops producing, does not send

@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+use scryer_plugin_pdk::component::RowSinkError;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
@@ -289,6 +290,8 @@ pub enum MvwError {
     Transport(String),
     TimedOut(String),
     Cancelled,
+    /// The row sink takes no more releases.
+    RowsEnded(RowSinkError),
 }
 
 impl fmt::Display for MvwError {
@@ -346,6 +349,7 @@ impl fmt::Display for MvwError {
                     "the request to MediathekViewWeb timed out: {message}"
                 )
             }
+            Self::RowsEnded(ended) => ended.fmt(formatter),
             Self::Cancelled => write!(formatter, "the search was cancelled"),
         }
     }

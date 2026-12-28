@@ -28,12 +28,12 @@
 //!   namespace metadata this feed carries. See the README and the
 //!   reconciliation report.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
-use scryer_plugin_pdk::component::{self, LogLevel, StartRateGate};
+use scryer_plugin_pdk::component::{self, LogLevel, RowSink, RowSinkError, StartRateGate};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -349,7 +349,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // Search
 // ---------------------------------------------------------------------------
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let config = NyaaConfig::from_host()?;
     let urls = nyaa_urls(
         &config.base_url,
@@ -365,21 +365,39 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
         return Ok(SearchResponse::default());
     }
 
-    let mut results = Vec::new();
+    // Every feed is read even once the limit is reached: one that fails fails
+    // the search.
+    let limit = result_limit(&request);
+    let mut seen = SeenReleases::default();
     for url in &urls {
         let body = fetch_feed(&config, url).await?;
-        results.extend(parse_feed(&body, url)?);
+        let items = feed_items(&body)?;
+        drop(body);
+        push_items(items, url, limit, &mut seen, rows).await?;
     }
+    Ok(SearchResponse::default())
+}
 
-    let mut results = dedupe_results(results);
-    if let Some(limit) = result_limit(&request) {
-        results.truncate(limit);
+/// Pushes the releases of one feed in order, each built from its item, and the
+/// item dropped, before the next is.
+async fn push_items(
+    items: Vec<FeedItem>,
+    request_url: &str,
+    limit: Option<usize>,
+    seen: &mut SeenReleases,
+    rows: &mut RowSink,
+) -> Result<(), RowSinkError> {
+    for item in items {
+        if limit.is_some_and(|limit| rows.pushed() >= limit) {
+            break;
+        }
+        if let Some(result) = build_result(item, request_url)
+            && seen.is_new(&result)
+        {
+            rows.push(result).await?;
+        }
     }
-
-    Ok(SearchResponse {
-        results,
-        ..Default::default()
-    })
+    Ok(())
 }
 
 /// `limit == 0` means "plugin default", which here is "one page of whatever the
@@ -1139,7 +1157,7 @@ struct FeedItem {
 /// is reported as `InvalidResponse(InvalidRoot)` rather than silently returning
 /// zero releases, because an empty feed and a wrong endpoint are different
 /// operator problems. An **empty** `channel` is a legitimate quiet feed.
-fn parse_feed(body: &str, request_url: &str) -> Result<Vec<SearchResult>, Error> {
+fn feed_items(body: &str) -> Result<Vec<FeedItem>, Error> {
     let mut reader = Reader::from_str(body);
     // Text is NOT trimmed at the reader: quick-xml splits a text node at every
     // entity reference, and trimming each piece would eat the spaces around an
@@ -1225,7 +1243,12 @@ fn parse_feed(body: &str, request_url: &str) -> Result<Vec<SearchResult>, Error>
         ));
     }
 
-    Ok(items
+    Ok(items)
+}
+
+#[cfg(test)]
+fn parse_feed(body: &str, request_url: &str) -> Result<Vec<SearchResult>, Error> {
+    Ok(feed_items(body)?
         .into_iter()
         .filter_map(|item| build_result(item, request_url))
         .collect())
@@ -1512,30 +1535,37 @@ fn resolve_url(request_url: &str, value: &str) -> Option<String> {
         .map(|url| url.to_string())
 }
 
-/// Dedupe by guid, then by download URL.
+/// The releases already pushed, by guid, then by download URL, whatever the case.
 ///
 /// Sonarr has no cross-request dedupe for Nyaa at all: the anime-episode search
 /// issues `{title}+9` and `{title}+09` in the same tier and merges both result
 /// sets, so a release matching both terms is reported twice.
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    for result in results {
-        let key = result
-            .guid
-            .clone()
-            .or_else(|| result.download_url.clone())
-            .unwrap_or_else(|| result.title.clone());
-        if seen
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(&key))
-        {
-            continue;
-        }
-        seen.push(key);
-        out.push(result);
+#[derive(Default)]
+struct SeenReleases {
+    keys: HashSet<String>,
+}
+
+impl SeenReleases {
+    /// Records `result` and says whether it is the first of its kind.
+    fn is_new(&mut self, result: &SearchResult) -> bool {
+        self.keys.insert(
+            result
+                .guid
+                .as_ref()
+                .or(result.download_url.as_ref())
+                .unwrap_or(&result.title)
+                .to_ascii_lowercase(),
+        )
     }
-    out
+}
+
+#[cfg(test)]
+fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
+    let mut seen = SeenReleases::default();
+    results
+        .into_iter()
+        .filter(|result| seen.is_new(result))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -2013,7 +2043,7 @@ fn connection_field(
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 // ---------------------------------------------------------------------------
@@ -3578,5 +3608,35 @@ mod tests {
             structured(&error).code,
             PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND)
         );
+    }
+
+    /// Nothing under test waits on a host.
+    fn ready<T>(future: impl Future<Output = T>) -> T {
+        let mut future = std::pin::pin!(future);
+        match future
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        {
+            std::task::Poll::Ready(output) => output,
+            std::task::Poll::Pending => panic!("the sink never suspends"),
+        }
+    }
+
+    #[test]
+    fn releases_of_two_feeds_are_pushed_once_each_in_feed_order_up_to_the_limit() {
+        let titles = |rows: Vec<SearchResult>| -> Vec<String> {
+            rows.into_iter().map(|row| row.title).collect()
+        };
+        let expected = titles(parse_feed(RECENT_FEED, FEED_URL).expect("feed parses"));
+        for (limit, count) in [(None, 3), (Some(2), 2)] {
+            let mut rows = RowSink::collecting();
+            let mut seen = SeenReleases::default();
+            for _ in 0..2 {
+                let items = feed_items(RECENT_FEED).expect("feed parses");
+                ready(push_items(items, FEED_URL, limit, &mut seen, &mut rows))
+                    .expect("the sink takes rows");
+            }
+            assert_eq!(titles(rows.into_collected()), expected[..count]);
+        }
     }
 }

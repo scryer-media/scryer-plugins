@@ -9,6 +9,10 @@ description = "A small indexer that streams its search rows."
 [lib]
 crate-type = ["cdylib"]
 
+[[example]]
+name = "search_row_sink"
+crate-type = ["cdylib"]
+
 [dependencies]
 scryer-plugin-pdk = { path = "../../../../scryer-plugin-pdk", features = ["payload"] }
 # The first SDK with every field of the row contract.

@@ -26,12 +26,12 @@
 //!   parsed releases against the request, which Sonarr never does. See the
 //!   README and the reconciliation report.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
-use scryer_plugin_pdk::component::{self, LogLevel, StartRateGate};
+use scryer_plugin_pdk::component::{self, LogLevel, RowSink, RowSinkError, StartRateGate};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -352,7 +352,7 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // Search
 // ---------------------------------------------------------------------------
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let config = IpTorrentsConfig::from_host()?;
 
     // Sonarr's `IPTorrentsRequestGenerator` answers every `GetSearchRequests`
@@ -365,16 +365,32 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
     }
 
     let body = fetch_feed(&config).await?;
-    let results = parse_feed(&body, &config.feed_url)?;
-    let mut results = dedupe_results(results);
-    if let Some(limit) = result_limit(&request) {
-        results.truncate(limit);
-    }
+    let items = feed_items(&body)?;
+    drop(body);
+    push_items(items, &config.feed_url, result_limit(&request), rows).await?;
+    Ok(SearchResponse::default())
+}
 
-    Ok(SearchResponse {
-        results,
-        ..Default::default()
-    })
+/// Pushes the releases of a feed in order, each built from its item, and the
+/// item dropped, before the next is.
+async fn push_items(
+    items: Vec<FeedItem>,
+    feed_url: &str,
+    limit: Option<usize>,
+    rows: &mut RowSink,
+) -> Result<(), RowSinkError> {
+    let mut seen = SeenReleases::default();
+    for item in items {
+        if limit.is_some_and(|limit| rows.pushed() >= limit) {
+            break;
+        }
+        if let Some(result) = build_result(item, feed_url)
+            && seen.is_new(&result)
+        {
+            rows.push(result).await?;
+        }
+    }
+    Ok(())
 }
 
 /// True for the recent/RSS poll: either the host said so, or the request
@@ -783,7 +799,7 @@ struct FeedItem {
 /// is reported as `InvalidResponse(InvalidRoot)` rather than silently returning
 /// zero releases, because an empty feed and a wrong endpoint are different
 /// operator problems. An **empty** `channel` is a legitimate quiet feed.
-fn parse_feed(body: &str, feed_url: &str) -> Result<Vec<SearchResult>, Error> {
+fn feed_items(body: &str) -> Result<Vec<FeedItem>, Error> {
     let mut reader = Reader::from_str(body);
     // Text is NOT trimmed at the reader: quick-xml splits a text node at every
     // entity reference (`Rosemary&#39;s` is three events), and trimming each
@@ -878,7 +894,12 @@ fn parse_feed(body: &str, feed_url: &str) -> Result<Vec<SearchResult>, Error> {
         ));
     }
 
-    Ok(items
+    Ok(items)
+}
+
+#[cfg(test)]
+fn parse_feed(body: &str, feed_url: &str) -> Result<Vec<SearchResult>, Error> {
+    Ok(feed_items(body)?
         .into_iter()
         .filter_map(|item| build_result(item, feed_url))
         .collect())
@@ -1082,21 +1103,32 @@ fn resolve_url(feed_url: &str, value: &str) -> Option<String> {
         .map(|url| url.to_string())
 }
 
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    for result in results {
-        let key = result.guid.clone().unwrap_or_else(|| result.title.clone());
-        if seen
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(&key))
-        {
-            continue;
-        }
-        seen.push(key);
-        out.push(result);
+/// The releases already pushed, by guid, or by title without one, whatever the case.
+#[derive(Default)]
+struct SeenReleases {
+    keys: HashSet<String>,
+}
+
+impl SeenReleases {
+    /// Records `result` and says whether it is the first of its kind.
+    fn is_new(&mut self, result: &SearchResult) -> bool {
+        self.keys.insert(
+            result
+                .guid
+                .as_ref()
+                .unwrap_or(&result.title)
+                .to_ascii_lowercase(),
+        )
     }
-    out
+}
+
+#[cfg(test)]
+fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
+    let mut seen = SeenReleases::default();
+    results
+        .into_iter()
+        .filter(|result| seen.is_new(result))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1602,7 +1634,7 @@ fn connection_field(
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 // ---------------------------------------------------------------------------
@@ -2598,5 +2630,44 @@ mod tests {
     fn a_missing_feed_is_endpoint_not_found() {
         let error = plugin_error(&classify_response(404, &headers(&[]), b"").unwrap_err());
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
+    }
+
+    /// Nothing under test waits on a host.
+    fn ready<T>(future: impl Future<Output = T>) -> T {
+        let mut future = std::pin::pin!(future);
+        match future
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        {
+            std::task::Poll::Ready(output) => output,
+            std::task::Poll::Pending => panic!("the sink never suspends"),
+        }
+    }
+
+    #[test]
+    fn releases_are_pushed_once_each_in_feed_order_up_to_the_limit() {
+        let item = |n: u32, title: &str| {
+            format!(
+                "<item><title>{title}</title><guid>https://ipt.example.invalid/{n}</guid><link>https://ipt.example.invalid/download.php/{n}/{n}.torrent</link></item>"
+            )
+        };
+        let feed = format!(
+            "<rss><channel>{}{}{}{}</channel></rss>",
+            item(1, "One"),
+            item(1, "One again"),
+            item(2, "Two"),
+            item(3, "Three")
+        );
+        let pushed = |limit| {
+            let mut rows = RowSink::collecting();
+            let items = feed_items(&feed).expect("the feed parses");
+            ready(push_items(items, NEW_FEED_URL, limit, &mut rows)).expect("the sink takes rows");
+            rows.into_collected()
+                .into_iter()
+                .map(|row| row.title)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(pushed(None), ["One", "Two", "Three"]);
+        assert_eq!(pushed(Some(2)), ["One", "Two"]);
     }
 }

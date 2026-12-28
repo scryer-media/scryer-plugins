@@ -14,6 +14,7 @@ use scryer_plugin_sdk::command::{PluginActionRequest, PluginActionResponse};
 use scryer_plugin_sdk::{
     PluginError, PluginErrorCode, PluginResult, PluginSearchPlanRequest, PluginSearchPlanSummary,
     PluginSearchRequest, PluginSearchResponse, PluginSearchStrategyEvent,
+    PluginSearchStrategyRequest,
 };
 
 wit_bindgen::generate!({
@@ -247,6 +248,8 @@ pub async fn emit_strategy_event(
         .map_err(StrategyEventEmitError::from)
 }
 
+pub use crate::row_sink::{RowSink, RowSinkError, collect_rows};
+
 /// The error plumbing every dispatch path shares, re-exported where indexer
 /// plugins have always found it. See [`crate::error`].
 pub use crate::error::{StructuredPluginError, structured_plugin_error, to_plugin_result};
@@ -305,53 +308,62 @@ pub async fn dispatch_search_plan<H, F>(
     handler: H,
 ) -> Result<Vec<u8>, InvocationError>
 where
-    H: Fn(PluginSearchRequest) -> F + Clone,
+    H: Fn(PluginSearchRequest) -> F,
     F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
 {
+    let handler = &handler;
     run_search_plan(
         encoded,
         max_parallel_strategies,
-        handler,
+        |strategy| async move {
+            PluginSearchStrategyEvent {
+                strategy_id: strategy.strategy_id,
+                result: to_plugin_result(handler(strategy.request).await),
+            }
+        },
         |event| async move {
             emit_strategy_event(&event)
                 .await
-                .map_err(|_| InvocationError::Cancelled)
+                .map_err(|_| InvocationError::Cancelled)?;
+            Ok(event.strategy_id)
         },
     )
     .await
 }
 
-/// Decode a search plan, run the handler on each strategy and hand every event
-/// to `emit`, one at a time. Answers with the encoded summary.
-pub(crate) async fn run_search_plan<H, F, E, EF>(
+/// Decode a search plan and execute it. Answers with the encoded summary.
+pub(crate) async fn run_search_plan<R, RF, T, D, DF>(
     encoded: Vec<u8>,
     max_parallel_strategies: u32,
-    handler: H,
-    emit: E,
+    run: R,
+    deliver: D,
 ) -> Result<Vec<u8>, InvocationError>
 where
-    H: Fn(PluginSearchRequest) -> F + Clone,
-    F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
-    E: Fn(PluginSearchStrategyEvent) -> EF,
-    EF: Future<Output = Result<(), InvocationError>>,
+    R: Fn(PluginSearchStrategyRequest) -> RF,
+    RF: Future<Output = T>,
+    D: Fn(T) -> DF,
+    DF: Future<Output = Result<String, InvocationError>>,
 {
     let plan = crate::wire::decode::<PluginSearchPlanRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    let summary = execute_search_plan(plan, max_parallel_strategies, handler, emit).await?;
+    let summary = execute_search_plan(plan, max_parallel_strategies, run, deliver).await?;
     crate::wire::encode(&summary).map_err(|_| InvocationError::Failed)
 }
 
-async fn execute_search_plan<H, F, E, EF>(
+/// Run every strategy, at most `max_parallel_strategies` at a time, and pass
+/// each outcome to `deliver` one by one. `deliver` answers with the id of the
+/// strategy whose event is sent; its first error ends the plan.
+async fn execute_search_plan<R, RF, T, D, DF>(
     plan: PluginSearchPlanRequest,
     max_parallel_strategies: u32,
-    handler: H,
-    emit: E,
+    run: R,
+    deliver: D,
 ) -> Result<PluginSearchPlanSummary, InvocationError>
 where
-    H: Fn(PluginSearchRequest) -> F + Clone,
-    F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
-    E: Fn(PluginSearchStrategyEvent) -> EF,
-    EF: Future<Output = Result<(), InvocationError>>,
+    R: Fn(PluginSearchStrategyRequest) -> RF,
+    RF: Future<Output = T>,
+    D: Fn(T) -> DF,
+    DF: Future<Output = Result<String, InvocationError>>,
 {
     if plan.plan_id.trim().is_empty()
         || plan
@@ -371,21 +383,11 @@ where
 
     let plan_id = plan.plan_id;
     let parallelism = usize::try_from(max_parallel_strategies.max(1)).unwrap_or(1);
-    let futures = plan.strategies.into_iter().map(|strategy| {
-        let handler = handler.clone();
-        async move {
-            PluginSearchStrategyEvent {
-                strategy_id: strategy.strategy_id,
-                result: to_plugin_result(handler(strategy.request).await),
-            }
-        }
-    });
-    let mut events = stream::iter(futures).buffer_unordered(parallelism);
+    let mut outcomes =
+        stream::iter(plan.strategies.into_iter().map(run)).buffer_unordered(parallelism);
     let mut emitted_strategy_ids = Vec::new();
-    while let Some(event) = events.next().await {
-        let strategy_id = event.strategy_id.clone();
-        emit(event).await?;
-        emitted_strategy_ids.push(strategy_id);
+    while let Some(outcome) = outcomes.next().await {
+        emitted_strategy_ids.push(deliver(outcome).await?);
     }
 
     Ok(PluginSearchPlanSummary {
@@ -652,7 +654,8 @@ mod tests {
         };
 
         let handler_state = Rc::clone(&state);
-        let handler = move |request: PluginSearchRequest| {
+        let run = move |strategy: PluginSearchStrategyRequest| {
+            let request = strategy.request;
             let state = Rc::clone(&handler_state);
             let mut started = false;
             poll_fn(move |context| {
@@ -667,19 +670,24 @@ mod tests {
                 } else {
                     state.active -= 1;
                     state.timeline.push(format!("finish:{}", request.query));
-                    Poll::Ready(Ok(PluginSearchResponse::default()))
+                    Poll::Ready(strategy.strategy_id.clone())
                 }
             })
         };
 
         let emit_state = Rc::clone(&state);
-        let summary = block_on(execute_search_plan(plan, 4, handler, move |event| {
-            emit_state
-                .borrow_mut()
-                .timeline
-                .push(format!("emit:{}", event.strategy_id));
-            std::future::ready(Ok(()))
-        }))
+        let summary = block_on(execute_search_plan(
+            plan,
+            4,
+            run,
+            move |strategy_id: String| {
+                emit_state
+                    .borrow_mut()
+                    .timeline
+                    .push(format!("emit:{strategy_id}"));
+                std::future::ready(Ok(strategy_id))
+            },
+        ))
         .unwrap();
 
         let state = state.borrow();

@@ -267,9 +267,12 @@ fn field(
     }
 }
 
-async fn search(request: sdk::PluginSearchRequest) -> FnResult<sdk::PluginSearchResponse> {
+async fn search(
+    request: sdk::PluginSearchRequest,
+    rows: &mut component::RowSink,
+) -> FnResult<sdk::PluginSearchResponse> {
     let (definition, config) = load_definition_and_config()?;
-    runtime::search(definition, request, config)
+    runtime::search(definition, request, config, rows)
         .await
         .map_err(engine_error)
 }
@@ -281,6 +284,7 @@ fn engine_error(error: runtime::EngineError) -> Error {
     match error {
         runtime::EngineError::Message(message) => Error::msg(message),
         runtime::EngineError::Plugin(error) => component::structured_plugin_error(error),
+        runtime::EngineError::RowsEnded(ended) => Error::new(ended),
     }
 }
 
@@ -1360,6 +1364,6 @@ search:
 
 scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = action,
 );
