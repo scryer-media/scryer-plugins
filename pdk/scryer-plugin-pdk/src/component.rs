@@ -1,4 +1,4 @@
-//! WASIp2 component bindings for first-party indexer plugins.
+//! Component bindings for indexer plugins.
 //!
 //! Indexers own their upstream pacing, quotas, retries, and fanout. The host
 //! provides one cancellable, policy-checked HTTP attempt at a time. Ordinary
@@ -14,6 +14,7 @@ use scryer_plugin_sdk::command::{PluginActionRequest, PluginActionResponse};
 use scryer_plugin_sdk::{
     PluginError, PluginErrorCode, PluginResult, PluginSearchPlanRequest, PluginSearchPlanSummary,
     PluginSearchRequest, PluginSearchResponse, PluginSearchStrategyEvent,
+    PluginSearchStrategyRequest,
 };
 
 wit_bindgen::generate!({
@@ -35,13 +36,11 @@ pub use futures_util::stream::{self, StreamExt};
 
 /// The family-neutral runtime surface, re-exported unchanged.
 ///
-/// These types and functions used to be declared here, against
-/// `scryer:indexer/host@1.1.0` directly. They now live in [`crate::runtime`],
-/// which dispatches through whichever capability world the running guest
-/// installed, so that one rate gate, one quota window and one deadline model
-/// serve indexer components and family components alike. Indexer plugins keep
-/// calling `component::http`, `component::StartRateGate` and the rest exactly
-/// as before; only the layer underneath changed.
+/// These types and functions live in [`crate::runtime`], which dispatches
+/// through whichever capability world the running guest installed, so that one
+/// rate gate, one quota window and one deadline model serve indexer components
+/// and family components alike. Indexer plugins call them as `component::http`,
+/// `component::StartRateGate` and so on.
 ///
 /// `config_get`, `provider_profile`, `state_get` and `state_cas` are here for a
 /// sharper reason than tidiness. `newznab-common` calls all four — the API key
@@ -156,7 +155,7 @@ static INDEXER_HOST: IndexerHost = IndexerHost;
 
 /// Publish `scryer:indexer/host@1.1.0` as this guest's runtime backend.
 ///
-/// [`crate::scryer_indexer_component_main!`] calls this at the top of every
+/// The indexer entry macro calls this at the top of every
 /// world export, for the same reason it calls [`install_config_get`] and
 /// [`install_log`]: a component instance is created per invocation and starts
 /// with an empty registry.
@@ -166,7 +165,7 @@ pub fn install_indexer_runtime() {
 
 /// Publish this indexer component's `config-get` to [`crate::config`].
 ///
-/// [`crate::scryer_indexer_component_main!`] calls this; indexer plugins that
+/// The indexer entry macro calls this; indexer plugins that
 /// call [`config_get`] directly never need it.
 ///
 /// The registry itself lives in [`crate::runtime`], because the shared
@@ -190,7 +189,7 @@ pub fn log(level: component_host::LogLevel, message: impl AsRef<str>) {
 
 /// Publish this indexer component's `log` to [`crate::log`].
 ///
-/// [`crate::scryer_indexer_component_main!`] calls this; indexer plugins that
+/// The indexer entry macro calls this; indexer plugins that
 /// call [`log`] directly never need it.
 ///
 /// It exists for exactly the reason [`install_config_get`] does, one dependency
@@ -249,6 +248,8 @@ pub async fn emit_strategy_event(
         .map_err(StrategyEventEmitError::from)
 }
 
+pub use crate::row_sink::{RowSink, RowSinkError, collect_rows};
+
 /// The error plumbing every dispatch path shares, re-exported where indexer
 /// plugins have always found it. See [`crate::error`].
 pub use crate::error::{StructuredPluginError, structured_plugin_error, to_plugin_result};
@@ -283,10 +284,22 @@ where
     H: FnOnce(PluginSearchRequest) -> F,
     F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
 {
+    let result = run_search(encoded, handler).await?;
+    crate::wire::encode(&result).map_err(|_| InvocationError::Failed)
+}
+
+/// Decode a search request and run the handler on it.
+pub(crate) async fn run_search<H, F>(
+    encoded: Vec<u8>,
+    handler: H,
+) -> Result<PluginResult<PluginSearchResponse>, InvocationError>
+where
+    H: FnOnce(PluginSearchRequest) -> F,
+    F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
+{
     let request = crate::wire::decode::<PluginSearchRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    crate::wire::encode(&to_plugin_result(handler(request).await))
-        .map_err(|_| InvocationError::Failed)
+    Ok(to_plugin_result(handler(request).await))
 }
 
 pub async fn dispatch_search_plan<H, F>(
@@ -295,31 +308,62 @@ pub async fn dispatch_search_plan<H, F>(
     handler: H,
 ) -> Result<Vec<u8>, InvocationError>
 where
-    H: Fn(PluginSearchRequest) -> F + Clone,
+    H: Fn(PluginSearchRequest) -> F,
     F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
+{
+    let handler = &handler;
+    run_search_plan(
+        encoded,
+        max_parallel_strategies,
+        |strategy| async move {
+            PluginSearchStrategyEvent {
+                strategy_id: strategy.strategy_id,
+                result: to_plugin_result(handler(strategy.request).await),
+            }
+        },
+        |event| async move {
+            emit_strategy_event(&event)
+                .await
+                .map_err(|_| InvocationError::Cancelled)?;
+            Ok(event.strategy_id)
+        },
+    )
+    .await
+}
+
+/// Decode a search plan and execute it. Answers with the encoded summary.
+pub(crate) async fn run_search_plan<R, RF, T, D, DF>(
+    encoded: Vec<u8>,
+    max_parallel_strategies: u32,
+    run: R,
+    deliver: D,
+) -> Result<Vec<u8>, InvocationError>
+where
+    R: Fn(PluginSearchStrategyRequest) -> RF,
+    RF: Future<Output = T>,
+    D: Fn(T) -> DF,
+    DF: Future<Output = Result<String, InvocationError>>,
 {
     let plan = crate::wire::decode::<PluginSearchPlanRequest>(encoded)
         .map_err(|_| InvocationError::InvalidResponse)?;
-    let summary = execute_search_plan(plan, max_parallel_strategies, handler, |event| async move {
-        emit_strategy_event(&event)
-            .await
-            .map_err(|_| InvocationError::Cancelled)
-    })
-    .await?;
+    let summary = execute_search_plan(plan, max_parallel_strategies, run, deliver).await?;
     crate::wire::encode(&summary).map_err(|_| InvocationError::Failed)
 }
 
-async fn execute_search_plan<H, F, E, EF>(
+/// Run every strategy, at most `max_parallel_strategies` at a time, and pass
+/// each outcome to `deliver` one by one. `deliver` answers with the id of the
+/// strategy whose event is sent; its first error ends the plan.
+async fn execute_search_plan<R, RF, T, D, DF>(
     plan: PluginSearchPlanRequest,
     max_parallel_strategies: u32,
-    handler: H,
-    emit: E,
+    run: R,
+    deliver: D,
 ) -> Result<PluginSearchPlanSummary, InvocationError>
 where
-    H: Fn(PluginSearchRequest) -> F + Clone,
-    F: Future<Output = Result<PluginSearchResponse, crate::Error>>,
-    E: Fn(PluginSearchStrategyEvent) -> EF,
-    EF: Future<Output = Result<(), InvocationError>>,
+    R: Fn(PluginSearchStrategyRequest) -> RF,
+    RF: Future<Output = T>,
+    D: Fn(T) -> DF,
+    DF: Future<Output = Result<String, InvocationError>>,
 {
     if plan.plan_id.trim().is_empty()
         || plan
@@ -339,21 +383,11 @@ where
 
     let plan_id = plan.plan_id;
     let parallelism = usize::try_from(max_parallel_strategies.max(1)).unwrap_or(1);
-    let futures = plan.strategies.into_iter().map(|strategy| {
-        let handler = handler.clone();
-        async move {
-            PluginSearchStrategyEvent {
-                strategy_id: strategy.strategy_id,
-                result: to_plugin_result(handler(strategy.request).await),
-            }
-        }
-    });
-    let mut events = stream::iter(futures).buffer_unordered(parallelism);
+    let mut outcomes =
+        stream::iter(plan.strategies.into_iter().map(run)).buffer_unordered(parallelism);
     let mut emitted_strategy_ids = Vec::new();
-    while let Some(event) = events.next().await {
-        let strategy_id = event.strategy_id.clone();
-        emit(event).await?;
-        emitted_strategy_ids.push(strategy_id);
+    while let Some(outcome) = outcomes.next().await {
+        emitted_strategy_ids.push(deliver(outcome).await?);
     }
 
     Ok(PluginSearchPlanSummary {
@@ -620,7 +654,8 @@ mod tests {
         };
 
         let handler_state = Rc::clone(&state);
-        let handler = move |request: PluginSearchRequest| {
+        let run = move |strategy: PluginSearchStrategyRequest| {
+            let request = strategy.request;
             let state = Rc::clone(&handler_state);
             let mut started = false;
             poll_fn(move |context| {
@@ -635,19 +670,24 @@ mod tests {
                 } else {
                     state.active -= 1;
                     state.timeline.push(format!("finish:{}", request.query));
-                    Poll::Ready(Ok(PluginSearchResponse::default()))
+                    Poll::Ready(strategy.strategy_id.clone())
                 }
             })
         };
 
         let emit_state = Rc::clone(&state);
-        let summary = block_on(execute_search_plan(plan, 4, handler, move |event| {
-            emit_state
-                .borrow_mut()
-                .timeline
-                .push(format!("emit:{}", event.strategy_id));
-            std::future::ready(Ok(()))
-        }))
+        let summary = block_on(execute_search_plan(
+            plan,
+            4,
+            run,
+            move |strategy_id: String| {
+                emit_state
+                    .borrow_mut()
+                    .timeline
+                    .push(format!("emit:{strategy_id}"));
+                std::future::ready(Ok(strategy_id))
+            },
+        ))
         .unwrap();
 
         let state = state.borrow();

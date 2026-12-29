@@ -1,6 +1,11 @@
 use super::*;
+use scryer_plugin_pdk::component::collect_rows;
 use scryer_plugin_sdk::{PluginSearchContext, PluginSearchRequest, PluginSearchRequestKind};
 use serde_json::{Value, json};
+
+async fn execute(request: &PluginSearchRequest) -> Result<PluginSearchResponse, Error> {
+    collect_rows(async |rows: &mut RowSink| execute_rows(request, rows).await).await
+}
 
 fn series_request() -> PluginSearchRequest {
     PluginSearchRequest {
@@ -99,58 +104,60 @@ fn malformed_release_identity_or_conflicting_magnet_is_rejected() {
 
 #[test]
 fn api_envelope_accepts_numeric_strings_and_rejects_html_and_missing_rows() {
-    let page = parse_page(
-        &serde_json::to_vec(
-            &json!({"torrents_count":"2","limit":100,"page":1,"torrents":[row(1)]}),
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let body =
+        serde_json::to_vec(&json!({"torrents_count":"2","limit":100,"page":1,"torrents":[row(1)]}))
+            .unwrap();
+    let body = Document::new(&body);
+    let page = parse_page(&body, false).unwrap();
     assert_eq!(page.total, 2);
-    assert_eq!(page.rows.len(), 1);
+    assert_eq!(page.rows.count(), 1);
     for body in [
         b"<html>challenge</html>".as_slice(),
         b"{}",
         b"{\"torrents_count\":1,\"torrents\":null}",
     ] {
-        assert!(parse_page(body).is_err());
+        assert!(parse_page(&Document::new(body), false).is_err());
     }
 }
 
 #[test]
 fn empty_lookup_may_omit_torrents_but_nonempty_or_null_envelopes_may_not() {
-    let page =
-        parse_page(br#"{"imdb_id":"999999999999","torrents_count":0,"limit":1,"page":1}"#).unwrap();
-    assert_eq!(page.total, 0);
-    assert!(page.rows.is_empty());
-    let string_count = parse_page(br#"{"torrents_count":"0","limit":"1","page":"1"}"#).unwrap();
-    assert_eq!(string_count.total, 0);
-    assert!(string_count.rows.is_empty());
+    for body in [
+        br#"{"imdb_id":"999999999999","torrents_count":0,"limit":1,"page":1}"#.as_slice(),
+        br#"{"torrents_count":"0","limit":"1","page":"1"}"#,
+    ] {
+        let body = Document::new(body);
+        let page = parse_page(&body, false).unwrap();
+        assert_eq!(page.total, 0);
+        assert_eq!(page.rows.count(), 0);
+    }
     for body in [
         br#"{"torrents_count":1,"limit":1,"page":1}"#.as_slice(),
         br#"{"torrents_count":0,"limit":1,"page":1,"torrents":null}"#,
     ] {
-        assert!(parse_page(body).is_err());
+        assert!(parse_page(&Document::new(body), false).is_err());
     }
 }
 
 #[test]
 fn envelope_shapes_read_as_before() {
     fn kind(body: &[u8]) -> IndexerSearchInvalidResponseKind {
-        match details(&parse_page(body).err().expect("refused")) {
+        let body = Document::new(body);
+        match details(&parse_page(&body, false).err().expect("refused")) {
             IndexerSearchPluginError::InvalidResponse { kind } => kind,
             other => panic!("unexpected details {other:?}"),
         }
     }
     // Repeated members keep their last value; rows keep every member,
     // unknown and nested ones included, in the order sent.
-    let page = parse_page(
-        br#"{"page":9,"page":"2","limit":"30","torrents_count":5,"torrents":[{"id":3,"z":[1,{"a":null}],"a":"x","id":"4"},7,"s"]}"#,
-    )
-    .unwrap();
+    let body = Document::from_text(
+        r#"{"page":9,"page":"2","limit":"30","torrents_count":5,"torrents":[{"id":3,"z":[1,{"a":null}],"a":"x","id":"4"},7,"s"]}"#,
+    );
+    let page = parse_page(&body, false).unwrap();
     assert_eq!((page.total, page.page, page.limit), (5, 2, 30));
+    let rows: Vec<Value> = page.rows.iter().map(Result::unwrap).collect();
     assert_eq!(
-        serde_json::to_string(&page.rows).unwrap(),
+        serde_json::to_string(&rows).unwrap(),
         r#"[{"id":"4","z":[1,{"a":null}],"a":"x"},7,"s"]"#
     );
     for (body, expected) in [
@@ -181,6 +188,11 @@ fn envelope_shapes_read_as_before() {
             IndexerSearchInvalidResponseKind::InvalidRoot,
         ),
         (b"{", IndexerSearchInvalidResponseKind::MalformedBody),
+        // A row that does not decode outranks numbers that are not usable.
+        (
+            br#"{"torrents_count":-1,"limit":1,"page":1,"torrents":[{"id":1e999}]}"#,
+            IndexerSearchInvalidResponseKind::MalformedBody,
+        ),
         (b"", IndexerSearchInvalidResponseKind::MalformedBody),
     ] {
         assert_eq!(kind(body), expected, "{}", String::from_utf8_lossy(body));
@@ -309,6 +321,13 @@ mod host {
     }
     pub fn response(total: usize, rows: Vec<Value>) -> Result<PluginHttpFieldsResponse, HostError> {
         page_response(1, 100, total, rows)
+    }
+    pub fn body(body: String) -> Result<PluginHttpFieldsResponse, HostError> {
+        Ok(PluginHttpFieldsResponse {
+            status: 200,
+            headers: vec![],
+            body: body.into_bytes(),
+        })
     }
     pub fn page_response(
         page: usize,
@@ -826,4 +845,72 @@ fn http_date_retry_after_uses_host_wall_clock() {
     let error = scryer_plugin_pdk::error::plugin_error_from(&error);
     assert_eq!(error.code, PluginErrorCode::RateLimited);
     assert_eq!(error.retry_after_seconds, Some(17));
+}
+
+fn guids(results: &[PluginSearchResult]) -> Vec<&str> {
+    results
+        .iter()
+        .map(|result| result.guid.as_deref().unwrap())
+        .collect()
+}
+
+/// The numbers may follow the rows, as they do here.
+#[test]
+fn a_page_goes_out_row_by_row_in_the_order_sent() {
+    let body = format!(
+        r#"{{"torrents":[{},{},{}],"limit":100,"page":1,"torrents_count":250}}"#,
+        distinct_row(3),
+        distinct_row(1),
+        distinct_row(2)
+    );
+    host::reset(vec![host::body(body)]);
+    let response = host::run(execute(&series_request())).unwrap();
+    assert_eq!(guids(&response.results), ["eztv:3", "eztv:1", "eztv:2"]);
+    assert!(response.next_cursor.is_some());
+}
+
+/// The body of a page cut inside its second row.
+fn cut_page(page: usize) -> String {
+    let body = format!(
+        r#"{{"torrents_count":1000,"limit":100,"page":{page},"torrents":[{},{}]}}"#,
+        distinct_row(7),
+        distinct_row(8)
+    );
+    body[..body.len() - 40].to_string()
+}
+
+#[test]
+fn a_page_cut_inside_a_row_fails_as_a_whole() {
+    host::reset(vec![host::body(cut_page(1))]);
+    let error = host::run(execute(&series_request())).unwrap_err();
+    assert!(matches!(
+        details(&error),
+        IndexerSearchPluginError::InvalidResponse {
+            kind: IndexerSearchInvalidResponseKind::MalformedBody
+        }
+    ));
+}
+
+/// Neither a page that is cut nor one with a row that does not decode adds
+/// rows to the partial answer of the pages before it.
+#[test]
+fn a_bad_later_page_keeps_the_rows_of_the_pages_before_it() {
+    let undecodable = format!(
+        r#"{{"torrents_count":1000,"limit":100,"page":2,"torrents":[{},{{"id":1e999}}]}}"#,
+        distinct_row(7)
+    );
+    for later in [cut_page(2), undecodable] {
+        host::reset(vec![
+            host::response(1000, vec![distinct_row(1), distinct_row(2)]),
+            host::body(later),
+        ]);
+        let mut request = recent_request();
+        request.rss_catch_up = Some(PluginRssCatchUp {
+            last_seen_published_at: "2020-01-01T00:00:00Z".into(),
+            last_seen_identity: Some("eztv:99999".into()),
+        });
+        let error = host::run(execute(&request)).unwrap_err();
+        let response = partial_results(&error, IndexerSearchIncompleteReason::MalformedContent);
+        assert_eq!(guids(&response.results), ["eztv:1", "eztv:2"]);
+    }
 }

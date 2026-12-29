@@ -4,6 +4,9 @@
 
 use std::fmt;
 
+use scryer_plugin_pdk::component::RowSinkError;
+use scryer_plugin_pdk::json::JsonError;
+use scryer_plugin_pdk::json::lazy::{Document, Elements};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
@@ -169,18 +172,19 @@ impl QueryCall {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Default, Deserialize)]
-pub struct QueryResponse {
-    #[serde(default)]
-    pub result: Option<QueryResult>,
+pub struct QueryResponse<'a> {
+    #[serde(borrow, default)]
+    pub result: Option<QueryResult<'a>>,
     #[serde(default)]
     pub err: Option<Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct QueryResult {
-    #[serde(default)]
-    pub results: Vec<Entry>,
+pub struct QueryResult<'a> {
+    /// The entries, still in the reply they arrived in.
+    #[serde(borrow, default)]
+    pub results: Elements<'a, Entry>,
     #[serde(default)]
     pub query_info: Option<QueryInfo>,
 }
@@ -289,6 +293,8 @@ pub enum MvwError {
     Transport(String),
     TimedOut(String),
     Cancelled,
+    /// The row sink takes no more releases.
+    RowsEnded(RowSinkError),
 }
 
 impl fmt::Display for MvwError {
@@ -346,6 +352,7 @@ impl fmt::Display for MvwError {
                     "the request to MediathekViewWeb timed out: {message}"
                 )
             }
+            Self::RowsEnded(ended) => ended.fmt(formatter),
             Self::Cancelled => write!(formatter, "the search was cancelled"),
         }
     }
@@ -385,8 +392,8 @@ fn sanitize(text: &str) -> String {
 }
 
 /// The API's message from an error body, when it is the documented JSON.
-fn body_message(body: &[u8]) -> Option<String> {
-    scryer_plugin_pdk::json::from_slice::<QueryResponse>(body)
+fn body_message(body: &Document<'_>) -> Option<String> {
+    body.read_proved::<QueryResponse<'_>>()
         .ok()
         .and_then(|response| response.err)
         .and_then(|err| error_text(&err))
@@ -412,13 +419,23 @@ fn is_challenge_page(body: &[u8]) -> bool {
             || head.contains("challenge-platform"))
 }
 
-/// Read one reply: a challenge page first, then the status, then the body.
-pub fn parse_reply(
+fn malformed(error: JsonError) -> MvwError {
+    MvwError::Malformed(format!("query response: {error}"))
+}
+
+/// The error of a reply with an entry that is not the documented JSON.
+pub fn refused_entry(body: &Document<'_>) -> MvwError {
+    malformed(body.refusal::<QueryResponse<'_>>())
+}
+
+/// Read one reply: a challenge page first, then the status, then the body. The
+/// entries are left to be decoded as they are used.
+pub fn parse_reply<'d>(
     status: u16,
     retry_after: Option<&str>,
-    body: &[u8],
-) -> Result<QueryResult, MvwError> {
-    if is_challenge_page(body) {
+    body: &'d Document<'_>,
+) -> Result<QueryResult<'d>, MvwError> {
+    if is_challenge_page(body.bytes()) {
         return Err(MvwError::Challenge);
     }
     match status {
@@ -441,10 +458,12 @@ pub fn parse_reply(
             });
         }
     }
-    let response: QueryResponse = scryer_plugin_pdk::json::from_slice(body)
-        .map_err(|error| MvwError::Malformed(format!("query response: {error}")))?;
+    let response: QueryResponse<'d> = body.read().map_err(malformed)?;
     if let Some(message) = response.err.as_ref().and_then(error_text) {
-        return Err(MvwError::Rejected(message));
+        // An unreadable entry outranks the API's own error.
+        return Err(body
+            .fault::<QueryResponse<'_>>()
+            .map_or(MvwError::Rejected(message), malformed));
     }
     response
         .result

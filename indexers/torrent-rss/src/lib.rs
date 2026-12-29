@@ -6,7 +6,7 @@ use quick_xml::events::attributes::Attribute;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 use regex::Regex;
-use scryer_plugin_pdk::component::{self, LogLevel, StartRateGate};
+use scryer_plugin_pdk::component::{self, LogLevel, RowSink, StartRateGate};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -201,7 +201,7 @@ fn build_descriptor() -> PluginDescriptor {
     }
 }
 
-async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
+async fn search(req: SearchRequest, rows: &mut RowSink) -> Result<SearchResponse, Error> {
     let feed_url = read_config("feed_url")?;
     if feed_url.trim().is_empty() {
         return Err(missing_setting_error("feed_url"));
@@ -241,8 +241,26 @@ async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
     check_feed_body(&body, credentials)?;
 
     let limit = req.limit.clamp(1, 200);
-    let (mut results, parse_failed) = parse_rss_feed_reporting(&body, preference, &rewrite_rules);
-    if results.is_empty() && (parse_failed || !has_feed_root(&body)) {
+    push_feed(&body, preference, &rewrite_rules, &req, limit, rows).await?;
+    Ok(SearchResponse::default())
+}
+
+/// Pushes the rows of the feed the request asks for, each read, built and
+/// dropped before the next is. A feed that breaks off keeps the rows ahead of
+/// the break; one without a single release has to be a feed.
+async fn push_feed(
+    body: &str,
+    preference: DownloadPreference,
+    rewrite_rules: &[TitleRewriteRule],
+    req: &SearchRequest,
+    limit: usize,
+    rows: &mut RowSink,
+) -> Result<(), Error> {
+    let mut releases = FeedReleases::new(body, preference, rewrite_rules);
+    for result in filter_results(releases.by_ref(), req, limit) {
+        rows.push(result).await?;
+    }
+    if !releases.any && (releases.parse_failed || !has_feed_root(body)) {
         return plugin_error(
             codes::INVALID_RESPONSE,
             "the feed returned a response that could not be read",
@@ -250,12 +268,7 @@ async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
         .debug("the body is not an RSS or Atom document")
         .err();
     }
-    results = filter_results(results, &req, limit);
-
-    Ok(SearchResponse {
-        results,
-        ..Default::default()
-    })
+    Ok(())
 }
 
 fn config_fields() -> Vec<ConfigFieldDef> {
@@ -663,102 +676,126 @@ fn redact_url_for_log(url: &str) -> String {
     format!("{base}?{redacted_query}")
 }
 
-#[cfg(test)]
-fn parse_rss_feed(
-    body: &str,
+/// Reads the releases of a feed one by one, so that the body and one item are
+/// all there is in memory. Ends at the end of the document, or where it stops
+/// being XML.
+struct FeedReleases<'a> {
+    reader: Reader<&'a [u8]>,
+    buf: Vec<u8>,
     preference: DownloadPreference,
-    rewrite_rules: &[TitleRewriteRule],
-) -> Vec<SearchResult> {
-    parse_rss_feed_reporting(body, preference, rewrite_rules).0
+    rewrite_rules: &'a [TitleRewriteRule],
+    /// Whether the feed gave a release.
+    any: bool,
+    /// Whether the reader stopped on an error rather than at the end of the
+    /// document.
+    parse_failed: bool,
+    done: bool,
 }
 
-/// [`parse_rss_feed`], also reporting whether the XML reader stopped on an
-/// error rather than at the end of the document.
-fn parse_rss_feed_reporting(
-    body: &str,
-    preference: DownloadPreference,
-    rewrite_rules: &[TitleRewriteRule],
-) -> (Vec<SearchResult>, bool) {
-    // Element text arrives split at every entity reference, so it is collected
-    // untrimmed and trimmed once when the element closes.
-    let mut reader = Reader::from_str(body);
+impl<'a> FeedReleases<'a> {
+    fn new(
+        body: &'a str,
+        preference: DownloadPreference,
+        rewrite_rules: &'a [TitleRewriteRule],
+    ) -> Self {
+        Self {
+            reader: Reader::from_str(body),
+            buf: Vec::new(),
+            preference,
+            rewrite_rules,
+            any: false,
+            parse_failed: false,
+            done: false,
+        }
+    }
+}
 
-    let mut buf = Vec::new();
-    let mut results = Vec::new();
-    let mut item = ParsedItem::default();
-    let mut in_item = false;
-    let mut current_tag: Option<String> = None;
-    let mut text = String::new();
-    let mut parse_failed = false;
+impl Iterator for FeedReleases<'_> {
+    type Item = SearchResult;
 
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref event)) => {
-                let name = tag_name(event);
-                text.clear();
-                if name == "item" {
-                    in_item = true;
-                    item = ParsedItem::default();
-                    current_tag = None;
-                } else if in_item {
-                    match name.as_str() {
-                        "title" | "link" | "guid" | "description" | "pubDate" | "category" => {
-                            current_tag = Some(name);
-                        }
-                        "enclosure" => {
-                            parse_enclosure(event, &mut item);
-                            current_tag = None;
-                        }
-                        _ => current_tag = None,
-                    }
-                }
-            }
-            Ok(Event::Empty(ref event)) if in_item => {
-                let name = tag_name(event);
-                if name == "enclosure" {
-                    parse_enclosure(event, &mut item);
-                } else if (name == "attr" || name.ends_with(":attr"))
-                    && let Some(pair) = parse_attr_pair(event)
-                {
-                    item.attrs.push(pair);
-                }
-            }
-            Ok(Event::Text(ref fragment)) if in_item && current_tag.is_some() => {
-                text.push_str(&fragment.xml10_content());
-            }
-            Ok(Event::GeneralRef(ref reference)) if in_item && current_tag.is_some() => {
-                push_general_ref(&mut text, reference);
-            }
-            Ok(Event::CData(ref fragment)) if in_item && current_tag.is_some() => {
-                text.push_str(&fragment.xml10_content());
-            }
-            Ok(Event::End(ref event)) => {
-                let name = event.name().as_ref().to_string();
-                if name == "item" {
-                    in_item = false;
-                    current_tag = None;
-                    if let Some(result) = build_result(item, preference, rewrite_rules) {
-                        results.push(result);
-                    }
-                    item = ParsedItem::default();
-                } else if current_tag.as_deref() == Some(name.as_str()) {
-                    apply_text(&mut item, current_tag.as_deref(), &text);
+    fn next(&mut self) -> Option<SearchResult> {
+        if self.done {
+            return None;
+        }
+        // Element text arrives split at every entity reference, so it is
+        // collected untrimmed and trimmed once when the element closes.
+        let mut item = ParsedItem::default();
+        let mut in_item = false;
+        let mut current_tag: Option<String> = None;
+        let mut text = String::new();
+
+        loop {
+            self.buf.clear();
+            match self.reader.read_event_into(&mut self.buf) {
+                Ok(Event::Start(ref event)) => {
+                    let name = tag_name(event);
                     text.clear();
-                    current_tag = None;
+                    if name == "item" {
+                        in_item = true;
+                        item = ParsedItem::default();
+                        current_tag = None;
+                    } else if in_item {
+                        match name.as_str() {
+                            "title" | "link" | "guid" | "description" | "pubDate" | "category" => {
+                                current_tag = Some(name);
+                            }
+                            "enclosure" => {
+                                parse_enclosure(event, &mut item);
+                                current_tag = None;
+                            }
+                            _ => current_tag = None,
+                        }
+                    }
                 }
+                Ok(Event::Empty(ref event)) if in_item => {
+                    let name = tag_name(event);
+                    if name == "enclosure" {
+                        parse_enclosure(event, &mut item);
+                    } else if (name == "attr" || name.ends_with(":attr"))
+                        && let Some(pair) = parse_attr_pair(event)
+                    {
+                        item.attrs.push(pair);
+                    }
+                }
+                Ok(Event::Text(ref fragment)) if in_item && current_tag.is_some() => {
+                    text.push_str(&fragment.xml10_content());
+                }
+                Ok(Event::GeneralRef(ref reference)) if in_item && current_tag.is_some() => {
+                    push_general_ref(&mut text, reference);
+                }
+                Ok(Event::CData(ref fragment)) if in_item && current_tag.is_some() => {
+                    text.push_str(&fragment.xml10_content());
+                }
+                Ok(Event::End(ref event)) => {
+                    let name = event.name().as_ref().to_string();
+                    if name == "item" {
+                        in_item = false;
+                        current_tag = None;
+                        if let Some(result) =
+                            build_result(item, self.preference, self.rewrite_rules)
+                        {
+                            self.any = true;
+                            return Some(result);
+                        }
+                        item = ParsedItem::default();
+                    } else if current_tag.as_deref() == Some(name.as_str()) {
+                        apply_text(&mut item, current_tag.as_deref(), &text);
+                        text.clear();
+                        current_tag = None;
+                    }
+                }
+                Ok(Event::Eof) => break,
+                Err(_) => {
+                    self.parse_failed = true;
+                    break;
+                }
+                _ => {}
             }
-            Ok(Event::Eof) => break,
-            Err(_) => {
-                parse_failed = true;
-                break;
-            }
-            _ => {}
         }
 
-        buf.clear();
+        self.done = true;
+        None
     }
-
-    (results, parse_failed)
 }
 
 fn tag_name(event: &BytesStart<'_>) -> String {
@@ -1174,10 +1211,10 @@ fn looks_like_download_candidate(value: &str) -> bool {
 }
 
 fn filter_results(
-    results: Vec<SearchResult>,
+    results: impl Iterator<Item = SearchResult>,
     req: &SearchRequest,
     limit: usize,
-) -> Vec<SearchResult> {
+) -> impl Iterator<Item = SearchResult> {
     let normalized_query = normalize_for_match(&req.query);
     let imdb_id = req.ids.get("imdb_id").map(|value| normalize_imdb(value));
     let tvdb_id = req.ids.get("tvdb_id").map(|value| value.trim().to_string());
@@ -1185,8 +1222,7 @@ fn filter_results(
     let category_terms = requested_category_terms(req);
 
     results
-        .into_iter()
-        .filter(|result| {
+        .filter(move |result| {
             title_matches(result, &normalized_query)
                 && imdb_matches(result, imdb_id.as_deref())
                 && tvdb_matches(result, tvdb_id.as_deref())
@@ -1194,7 +1230,6 @@ fn filter_results(
                 && category_matches(result, &category_terms)
         })
         .take(limit)
-        .collect()
 }
 
 fn title_matches(result: &SearchResult, normalized_query: &str) -> bool {
@@ -1325,9 +1360,9 @@ fn dedupe(values: Vec<String>) -> Vec<String> {
     out
 }
 
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 #[cfg(test)]
@@ -1335,7 +1370,85 @@ mod tests {
     use super::*;
 
     fn parse(body: &str, preference: DownloadPreference) -> Vec<SearchResult> {
-        parse_rss_feed(body, preference, &[])
+        FeedReleases::new(body, preference, &[]).collect()
+    }
+
+    fn parse_with(body: &str, rules: &[TitleRewriteRule]) -> Vec<SearchResult> {
+        FeedReleases::new(body, DownloadPreference::Auto, rules).collect()
+    }
+
+    /// Searches `body` for `query`: the titles pushed, and the outcome.
+    fn pushed(body: &str, query: &str, limit: usize) -> (Vec<String>, Result<(), Error>) {
+        let req = SearchRequest {
+            query: query.to_string(),
+            ..SearchRequest::default()
+        };
+        let mut rows = RowSink::collecting();
+        let outcome = {
+            let push = push_feed(body, DownloadPreference::Auto, &[], &req, limit, &mut rows);
+            let mut push = std::pin::pin!(push);
+            match push
+                .as_mut()
+                .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+            {
+                std::task::Poll::Ready(outcome) => outcome,
+                std::task::Poll::Pending => panic!("the sink never suspends"),
+            }
+        };
+        let titles = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        (titles, outcome)
+    }
+
+    fn feed_item(title: &str) -> String {
+        format!(
+            "<item><title>{title}</title><link>https://example.invalid/{title}.torrent</link></item>"
+        )
+    }
+
+    #[test]
+    fn releases_are_pushed_in_feed_order_up_to_the_limit() {
+        let items: String = ["Show.One", "Other", "Show.Two", "Show.Three"]
+            .map(feed_item)
+            .concat();
+        let feed = format!("<rss><channel>{items}</channel></rss>");
+        for (query, limit, expected) in [
+            ("", 10, &["Show.One", "Other", "Show.Two", "Show.Three"][..]),
+            ("Show", 10, &["Show.One", "Show.Two", "Show.Three"]),
+            ("Show", 2, &["Show.One", "Show.Two"]),
+        ] {
+            let (titles, outcome) = pushed(&feed, query, limit);
+            outcome.expect("the feed reads");
+            assert_eq!(titles, expected);
+        }
+    }
+
+    #[test]
+    fn a_feed_cut_inside_an_item_keeps_the_releases_ahead_of_it() {
+        let feed = format!(
+            "<rss><channel>{}{}<item><title>Show.Th</ti",
+            feed_item("Show.One"),
+            feed_item("Show.Two")
+        );
+        let (titles, outcome) = pushed(&feed, "", 10);
+        outcome.expect("the releases ahead of the cut are the answer");
+        assert_eq!(titles, ["Show.One", "Show.Two"]);
+
+        // Releases the request leaves out still make it a feed.
+        let (titles, outcome) = pushed(&feed, "Absent", 10);
+        outcome.expect("the feed has releases");
+        assert!(titles.is_empty());
+
+        let (_, outcome) = pushed("<rss><channel><item><title>Show.On</ti", "", 10);
+        let error = scryer_plugin_pdk::error::plugin_error_from(&outcome.unwrap_err());
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("the body is not an RSS or Atom document")
+        );
     }
 
     #[test]
@@ -1534,7 +1647,7 @@ mod tests {
         ];
 
         let filtered = filter_results(
-            results,
+            results.into_iter(),
             &SearchRequest {
                 query: "Show".to_string(),
                 ids: HashMap::new(),
@@ -1549,7 +1662,8 @@ mod tests {
                 ..SearchRequest::default()
             },
             10,
-        );
+        )
+        .collect::<Vec<_>>();
 
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].title, "Show.S01E02.1080p.WEB");
@@ -1592,7 +1706,7 @@ mod tests {
             "^\\[FSP\\] Battle Through The Heavens NF - (\\d{3}) \\[4K\\]( V2)?$ => [FSP] Battle Through The Heavens - S05E$1 [2160p]$2",
         )
         .unwrap();
-        let results = parse_rss_feed(body, DownloadPreference::Auto, &rules);
+        let results = parse_with(body, &rules);
         assert_eq!(results.len(), 1);
         assert_eq!(
             results[0].title,
@@ -1605,7 +1719,7 @@ mod tests {
                 .and_then(|v| v.as_str()),
             Some("[FSP] Battle Through The Heavens NF - 210 [4K]")
         );
-        let untouched = parse_rss_feed(body, DownloadPreference::Auto, &[]);
+        let untouched = parse(body, DownloadPreference::Auto);
         assert_eq!(
             untouched[0].title,
             "[FSP] Battle Through The Heavens NF - 210 [4K]"
@@ -1625,7 +1739,7 @@ mod tests {
             "^Remove\\.Me$ => ${1}",
         ] {
             let rules = parse_title_rewrite_rules(rule).unwrap();
-            let results = parse_rss_feed(body, DownloadPreference::Auto, &rules);
+            let results = parse_with(body, &rules);
             assert_eq!(results.len(), 1);
             assert_eq!(results[0].title, "Keep.Me");
         }
@@ -1704,13 +1818,16 @@ mod tests {
 
     #[test]
     fn a_body_that_is_not_a_feed_is_detected() {
-        let (results, failed) = parse_rss_feed_reporting(
+        let mut releases = FeedReleases::new(
             "<rss><channel></item></channel></rss>",
             DownloadPreference::Auto,
             &[],
         );
-        assert!(results.is_empty());
-        assert!(failed, "a mismatched end tag is a parse failure");
+        assert!(releases.next().is_none());
+        assert!(
+            releases.parse_failed,
+            "a mismatched end tag is a parse failure"
+        );
         assert!(!has_feed_root("synthetic plain text"));
         assert!(has_feed_root("<rss><channel></channel></rss>"));
     }

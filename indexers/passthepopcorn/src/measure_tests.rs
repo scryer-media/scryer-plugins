@@ -44,12 +44,16 @@ fn measure_passthepopcorn_answer() {
     let config = tests::config();
     for (movies, torrents) in [(50, 1), (50, 10), (1_000, 5)] {
         let body = answer(movies, torrents);
-        let (results, peak, time) =
-            measure(5, || parse_response(&config, &body).expect("answer parses"));
+        let (results, peak, time) = measure(5, || {
+            response_rows(&config, &Document::from_text(&body), false)
+                .expect("answer parses")
+                .filter_map(|row| row.expect("row reads"))
+                .count()
+        });
         eprintln!(
             "measure passthepopcorn movies={movies} torrents={torrents} body={} B results={} peak_heap={peak} B time={:.2} ms",
             body.len(),
-            results.len(),
+            results,
             time.as_secs_f64() * 1000.0
         );
     }

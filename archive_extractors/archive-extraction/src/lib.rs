@@ -1,10 +1,12 @@
 //! Scryer's archive-extraction plugin, as a WASI Preview 2 component.
 //!
-//! The plugin implements `scryer:archive/archive-extractor@1.2.0`: two exports
+//! The plugin implements `scryer:archive/archive-extractor@1.3.0`: two exports
 //! carrying UTF-8 JSON (`describe` returns a `PluginDescriptor`, `process`
 //! exchanges an `ArchivePluginProcessRequest` for an
 //! `ArchivePluginProcessResponse`), plus the imported `crypto` interface for
 //! AES-CBC, CRC-32, and the catalog `crc` function (used here for CRC-64/XZ).
+//! `process` is an `async` function in the world only so that a component may
+//! wait for its files; the extraction below it is plain blocking code.
 //! The world also imports `scryer:payload/held`, which has nothing to offer an
 //! extractor and is never called. WASI Preview 2 arrives from the linker, which
 //! is how the guest sees its read-only source preopen, its writable output
@@ -52,16 +54,16 @@ mod par2;
 mod split_volumes;
 
 wit_bindgen::generate!({
-    world: "scryer:archive/archive-extractor@1.2.0",
+    world: "scryer:archive/archive-extractor@1.3.0",
     path: [
         "../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0",
         "../../pdk/scryer-plugin-pdk/wit/archive-v1.1.0",
-        "../../pdk/scryer-plugin-pdk/wit/archive-v1.2.0",
+        "../../pdk/scryer-plugin-pdk/wit/archive-v1.3.0",
     ],
     generate_all,
 });
 
-// The 1.2 world imports the `crypto` interface of package version 1.1.0, so
+// The 1.3 world imports the `crypto` interface of package version 1.1.0, so
 // both versions of the package are in scope and the module names carry them.
 use crate::scryer::archive1_1_0::crypto as host_crypto;
 
@@ -86,7 +88,7 @@ const MAX_XZ_DECODER_MEMORY_BYTES: u64 = 192 * 1024 * 1024;
 // unrepairable PAR2 set) is an ordinary `ArchivePluginProcessResponse` with a
 // non-`ok` status, so the host keeps this plugin's own diagnosis instead of a
 // generic ABI failure.
-scryer_plugin_pdk::scryer_archive_v1_2_component_main!(
+scryer_plugin_pdk::scryer_archive_v1_3_component_main!(
     descriptor = build_descriptor,
     handler = process_request,
 );

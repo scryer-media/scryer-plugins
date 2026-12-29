@@ -6,8 +6,7 @@
 //! stand-in for `CommandHost` in the crate root, WASI Preview 2 comes from the
 //! linker, and `process` carries the `PluginCommandRequest` JSON envelope.
 //!
-//! The migration to the component ABI was transport-only, so the operation
-//! bodies stay pinned by each plugin's own unit tests, which run unchanged.
+//! The operation bodies are pinned by each plugin's own unit tests.
 //! What this suite adds is the half a unit test cannot reach: that the artifact
 //! instantiates under the real world with the right import set, that `describe`
 //! is pure, that `process` reaches host services through the one import, and
@@ -646,8 +645,8 @@ impl DownloadClientConformance {
         }
     }
 
-    /// The download-client host has no core-module backing, so a core wasm
-    /// artifact is not a degraded plugin but an uninstallable one.
+    /// The download-client host runs components only, so any other artifact is
+    /// uninstallable.
     pub fn assert_artifact_is_a_component(&self) {
         crate::assert_artifact_is_a_component(&self.wasm_path());
     }
@@ -686,7 +685,7 @@ impl DownloadClientConformance {
         assert_describe_was_pure(&store.data().script);
     }
 
-    /// The transport the component migration installs is an injected `fn`
+    /// The host transport is an injected `fn`
     /// pointer, bound by the entry macro at the top of *both* exports because a
     /// component instance does not survive a call. This is the assertion that
     /// it is actually bound on the `process` path: the plugin's very first act

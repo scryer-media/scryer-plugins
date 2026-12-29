@@ -413,10 +413,17 @@ pub fn plugin_error_from(error: &crate::Error) -> PluginError {
 
 /// Convert a handler's outcome into the SDK's typed result, classifying any
 /// error with [`plugin_error_from`].
+///
+/// An explicit [`PluginError`] is moved out, not cloned: its details may hold
+/// the partial rows of a search.
 pub fn to_plugin_result<T>(result: Result<T, crate::Error>) -> PluginResult<T> {
     match result {
         Ok(value) => PluginResult::Ok(value),
-        Err(error) => PluginResult::Err(plugin_error_from(&error)),
+        Err(error) => PluginResult::Err(
+            error
+                .downcast::<StructuredPluginError>()
+                .map_or_else(|error| plugin_error_from(&error), |structured| structured.0),
+        ),
     }
 }
 

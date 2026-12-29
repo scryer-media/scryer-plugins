@@ -440,8 +440,8 @@ impl NotificationConformance {
         Outcome { send }
     }
 
-    /// The notification host has no core-module backing, so a core wasm
-    /// artifact is not a degraded plugin but an uninstallable one.
+    /// The notification host runs components only, so any other artifact is
+    /// uninstallable.
     pub fn assert_artifact_is_a_component(&self) {
         crate::assert_artifact_is_a_component(&self.wasm_path());
     }
@@ -453,17 +453,17 @@ impl NotificationConformance {
     ///
     /// This is also the regression guard for the *import set*. The PDK links
     /// one crate against two different component contracts, and the published
-    /// `scryer-plugin-sdk` still declares host-function externs behind its
+    /// `scryer-plugin-sdk` declares host-function externs behind its
     /// `net` and process modules — so a component that accidentally keeps a
-    /// live `scryer:indexer/host` import, or one of the legacy host-namespace
-    /// imports that SDK can still emit, compiles perfectly and then fails to
+    /// live `scryer:indexer/host` import, or one of the host-namespace
+    /// imports that SDK can emit, compiles perfectly and then fails to
     /// instantiate under this host.
     pub fn assert_world_conformance(&self) {
         let engine = engine();
         assert_world(&engine, &load(&engine, &self.wasm_path()));
     }
 
-    /// `describe` is a world export now, not a bare exported symbol: the host
+    /// `describe` is a world export: the host
     /// calls it directly and parses the returned bytes as a `PluginDescriptor`.
     pub fn assert_describe_returns_a_notification_descriptor(&self) {
         let descriptor = self.describe();
@@ -597,11 +597,9 @@ impl NotificationConformance {
         }
     }
 
-    /// A missing required setting used to be a `FnResult` hard fault: the host
-    /// saw a string and a generic ABI failure, indistinguishable from a crashed
-    /// plugin. It is now a typed `PluginResult::Err` the operator can act on,
-    /// and — the part that matters under a component — the instance survives
-    /// it.
+    /// A missing required setting is a typed `PluginResult::Err` the operator
+    /// can act on, not a fault that looks like a crashed plugin, and the
+    /// instance survives it.
     pub fn assert_a_missing_required_setting_is_a_typed_error(&self) {
         let key = self
             .required_setting

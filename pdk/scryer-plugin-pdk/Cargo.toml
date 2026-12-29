@@ -39,6 +39,7 @@ wasmparser = { version = "0.258", default-features = false, features = ["std", "
 [[example]]
 name = "component_smoke"
 crate-type = ["cdylib"]
+required-features = ["payload"]
 
 [[example]]
 name = "held_archive"

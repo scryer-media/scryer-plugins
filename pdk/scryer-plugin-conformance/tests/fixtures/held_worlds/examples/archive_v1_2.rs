@@ -1,3 +1,5 @@
+//! An archive 1.2 component that reads its input through `std`.
+
 use held_worlds_fixture::descriptor;
 use scryer_plugin_pdk::sdk;
 
@@ -25,8 +27,28 @@ fn describe() -> sdk::PluginDescriptor {
     )
 }
 
-fn handle(command: sdk::ArchivePluginProcessRequest) -> sdk::ArchivePluginProcessResponse {
-    unreachable!("the component is only described, never invoked with {command:?}")
+/// Answers with the size of the archive, which it reads whole.
+fn handle(request: sdk::ArchivePluginProcessRequest) -> sdk::ArchivePluginProcessResponse {
+    let read = match request.operation {
+        sdk::ArchivePluginOperation::ExtractArchive { archive_path, .. } => {
+            std::fs::read(archive_path).ok()
+        }
+        _ => None,
+    };
+    sdk::ArchivePluginProcessResponse {
+        status: match read {
+            Some(_) => sdk::ArchivePluginStatus::Ok,
+            None => sdk::ArchivePluginStatus::Failed,
+        },
+        replaced_source_paths: Vec::new(),
+        processed_recovery_paths: Vec::new(),
+        files: Vec::new(),
+        expanded_bytes: read.map(|bytes| bytes.len() as u64),
+        copied_bytes: None,
+        staged_bytes: None,
+        error_code: None,
+        message: None,
+    }
 }
 
 scryer_plugin_pdk::__scryer_archive_v1_2_component_main!(descriptor = describe, handler = handle,);

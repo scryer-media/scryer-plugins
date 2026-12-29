@@ -1,4 +1,4 @@
-//! Descriptor-only WASIp2 component runner used while packaging components.
+//! Descriptor-only component runner used while packaging components.
 //!
 //! Every component family exposes the same synchronous `describe` operation, so
 //! one runner serves them all: it registers every world's imports — the indexer
@@ -7,14 +7,18 @@
 //! inert implementations, so descriptor extraction cannot perform network I/O,
 //! decrypt anything, read configuration, or mutate state.
 
+use std::fmt;
+
 use anyhow::{Result, anyhow, bail};
 use futures::executor::block_on;
 use scryer_plugin_sdk::{PluginError, PluginErrorCode};
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
+use wasmtime::component::{Access, Component, HasSelf, Linker, ResourceTable, StreamReader};
 use wasmtime::{Config, Engine, Store};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::PluginDescriptor;
+use crate::catalog_compatibility::WasiTarget;
+use crate::wasi_generation;
 
 mod contract_v1_0 {
     wasmtime::component::bindgen!({
@@ -27,6 +31,22 @@ mod contract_v1_1 {
     wasmtime::component::bindgen!({
         world: "scryer:indexer/indexer-plugin@1.1.0",
         path: "../pdk/scryer-plugin-pdk/wit/indexer-v1.1.0",
+    });
+}
+
+/// The indexer world whose search rows are a stream. `results` is the one
+/// interface it adds to those bound elsewhere in this module.
+mod contract_v1_3 {
+    wasmtime::component::bindgen!({
+        world: "scryer:indexer/indexer-plugin@1.3.0",
+        path: ["../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../pdk/scryer-plugin-pdk/wit/indexer-v1.1.0", "../pdk/scryer-plugin-pdk/wit/indexer-v1.3.0"],
+        with: {
+            "scryer:indexer/host@1.1.0": super::contract_v1_1::scryer::indexer::host,
+            "scryer:payload/held@1.0.0": super::family::scryer::payload::held,
+        },
+        imports: { "scryer:indexer/results.accept-rows": store | trappable },
+        // The host interface above is generated with this bound.
+        require_store_data_send: true,
     });
 }
 
@@ -48,6 +68,10 @@ mod archive_v1_1 {
         path: "../pdk/scryer-plugin-pdk/wit/archive-v1.1.0",
     });
 }
+
+// The archive worlds 1.2 and 1.3 need no bindings here. They import `crypto` of
+// 1.1 and the payload interface, both registered below, and their `process`,
+// `async` in 1.3, is never called.
 
 /// The interfaces every other family reaches Scryer through.
 ///
@@ -92,6 +116,7 @@ use self::contract_v1_0::scryer::indexer::host::{
     Host, HostWithStore, HttpRequest, HttpResponse, LogLevel, TransportError,
 };
 
+use self::contract_v1_3::scryer::indexer1_3_0::results as search_rows;
 use self::download_client_v1_1::scryer::download_client::payload as add_payload;
 use self::family::scryer::payload::{archive as payload_archive, held};
 
@@ -316,6 +341,19 @@ impl held::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
     }
 }
 
+/// Rows belong to a search, so nobody listens to a stream of them here.
+impl search_rows::Host for DescriptorCtx {}
+
+impl search_rows::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
+    fn accept_rows(
+        store: Access<'_, DescriptorCtx, Self>,
+        _strategy: Option<String>,
+        mut rows: StreamReader<search_rows::SearchRow>,
+    ) -> wasmtime::Result<()> {
+        rows.close(store)
+    }
+}
+
 impl payload_archive::Host for DescriptorCtx {}
 
 impl payload_archive::HostWithStore<DescriptorCtx> for HasSelf<DescriptorCtx> {
@@ -490,10 +528,30 @@ pub(crate) struct DescribedPlugin {
     pub(crate) document: Vec<u8>,
 }
 
-pub(crate) fn describe_component(wasm: &[u8]) -> Result<Option<DescribedPlugin>> {
-    if !wasm.starts_with(b"\0asm\r\0\x01\0") {
-        return Ok(None);
+/// The bytes are not a component. Every plugin artifact is one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct NotAComponent;
+
+impl fmt::Display for NotAComponent {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("not a WebAssembly component")
     }
+}
+
+impl std::error::Error for NotAComponent {}
+
+/// Refuse anything that is not a component, a core module included.
+pub(crate) fn require_component(wasm: &[u8]) -> Result<(), NotAComponent> {
+    if wasm.starts_with(b"\0asm\r\0\x01\0") {
+        Ok(())
+    } else {
+        Err(NotAComponent)
+    }
+}
+
+/// Call `describe` on a component built for `runtime`.
+pub(crate) fn describe_component(wasm: &[u8], runtime: WasiTarget) -> Result<DescribedPlugin> {
+    require_component(wasm)?;
 
     let mut config = Config::new();
     config.wasm_component_model(true);
@@ -507,8 +565,7 @@ pub(crate) fn describe_component(wasm: &[u8]) -> Result<Option<DescribedPlugin>>
     let component = Component::from_binary(&engine, wasm)
         .map_err(|error| anyhow!("compile plugin component: {error:#}"))?;
     let mut linker = Linker::new(&engine);
-    wasmtime_wasi::p2::add_to_linker_async(&mut linker)
-        .map_err(|error| anyhow!("register WASI Preview 2 for component descriptor: {error:#}"))?;
+    wasi_generation::add_to_linker(&mut linker, runtime)?;
     contract_v1_0::IndexerPlugin::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(
         &mut linker,
         |ctx| ctx,
@@ -519,6 +576,8 @@ pub(crate) fn describe_component(wasm: &[u8]) -> Result<Option<DescribedPlugin>>
         |ctx| ctx,
     )
     .map_err(|error| anyhow!("register indexer 1.1 component descriptor host: {error:#}"))?;
+    search_rows::add_to_linker::<DescriptorCtx, HasSelf<DescriptorCtx>>(&mut linker, |ctx| ctx)
+        .map_err(|error| anyhow!("register search rows for descriptors: {error:#}"))?;
     // Archive extractors import `crypto` instead of the indexer host. Every
     // world here is registered on the same linker and an unused import costs
     // nothing, so one instantiate path serves all of them — what distinguishes
@@ -583,10 +642,10 @@ pub(crate) fn describe_component(wasm: &[u8]) -> Result<Option<DescribedPlugin>>
     if encoded.is_empty() {
         bail!("plugin component describe returned an empty descriptor")
     }
-    Ok(Some(DescribedPlugin {
+    Ok(DescribedPlugin {
         descriptor,
         document: encoded,
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -599,32 +658,49 @@ mod tests {
     use std::process::Command;
     use std::sync::OnceLock;
 
-    const HELD: &str = "scryer:payload/held@1.0.0";
+    use crate::wasi_generation::WasiGenerationError;
 
-    /// One component per contract that holds payloads on the host, built once,
-    /// the way a plugin is. Needs the `wasm32-wasip2` target.
-    fn held_worlds() -> &'static Path {
-        static BUILT: OnceLock<PathBuf> = OnceLock::new();
-        BUILT.get_or_init(|| {
+    const HELD: &str = "scryer:payload/held@1.0.0";
+    /// The runtime the example components are built for, unless a test names one.
+    const RUNTIME: WasiTarget = WasiTarget::Wasip2;
+
+    /// One component per contract that holds payloads on the host, built once
+    /// per runtime, the way a plugin is. Needs the runtime's target.
+    fn held_worlds(runtime: WasiTarget) -> &'static Path {
+        static WASIP2: OnceLock<PathBuf> = OnceLock::new();
+        static WASIP3: OnceLock<PathBuf> = OnceLock::new();
+        let built = match runtime {
+            WasiTarget::Wasip1 => panic!("{runtime} has no components"),
+            WasiTarget::Wasip2 => &WASIP2,
+            WasiTarget::Wasip3 => &WASIP3,
+        };
+        built.get_or_init(|| {
             let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../pdk/scryer-plugin-conformance/tests/fixtures/held_worlds");
             let target = fixture.join("target");
             let status = Command::new(env!("CARGO"))
                 .args(["build", "--locked", "--release", "--examples"])
-                .args(["--target", "wasm32-wasip2", "--manifest-path"])
+                .args(["--target", runtime.as_str(), "--manifest-path"])
                 .arg(fixture.join("Cargo.toml"))
                 .arg("--target-dir")
                 .arg(&target)
                 .status()
                 .expect("cargo runs");
             assert!(status.success(), "the example components do not build");
-            target.join("wasm32-wasip2/release/examples")
+            target.join(runtime.as_str()).join("release/examples")
         })
     }
 
     /// Describes `example`, having checked that it does import `payloads`.
     fn describe_held_world(example: &str, payloads: &[&str]) -> PluginDescriptor {
-        let wasm = std::fs::read(held_worlds().join(format!("{example}.wasm"))).unwrap();
+        describe_with_imports(
+            &held_worlds(RUNTIME).join(format!("{example}.wasm")),
+            payloads,
+        )
+    }
+
+    fn describe_with_imports(component: &Path, expected: &[&str]) -> PluginDescriptor {
+        let wasm = std::fs::read(component).unwrap();
         let mut config = Config::new();
         config.wasm_component_model_async(true);
         let engine = Engine::new(&config).unwrap();
@@ -634,19 +710,92 @@ mod tests {
             .imports(&engine)
             .map(|(name, _)| name.to_string())
             .collect();
-        for payload in payloads {
-            assert!(imports.iter().any(|name| name == payload), "{imports:?}");
+        for interface in expected {
+            assert!(imports.iter().any(|name| name == interface), "{imports:?}");
         }
-        describe_component(&wasm)
+        describe_component(&wasm, RUNTIME)
             .expect("the component is described")
-            .expect("a component")
             .descriptor
+    }
+
+    /// A component with nothing in it.
+    const EMPTY_COMPONENT: &[u8] = b"\0asm\r\0\x01\0";
+
+    #[test]
+    fn a_core_module_is_not_described() {
+        let error = describe_component(b"\0asm\x01\0\0\0", RUNTIME)
+            .err()
+            .expect("a core module is refused");
+        assert_eq!(error.downcast_ref::<NotAComponent>(), Some(&NotAComponent));
+    }
+
+    #[test]
+    fn a_runtime_without_components_is_refused_by_cause() {
+        let error = describe_component(EMPTY_COMPONENT, WasiTarget::Wasip1)
+            .err()
+            .expect("the runtime is refused");
+        assert_eq!(
+            error.downcast_ref::<WasiGenerationError>(),
+            Some(&WasiGenerationError::NoComponents {
+                target: WasiTarget::Wasip1,
+            }),
+            "{error:#}"
+        );
+    }
+
+    /// The same source built for both generations: the Preview 3 component
+    /// imports Preview 3, only the Preview 3 linker runs it, and it writes the
+    /// same descriptor.
+    #[test]
+    fn a_wasip3_component_is_described() {
+        let read = |runtime| {
+            std::fs::read(held_worlds(runtime).join("subtitle_v1_2.wasm")).expect("a component")
+        };
+        let wasip3 = read(WasiTarget::Wasip3);
+
+        assert!(
+            describe_component(&wasip3, WasiTarget::Wasip2).is_err(),
+            "the component does not need Preview 3"
+        );
+        let described = describe_component(&wasip3, WasiTarget::Wasip3)
+            .expect("the Preview 3 component is described");
+        assert_eq!(described.descriptor.id, "held-subtitle");
+        assert_eq!(
+            described.document,
+            describe_component(&read(WasiTarget::Wasip2), WasiTarget::Wasip2)
+                .expect("the Preview 2 component is described")
+                .document
+        );
     }
 
     #[test]
     fn an_indexer_1_2_is_described() {
         let descriptor = describe_held_world("indexer_v1_2", &[HELD]);
         assert_eq!(descriptor.id, "held-indexer");
+        assert_eq!(descriptor.kind(), PluginKind::Indexer);
+    }
+
+    #[test]
+    fn an_indexer_1_3_is_described() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../pdk/scryer-plugin-conformance/tests/fixtures/search_rows");
+        let target = fixture.join("target");
+        let status = Command::new(env!("CARGO"))
+            .args(["build", "--locked", "--release"])
+            .args(["--target", RUNTIME.as_str(), "--manifest-path"])
+            .arg(fixture.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(&target)
+            .status()
+            .expect("cargo runs");
+        assert!(status.success(), "the example indexer does not build");
+        let descriptor = describe_with_imports(
+            &target
+                .join(RUNTIME.as_str())
+                .join("release/search_rows_fixture.wasm"),
+            &[HELD, "scryer:indexer/results@1.3.0"],
+        );
+        assert_eq!(descriptor.id, "search-rows");
         assert_eq!(descriptor.kind(), PluginKind::Indexer);
     }
 
@@ -676,6 +825,13 @@ mod tests {
     fn an_archive_1_2_is_described() {
         let descriptor = describe_held_world("archive_v1_2", &[HELD]);
         assert_eq!(descriptor.id, "held-archive");
+        assert_eq!(descriptor.kind(), PluginKind::ArchiveExtractor);
+    }
+
+    #[test]
+    fn an_archive_1_3_is_described() {
+        let descriptor = describe_held_world("archive_v1_3", &[HELD]);
+        assert_eq!(descriptor.id, "async-archive");
         assert_eq!(descriptor.kind(), PluginKind::ArchiveExtractor);
     }
 

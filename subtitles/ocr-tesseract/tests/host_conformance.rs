@@ -2,16 +2,11 @@
 //! artifact.
 //!
 //! This plugin reads staged files, not host services: the image subtitle
-//! stream, its codec header and the recognition model arrive as paths under
-//! WASI preopens. The suite stages synthetic files the same way and drives the
-//! component through the subtitle world.
-//!
-//! [`recognises_a_synthetic_pgs_stream_inside_the_sandbox`] needs the English
-//! tessdata_fast model, which is not committed. Point
-//! `SCRYER_OCR_TEST_TRAINEDDATA` at a copy (the file the descriptor declares)
-//! and run with `--include-ignored`.
+//! stream and its codec header arrive as paths under WASI preopens. The suite
+//! stages synthetic files the same way and drives the component through the
+//! subtitle world. The English recognition model is part of the component.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -31,9 +26,9 @@ use wasmtime_wasi::{FsPerms, WasiCtxBuilder};
 
 const GUEST_INPUT_ROOT: &str = "/input";
 const GUEST_RESOURCE_ROOT: &str = "/resources";
-const MODEL_ID: &str = "tessdata-fast-eng";
-const MODEL_BLAKE3: &str = "325711fc74693b998a6d6cb2abe24ba8a3b317df69bf92fd58530939e2a49e6a";
-const MODEL_SIZE: u64 = 4_113_088;
+/// The resource releases before 0.3.0 declared for English. A host may still
+/// have it cached.
+const RETIRED_MODEL_ID: &str = "tessdata-fast-eng";
 
 fn suite() -> SubtitleConformance {
     SubtitleConformance::new(env!("CARGO_MANIFEST_DIR"), "ocr-tesseract")
@@ -43,6 +38,10 @@ fn suite() -> SubtitleConformance {
         .expects_descriptor(
             &["provider", "capabilities", "image_subtitle_codecs"],
             serde_json::json!(["pgs", "vobsub"]),
+        )
+        .expects_descriptor(
+            &["provider", "capabilities", "supported_languages"],
+            serde_json::json!(["eng"]),
         )
         .expects_descriptor(
             &["provider", "capabilities", "supports_text_cleanup"],
@@ -63,7 +62,7 @@ fn ocr_release_wasm_conforms_to_the_subtitle_host_contract() {
     suite.run();
     assert_cleanup_round_trips(&suite);
     assert_cleanup_reads_a_held_input(&suite);
-    assert_a_missing_model_is_a_typed_refusal(&suite);
+    assert_a_language_without_a_model_is_a_typed_refusal(&suite);
 }
 
 fn assert_cleanup_round_trips(suite: &SubtitleConformance) {
@@ -149,21 +148,22 @@ fn image_request(
     }
 }
 
-fn staged_wasi(input_dir: &Path, resource_dir: &Path) -> wasmtime_wasi::WasiCtx {
+fn staged_wasi(input_dir: &Path, resource_dir: Option<&Path>) -> wasmtime_wasi::WasiCtx {
     let mut builder = WasiCtxBuilder::new();
     builder.inherit_stderr();
     builder
         .preopened_dir(input_dir, GUEST_INPUT_ROOT, FsPerms::ReadOnly)
         .expect("preopen input");
-    builder
-        .preopened_dir(resource_dir, GUEST_RESOURCE_ROOT, FsPerms::ReadOnly)
-        .expect("preopen resources");
+    if let Some(resource_dir) = resource_dir {
+        builder
+            .preopened_dir(resource_dir, GUEST_RESOURCE_ROOT, FsPerms::ReadOnly)
+            .expect("preopen resources");
+    }
     builder.build()
 }
 
-fn assert_a_missing_model_is_a_typed_refusal(suite: &SubtitleConformance) {
+fn assert_a_language_without_a_model_is_a_typed_refusal(suite: &SubtitleConformance) {
     let input_dir = tempfile::tempdir().unwrap();
-    let resource_dir = tempfile::tempdir().unwrap();
     let sup = synthetic_pgs("HELLO WORLD");
     std::fs::write(input_dir.path().join("track.sup"), &sup).unwrap();
 
@@ -171,52 +171,46 @@ fn assert_a_missing_model_is_a_typed_refusal(suite: &SubtitleConformance) {
         &suite.wasm_path(),
         Script::default(),
         scryer_plugin_conformance::DefaultResponder,
-        staged_wasi(input_dir.path(), resource_dir.path()),
+        staged_wasi(input_dir.path(), None),
     );
-    let request = image_request(
+    let mut request = image_request(
         &Path::new(GUEST_INPUT_ROOT).join("track.sup"),
         sup.len() as u64,
         Vec::new(),
     );
+    request.languages = vec!["fra".to_string()];
     let result = call_subtitle(
         &mut store,
         &plugin,
         PluginSubtitleCommand::Generate(request),
     );
     let PluginSubtitleCommandResult::Generate(PluginResult::Err(error)) = result else {
-        panic!("generate without its model must refuse in-band: {result:?}");
+        panic!("a language without a model must be refused in-band: {result:?}");
     };
-    assert_eq!(error.code, PluginErrorCode::from("ocr_model_missing"));
+    assert_eq!(
+        error.code,
+        PluginErrorCode::from("ocr_language_unsupported")
+    );
 }
 
-#[test]
-#[ignore = "needs SCRYER_OCR_TEST_TRAINEDDATA pointing at the declared English model"]
-fn recognises_a_synthetic_pgs_stream_inside_the_sandbox() {
-    let model = PathBuf::from(
-        std::env::var_os("SCRYER_OCR_TEST_TRAINEDDATA")
-            .expect("SCRYER_OCR_TEST_TRAINEDDATA names the English traineddata"),
-    );
+/// Recognises the synthetic stream as English and checks the subtitle.
+/// Answers the most linear memory the call grew to.
+fn recognise_english(resource_dir: Option<&Path>, resources: Vec<StagedPluginResource>) -> usize {
     let input_dir = tempfile::tempdir().unwrap();
-    let resource_dir = tempfile::tempdir().unwrap();
     let sup = synthetic_pgs("HELLO WORLD");
     std::fs::write(input_dir.path().join("track.sup"), &sup).unwrap();
-    std::fs::copy(&model, resource_dir.path().join(MODEL_ID)).expect("stage the model");
 
     let (mut store, plugin) = instantiate_with_wasi(
         &suite().wasm_path(),
         Script::default(),
         scryer_plugin_conformance::DefaultResponder,
-        staged_wasi(input_dir.path(), resource_dir.path()),
+        staged_wasi(input_dir.path(), resource_dir),
     );
+    store.limiter(|ctx| &mut ctx.memory);
     let request = image_request(
         &Path::new(GUEST_INPUT_ROOT).join("track.sup"),
         sup.len() as u64,
-        vec![StagedPluginResource {
-            id: MODEL_ID.to_string(),
-            path: Path::new(GUEST_RESOURCE_ROOT).join(MODEL_ID),
-            size_bytes: MODEL_SIZE,
-            blake3: MODEL_BLAKE3.to_string(),
-        }],
+        resources,
     );
     let result = call_subtitle(
         &mut store,
@@ -232,6 +226,38 @@ fn recognises_a_synthetic_pgs_stream_inside_the_sandbox() {
     assert!(srt.contains("00:00:01,000 --> 00:00:03,000"), "{srt}");
     assert!(srt.to_uppercase().contains("HELLO WORLD"), "{srt}");
     assert!(store.data().script.calls.is_empty());
+    store.data().memory.bytes
+}
+
+#[test]
+fn recognises_english_with_nothing_staged() {
+    recognise_english(None, Vec::new());
+}
+
+/// A host that still stages the model releases before 0.3.0 declared changes
+/// nothing: the file here is not a model, and it is never read.
+#[test]
+fn a_staged_retired_model_is_ignored() {
+    let resource_dir = tempfile::tempdir().unwrap();
+    std::fs::write(resource_dir.path().join(RETIRED_MODEL_ID), b"not a model").unwrap();
+    recognise_english(
+        Some(resource_dir.path()),
+        vec![StagedPluginResource {
+            id: RETIRED_MODEL_ID.to_string(),
+            path: Path::new(GUEST_RESOURCE_ROOT).join(RETIRED_MODEL_ID),
+            size_bytes: 11,
+            blake3: "00".to_string(),
+        }],
+    );
+}
+
+#[test]
+#[ignore = "a measurement, not a gate"]
+fn measure_the_linear_memory_of_an_english_call() {
+    println!(
+        "English recognition: {} bytes of linear memory",
+        recognise_english(None, Vec::new())
+    );
 }
 
 // ---------------------------------------------------------------------------

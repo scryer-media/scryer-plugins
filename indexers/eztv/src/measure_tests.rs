@@ -36,8 +36,12 @@ pub(crate) fn answer(rows: usize) -> String {
 fn measure_eztv_page() {
     let body = answer(100);
     let (rows, peak, time) = measure(5, || {
-        let page = parse_page(body.as_bytes()).expect("page parses");
-        page.rows.iter().filter_map(map_row).count()
+        let body = Document::new(body.as_bytes());
+        let page = parse_page(&body, false).expect("page parses");
+        page.rows
+            .iter()
+            .filter_map(|row| map_row(&row.expect("row decodes")))
+            .count()
     });
     eprintln!(
         "measure eztv rows=100 body={} B results={rows} peak_heap={peak} B time={:.3} ms",

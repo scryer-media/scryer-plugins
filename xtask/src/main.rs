@@ -1,9 +1,10 @@
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
+mod build_variant;
+mod catalog_compatibility;
 mod catalog_publish;
 #[cfg(test)]
 mod catalog_publish_tests;
-mod client_strata;
 mod component_descriptor;
 mod json_guard;
 mod plugin_new;
@@ -11,10 +12,14 @@ mod plugin_new;
 mod rule_pack_publication_tests;
 #[cfg(test)]
 mod rule_pack_upload_tests;
-use client_strata::{TARGET_WASIP1, TARGET_WASIP2};
+mod wasi_generation;
+use build_variant::{BASE_RUNTIME, BuildVariant, build_variants, parse_runtimes, primary_variant};
+use catalog_compatibility::{
+    ArtifactEncoding, ArtifactRowKey, WasiTarget, check_release_runtimes, check_released_hosts,
+    from_wire, merge_release_artifacts,
+};
 use scryer_plugin_sdk::{
-    EXPORT_DESCRIBE, PluginDescriptor, ProviderDescriptor, SDK_VERSION,
-    host_version_matches_constraint, plugin_descriptor_sdk_constraint,
+    PluginDescriptor, SDK_VERSION, plugin_descriptor_sdk_constraint,
     validate_plugin_descriptor_host_permissions, validate_plugin_descriptor_sdk_contract,
 };
 use semver::Version;
@@ -35,19 +40,6 @@ const GREEN: &str = "\x1b[0;32m";
 const YELLOW: &str = "\x1b[1;33m";
 const BOLD: &str = "\x1b[1m";
 const RESET: &str = "\x1b[0m";
-/// The one target this repository builds. Every plugin family ships a WASI
-/// Preview 2 component; there is no Preview 1 build path left anywhere in the
-/// tooling.
-const COMPONENT_WASM_TARGET: &str = TARGET_WASIP2;
-/// Artifact `runtime` values a published catalog document may legally carry.
-///
-/// `wasm32-wasip1` is here as a *historical wire value*, not a build target:
-/// releases published before the component cut (and the retired plugins capped
-/// at Scryer 0.18.21) still carry those rows, and validating the master catalog
-/// has to keep accepting them.
-const CATALOG_ARTIFACT_RUNTIMES: [&str; 2] = [TARGET_WASIP1, TARGET_WASIP2];
-#[allow(dead_code)]
-const CATALOG_V2_SCHEMA: &str = "scryer.plugin.catalog.v2";
 const CHILD_CATALOG_V2_SCHEMA: &str = "scryer.plugin.child_catalog.v2";
 const CATALOG_V3_SCHEMA: &str = "scryer.plugin.catalog.v3";
 const CATALOG_V3_REDIRECT_SCHEMA: &str = "scryer.plugin.catalog.v3.redirect";
@@ -94,7 +86,6 @@ const CATALOG_V2_BASE_SDK_VERSION: &str = "1.5.0";
 const RULE_PACK_SOURCE_MANIFEST: &str = "rule_packs/manifest.json";
 const COMMUNITY_CATALOG_V3_MANIFEST: &str = "catalog/community-v3.toml";
 const CATALOG_PRETTY_JSON: &str = "catalog-v2.json";
-const CATALOG_MINIFIED_JSON: &str = "catalog-v2.min.json";
 const CATALOG_MINIFIED_ZST: &str = "catalog-v2.min.json.zst";
 const CATALOG_V3_SNIPPET_JSON: &str = "catalog-v3.json";
 const CATALOG_V3_MINIFIED_JSON: &str = "catalog-v3.min.json";
@@ -102,7 +93,8 @@ const CATALOG_V3_MINIFIED_ZST: &str = "catalog-v3.min.json.zst";
 const CATALOG_V3_RELEASE_CONSTRAINTS: &str = "catalog-v3-release-constraints.json";
 const PREPARED_RULE_PACK_ARTIFACTS: &str = "prepared-rule-pack-artifacts.json";
 /// The only redirect supported clients read. The legacy positional ladder
-/// (`catalog-v3.redirect.json`) is no longer published; see `client_strata`.
+/// (`catalog-v3.redirect.json`) is no longer published; see
+/// `catalog_compatibility`.
 const CATALOG_V3_MODERN_REDIRECT_JSON: &str = "catalog-v3.modern.redirect.json";
 const R2_ACCOUNT_ID_ENV: &str = "CF_ACCOUNT_ID";
 const R2_ACCOUNT_ID_ENV_LEGACY: &str = "CF_R2_ACCOUNT_ID";
@@ -688,6 +680,7 @@ struct LocalPluginInfo {
     provider_type: String,
     status: PluginCatalogStatus,
     catalog_versions: BTreeSet<CatalogVersion>,
+    runtimes: BTreeSet<WasiTarget>,
     feature_sets: Vec<WasmFeatureSet>,
     min_scryer_version: Option<String>,
     max_scryer_version: Option<String>,
@@ -704,19 +697,13 @@ struct PluginManifestMetadata {
     plugin_id: Option<String>,
     status: PluginCatalogStatus,
     catalog_versions: BTreeSet<CatalogVersion>,
+    runtimes: BTreeSet<WasiTarget>,
     feature_sets: Vec<WasmFeatureSet>,
     min_scryer_version: Option<String>,
     max_scryer_version: Option<String>,
     docs_url: Option<String>,
     source_repo: Option<String>,
     distribution_base_url: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-struct CatalogAssetPaths {
-    pretty_json: PathBuf,
-    minified_json: PathBuf,
-    minified_zst: PathBuf,
 }
 
 #[derive(Clone, Debug)]
@@ -730,21 +717,19 @@ struct CatalogV3AssetPaths {
 struct OfficialPreparedRelease {
     dist: PathBuf,
     variants: Vec<PreparedPluginVariant>,
-    manifest_json: Option<PathBuf>,
-    child_catalog: Option<CatalogAssetPaths>,
-    catalog_v3_snippet: Option<PathBuf>,
+    catalog_v3_snippet: PathBuf,
 }
 
 #[derive(Clone, Debug)]
 struct PreparedCompressedArtifact {
     source_path: PathBuf,
-    staged_path: Option<PathBuf>,
+    staged_path: PathBuf,
     digests: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
 struct PreparedPluginVariant {
-    feature_set: WasmFeatureSet,
+    variant: BuildVariant,
     descriptor: PluginDescriptor,
     optimized_wasm: PathBuf,
     bytes: u64,
@@ -824,15 +809,19 @@ impl PluginCatalogStatus {
     }
 }
 
+/// Who stands behind a catalog-v3 plugin. Released hosts read this as a closed
+/// set and reject the whole catalog over any other value.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum PluginSupportTier {
+    Official,
+    VerifiedCommunity,
+    Unverified,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, ValueEnum, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 enum CatalogVersion {
-    V2,
-    V3,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PluginArtifactLane {
     V2,
     V3,
 }
@@ -939,14 +928,6 @@ impl WasmFeatureSet {
         }
     }
 
-    fn artifact_stem(&self) -> String {
-        if self.is_baseline() {
-            "plugin".to_string()
-        } else {
-            format!("plugin-{}", self.slug())
-        }
-    }
-
     fn target_dir_component(&self) -> String {
         self.slug()
     }
@@ -1033,8 +1014,7 @@ fn parse_feature_sets(
             })
             .collect::<Result<Vec<_>>>()?;
         // `required_features` is the only key a feature set may carry. Anything
-        // else — including the retired `wasm_opt` level, which no longer has a
-        // build step to drive — is a manifest error rather than a silent no-op.
+        // else is a manifest error rather than a silent no-op.
         for (key, _) in table.iter() {
             if key.trim() != "required_features" {
                 bail!(
@@ -1124,14 +1104,6 @@ fn default_customizable() -> bool {
 }
 
 #[derive(Clone, Debug)]
-#[allow(dead_code)]
-struct PreparedRulePack {
-    entry: RulePackCatalogEntryV2,
-    source_path: PathBuf,
-    asset_name: String,
-}
-
-#[derive(Clone, Debug)]
 struct PreparedRulePackV3 {
     entry: CatalogV3RulePackEntry,
 }
@@ -1174,7 +1146,7 @@ struct CatalogV3 {
 struct CatalogV3CommunitySource {
     id: String,
     github_repository: String,
-    support_tier: String,
+    support_tier: PluginSupportTier,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1185,7 +1157,7 @@ struct CatalogV3PluginEntry {
     plugin_type: String,
     provider_type: String,
     publisher: String,
-    support_tier: String,
+    support_tier: PluginSupportTier,
     status: PluginCatalogStatus,
     docs_url: String,
     source_repo: String,
@@ -1229,7 +1201,7 @@ struct CatalogV3Artifact {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct CatalogV3PluginArtifact {
-    runtime: String,
+    runtime: WasiTarget,
     #[serde(default)]
     required_features: Vec<WasmRequiredFeature>,
     wasm_digests: Vec<String>,
@@ -1638,16 +1610,16 @@ fn configured_rustup_toolchain(ctx: &TaskContext) -> Result<Option<RustupToolcha
         }))
 }
 
-fn host_rust_has_wasm_target(ctx: &TaskContext, target: &str) -> Result<bool> {
+fn host_rust_has_wasm_target(ctx: &TaskContext, target: WasiTarget) -> Result<bool> {
     let mut rustc = ctx.command("rustc");
-    rustc.args(["--print", "target-libdir", "--target", target]);
+    rustc.args(["--print", "target-libdir", "--target", target.as_str()]);
     Ok(rustc.output()?.status.success())
 }
 
 fn rustup_toolchain_has_target(
     _ctx: &TaskContext,
     rustup_toolchain: &RustupToolchain,
-    target: &str,
+    target: WasiTarget,
 ) -> Result<bool> {
     let mut targets = Command::new(&rustup_toolchain.rustup);
     targets.args([
@@ -1658,7 +1630,9 @@ fn rustup_toolchain_has_target(
         rustup_toolchain.toolchain.as_str(),
     ]);
     let installed_targets = run_capture(&mut targets)?;
-    Ok(installed_targets.lines().any(|line| line.trim() == target))
+    Ok(installed_targets
+        .lines()
+        .any(|line| line.trim() == target.as_str()))
 }
 
 fn rustup_toolchain_has_component(
@@ -1707,7 +1681,7 @@ fn ensure_rustup_component(rustup_toolchain: &RustupToolchain, component: &str) 
 fn ensure_rustup_wasm_target(
     ctx: &TaskContext,
     rustup_toolchain: &RustupToolchain,
-    target: &str,
+    target: WasiTarget,
 ) -> Result<()> {
     if rustup_toolchain_has_target(ctx, rustup_toolchain, target)? {
         return Ok(());
@@ -1723,7 +1697,7 @@ fn ensure_rustup_wasm_target(
         "add",
         "--toolchain",
         rustup_toolchain.toolchain.as_str(),
-        target,
+        target.as_str(),
     ]);
     run_checked(&mut command).with_context(|| {
         format!(
@@ -1858,7 +1832,7 @@ fn cargo_target_dir(cwd: &Path) -> PathBuf {
         .unwrap_or_else(|| cwd.join("target"))
 }
 
-fn wasm_build_command_in(ctx: &TaskContext, cwd: &Path, target: &str) -> Result<Command> {
+fn wasm_build_command_in(ctx: &TaskContext, cwd: &Path, target: WasiTarget) -> Result<Command> {
     if let Some(rustup_toolchain) = configured_rustup_toolchain(ctx)? {
         ensure_rustup_wasm_target(ctx, &rustup_toolchain, target)?;
         return rustup_cargo_command_in(&rustup_toolchain, cwd);
@@ -1873,7 +1847,7 @@ fn wasm_build_command_in(ctx: &TaskContext, cwd: &Path, target: &str) -> Result<
     )
 }
 
-fn require_wasm_target(ctx: &TaskContext, target: &str) -> Result<()> {
+fn require_wasm_target(ctx: &TaskContext, target: WasiTarget) -> Result<()> {
     if let Some(rustup_toolchain) = configured_rustup_toolchain(ctx)? {
         ensure_rustup_wasm_target(ctx, &rustup_toolchain, target)?;
         return Ok(());
@@ -1888,8 +1862,16 @@ fn require_wasm_target(ctx: &TaskContext, target: &str) -> Result<()> {
     )
 }
 
+/// Make sure every runtime a local plugin is built for can be built.
 fn require_wasm_targets(ctx: &TaskContext) -> Result<()> {
-    require_wasm_target(ctx, COMPONENT_WASM_TARGET)
+    let mut runtimes = BTreeSet::from([BASE_RUNTIME]);
+    for dir in plugin_crate_dirs(ctx)? {
+        runtimes.extend(plugin_manifest_metadata(&dir.join("Cargo.toml"))?.runtimes);
+    }
+    for runtime in runtimes {
+        require_wasm_target(ctx, runtime)?;
+    }
+    Ok(())
 }
 
 fn git_capture(ctx: &TaskContext, args: &[&str]) -> Result<String> {
@@ -2120,6 +2102,8 @@ fn plugin_manifest_metadata(manifest_path: &Path) -> Result<PluginManifestMetada
         }
         None => default_catalog_versions(),
     };
+    let runtimes = parse_runtimes(scryer_metadata)
+        .with_context(|| format!("invalid manifest {}", manifest_path.display()))?;
     let feature_sets = parse_feature_sets(manifest_path, scryer_metadata)?;
     let min_scryer_version = scryer_metadata
         .and_then(|scryer| scryer.get("min_scryer_version"))
@@ -2202,6 +2186,7 @@ fn plugin_manifest_metadata(manifest_path: &Path) -> Result<PluginManifestMetada
         plugin_id,
         status,
         catalog_versions,
+        runtimes,
         feature_sets,
         min_scryer_version,
         max_scryer_version,
@@ -2403,11 +2388,6 @@ fn package_version(manifest_path: &Path) -> Result<String> {
     Ok(version.trim().to_string())
 }
 
-#[allow(dead_code)]
-fn plugin_crate_version(plugin_dir: &Path) -> Result<String> {
-    package_version(&plugin_dir.join("Cargo.toml"))
-}
-
 fn discover_local_plugin(ctx: &TaskContext, plugin_dir: &Path) -> Result<LocalPluginInfo> {
     let cargo_toml = plugin_dir.join("Cargo.toml");
     let manifest_metadata = plugin_manifest_metadata(&cargo_toml)?;
@@ -2434,9 +2414,9 @@ fn discover_local_plugin(ctx: &TaskContext, plugin_dir: &Path) -> Result<LocalPl
         manifest_plugin_id,
         &public_catalog_base_url(),
     );
-    let descriptor_feature_set = primary_feature_set(&manifest_metadata.feature_sets);
-    let wasm = build_plugin_wasm(ctx, plugin_dir, descriptor_feature_set)?;
-    let descriptor = load_descriptor_from_wasm(&wasm)?;
+    let variant = primary_variant(&manifest_metadata.feature_sets);
+    let wasm = build_plugin_wasm(ctx, plugin_dir, &variant)?;
+    let descriptor = describe_plugin_wasm(&wasm, variant.runtime)?.descriptor;
     validate_descriptor_contract(&descriptor)?;
     if descriptor.id != manifest_plugin_id {
         bail!(
@@ -2455,6 +2435,7 @@ fn discover_local_plugin(ctx: &TaskContext, plugin_dir: &Path) -> Result<LocalPl
         provider_type: descriptor.provider_type().to_string(),
         status: manifest_metadata.status,
         catalog_versions: manifest_metadata.catalog_versions,
+        runtimes: manifest_metadata.runtimes,
         feature_sets: manifest_metadata.feature_sets,
         min_scryer_version: manifest_metadata.min_scryer_version,
         max_scryer_version: manifest_metadata.max_scryer_version,
@@ -3954,17 +3935,21 @@ fn prefetch_plugin_dependencies(ctx: &TaskContext, plugin_dir: &Path) -> Result<
         )
     })?;
 
-    let target = COMPONENT_WASM_TARGET;
-    let mut target_command = repo_cargo_command_in(ctx, plugin_dir)?;
-    target_command.args(["fetch", "--locked", "--target", target]);
-    run_checked(&mut target_command).with_context(|| {
-        format!(
-            "failed to prefetch {target} dependencies for {}",
-            plugin_dir.display()
-        )
-    })
+    for target in plugin_manifest_metadata(&plugin_dir.join("Cargo.toml"))?.runtimes {
+        let mut target_command = repo_cargo_command_in(ctx, plugin_dir)?;
+        target_command.args(["fetch", "--locked", "--target", target.as_str()]);
+        run_checked(&mut target_command).with_context(|| {
+            format!(
+                "failed to prefetch {target} dependencies for {}",
+                plugin_dir.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
+/// Cargo keeps each runtime in its own folder below this one, so only the
+/// feature set has to be told apart here.
 fn wasm_variant_target_dir(plugin_dir: &Path, feature_set: &WasmFeatureSet) -> PathBuf {
     cargo_target_dir(plugin_dir)
         .join("variants")
@@ -3984,17 +3969,19 @@ fn append_rustflags(command: &mut Command, flag: &str) {
 fn build_plugin_wasm(
     ctx: &TaskContext,
     plugin_dir: &Path,
-    feature_set: &WasmFeatureSet,
+    variant: &BuildVariant,
 ) -> Result<PathBuf> {
+    let BuildVariant {
+        runtime,
+        feature_set,
+    } = variant;
     let cargo_toml = plugin_dir.join("Cargo.toml");
     validate_plugin_release_profile(&cargo_toml)?;
     let wasm_filename = wasm_filename_for_manifest(&cargo_toml)?;
-    let command_wasm_filename = crate_name_from_manifest(&cargo_toml)? + ".wasm";
-    let target = COMPONENT_WASM_TARGET;
 
-    step(format!("Building {}", plugin_dir.display()));
+    step(format!("Building {} [{variant}]", plugin_dir.display()));
     ensure_lockfile(ctx, plugin_dir)?;
-    let mut build = wasm_build_command_in(ctx, plugin_dir, target)?;
+    let mut build = wasm_build_command_in(ctx, plugin_dir, *runtime)?;
     build.env(
         "CARGO_TARGET_DIR",
         wasm_variant_target_dir(plugin_dir, feature_set),
@@ -4006,7 +3993,8 @@ fn build_plugin_wasm(
     if let Some(rust_target_feature_flag) = feature_set.rust_target_feature_flag() {
         append_rustflags(&mut build, &rust_target_feature_flag);
     }
-    build.args(["build", "--profile", "plugin-release", "--target", target]);
+    build.args(["build", "--profile", "plugin-release", "--target"]);
+    build.arg(runtime.as_str());
     // A local SDK override deliberately replaces a locked git source, which
     // cargo can only honour by rewriting the plugin's lockfile — so `--locked`
     // and the override are mutually exclusive. Outside an override the lockfile
@@ -4017,63 +4005,28 @@ fn build_plugin_wasm(
     build.arg("--offline");
     run_checked(&mut build)?;
 
-    let artifact_dir = wasm_variant_target_dir(plugin_dir, feature_set)
-        .join(target)
-        .join("plugin-release");
-    select_built_wasm(&artifact_dir, &wasm_filename, &command_wasm_filename)
-}
-
-/// Pick the artifact `cargo build` produced.
-///
-/// A `cdylib` component lands under the manifest's `[lib] name`; a command
-/// module lands under the crate name. Both are checked because `xtask` still
-/// accepts a third-party command-model plugin.
-fn select_built_wasm(
-    artifact_dir: &Path,
-    lib_wasm_filename: &str,
-    command_wasm_filename: &str,
-) -> Result<PathBuf> {
-    let command_wasm = artifact_dir.join(command_wasm_filename);
-    if command_wasm.is_file() {
-        return Ok(command_wasm);
+    let built_wasm = wasm_variant_target_dir(plugin_dir, feature_set)
+        .join(runtime.as_str())
+        .join("plugin-release")
+        .join(wasm_filename);
+    if !built_wasm.is_file() {
+        bail!(
+            "expected WASM at {} but it was not found",
+            built_wasm.display()
+        );
     }
-    let built_wasm = artifact_dir.join(lib_wasm_filename);
-    if built_wasm.is_file() {
-        return Ok(built_wasm);
-    }
-    bail!(
-        "expected WASM at {} or {} but neither was found",
-        built_wasm.display(),
-        command_wasm.display()
-    )
+    Ok(built_wasm)
 }
 
-/// Read a plugin's descriptor out of its built artifact.
-///
-/// There is exactly one supported shape: a WASI Preview 2 **component** that
-/// carries the descriptor custom section. Every plugin family ships one, so a
-/// core module — a Preview 1 command plugin, a legacy reactor, anything else —
-/// is simply not a valid plugin artifact and gets a hard error naming the
-/// section it lacks.
-fn load_descriptor_from_wasm(wasm_path: &Path) -> Result<PluginDescriptor> {
-    Ok(describe_plugin_wasm(wasm_path)?.descriptor)
-}
-
-/// [`load_descriptor_from_wasm`], keeping the document the plugin wrote beside
-/// the typed view of it.
-fn describe_plugin_wasm(wasm_path: &Path) -> Result<component_descriptor::DescribedPlugin> {
+/// Read a plugin's descriptor out of the component built for `runtime`.
+fn describe_plugin_wasm(
+    wasm_path: &Path,
+    runtime: WasiTarget,
+) -> Result<component_descriptor::DescribedPlugin> {
     let bytes =
         fs::read(wasm_path).with_context(|| format!("failed to read {}", wasm_path.display()))?;
-    if let Some(described) = component_descriptor::describe_component(&bytes)? {
-        return Ok(described);
-    }
-
-    bail!(
-        "{} is not a WASI Preview 2 component carrying the `{PLUGIN_DESCRIPTOR_CUSTOM_SECTION_V1}` \
-custom section; core modules are no longer a supported plugin artifact — rebuild this plugin as a \
-`{COMPONENT_WASM_TARGET}` component",
-        wasm_path.display()
-    )
+    component_descriptor::describe_component(&bytes, runtime)
+        .with_context(|| format!("failed to describe {}", wasm_path.display()))
 }
 
 fn validate_descriptor_contract(descriptor: &PluginDescriptor) -> Result<()> {
@@ -4335,21 +4288,21 @@ fn run_plugin_validate(ctx: &TaskContext, args: PluginValidateArgs) -> Result<()
     }
 
     let manifest_metadata = plugin_manifest_metadata(&plugin_dir.join("Cargo.toml"))?;
+    let variants = build_variants(&manifest_metadata.runtimes, &manifest_metadata.feature_sets);
     let mut descriptor = None;
     let mut descriptor_json = None;
-    for feature_set in &manifest_metadata.feature_sets {
-        let wasm_path = build_plugin_wasm(ctx, &plugin_dir, feature_set)?;
+    for variant in &variants {
+        let wasm_path = build_plugin_wasm(ctx, &plugin_dir, variant)?;
         let component_descriptor::DescribedPlugin {
             descriptor: current_descriptor,
             document: current_descriptor_json,
-        } = describe_plugin_wasm(&wasm_path)?;
+        } = describe_plugin_wasm(&wasm_path, variant.runtime)?;
         validate_descriptor_contract(&current_descriptor)?;
         let (packaged, compressed, compressed_br, _) = optimize_and_compress_wasm(
             ctx,
             &wasm_path,
             &plugin_dir.join("target/validated-package"),
-            feature_set,
-            PluginArtifactLane::V3,
+            variant,
         )?;
         let expected: serde_json::Value = serde_json::from_slice(&current_descriptor_json)?;
         let packaged_bytes = fs::read(&packaged)?;
@@ -4378,7 +4331,7 @@ fn run_plugin_validate(ctx: &TaskContext, args: PluginValidateArgs) -> Result<()
         if let Some(expected_json) = &descriptor_json {
             if expected_json != &current_descriptor_json {
                 bail!(
-                    "{}: descriptor differs across feature_sets; baseline and optimized variants must expose the same contract",
+                    "{}: the descriptor of variant '{variant}' differs; every runtime and feature set must expose the same contract",
                     plugin_dir.display()
                 );
             }
@@ -4387,15 +4340,16 @@ fn run_plugin_validate(ctx: &TaskContext, args: PluginValidateArgs) -> Result<()
             descriptor = Some(current_descriptor);
         }
     }
-    let descriptor = descriptor.expect("feature_sets should never be empty");
+    let descriptor =
+        descriptor.ok_or_else(|| anyhow!("{} has no variant to validate", plugin_dir.display()))?;
     let floors = stated_host_floors(&plugin_dir, &descriptor.id, &descriptor.sdk_constraint)?;
     check_sdk_floor_against_last_release(ctx, &plugin_dir, &descriptor.id, &floors)?;
     ok(format!(
-        "Validated {} {} ({}) across {} feature set(s)",
+        "Validated {} {} ({}) across {} variant(s)",
         descriptor.id,
         descriptor.version,
         descriptor.plugin_type(),
-        manifest_metadata.feature_sets.len()
+        variants.len()
     ));
     Ok(())
 }
@@ -4798,8 +4752,9 @@ fn run_plugin_build_all(ctx: &TaskContext) -> Result<()> {
     let plugin_dirs = plugin_crate_dirs(ctx)?;
     run_bounded(plugin_dirs, |dir| {
         let manifest_metadata = plugin_manifest_metadata(&dir.join("Cargo.toml"))?;
-        for feature_set in &manifest_metadata.feature_sets {
-            build_plugin_wasm(ctx, &dir, feature_set)?;
+        for variant in build_variants(&manifest_metadata.runtimes, &manifest_metadata.feature_sets)
+        {
+            build_plugin_wasm(ctx, &dir, &variant)?;
         }
         Ok(())
     })?;
@@ -5397,56 +5352,19 @@ fn decompress_plugin_wasm_artifact(
     );
 }
 
-fn plugin_variant_artifact_stem(feature_set: &WasmFeatureSet, lane: PluginArtifactLane) -> String {
-    match lane {
-        PluginArtifactLane::V2 => feature_set.artifact_stem(),
-        PluginArtifactLane::V3 => {
-            if feature_set.is_baseline() {
-                "plugin-v3".to_string()
-            } else {
-                format!("plugin-v3-{}", feature_set.slug())
-            }
-        }
-    }
-}
-
-fn plugin_variant_uncompressed_file_name(
-    feature_set: &WasmFeatureSet,
-    lane: PluginArtifactLane,
-) -> String {
-    format!("{}.wasm", plugin_variant_artifact_stem(feature_set, lane))
-}
-
-fn plugin_variant_logical_file_name(
-    feature_set: &WasmFeatureSet,
-    lane: PluginArtifactLane,
-    compression_suffix: &str,
-) -> String {
-    format!(
-        "{}.wasm.{compression_suffix}",
-        plugin_variant_artifact_stem(feature_set, lane)
-    )
-}
-
 fn optimize_and_compress_wasm(
     ctx: &TaskContext,
     wasm: &Path,
     dist: &Path,
-    feature_set: &WasmFeatureSet,
-    lane: PluginArtifactLane,
+    variant: &BuildVariant,
 ) -> Result<(PathBuf, PathBuf, PathBuf, PluginDescriptor)> {
     fs::create_dir_all(dist)?;
-    let optimized = dist.join(plugin_variant_uncompressed_file_name(feature_set, lane));
-    let compressed = dist.join(plugin_variant_logical_file_name(feature_set, lane, "zst"));
-    let compressed_br = dist.join(plugin_variant_logical_file_name(feature_set, lane, "br"));
+    let optimized = dist.join(variant.wasm_file_name());
+    let compressed = dist.join(variant.compressed_file_name(ArtifactEncoding::Zst));
+    let compressed_br = dist.join(variant.compressed_file_name(ArtifactEncoding::Br));
     let input = fs::read(wasm).with_context(|| format!("failed to read {}", wasm.display()))?;
-    if !is_component_wasm(&input) {
-        bail!(
-            "{} is not a WASI Preview 2 component; every plugin family builds one and there is no \
-core-module packaging path left",
-            wasm.display()
-        );
-    }
+    component_descriptor::require_component(&input)
+        .with_context(|| format!("failed to package {}", wasm.display()))?;
     // Keep Rust's release optimization intact, remove only nonessential
     // sections, then have wasm-tools validate the exact component
     // representation we package. There is no Binaryen step: `wasm-opt` cannot
@@ -5462,12 +5380,10 @@ core-module packaging path left",
     let component_descriptor::DescribedPlugin {
         descriptor,
         document,
-    } = describe_plugin_wasm(&optimized)?;
+    } = describe_plugin_wasm(&optimized, variant.runtime)?;
     validate_descriptor_contract(&descriptor)?;
-    embed_plugin_descriptor(&optimized, &descriptor, &document)?;
-    if is_component_wasm(&fs::read(&optimized)?) {
-        run_checked(ctx.command("wasm-tools").arg("validate").arg(&optimized))?;
-    }
+    embed_plugin_descriptor(&optimized, &document)?;
+    run_checked(ctx.command("wasm-tools").arg("validate").arg(&optimized))?;
     run_checked(
         ctx.command("zstd")
             .arg(ZSTD_LEVEL)
@@ -5513,9 +5429,7 @@ fn write_wasm_u32_leb(mut value: u32, output: &mut Vec<u8>) {
 }
 
 fn descriptor_custom_section(wasm: &[u8]) -> Result<Option<(&str, &[u8])>> {
-    if !is_core_wasm(wasm) && !is_component_wasm(wasm) {
-        bail!("plugin artifact is not a WebAssembly module or component");
-    }
+    component_descriptor::require_component(wasm)?;
     let mut offset = 8usize;
     let mut found = None;
     while offset < wasm.len() {
@@ -5577,65 +5491,16 @@ fn append_plugin_descriptor_custom_section(wasm: &[u8], payload: &[u8]) -> Resul
     Ok(embedded)
 }
 
-fn is_core_wasm(wasm: &[u8]) -> bool {
-    wasm.starts_with(b"\0asm\x01\0\0\0")
-}
-
-fn is_component_wasm(wasm: &[u8]) -> bool {
-    wasm.starts_with(b"\0asm\r\0\x01\0")
-}
-
 /// Embed the descriptor `document` a plugin's own `describe` returned.
 ///
 /// The host reads this section in preference to calling `describe`, so it has
-/// to say everything the plugin said. `descriptor` only names the family here.
-fn embed_plugin_descriptor(
-    wasm_path: &Path,
-    descriptor: &PluginDescriptor,
-    document: &[u8],
-) -> Result<()> {
+/// to say everything the plugin said.
+fn embed_plugin_descriptor(wasm_path: &Path, document: &[u8]) -> Result<()> {
     let wasm =
         fs::read(wasm_path).with_context(|| format!("failed to read {}", wasm_path.display()))?;
-    // Older Scryer hosts classify an artifact by scanning its bytes for the raw
-    // `scryer_describe` marker and loading anything that carries it as a legacy
-    // reactor. Archive extractors are the one family whose artifacts still have
-    // to survive that scan, so their bytes must never contain the marker.
-    let guard_legacy_describe_marker =
-        matches!(descriptor.provider, ProviderDescriptor::ArchiveExtractor(_));
-    if guard_legacy_describe_marker && contains_legacy_describe_marker(&wasm) {
-        bail!(
-            "{} contains the raw '{EXPORT_DESCRIBE}' byte sequence; older Scryer hosts would misclassify this artifact as a legacy reactor",
-            wasm_path.display()
-        );
-    }
-
-    let descriptor_json = embedded_descriptor_payload(document)?;
-    let embedded = append_plugin_descriptor_custom_section(&wasm, &descriptor_json)?;
-    if guard_legacy_describe_marker && contains_legacy_describe_marker(&embedded) {
-        bail!(
-            "embedding metadata introduced the raw '{EXPORT_DESCRIBE}' byte sequence into {}",
-            wasm_path.display()
-        );
-    }
+    let embedded = append_plugin_descriptor_custom_section(&wasm, document)?;
     fs::write(wasm_path, embedded)
         .with_context(|| format!("failed to embed descriptor in {}", wasm_path.display()))
-}
-
-/// The bytes of a descriptor document as the artifact carries them: the
-/// plugin's own JSON, untouched apart from escaping the legacy marker.
-fn embedded_descriptor_payload(document: &[u8]) -> Result<Vec<u8>> {
-    const ESCAPED_LEGACY_DESCRIBE_MARKER: &str = r"scryer\u005fdescribe";
-
-    Ok(std::str::from_utf8(document)
-        .context("plugin descriptor is not UTF-8")?
-        .replace(EXPORT_DESCRIBE, ESCAPED_LEGACY_DESCRIBE_MARKER)
-        .into_bytes())
-}
-
-fn contains_legacy_describe_marker(bytes: &[u8]) -> bool {
-    bytes
-        .windows(EXPORT_DESCRIBE.len())
-        .any(|window| window == EXPORT_DESCRIBE.as_bytes())
 }
 
 fn github_release_asset_url(repo: &str, tag: &str, asset: &str) -> String {
@@ -5666,43 +5531,6 @@ fn official_plugin_v3_release_tag(plugin_id: &str, version: &str) -> String {
     format!("plugins-v3/{plugin_id}/v{version}")
 }
 
-fn official_plugin_manifest_url(plugin_id: &str, version: &str) -> String {
-    github_release_asset_url(
-        OFFICIAL_GITHUB_REPO,
-        &official_plugin_release_tag(plugin_id, version),
-        "plugin.manifest.json",
-    )
-}
-
-fn official_plugin_child_catalog_url(plugin_id: &str, version: &str) -> String {
-    github_release_asset_url(
-        OFFICIAL_GITHUB_REPO,
-        &official_plugin_release_tag(plugin_id, version),
-        CATALOG_MINIFIED_ZST,
-    )
-}
-
-fn child_catalog_from_local_plugin(
-    plugin: &LocalPluginInfo,
-    releases: Vec<ChildCatalogReleaseV2>,
-) -> Result<ChildCatalogV2> {
-    let releases = merge_child_catalog_releases(&plugin.plugin_id, releases)?;
-
-    Ok(ChildCatalogV2 {
-        schema_version: CHILD_CATALOG_V2_SCHEMA.to_string(),
-        id: plugin.plugin_id.clone(),
-        name: plugin.name.clone(),
-        description: plugin.description.clone(),
-        plugin_type: plugin.plugin_type.clone(),
-        provider_type: plugin.provider_type.clone(),
-        publisher: "scryer".to_string(),
-        support_tier: "official".to_string(),
-        docs_url: plugin.docs_url.clone(),
-        source_repo: plugin.source_repo.clone(),
-        releases,
-    })
-}
-
 fn default_child_catalog_dir(ctx: &TaskContext, plugin_id: &str) -> PathBuf {
     ctx.repo_root
         .join("dist")
@@ -5712,14 +5540,6 @@ fn default_child_catalog_dir(ctx: &TaskContext, plugin_id: &str) -> PathBuf {
 
 fn default_central_catalog_v3_dir(ctx: &TaskContext) -> PathBuf {
     ctx.repo_root.join("dist").join("catalog-v3")
-}
-
-fn catalog_asset_paths(dir: &Path) -> CatalogAssetPaths {
-    CatalogAssetPaths {
-        pretty_json: dir.join(CATALOG_PRETTY_JSON),
-        minified_json: dir.join(CATALOG_MINIFIED_JSON),
-        minified_zst: dir.join(CATALOG_MINIFIED_ZST),
-    }
 }
 
 fn catalog_v3_asset_paths(dir: &Path) -> CatalogV3AssetPaths {
@@ -5732,29 +5552,6 @@ fn catalog_v3_asset_paths(dir: &Path) -> CatalogV3AssetPaths {
 
 fn catalog_v3_snippet_path(dir: &Path) -> PathBuf {
     dir.join(CATALOG_V3_SNIPPET_JSON)
-}
-
-fn write_catalog_assets<T: Serialize>(
-    ctx: &TaskContext,
-    catalog: &T,
-    dir: &Path,
-) -> Result<CatalogAssetPaths> {
-    fs::create_dir_all(dir)?;
-    let paths = catalog_asset_paths(dir);
-    fs::write(
-        &paths.pretty_json,
-        serde_json::to_string_pretty(catalog)? + "\n",
-    )?;
-    fs::write(&paths.minified_json, serde_json::to_string(catalog)?)?;
-    run_checked(
-        ctx.command("zstd")
-            .arg(ZSTD_LEVEL)
-            .arg("-f")
-            .arg(&paths.minified_json)
-            .arg("-o")
-            .arg(&paths.minified_zst),
-    )?;
-    Ok(paths)
 }
 
 fn write_catalog_v3_snippet(entry: &CatalogV3PluginEntry, dir: &Path) -> Result<PathBuf> {
@@ -5949,13 +5746,6 @@ fn read_catalog_v2_from_path(ctx: &TaskContext, path: &Path) -> Result<CatalogV2
         .with_context(|| format!("failed to parse catalog {}", path.display()))
 }
 
-#[allow(dead_code)]
-fn read_child_catalog_v2_from_path(ctx: &TaskContext, path: &Path) -> Result<ChildCatalogV2> {
-    let bytes = read_catalog_bytes(ctx, path)?;
-    serde_json::from_slice(&bytes)
-        .with_context(|| format!("failed to parse child catalog {}", path.display()))
-}
-
 fn read_catalog_v3_from_path(ctx: &TaskContext, path: &Path) -> Result<CatalogV3> {
     let bytes = read_catalog_bytes(ctx, path)?;
     serde_json::from_slice(&bytes)
@@ -5965,22 +5755,6 @@ fn read_catalog_v3_from_path(ctx: &TaskContext, path: &Path) -> Result<CatalogV3
 fn read_catalog_v3_snippet_from_path(path: &Path) -> Result<CatalogV3PluginEntry> {
     serde_json::from_slice(&fs::read(path)?)
         .with_context(|| format!("failed to parse catalog-v3 snippet {}", path.display()))
-}
-
-#[allow(dead_code)]
-fn read_prepared_child_catalog(ctx: &TaskContext, dir: &Path) -> Result<ChildCatalogV2> {
-    let paths = catalog_asset_paths(dir);
-    if paths.pretty_json.is_file() {
-        return read_child_catalog_v2_from_path(ctx, &paths.pretty_json);
-    }
-    if paths.minified_zst.is_file() {
-        return read_child_catalog_v2_from_path(ctx, &paths.minified_zst);
-    }
-    bail!(
-        "prepared child catalog missing {} or {}",
-        paths.pretty_json.display(),
-        paths.minified_zst.display()
-    );
 }
 
 fn read_prepared_catalog_v3_snippet(dir: &Path) -> Result<CatalogV3PluginEntry> {
@@ -6078,51 +5852,6 @@ fn read_published_official_catalog(ctx: &TaskContext) -> Result<CatalogV2> {
     read_catalog_v2_from_path(ctx, &central_path)
 }
 
-fn merge_child_catalog_releases(
-    plugin_id: &str,
-    releases: Vec<ChildCatalogReleaseV2>,
-) -> Result<Vec<ChildCatalogReleaseV2>> {
-    let mut by_version = BTreeMap::<Version, ChildCatalogReleaseV2>::new();
-    for release in releases {
-        let version = Version::parse(&release.version)
-            .with_context(|| format!("{plugin_id}: invalid release version {}", release.version))?;
-        semver::VersionReq::parse(&release.sdk_constraint).with_context(|| {
-            format!(
-                "{plugin_id} {}: invalid SDK constraint {}",
-                release.version, release.sdk_constraint
-            )
-        })?;
-        if let Some(existing) = by_version.insert(version, release.clone())
-            && existing.artifact_manifest_url != release.artifact_manifest_url
-        {
-            bail!(
-                "{plugin_id} {}: child catalog release row points to multiple manifests",
-                release.version
-            );
-        }
-    }
-
-    Ok(by_version.into_values().collect())
-}
-
-fn write_child_catalog_to_dir(
-    ctx: &TaskContext,
-    plugin: &LocalPluginInfo,
-    extra_release: Option<ChildCatalogReleaseV2>,
-    existing_releases: Vec<ChildCatalogReleaseV2>,
-    dir: &Path,
-) -> Result<CatalogAssetPaths> {
-    let mut releases = catalog_v2_supported_child_releases(existing_releases)?;
-
-    if let Some(release) = extra_release {
-        releases.retain(|existing| existing.version != release.version);
-        releases.push(release);
-    }
-
-    let catalog = child_catalog_from_local_plugin(plugin, releases)?;
-    write_catalog_assets(ctx, &catalog, dir)
-}
-
 fn run_official_release(ctx: &TaskContext, args: OfficialReleaseArgs) -> Result<()> {
     warn(
         "official release now prepares unsigned assets only; CI owns signing and GitHub release publication",
@@ -6139,26 +5868,6 @@ fn run_official_release(ctx: &TaskContext, args: OfficialReleaseArgs) -> Result<
     )
 }
 
-fn resolve_existing_child_catalog_releases(
-    ctx: &TaskContext,
-    plugin_id: &str,
-    existing_child_catalog: Option<&Path>,
-) -> Result<Vec<ChildCatalogReleaseV2>> {
-    if let Some(path) = existing_child_catalog {
-        return read_child_catalog_releases_from_path(ctx, path);
-    }
-
-    match read_published_child_catalog_releases(ctx, plugin_id) {
-        Ok(releases) => Ok(releases),
-        Err(error) => {
-            warn(format!(
-                "published catalog-v2 was unavailable; preparing {plugin_id} without prior child catalog releases: {error:#}"
-            ));
-            Ok(Vec::new())
-        }
-    }
-}
-
 fn prepare_official_release(
     ctx: &TaskContext,
     args: OfficialPrepareArgs,
@@ -6172,154 +5881,31 @@ fn prepare_official_release(
         args.plugin_id
     ));
     let plugin = discover_local_official_plugin(ctx, &args.plugin_id)?;
-    let catalog_version = match args.catalog_version {
-        Some(version) => {
-            if !plugin.catalog_versions.contains(&version) {
-                bail!("{} does not publish catalog-{version:?}", plugin.plugin_id);
-            }
-            version
-        }
-        None => {
-            if !plugin.catalog_versions.contains(&CatalogVersion::V3) {
-                bail!("{} does not publish catalog-v3", plugin.plugin_id);
-            }
-            CatalogVersion::V3
-        }
-    };
-    let lane = match catalog_version {
-        CatalogVersion::V2 => PluginArtifactLane::V2,
-        CatalogVersion::V3 => PluginArtifactLane::V3,
-    };
+    if !plugin.catalog_versions.contains(&CatalogVersion::V3) {
+        bail!("{} does not publish catalog-v3", plugin.plugin_id);
+    }
     if args.existing_child_catalog.is_some() {
         bail!("--existing-child-catalog is retired with catalog-v2 publishing");
     }
-    let existing_releases = if catalog_version == CatalogVersion::V2 {
-        resolve_existing_child_catalog_releases(
-            ctx,
-            &plugin.plugin_id,
-            args.existing_child_catalog.as_deref(),
-        )?
-    } else {
-        Vec::new()
-    };
     let dist = args
         .out
         .unwrap_or_else(|| default_child_catalog_dir(ctx, &plugin.plugin_id));
-    let selected_feature_sets = if catalog_version == CatalogVersion::V2 {
-        vec![
-            plugin
-                .feature_sets
-                .iter()
-                .find(|feature_set| feature_set.is_baseline())
-                .cloned()
-                .ok_or_else(|| {
-                    anyhow!(
-                        "{} publishes catalog-v2 but does not define a baseline wasm variant",
-                        plugin.plugin_id
-                    )
-                })?,
-        ]
-    } else {
-        plugin.feature_sets.clone()
-    };
-    let primary_feature_set = if catalog_version == CatalogVersion::V2 {
-        WasmFeatureSet::baseline()
-    } else {
-        primary_feature_set(&plugin.feature_sets).clone()
-    };
-    let variants = selected_feature_sets
-        .iter()
-        .map(|feature_set| {
-            build_prepared_plugin_variant(ctx, &plugin.plugin_dir, &dist, feature_set, lane)
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let descriptor = prepared_variant_descriptor(&variants, &primary_feature_set)?;
+    let variants = build_prepared_plugin_variants(ctx, &plugin, &dist)?;
+    let descriptor = prepared_variant_descriptor(&variants, &plugin.feature_sets)?;
     let version = args.version.unwrap_or_else(|| descriptor.version.clone());
-    let baseline_variant = variants
-        .iter()
-        .find(|variant| variant.feature_set.is_baseline());
-    if catalog_version == CatalogVersion::V2 && baseline_variant.is_none() {
-        bail!(
-            "{} publishes catalog-v2 but did not produce a baseline wasm variant",
-            plugin.plugin_id
-        );
-    }
-    let sdk_constraint = plugin_descriptor_sdk_constraint(descriptor);
-    let manifest = baseline_variant.map(|baseline_variant| PluginManifestV2 {
-        schema_version: PLUGIN_MANIFEST_SCHEMA.to_string(),
-        id: descriptor.id.clone(),
-        plugin_type: descriptor.plugin_type().to_string(),
-        provider_type: descriptor.provider_type().to_string(),
-        version: version.clone(),
-        publisher: "scryer".to_string(),
-        artifact: "plugin.wasm.zst".to_string(),
-        compression: "zstd".to_string(),
-        wasm_digest: blake3_file(&baseline_variant.optimized_wasm)
-            .expect("baseline variant wasm digest should be readable"),
-        artifact_digest: blake3_file(&baseline_variant.compressed_zst.source_path)
-            .expect("baseline variant zstd digest should be readable"),
-        signature: "plugin.wasm.zst.bundle".to_string(),
-    });
-    let manifest_json = if catalog_version == CatalogVersion::V2 {
-        let manifest_path = dist.join("plugin.manifest.json");
-        fs::write(
-            &manifest_path,
-            serde_json::to_string_pretty(
-                manifest
-                    .as_ref()
-                    .expect("baseline manifest should be present for v2 publishing"),
-            )? + "\n",
-        )?;
-        Some(manifest_path)
-    } else {
-        None
-    };
-    let child_catalog = if catalog_version == CatalogVersion::V2 {
-        Some(write_child_catalog_to_dir(
-            ctx,
-            &plugin,
-            Some(ChildCatalogReleaseV2 {
-                version: manifest
-                    .as_ref()
-                    .expect("baseline manifest should be present for v2 publishing")
-                    .version
-                    .clone(),
-                sdk_constraint: sdk_constraint.clone(),
-                artifact_manifest_url: official_plugin_manifest_url(
-                    &plugin.plugin_id,
-                    &manifest
-                        .as_ref()
-                        .expect("baseline manifest should be present for v2 publishing")
-                        .version,
-                ),
-            }),
-            existing_releases.clone(),
-            &dist,
-        )?)
-    } else {
-        None
-    };
-    let catalog_v3_snippet = if catalog_version == CatalogVersion::V3 {
-        let release = catalog_v3_release_from_prepared_assets(
-            &plugin,
-            &version,
-            &sdk_constraint,
-            plugin.min_scryer_version.as_deref(),
-            plugin.max_scryer_version.as_deref(),
-            &variants,
-        )?;
-        Some(write_catalog_v3_snippet(
-            &catalog_v3_plugin_entry(&plugin, vec![release]),
-            &dist,
-        )?)
-    } else {
-        None
-    };
+    let release = catalog_v3_release_from_prepared_assets(
+        &plugin,
+        &version,
+        &plugin_descriptor_sdk_constraint(descriptor),
+        plugin.min_scryer_version.as_deref(),
+        plugin.max_scryer_version.as_deref(),
+        &variants,
+    )?;
+    let catalog_v3_snippet =
+        write_catalog_v3_snippet(&catalog_v3_plugin_entry(&plugin, vec![release]), &dist)?;
     Ok(OfficialPreparedRelease {
         dist,
         variants,
-        manifest_json,
-        child_catalog,
         catalog_v3_snippet,
     })
 }
@@ -6334,17 +5920,7 @@ fn run_official_prepare(ctx: &TaskContext, args: OfficialPrepareArgs) -> Result<
         println!(
             "   Variant  : {} [{}]",
             variant.optimized_wasm.display(),
-            if variant.feature_set.is_baseline() {
-                "baseline".to_string()
-            } else {
-                variant
-                    .feature_set
-                    .required_features
-                    .iter()
-                    .map(|feature| feature.as_str())
-                    .collect::<Vec<_>>()
-                    .join(",")
-            }
+            variant.variant
         );
         println!(
             "   Artifact : {}",
@@ -6354,23 +5930,11 @@ fn run_official_prepare(ctx: &TaskContext, args: OfficialPrepareArgs) -> Result<
             "   Artifact : {}",
             variant.compressed_br.source_path.display()
         );
-        if let Some(staged_path) = &variant.compressed_zst.staged_path {
-            println!("   V3 Asset : {}", staged_path.display());
-        }
-        if let Some(staged_path) = &variant.compressed_br.staged_path {
-            println!("   V3 Asset : {}", staged_path.display());
+        for artifact in [&variant.compressed_zst, &variant.compressed_br] {
+            println!("   V3 Asset : {}", artifact.staged_path.display());
         }
     }
-    if let Some(manifest_json) = &prepared.manifest_json {
-        println!("   Manifest : {}", manifest_json.display());
-    }
-    if let Some(child_catalog) = &prepared.child_catalog {
-        println!("   Catalog  : {}", child_catalog.pretty_json.display());
-        println!("   Runtime  : {}", child_catalog.minified_zst.display());
-    }
-    if let Some(catalog_v3_snippet) = &prepared.catalog_v3_snippet {
-        println!("   V3 Snip. : {}", catalog_v3_snippet.display());
-    }
+    println!("   V3 Snip. : {}", prepared.catalog_v3_snippet.display());
     Ok(())
 }
 
@@ -6466,206 +6030,64 @@ fn run_official_verify_prepared(ctx: &TaskContext, dir: &Path) -> Result<()> {
         "Verifying prepared release assets in {}",
         dir.display()
     ));
-    let manifest_path = dir.join("plugin.manifest.json");
-    let catalog_paths = catalog_asset_paths(dir);
     let catalog_v3_snippet = catalog_v3_snippet_path(dir);
-
-    let has_v2_assets = manifest_path.is_file()
-        || catalog_paths.pretty_json.is_file()
-        || catalog_paths.minified_json.is_file()
-        || catalog_paths.minified_zst.is_file();
-    let has_v3_assets = catalog_v3_snippet.is_file();
-
-    if !has_v2_assets && !has_v3_assets {
-        bail!("prepared release is missing both catalog-v2 and catalog-v3 assets");
+    if !catalog_v3_snippet.is_file() {
+        bail!("prepared release is missing its catalog-v3 snippet");
     }
-    if has_v2_assets
-        && !(manifest_path.is_file()
-            && catalog_paths.pretty_json.is_file()
-            && catalog_paths.minified_json.is_file()
-            && catalog_paths.minified_zst.is_file())
-    {
-        bail!("prepared release has an incomplete catalog-v2 asset set");
-    }
+    let snippet = read_catalog_v3_snippet_from_path(&catalog_v3_snippet)?;
+    validate_catalog_v3_plugin_entry(&snippet)?;
+    let release = snippet
+        .releases
+        .iter()
+        .find(|release| !snippet_artifacts_are_missing(&release.artifacts, dir).unwrap_or(true))
+        .ok_or_else(|| anyhow!("catalog-v3 snippet does not reference any prepared artifacts"))?;
 
-    if has_v2_assets {
-        let compressed_wasm = dir.join("plugin.wasm.zst");
-        let wasm = dir.join("plugin.wasm");
-        for path in [&compressed_wasm, &wasm] {
-            if !path.is_file() {
-                bail!("prepared asset is missing: {}", path.display());
-            }
+    let artifact_temp = tempfile::tempdir()?;
+    let mut described: Option<component_descriptor::DescribedPlugin> = None;
+    for (index, artifact) in release.artifacts.iter().enumerate() {
+        let artifact_name = url_file_name(&artifact.url)?;
+        let artifact_path = dir.join(&artifact_name);
+        let wasm_path = artifact_temp.path().join(format!("plugin-{index}.wasm"));
+        decompress_plugin_wasm_artifact(ctx, &artifact_path, &wasm_path)?;
+        validate_catalog_v3_release_artifact(artifact, &artifact_path, &wasm_path)?;
+        if !artifact
+            .signature_url
+            .ends_with(&format!("{artifact_name}.bundle.zst"))
+        {
+            bail!(
+                "catalog-v3 snippet signature_url must end with {}.bundle.zst",
+                artifact_name
+            );
         }
-        let manifest: PluginManifestV2 = serde_json::from_slice(&fs::read(&manifest_path)?)
-            .with_context(|| format!("failed to parse {}", manifest_path.display()))?;
-        require_blake3_file(
-            "compressed artifact",
-            &manifest.artifact_digest,
-            &compressed_wasm,
-        )?;
-        require_blake3_file("decompressed WASM", &manifest.wasm_digest, &wasm)?;
-
-        let pretty_value: serde_json::Value =
-            serde_json::from_slice(&fs::read(&catalog_paths.pretty_json)?).with_context(|| {
-                format!("failed to parse {}", catalog_paths.pretty_json.display())
-            })?;
-        let runtime_value: serde_json::Value =
-            serde_json::from_slice(&read_catalog_bytes(ctx, &catalog_paths.minified_zst)?)?;
-        if pretty_value != runtime_value {
-            bail!("pretty child catalog and minified zstd child catalog decode to different JSON");
+        let current = describe_plugin_wasm(&wasm_path, artifact.runtime)?;
+        match &described {
+            Some(first) if first.document != current.document => bail!(
+                "{artifact_name} ({}) carries another descriptor than the release's first artifact",
+                ArtifactRowKey::of(artifact)
+            ),
+            Some(_) => {}
+            None => described = Some(current),
         }
     }
-
-    if has_v3_assets {
-        for legacy_asset in [
-            "plugin.wasm.zst",
-            "plugin.wasm.br",
-            "plugin.manifest.json",
-            CATALOG_PRETTY_JSON,
-            CATALOG_MINIFIED_JSON,
-            CATALOG_MINIFIED_ZST,
-        ] {
-            let path = dir.join(legacy_asset);
-            if path.is_file() {
-                bail!(
-                    "catalog-v3 prepared release must not contain legacy catalog-v2 asset {}",
-                    path.display()
-                );
-            }
-        }
-        let snippet = read_catalog_v3_snippet_from_path(&catalog_v3_snippet)?;
-        validate_catalog_v3_plugin_entry(&snippet)?;
-        let expected_id;
-        let expected_version;
-        let expected_sdk_constraint;
-        if has_v2_assets {
-            let wasm = dir.join("plugin.wasm");
-            let manifest: PluginManifestV2 = serde_json::from_slice(&fs::read(&manifest_path)?)
-                .with_context(|| format!("failed to parse {}", manifest_path.display()))?;
-            expected_id = manifest.id;
-            expected_version = manifest.version;
-            let descriptor = load_descriptor_from_wasm(&wasm)?;
-            expected_sdk_constraint = plugin_descriptor_sdk_constraint(&descriptor);
-        } else {
-            let bootstrap_release = snippet
-                .releases
-                .iter()
-                .find(|release| {
-                    !snippet_artifacts_are_missing(&release.artifacts, dir).unwrap_or(true)
-                })
-                .ok_or_else(|| {
-                    anyhow!("catalog-v3 snippet does not reference any prepared artifacts")
-                })?;
-            let bootstrap_artifact = bootstrap_release
-                .artifacts
-                .first()
-                .ok_or_else(|| anyhow!("catalog-v3 snippet must include at least one artifact"))?;
-            let bootstrap_artifact_name = url_file_name(&bootstrap_artifact.url)?;
-            let bootstrap_artifact_path = dir.join(&bootstrap_artifact_name);
-            let bootstrap_dir = tempfile::tempdir()?;
-            let bootstrap_wasm = bootstrap_dir.path().join("bootstrap.wasm");
-            decompress_plugin_wasm_artifact(ctx, &bootstrap_artifact_path, &bootstrap_wasm)?;
-            let descriptor = load_descriptor_from_wasm(&bootstrap_wasm)?;
-            validate_descriptor_contract(&descriptor)?;
-            expected_id = descriptor.id.clone();
-            expected_version = descriptor.version.clone();
-            expected_sdk_constraint = plugin_descriptor_sdk_constraint(&descriptor);
-        }
-
-        if snippet.id != expected_id {
-            bail!("catalog-v3 snippet id does not match prepared plugin id");
-        }
-        let Some(snippet_release) = snippet
-            .releases
-            .iter()
-            .find(|release| release.version == expected_version)
-        else {
-            bail!("catalog-v3 snippet is missing release {}", expected_version);
-        };
-        if snippet_release.sdk_constraint != expected_sdk_constraint {
-            bail!("catalog-v3 snippet sdk_constraint does not match prepared plugin");
-        }
-        if snippet_artifacts_are_missing(&snippet_release.artifacts, dir)? {
-            bail!("catalog-v3 snippet references missing prepared artifacts");
-        }
-        let artifact_temp = tempfile::tempdir()?;
-        for (index, snippet_artifact) in snippet_release.artifacts.iter().enumerate() {
-            let artifact_name = url_file_name(&snippet_artifact.url)?;
-            let artifact_path = dir.join(&artifact_name);
-            let wasm_path = artifact_temp.path().join(format!("plugin-{index}.wasm"));
-            decompress_plugin_wasm_artifact(ctx, &artifact_path, &wasm_path)?;
-            validate_catalog_v3_release_artifact(snippet_artifact, &artifact_path, &wasm_path)?;
-            if !snippet_artifact
-                .signature_url
-                .ends_with(&format!("{artifact_name}.bundle.zst"))
-            {
-                bail!(
-                    "catalog-v3 snippet signature_url must end with {}.bundle.zst",
-                    artifact_name
-                );
-            }
-        }
+    let descriptor = described
+        .ok_or_else(|| anyhow!("catalog-v3 snippet must include at least one artifact"))?
+        .descriptor;
+    validate_descriptor_contract(&descriptor)?;
+    if snippet.id != descriptor.id {
+        bail!("catalog-v3 snippet id does not match prepared plugin id");
+    }
+    if release.version != descriptor.version {
+        bail!(
+            "catalog-v3 snippet is missing release {}",
+            descriptor.version
+        );
+    }
+    if release.sdk_constraint != plugin_descriptor_sdk_constraint(&descriptor) {
+        bail!("catalog-v3 snippet sdk_constraint does not match prepared plugin");
     }
 
     ok("prepared assets are internally consistent");
     Ok(())
-}
-
-#[allow(dead_code)]
-fn catalog_entry_from_local_plugin(plugin: &LocalPluginInfo) -> Result<CatalogV2Entry> {
-    let version = plugin_crate_version(&plugin.plugin_dir)?;
-    Ok(CatalogV2Entry {
-        id: plugin.plugin_id.clone(),
-        name: plugin.name.clone(),
-        description: plugin.description.clone(),
-        plugin_type: plugin.plugin_type.clone(),
-        provider_type: plugin.provider_type.clone(),
-        publisher: "scryer".to_string(),
-        support_tier: "official".to_string(),
-        docs_url: plugin.docs_url.clone(),
-        source_repo: plugin.source_repo.clone(),
-        child_catalog_url: official_plugin_child_catalog_url(&plugin.plugin_id, &version),
-        required_signer: RequiredSignerV2 {
-            github_repository: OFFICIAL_GITHUB_REPO.to_string(),
-            github_workflow: Some(official_release_workflow()),
-        },
-    })
-}
-
-#[allow(dead_code)]
-fn catalog_entry_from_child_catalog(catalog: &ChildCatalogV2) -> Result<CatalogV2Entry> {
-    let release = latest_child_catalog_release(catalog)?;
-    Ok(CatalogV2Entry {
-        id: catalog.id.clone(),
-        name: catalog.name.clone(),
-        description: catalog.description.clone(),
-        plugin_type: catalog.plugin_type.clone(),
-        provider_type: catalog.provider_type.clone(),
-        publisher: catalog.publisher.clone(),
-        support_tier: catalog.support_tier.clone(),
-        docs_url: catalog.docs_url.clone(),
-        source_repo: catalog.source_repo.clone(),
-        child_catalog_url: official_plugin_child_catalog_url(&catalog.id, &release.version),
-        required_signer: RequiredSignerV2 {
-            github_repository: OFFICIAL_GITHUB_REPO.to_string(),
-            github_workflow: Some(official_release_workflow()),
-        },
-    })
-}
-
-#[allow(dead_code)]
-fn merge_catalog_plugin_entries(
-    existing: Vec<CatalogV2Entry>,
-    updates: Vec<CatalogV2Entry>,
-) -> Vec<CatalogV2Entry> {
-    let mut by_id = BTreeMap::new();
-    for entry in existing {
-        by_id.insert(entry.id.clone(), entry);
-    }
-    for entry in updates {
-        by_id.insert(entry.id.clone(), entry);
-    }
-    by_id.into_values().collect()
 }
 
 fn official_required_signer() -> RequiredSignerV2 {
@@ -6720,8 +6142,7 @@ fn catalog_v3_artifact_from_staged_file(
 }
 
 fn catalog_v3_plugin_artifact_from_staged_file(
-    runtime: &str,
-    feature_set: &WasmFeatureSet,
+    variant: &BuildVariant,
     wasm_digests: Vec<String>,
     bytes: u64,
     digests: Vec<String>,
@@ -6730,8 +6151,8 @@ fn catalog_v3_plugin_artifact_from_staged_file(
 ) -> Result<CatalogV3PluginArtifact> {
     let location = catalog_v3_artifact_from_staged_file(digests, primary_url, mirror_urls)?;
     Ok(CatalogV3PluginArtifact {
-        runtime: runtime.to_string(),
-        required_features: feature_set.required_features.clone(),
+        runtime: variant.runtime,
+        required_features: variant.feature_set.required_features.clone(),
         wasm_digests,
         bytes,
         url: location.url,
@@ -6742,39 +6163,39 @@ fn catalog_v3_plugin_artifact_from_staged_file(
     })
 }
 
+fn build_prepared_plugin_variants(
+    ctx: &TaskContext,
+    plugin: &LocalPluginInfo,
+    dist: &Path,
+) -> Result<Vec<PreparedPluginVariant>> {
+    build_variants(&plugin.runtimes, &plugin.feature_sets)
+        .into_iter()
+        .map(|variant| build_prepared_plugin_variant(ctx, &plugin.plugin_dir, dist, variant))
+        .collect()
+}
+
 fn build_prepared_plugin_variant(
     ctx: &TaskContext,
     plugin_dir: &Path,
     dist: &Path,
-    feature_set: &WasmFeatureSet,
-    lane: PluginArtifactLane,
+    variant: BuildVariant,
 ) -> Result<PreparedPluginVariant> {
-    let wasm = build_plugin_wasm(ctx, plugin_dir, feature_set)?;
+    let wasm = build_plugin_wasm(ctx, plugin_dir, &variant)?;
     let (optimized, compressed_zst_source, compressed_br_source, descriptor) =
-        optimize_and_compress_wasm(ctx, &wasm, dist, feature_set, lane)?;
-    let (staged_zst, zst_digests) = if lane == PluginArtifactLane::V3 {
-        let (path, digests) = stage_hashed_asset_copy(
-            &compressed_zst_source,
-            &plugin_variant_logical_file_name(feature_set, lane, "zst"),
-            dist,
-        )?;
-        (Some(path), digests)
-    } else {
-        (None, file_digests(&compressed_zst_source)?)
-    };
-    let (staged_br, br_digests) = if lane == PluginArtifactLane::V3 {
-        let (path, digests) = stage_hashed_asset_copy(
-            &compressed_br_source,
-            &plugin_variant_logical_file_name(feature_set, lane, "br"),
-            dist,
-        )?;
-        (Some(path), digests)
-    } else {
-        (None, file_digests(&compressed_br_source)?)
-    };
+        optimize_and_compress_wasm(ctx, &wasm, dist, &variant)?;
+    let (staged_zst, zst_digests) = stage_hashed_asset_copy(
+        &compressed_zst_source,
+        &variant.compressed_file_name(ArtifactEncoding::Zst),
+        dist,
+    )?;
+    let (staged_br, br_digests) = stage_hashed_asset_copy(
+        &compressed_br_source,
+        &variant.compressed_file_name(ArtifactEncoding::Br),
+        dist,
+    )?;
 
     Ok(PreparedPluginVariant {
-        feature_set: feature_set.clone(),
+        variant,
         descriptor,
         bytes: fs::metadata(&optimized)
             .with_context(|| format!("failed to stat {}", optimized.display()))?
@@ -6796,41 +6217,53 @@ fn build_prepared_plugin_variant(
 
 fn prepared_variant_descriptor<'a>(
     variants: &'a [PreparedPluginVariant],
-    primary_feature_set: &WasmFeatureSet,
+    feature_sets: &[WasmFeatureSet],
 ) -> Result<&'a PluginDescriptor> {
+    let primary_variant = primary_variant(feature_sets);
     let primary = variants
         .iter()
-        .find(|variant| &variant.feature_set == primary_feature_set)
+        .find(|prepared| prepared.variant == primary_variant)
         .ok_or_else(|| anyhow!("failed to locate primary prepared plugin variant"))?;
     let primary_json = serde_json::to_value(&primary.descriptor)?;
     for variant in variants {
         if serde_json::to_value(&variant.descriptor)? != primary_json {
             bail!(
-                "plugin descriptor differs between '{}' and '{}' feature variants",
-                primary.feature_set.slug(),
-                variant.feature_set.slug()
+                "plugin descriptor differs between variants '{}' and '{}'",
+                primary.variant,
+                variant.variant
             );
         }
     }
     Ok(&primary.descriptor)
 }
 
+/// Merge prepared entries into the published ones.
+///
+/// A version both sides have keeps its published artifact rows and gains the
+/// rows only the update has.
 fn merge_catalog_v3_plugin_entries(
     existing: Vec<CatalogV3PluginEntry>,
     updates: Vec<CatalogV3PluginEntry>,
-) -> Vec<CatalogV3PluginEntry> {
+) -> Result<Vec<CatalogV3PluginEntry>> {
     let mut by_id = BTreeMap::new();
     for entry in existing {
         by_id.insert(entry.id.clone(), entry);
     }
     for mut entry in updates {
         if let Some(existing_entry) = by_id.remove(&entry.id) {
-            let mut releases_by_version = BTreeMap::new();
-            for release in &existing_entry.releases {
-                releases_by_version.insert(release.version.clone(), release.clone());
-            }
+            let mut releases_by_version = existing_entry
+                .releases
+                .iter()
+                .map(|release| (release.version.clone(), release.clone()))
+                .collect::<BTreeMap<_, _>>();
             for release in &entry.releases {
-                releases_by_version.insert(release.version.clone(), release.clone());
+                let merged = match releases_by_version.remove(&release.version) {
+                    Some(published) => {
+                        merge_release_artifacts(&entry.id, published, release.clone())?
+                    }
+                    None => release.clone(),
+                };
+                releases_by_version.insert(release.version.clone(), merged);
             }
 
             let update_has_latest_metadata = catalog_v3_entry_latest_version(&entry)
@@ -6848,7 +6281,7 @@ fn merge_catalog_v3_plugin_entries(
             by_id.insert(entry.id.clone(), entry);
         }
     }
-    by_id.into_values().collect()
+    Ok(by_id.into_values().collect())
 }
 
 fn catalog_v3_entry_latest_version(entry: &CatalogV3PluginEntry) -> Option<Version> {
@@ -6960,17 +6393,8 @@ fn catalog_v3_release_from_prepared_assets(
     let distribution_base_url = plugin.distribution_base_url.clone();
     for variant in variants {
         for compressed_artifact in [&variant.compressed_zst, &variant.compressed_br] {
-            let staged_path = compressed_artifact.staged_path.as_ref().ok_or_else(|| {
-                anyhow!(
-                    "{} catalog-v3 release is missing staged v3 artifact for {}",
-                    plugin.plugin_id,
-                    compressed_artifact.source_path.display()
-                )
-            })?;
-            let file_name = compressed_artifact
-                .staged_path
-                .as_ref()
-                .expect("staged_path should be present")
+            let staged_path = &compressed_artifact.staged_path;
+            let file_name = staged_path
                 .file_name()
                 .and_then(|value| value.to_str())
                 .ok_or_else(|| anyhow!("invalid artifact path {}", staged_path.display()))?
@@ -6978,8 +6402,7 @@ fn catalog_v3_release_from_prepared_assets(
             let primary_url =
                 versioned_distribution_url(&distribution_base_url, version, &file_name);
             artifacts.push(catalog_v3_plugin_artifact_from_staged_file(
-                COMPONENT_WASM_TARGET,
-                &variant.feature_set,
+                &variant.variant,
                 variant.wasm_digests.clone(),
                 variant.bytes,
                 compressed_artifact.digests.clone(),
@@ -7008,7 +6431,7 @@ fn catalog_v3_plugin_entry(
         plugin_type: plugin.plugin_type.clone(),
         provider_type: plugin.provider_type.clone(),
         publisher: "scryer".to_string(),
-        support_tier: "official".to_string(),
+        support_tier: PluginSupportTier::Official,
         status: plugin.status,
         docs_url: plugin.docs_url.clone(),
         source_repo: plugin.source_repo.clone(),
@@ -7022,21 +6445,8 @@ fn catalog_v3_entry_from_current_plugin_build(
     plugin: &LocalPluginInfo,
     dist: &Path,
 ) -> Result<CatalogV3PluginEntry> {
-    let primary_feature_set = primary_feature_set(&plugin.feature_sets).clone();
-    let variants = plugin
-        .feature_sets
-        .iter()
-        .map(|feature_set| {
-            build_prepared_plugin_variant(
-                ctx,
-                &plugin.plugin_dir,
-                dist,
-                feature_set,
-                PluginArtifactLane::V3,
-            )
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let descriptor = prepared_variant_descriptor(&variants, &primary_feature_set)?;
+    let variants = build_prepared_plugin_variants(ctx, plugin, dist)?;
+    let descriptor = prepared_variant_descriptor(&variants, &plugin.feature_sets)?;
     let release = catalog_v3_release_from_prepared_assets(
         plugin,
         &descriptor.version,
@@ -7046,15 +6456,6 @@ fn catalog_v3_entry_from_current_plugin_build(
         &variants,
     )?;
     Ok(catalog_v3_plugin_entry(plugin, vec![release]))
-}
-
-#[allow(dead_code)]
-fn rule_pack_asset_url(asset_name: &str) -> String {
-    github_release_asset_url(
-        OFFICIAL_GITHUB_REPO,
-        CENTRAL_CATALOG_RELEASE_TAG,
-        asset_name,
-    )
 }
 
 fn validate_rule_pack_source_entry(entry: &RulePackSourceEntry) -> Result<()> {
@@ -7126,71 +6527,6 @@ fn load_rule_pack_manifest(path: &Path) -> Result<RulePackManifestV1> {
         );
     }
     Ok(manifest)
-}
-
-#[allow(dead_code)]
-fn load_rule_pack_catalog_entries(ctx: &TaskContext) -> Result<Vec<PreparedRulePack>> {
-    let manifest_path = ctx.repo_root.join(RULE_PACK_SOURCE_MANIFEST);
-    let source: RulePackSourceManifest = serde_json::from_slice(&fs::read(&manifest_path)?)
-        .with_context(|| format!("failed to parse {}", manifest_path.display()))?;
-    let mut prepared = Vec::new();
-    let mut ids = BTreeSet::new();
-    for rule_pack in source.rule_packs {
-        let asset_name = Path::new(&rule_pack.asset)
-            .file_name()
-            .and_then(|value| value.to_str())
-            .ok_or_else(|| anyhow!("invalid rule pack asset {}", rule_pack.asset))?
-            .to_string();
-        if asset_name != rule_pack.asset {
-            bail!(
-                "rule pack asset '{}' must be a bare filename inside rule_packs/",
-                rule_pack.asset
-            );
-        }
-        if let Some(min_scryer_version) = rule_pack.min_scryer_version.as_deref() {
-            Version::parse(min_scryer_version.trim()).with_context(|| {
-                format!(
-                    "rule pack asset '{}' has invalid min_scryer_version {}",
-                    asset_name, min_scryer_version
-                )
-            })?;
-        }
-        if rule_pack.id.trim().is_empty() {
-            bail!("rule pack source entry for '{}' is missing id", asset_name);
-        }
-        if rule_pack.distribution_base_url.trim().is_empty() {
-            bail!(
-                "rule pack source entry for '{}' is missing distribution_base_url",
-                asset_name
-            );
-        }
-        let source_path = ctx.repo_root.join("rule_packs").join(&asset_name);
-        let manifest = load_rule_pack_manifest(&source_path)?;
-        if manifest.id != rule_pack.id {
-            bail!(
-                "rule pack source id '{}' does not match manifest id '{}'",
-                rule_pack.id,
-                manifest.id
-            );
-        }
-        if !ids.insert(manifest.id.clone()) {
-            bail!("duplicate rule pack id {}", manifest.id);
-        }
-        prepared.push(PreparedRulePack {
-            entry: RulePackCatalogEntryV2 {
-                id: manifest.id,
-                name: manifest.name,
-                description: manifest.description,
-                author: manifest.author,
-                version: manifest.version,
-                url: rule_pack_asset_url(&asset_name),
-                min_scryer_version: rule_pack.min_scryer_version,
-            },
-            source_path,
-            asset_name,
-        });
-    }
-    Ok(prepared)
 }
 
 fn prepare_rule_pack_v3_entries(
@@ -7400,23 +6736,6 @@ fn merge_catalog_v3_rule_pack_entries(
     Ok(existing)
 }
 
-#[allow(dead_code)]
-fn stage_rule_pack_assets(rule_packs: &[PreparedRulePack], output_dir: &Path) -> Result<()> {
-    for rule_pack in rule_packs {
-        fs::copy(
-            &rule_pack.source_path,
-            output_dir.join(&rule_pack.asset_name),
-        )
-        .with_context(|| {
-            format!(
-                "failed to stage rule pack asset {}",
-                rule_pack.source_path.display()
-            )
-        })?;
-    }
-    Ok(())
-}
-
 fn retired_catalog_v2_command(command: &str) -> Result<()> {
     bail!(
         "{command} is retired with catalog-v2 publishing; use the catalog-v3 release flow instead"
@@ -7516,7 +6835,7 @@ fn run_catalog_prepare_v3(ctx: &TaskContext, args: CatalogPrepareV3Args) -> Resu
             .as_ref()
             .map(|existing| existing.plugins.clone())
             .unwrap_or_default();
-        merge_catalog_v3_plugin_entries(existing_entries, entries)
+        merge_catalog_v3_plugin_entries(existing_entries, entries)?
     } else {
         if args.prepared_plugin_root.is_some() {
             step("Preparing catalog-v3 assets from prepared plugin snippets");
@@ -7551,7 +6870,7 @@ fn run_catalog_prepare_v3(ctx: &TaskContext, args: CatalogPrepareV3Args) -> Resu
             .clone()
             .map(|catalog| catalog.plugins)
             .unwrap_or_default();
-        merge_catalog_v3_plugin_entries(base_plugins, updates)
+        merge_catalog_v3_plugin_entries(base_plugins, updates)?
     };
     apply_catalog_v3_release_constraints(ctx, &mut plugins)?;
 
@@ -7579,6 +6898,7 @@ fn run_catalog_prepare_v3(ctx: &TaskContext, args: CatalogPrepareV3Args) -> Resu
             &catalog,
             &allowed_release_removals,
         )?;
+        check_released_hosts(existing, &catalog)?;
     }
     // A re-prepared release that is already published keeps its published
     // artifacts (see `merge_catalog_v3_rule_pack_entries`); only artifacts the
@@ -7920,7 +7240,7 @@ fn run_community_scaffold(_ctx: &TaskContext, plugin_id: &str, output_dir: &Path
             plugin_type: "indexer".to_string(),
             provider_type: plugin_id.to_string(),
             publisher: "TODO".to_string(),
-            support_tier: "unverified".to_string(),
+            support_tier: PluginSupportTier::Unverified,
             status: PluginCatalogStatus::Active,
             docs_url: "https://github.com/OWNER/REPO".to_string(),
             source_repo: "https://github.com/OWNER/REPO".to_string(),
@@ -7934,7 +7254,7 @@ fn run_community_scaffold(_ctx: &TaskContext, plugin_id: &str, output_dir: &Path
                 min_scryer_version: None,
                 max_scryer_version: None,
                 artifacts: vec![CatalogV3PluginArtifact {
-                    runtime: COMPONENT_WASM_TARGET.to_string(),
+                    runtime: BASE_RUNTIME,
                     required_features: Vec::new(),
                     wasm_digests: vec![
                         "blake3:REPLACE_ME".to_string(),
@@ -8030,10 +7350,12 @@ fn load_community_catalog_v3_sources(ctx: &TaskContext) -> Result<Vec<CatalogV3C
         let github_repository =
             parse_github_repo(required_toml_string(plugin, "github_repository", &label)?)
                 .with_context(|| format!("{label}.github_repository is invalid"))?;
-        let support_tier = required_toml_string(plugin, "support_tier", &label)?.to_string();
-        if support_tier != "verified_community" {
-            bail!("{label}.support_tier must be verified_community");
-        }
+        let support_tier = match from_wire(required_toml_string(plugin, "support_tier", &label)?) {
+            Some(PluginSupportTier::VerifiedCommunity) => PluginSupportTier::VerifiedCommunity,
+            Some(PluginSupportTier::Official | PluginSupportTier::Unverified) | None => {
+                bail!("{label}.support_tier must be verified_community")
+            }
+        };
         if !ids.insert(id.clone()) {
             bail!("duplicate community catalog-v3 plugin id {id}");
         }
@@ -8177,16 +7499,6 @@ fn cosign_verify_blob(ctx: &TaskContext, repo: &str, blob: &Path, bundle: &Path)
     cosign_verify_blob_with_identity_pattern(ctx, blob, bundle, &identity_pattern)
 }
 
-#[allow(dead_code)]
-fn cosign_verify_official_blob(ctx: &TaskContext, blob: &Path, bundle: &Path) -> Result<()> {
-    let identity_pattern = format!(
-        "^https://github\\.com/{}/{}@refs/(tags|heads)/.*$",
-        regex_escape_literal(OFFICIAL_GITHUB_REPO),
-        regex_escape_literal(&official_release_workflow()),
-    );
-    cosign_verify_blob_with_identity_pattern(ctx, blob, bundle, &identity_pattern)
-}
-
 fn require_blake3_file(label: &str, expected: &str, path: &Path) -> Result<()> {
     let actual = blake3_file(path)?;
     if !actual.eq_ignore_ascii_case(expected) {
@@ -8240,18 +7552,6 @@ fn validate_community_child_catalog(catalog: &ChildCatalogV2, repo: &str) -> Res
         release_asset_url_parts(&release.artifact_manifest_url, repo)?;
     }
     Ok(())
-}
-
-fn latest_child_catalog_release(catalog: &ChildCatalogV2) -> Result<&ChildCatalogReleaseV2> {
-    catalog
-        .releases
-        .iter()
-        .max_by(|left, right| {
-            Version::parse(&left.version)
-                .ok()
-                .cmp(&Version::parse(&right.version).ok())
-        })
-        .ok_or_else(|| anyhow!("{} child catalog has no releases", catalog.id))
 }
 
 fn validate_release_manifest(
@@ -8308,7 +7608,6 @@ fn validate_catalog_v3_plugin_entry(plugin: &CatalogV3PluginEntry) -> Result<()>
         ("plugin_type", &plugin.plugin_type),
         ("provider_type", &plugin.provider_type),
         ("publisher", &plugin.publisher),
-        ("support_tier", &plugin.support_tier),
         ("docs_url", &plugin.docs_url),
         ("source_repo", &plugin.source_repo),
     ] {
@@ -8390,16 +7689,9 @@ fn validate_catalog_v3_plugin_entry(plugin: &CatalogV3PluginEntry) -> Result<()>
                 release.version
             );
         }
+        check_release_runtimes(&plugin.id, release)?;
         let mut artifact_variants = BTreeSet::new();
         for artifact in &release.artifacts {
-            if !CATALOG_ARTIFACT_RUNTIMES.contains(&artifact.runtime.trim()) {
-                bail!(
-                    "{} {}: artifact runtime must be one of {}",
-                    plugin.id,
-                    release.version,
-                    CATALOG_ARTIFACT_RUNTIMES.join(", ")
-                );
-            }
             let normalized_required_features_set =
                 WasmFeatureSet::new(artifact.required_features.clone());
             normalized_required_features_set.validate()?;
@@ -8508,23 +7800,12 @@ fn validate_catalog_v3_plugin_entry(plugin: &CatalogV3PluginEntry) -> Result<()>
                     artifact_name
                 );
             }
-            let encoding = if artifact_name.ends_with(".wasm.zst") {
-                "zst"
-            } else {
-                "br"
-            };
-            if !artifact_variants.insert((
-                artifact.runtime.clone(),
-                artifact.required_features.clone(),
-                encoding.to_string(),
-            )) {
+            let row = ArtifactRowKey::of(artifact);
+            if !artifact_variants.insert(row.clone()) {
                 bail!(
-                    "{} {}: duplicate artifact variant for runtime {}, required_features {:?}, encoding {}",
+                    "{} {}: duplicate artifact variant ({row})",
                     plugin.id,
-                    release.version,
-                    artifact.runtime,
-                    artifact.required_features,
-                    encoding
+                    release.version
                 );
             }
         }
@@ -8594,7 +7875,7 @@ fn validate_catalog_v3(catalog: &CatalogV3) -> Result<()> {
         if plugin.publisher != "scryer" {
             bail!("{}: publisher must be scryer", plugin.id);
         }
-        if plugin.support_tier != "official" {
+        if plugin.support_tier != PluginSupportTier::Official {
             bail!("{}: support_tier must be official", plugin.id);
         }
         if plugin.required_signer.github_repository != OFFICIAL_GITHUB_REPO {
@@ -8612,7 +7893,6 @@ fn validate_catalog_v3(catalog: &CatalogV3) -> Result<()> {
         for (label, value) in [
             ("id", &source.id),
             ("github_repository", &source.github_repository),
-            ("support_tier", &source.support_tier),
         ] {
             if value.trim().is_empty() {
                 bail!("catalog-v3 community source field {label} is required");
@@ -8627,7 +7907,7 @@ fn validate_catalog_v3(catalog: &CatalogV3) -> Result<()> {
                 source.id
             )
         })?;
-        if source.support_tier != "verified_community" {
+        if source.support_tier != PluginSupportTier::VerifiedCommunity {
             bail!(
                 "{}: community catalog-v3 support_tier must be verified_community",
                 source.id
@@ -8733,259 +8013,6 @@ fn validate_catalog_v3(catalog: &CatalogV3) -> Result<()> {
         }
     }
 
-    Ok(())
-}
-
-#[allow(dead_code)]
-fn validate_official_catalog(catalog: &CatalogV2) -> Result<()> {
-    if catalog.schema_version != CATALOG_V2_SCHEMA {
-        bail!(
-            "unsupported central catalog schema {}",
-            catalog.schema_version
-        );
-    }
-
-    let mut plugin_ids = BTreeSet::new();
-    for plugin in &catalog.plugins {
-        for (label, value) in [
-            ("id", &plugin.id),
-            ("name", &plugin.name),
-            ("plugin_type", &plugin.plugin_type),
-            ("provider_type", &plugin.provider_type),
-            ("publisher", &plugin.publisher),
-            ("docs_url", &plugin.docs_url),
-            ("source_repo", &plugin.source_repo),
-            ("child_catalog_url", &plugin.child_catalog_url),
-        ] {
-            if value.trim().is_empty() {
-                bail!("catalog-v2 plugin field {label} is required");
-            }
-        }
-        if !plugin_ids.insert(plugin.id.clone()) {
-            bail!("duplicate official plugin id {}", plugin.id);
-        }
-        if plugin.publisher != "scryer" {
-            bail!("{}: publisher must be scryer", plugin.id);
-        }
-        if plugin.support_tier != "official" {
-            bail!("{}: support_tier must be official", plugin.id);
-        }
-        if plugin.required_signer.github_repository != OFFICIAL_GITHUB_REPO {
-            bail!(
-                "{}: required_signer.github_repository must be {}",
-                plugin.id,
-                OFFICIAL_GITHUB_REPO
-            );
-        }
-        let expected_workflow = official_release_workflow();
-        let default_workflow = DEFAULT_OFFICIAL_RELEASE_WORKFLOW;
-        let signer_workflow = plugin.required_signer.github_workflow.as_deref();
-        if signer_workflow != Some(expected_workflow.as_str())
-            && signer_workflow != Some(default_workflow)
-        {
-            bail!(
-                "{}: required_signer.github_workflow must be {}",
-                plugin.id,
-                expected_workflow
-            );
-        }
-
-        let (_, asset) = release_asset_url_parts(&plugin.child_catalog_url, OFFICIAL_GITHUB_REPO)?;
-        if asset != CATALOG_MINIFIED_ZST {
-            bail!(
-                "{}: child_catalog_url must point at {}",
-                plugin.id,
-                CATALOG_MINIFIED_ZST
-            );
-        }
-    }
-
-    let mut rule_pack_ids = BTreeSet::new();
-    for rule_pack in &catalog.rule_packs {
-        for (label, value) in [
-            ("id", &rule_pack.id),
-            ("name", &rule_pack.name),
-            ("author", &rule_pack.author),
-            ("version", &rule_pack.version),
-            ("url", &rule_pack.url),
-        ] {
-            if value.trim().is_empty() {
-                bail!("catalog-v2 rule pack field {label} is required");
-            }
-        }
-        if !rule_pack_ids.insert(rule_pack.id.clone()) {
-            bail!("duplicate official rule pack id {}", rule_pack.id);
-        }
-        Version::parse(rule_pack.version.trim()).with_context(|| {
-            format!(
-                "{}: invalid rule pack version {}",
-                rule_pack.id, rule_pack.version
-            )
-        })?;
-        if let Some(min_scryer_version) = rule_pack.min_scryer_version.as_deref() {
-            Version::parse(min_scryer_version.trim()).with_context(|| {
-                format!(
-                    "{}: invalid min_scryer_version {}",
-                    rule_pack.id, min_scryer_version
-                )
-            })?;
-        }
-        let (tag, asset) = release_asset_url_parts(&rule_pack.url, OFFICIAL_GITHUB_REPO)?;
-        if tag != CENTRAL_CATALOG_RELEASE_TAG {
-            bail!(
-                "{}: rule pack asset must be published on {}",
-                rule_pack.id,
-                CENTRAL_CATALOG_RELEASE_TAG
-            );
-        }
-        if asset.trim().is_empty() {
-            bail!(
-                "{}: rule pack asset URL must include a filename",
-                rule_pack.id
-            );
-        }
-    }
-
-    Ok(())
-}
-
-#[allow(dead_code)]
-fn validate_official_child_catalog(
-    catalog: &ChildCatalogV2,
-    central_entry: &CatalogV2Entry,
-) -> Result<()> {
-    if catalog.schema_version != CHILD_CATALOG_V2_SCHEMA {
-        bail!(
-            "{}: unsupported child catalog schema {}",
-            catalog.id,
-            catalog.schema_version
-        );
-    }
-    for (label, child_value, central_value) in [
-        ("id", &catalog.id, &central_entry.id),
-        ("name", &catalog.name, &central_entry.name),
-        (
-            "description",
-            &catalog.description,
-            &central_entry.description,
-        ),
-        (
-            "plugin_type",
-            &catalog.plugin_type,
-            &central_entry.plugin_type,
-        ),
-        (
-            "provider_type",
-            &catalog.provider_type,
-            &central_entry.provider_type,
-        ),
-        ("publisher", &catalog.publisher, &central_entry.publisher),
-        (
-            "support_tier",
-            &catalog.support_tier,
-            &central_entry.support_tier,
-        ),
-        ("docs_url", &catalog.docs_url, &central_entry.docs_url),
-        (
-            "source_repo",
-            &catalog.source_repo,
-            &central_entry.source_repo,
-        ),
-    ] {
-        if child_value != central_value {
-            bail!(
-                "{}: child catalog {label}={} does not match central catalog {label}={}",
-                catalog.id,
-                child_value,
-                central_value
-            );
-        }
-    }
-
-    let mut versions = BTreeSet::new();
-    for release in &catalog.releases {
-        Version::parse(&release.version).with_context(|| {
-            format!(
-                "{}: invalid release version {}",
-                catalog.id, release.version
-            )
-        })?;
-        semver::VersionReq::parse(&release.sdk_constraint).with_context(|| {
-            format!(
-                "{} {}: invalid SDK constraint {}",
-                catalog.id, release.version, release.sdk_constraint
-            )
-        })?;
-        let supported = catalog_v2_supported_sdk_constraint(&release.sdk_constraint)?;
-        if !supported {
-            bail!(
-                "{} {}: official child catalog release predates the catalog-v2 base SDK {}",
-                catalog.id,
-                release.version,
-                CATALOG_V2_BASE_SDK_VERSION
-            );
-        }
-        if !versions.insert(release.version.clone()) {
-            bail!(
-                "{}: duplicate child release version {}",
-                catalog.id,
-                release.version
-            );
-        }
-        release_asset_url_parts(&release.artifact_manifest_url, OFFICIAL_GITHUB_REPO)?;
-    }
-
-    let latest_release = latest_child_catalog_release(catalog)?;
-    let latest_supported =
-        host_version_matches_constraint(SDK_VERSION, &latest_release.sdk_constraint)
-            .map_err(anyhow::Error::msg)?;
-    if !latest_supported {
-        bail!(
-            "{} {}: latest official child catalog release is not compatible with host SDK {}",
-            catalog.id,
-            latest_release.version,
-            SDK_VERSION
-        );
-    }
-
-    Ok(())
-}
-
-#[allow(dead_code)]
-fn validate_official_release_descriptor(
-    descriptor: &PluginDescriptor,
-    child: &ChildCatalogV2,
-    release: &ChildCatalogReleaseV2,
-) -> Result<()> {
-    validate_descriptor_contract(descriptor)?;
-    let expected = [
-        ("id", child.id.as_str(), descriptor.id.as_str()),
-        (
-            "version",
-            release.version.as_str(),
-            descriptor.version.as_str(),
-        ),
-        (
-            "plugin_type",
-            child.plugin_type.as_str(),
-            descriptor.plugin_type(),
-        ),
-        (
-            "provider_type",
-            child.provider_type.as_str(),
-            descriptor.provider_type(),
-        ),
-    ];
-    for (field, expected_value, actual_value) in expected {
-        if expected_value != actual_value {
-            bail!(
-                "{}: latest release descriptor {field}={} does not match published {field}={}",
-                child.id,
-                actual_value,
-                expected_value
-            );
-        }
-    }
     Ok(())
 }
 
@@ -9683,9 +8710,7 @@ fn run_release_many(ctx: &TaskContext, args: ReleaseManyArgs) -> Result<()> {
 mod tests {
     use super::*;
     use clap::{CommandFactory, Parser};
-    use scryer_plugin_sdk::{
-        NotificationCapabilities, NotificationDescriptor, current_sdk_constraint,
-    };
+    use scryer_plugin_sdk::{NotificationCapabilities, NotificationDescriptor, ProviderDescriptor};
 
     fn write_temp_manifest(contents: &str) -> tempfile::NamedTempFile {
         let file = tempfile::NamedTempFile::new().expect("create temp manifest");
@@ -9778,11 +8803,11 @@ mod tests {
 
     #[test]
     fn descriptor_custom_section_round_trips() {
-        let wasm = b"\0asm\x01\0\0\0";
+        let wasm = b"\0asm\r\0\x01\0";
         let embedded = append_plugin_descriptor_custom_section(wasm, br#"{"id":"test"}"#)
             .expect("embed descriptor");
         let (name, payload) = descriptor_custom_section(&embedded)
-            .expect("parse module")
+            .expect("parse component")
             .expect("descriptor section");
         assert_eq!(name, PLUGIN_DESCRIPTOR_CUSTOM_SECTION_V1);
         assert_eq!(payload, br#"{"id":"test"}"#);
@@ -9802,13 +8827,10 @@ mod tests {
             }
         }))
         .expect("write indexer descriptor");
-        let descriptor: PluginDescriptor =
-            serde_json::from_slice(&document).expect("parse indexer descriptor");
         let artifact = tempfile::NamedTempFile::new().expect("create component artifact");
         fs::write(artifact.path(), b"\0asm\r\0\x01\0").expect("write component artifact");
 
-        embed_plugin_descriptor(artifact.path(), &descriptor, &document)
-            .expect("embed component descriptor");
+        embed_plugin_descriptor(artifact.path(), &document).expect("embed component descriptor");
         let embedded = fs::read(artifact.path()).expect("read embedded component artifact");
         let (_, payload) = descriptor_custom_section(&embedded)
             .expect("read descriptor custom section")
@@ -9849,8 +8871,7 @@ mod tests {
         let artifact = tempfile::NamedTempFile::new().expect("create component artifact");
         fs::write(artifact.path(), b"\0asm\r\0\x01\0").expect("write component artifact");
 
-        embed_plugin_descriptor(artifact.path(), &descriptor, &document)
-            .expect("embed component descriptor");
+        embed_plugin_descriptor(artifact.path(), &document).expect("embed component descriptor");
         let embedded = fs::read(artifact.path()).expect("read embedded component artifact");
         let (_, payload) = descriptor_custom_section(&embedded)
             .expect("read descriptor custom section")
@@ -9863,41 +8884,18 @@ mod tests {
     }
 
     #[test]
-    fn command_artifact_precedes_a_stale_legacy_artifact() {
-        let directory = tempfile::tempdir().expect("create artifact directory");
-        let legacy = directory.path().join("plugin_name.wasm");
-        let command = directory.path().join("plugin-name.wasm");
-        fs::write(&legacy, b"legacy").expect("write legacy artifact");
-        fs::write(&command, b"command").expect("write command artifact");
-
+    fn a_core_module_carries_no_descriptor() {
+        let error = append_plugin_descriptor_custom_section(b"\0asm\x01\0\0\0", b"{}")
+            .expect_err("only a component is packaged");
         assert_eq!(
-            select_built_wasm(directory.path(), "plugin_name.wasm", "plugin-name.wasm")
-                .expect("select artifact"),
-            command
+            error.downcast_ref::<component_descriptor::NotAComponent>(),
+            Some(&component_descriptor::NotAComponent)
         );
-    }
-
-    #[test]
-    fn embedded_descriptor_json_avoids_old_host_describe_collision() {
-        let descriptor = serde_json::json!({
-            "description": "mentions scryer_describe without changing its value"
-        });
-        let document = serde_json::to_vec(&descriptor).expect("write descriptor");
-        let payload = embedded_descriptor_payload(&document).expect("escape descriptor");
-        assert!(!contains_legacy_describe_marker(&payload));
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&payload).expect("parse escaped JSON"),
-            descriptor
-        );
-
-        let embedded = append_plugin_descriptor_custom_section(b"\0asm\x01\0\0\0", &payload)
-            .expect("embed descriptor");
-        assert!(!contains_legacy_describe_marker(&embedded));
     }
 
     #[test]
     fn descriptor_custom_section_cannot_be_reembedded() {
-        let wasm = append_plugin_descriptor_custom_section(b"\0asm\x01\0\0\0", br#"{"id":"test"}"#)
+        let wasm = append_plugin_descriptor_custom_section(b"\0asm\r\0\x01\0", br#"{"id":"test"}"#)
             .expect("first embed");
         let error = append_plugin_descriptor_custom_section(&wasm, br#"{"id":"test"}"#)
             .expect_err("duplicate section should fail");
@@ -9918,7 +8916,7 @@ mod tests {
             min_scryer_version: min_scryer_version.map(str::to_string),
             max_scryer_version: None,
             artifacts: vec![CatalogV3PluginArtifact {
-                runtime: TARGET_WASIP1.to_string(),
+                runtime: WasiTarget::Wasip1,
                 required_features: Vec::new(),
                 wasm_digests: vec![
                     "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -9961,7 +8959,7 @@ mod tests {
             plugin_type: "notification".to_string(),
             provider_type: plugin_id.to_string(),
             publisher: "scryer".to_string(),
-            support_tier: "official".to_string(),
+            support_tier: PluginSupportTier::Official,
             status,
             docs_url: format!(
                 "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/{plugin_id}"
@@ -10122,6 +9120,7 @@ mod tests {
             provider_type: "email".to_string(),
             status: PluginCatalogStatus::Active,
             catalog_versions: default_catalog_versions(),
+            runtimes: BTreeSet::from([BASE_RUNTIME]),
             feature_sets: default_feature_sets(),
             min_scryer_version: None,
             max_scryer_version: None,
@@ -10140,47 +9139,9 @@ mod tests {
         ChildCatalogReleaseV2 {
             version: version.to_string(),
             sdk_constraint: sdk_constraint.to_string(),
-            artifact_manifest_url: official_plugin_manifest_url("email", version),
-        }
-    }
-
-    fn official_catalog_entry() -> CatalogV2Entry {
-        CatalogV2Entry {
-            id: "email".to_string(),
-            name: "Email".to_string(),
-            description: "Email notifications".to_string(),
-            plugin_type: "notification".to_string(),
-            provider_type: "email".to_string(),
-            publisher: "scryer".to_string(),
-            support_tier: "official".to_string(),
-            docs_url:
-                "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/email"
-                    .to_string(),
-            source_repo:
-                "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/email"
-                    .to_string(),
-            child_catalog_url: official_plugin_child_catalog_url("email", "0.1.0"),
-            required_signer: RequiredSignerV2 {
-                github_repository: OFFICIAL_GITHUB_REPO.to_string(),
-                github_workflow: Some(official_release_workflow()),
-            },
-        }
-    }
-
-    fn official_child_catalog(releases: Vec<ChildCatalogReleaseV2>) -> ChildCatalogV2 {
-        let entry = official_catalog_entry();
-        ChildCatalogV2 {
-            schema_version: CHILD_CATALOG_V2_SCHEMA.to_string(),
-            id: entry.id,
-            name: entry.name,
-            description: entry.description,
-            plugin_type: entry.plugin_type,
-            provider_type: entry.provider_type,
-            publisher: entry.publisher,
-            support_tier: entry.support_tier,
-            docs_url: entry.docs_url,
-            source_repo: entry.source_repo,
-            releases,
+            artifact_manifest_url: format!(
+                "https://github.com/scryer-media/scryer-plugins/releases/download/plugins%2Femail%2Fv{version}/plugin.manifest.json"
+            ),
         }
     }
 
@@ -10455,7 +9416,7 @@ support_tier = "verified_community"
             vec![CatalogV3CommunitySource {
                 id: "subdl-community".to_string(),
                 github_repository: "example/subdl-community".to_string(),
-                support_tier: "verified_community".to_string(),
+                support_tier: PluginSupportTier::VerifiedCommunity,
             }]
         );
     }
@@ -10628,41 +9589,6 @@ support_tier = "verified_community"
     }
 
     #[test]
-    fn merge_catalog_plugin_entries_replaces_selected_entry_and_preserves_others() {
-        let mut email = official_catalog_entry();
-        email.child_catalog_url = official_plugin_child_catalog_url("email", "0.1.0");
-
-        let mut qbittorrent = official_catalog_entry();
-        qbittorrent.id = "qbittorrent".to_string();
-        qbittorrent.name = "qBittorrent".to_string();
-        qbittorrent.description = "Torrent download client".to_string();
-        qbittorrent.provider_type = "qbittorrent".to_string();
-        qbittorrent.docs_url =
-            "https://github.com/scryer-media/scryer-plugins/tree/main/download_clients/qbittorrent"
-                .to_string();
-        qbittorrent.source_repo = qbittorrent.docs_url.clone();
-        qbittorrent.child_catalog_url = official_plugin_child_catalog_url("qbittorrent", "0.1.6");
-
-        let mut qbittorrent_updated = qbittorrent.clone();
-        qbittorrent_updated.child_catalog_url =
-            official_plugin_child_catalog_url("qbittorrent", "0.1.7");
-
-        let merged = merge_catalog_plugin_entries(
-            vec![qbittorrent, email.clone()],
-            vec![qbittorrent_updated.clone()],
-        );
-
-        assert_eq!(merged.len(), 2);
-        assert_eq!(merged[0].id, "email");
-        assert_eq!(merged[0].child_catalog_url, email.child_catalog_url);
-        assert_eq!(merged[1].id, "qbittorrent");
-        assert_eq!(
-            merged[1].child_catalog_url,
-            qbittorrent_updated.child_catalog_url
-        );
-    }
-
-    #[test]
     fn merge_catalog_v3_plugin_entries_merges_releases_and_preserves_others() {
         fn test_release(version: &str, sdk_constraint: &str, bytes: u64) -> CatalogV3Release {
             CatalogV3Release {
@@ -10671,7 +9597,7 @@ support_tier = "verified_community"
                 min_scryer_version: None,
                 max_scryer_version: None,
                 artifacts: vec![CatalogV3PluginArtifact {
-                    runtime: COMPONENT_WASM_TARGET.to_string(),
+                    runtime: BASE_RUNTIME,
                     required_features: Vec::new(),
                     wasm_digests: vec![
                         "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -10709,7 +9635,7 @@ support_tier = "verified_community"
             plugin_type: "notification".to_string(),
             provider_type: "email".to_string(),
             publisher: "scryer".to_string(),
-            support_tier: "official".to_string(),
+            support_tier: PluginSupportTier::Official,
             status: PluginCatalogStatus::Active,
             docs_url:
                 "https://github.com/scryer-media/scryer-plugins/tree/main/notifications/email"
@@ -10729,13 +9655,14 @@ support_tier = "verified_community"
         subdl_updated.status = PluginCatalogStatus::Beta;
         subdl_updated.releases = vec![
             test_release("0.2.0", "^3.2.0", 5678),
-            test_release("0.1.0", "^3.0.0", 4321),
+            test_release("0.1.0", "^1.6.0", 1234),
         ];
 
         let merged = merge_catalog_v3_plugin_entries(
             vec![subdl, email.clone()],
             vec![subdl_updated.clone()],
-        );
+        )
+        .expect("a republished version with the same rows merges");
 
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[0].id, "email");
@@ -10749,14 +9676,15 @@ support_tier = "verified_community"
                 .collect::<Vec<_>>(),
             vec!["0.2.0", "0.1.0"]
         );
-        assert_eq!(merged[1].releases[1].sdk_constraint, "^3.0.0");
-        assert_eq!(merged[1].releases[1].artifacts[0].bytes, 4321);
+        assert_eq!(merged[1].releases[1].artifacts.len(), 1);
 
         let mut subdl_older_update = merged[1].clone();
         subdl_older_update.status = PluginCatalogStatus::Active;
-        subdl_older_update.releases = vec![test_release("0.1.0", "^3.0.0", 4321)];
+        subdl_older_update.releases = vec![test_release("0.1.0", "^1.6.0", 1234)];
+        subdl_older_update.releases[0].artifacts[0].runtime = WasiTarget::Wasip3;
         let merged_older_update =
-            merge_catalog_v3_plugin_entries(vec![merged[1].clone()], vec![subdl_older_update]);
+            merge_catalog_v3_plugin_entries(vec![merged[1].clone()], vec![subdl_older_update])
+                .expect("a row for another runtime merges");
 
         assert_eq!(merged_older_update[0].status, PluginCatalogStatus::Beta);
         assert_eq!(
@@ -10767,6 +9695,21 @@ support_tier = "verified_community"
                 .collect::<Vec<_>>(),
             vec!["0.2.0", "0.1.0"]
         );
+        assert_eq!(
+            merged_older_update[0].releases[1]
+                .artifacts
+                .iter()
+                .map(|artifact| artifact.runtime)
+                .collect::<Vec<_>>(),
+            [WasiTarget::Wasip2, WasiTarget::Wasip3]
+        );
+
+        let mut replaced = email.clone();
+        replaced.releases = vec![test_release("0.1.0", "^1.6.0", 4321)];
+        merge_catalog_v3_plugin_entries(vec![email], vec![replaced])
+            .expect_err("a published row never changes")
+            .downcast_ref::<catalog_compatibility::CatalogCompatibilityError>()
+            .expect("the refusal is typed");
     }
 
     #[test]
@@ -10966,7 +9909,8 @@ support_tier = "verified_community"
             )],
         );
 
-        let merged = merge_catalog_v3_plugin_entries(vec![plex_compatible], vec![plex_current]);
+        let merged = merge_catalog_v3_plugin_entries(vec![plex_compatible], vec![plex_current])
+            .expect("another version merges");
 
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].status, PluginCatalogStatus::Beta);
@@ -10985,32 +9929,6 @@ support_tier = "verified_community"
     }
 
     #[test]
-    fn plugin_artifact_lane_file_names_do_not_overlap() {
-        let baseline = WasmFeatureSet::baseline();
-        let simd = WasmFeatureSet::new(vec![
-            WasmRequiredFeature::Simd128,
-            WasmRequiredFeature::RelaxedSimd,
-        ]);
-
-        assert_eq!(
-            plugin_variant_logical_file_name(&baseline, PluginArtifactLane::V2, "zst"),
-            "plugin.wasm.zst"
-        );
-        assert_eq!(
-            plugin_variant_logical_file_name(&baseline, PluginArtifactLane::V3, "zst"),
-            "plugin-v3.wasm.zst"
-        );
-        assert_eq!(
-            plugin_variant_logical_file_name(&simd, PluginArtifactLane::V2, "br"),
-            "plugin-simd128-relaxed-simd.wasm.br"
-        );
-        assert_eq!(
-            plugin_variant_logical_file_name(&simd, PluginArtifactLane::V3, "br"),
-            "plugin-v3-simd128-relaxed-simd.wasm.br"
-        );
-    }
-
-    #[test]
     fn catalog_v3_validation_rejects_v2_release_lane_urls() {
         let mut entry = catalog_v3_plugin_entry(
             &local_plugin(),
@@ -11020,7 +9938,7 @@ support_tier = "verified_community"
                 min_scryer_version: None,
                 max_scryer_version: None,
                 artifacts: vec![CatalogV3PluginArtifact {
-                    runtime: COMPONENT_WASM_TARGET.to_string(),
+                    runtime: BASE_RUNTIME,
                     required_features: Vec::new(),
                     wasm_digests: vec![
                         "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -11614,39 +10532,6 @@ distribution_base_url = "https://cdn.scryer.media/scryer/plugins-v3/email"
     }
 
     #[test]
-    fn child_catalog_preserves_historical_compatible_releases() {
-        let catalog = child_catalog_from_local_plugin(
-            &local_plugin(),
-            vec![child_release("0.2.0", "^2"), child_release("0.1.0", "^1")],
-        )
-        .expect("child catalog");
-
-        assert_eq!(
-            catalog
-                .releases
-                .iter()
-                .map(|release| release.version.as_str())
-                .collect::<Vec<_>>(),
-            vec!["0.1.0", "0.2.0"]
-        );
-    }
-
-    #[test]
-    fn child_catalog_rejects_same_version_with_different_manifest_url() {
-        let mut duplicate = child_release("0.1.0", "^1");
-        duplicate.artifact_manifest_url =
-            "https://github.com/scryer-media/scryer-plugins/releases/download/plugins%2Femail%2Fv0.1.0/other.manifest.json".to_string();
-
-        let error = child_catalog_from_local_plugin(
-            &local_plugin(),
-            vec![child_release("0.1.0", "^1"), duplicate],
-        )
-        .expect_err("duplicate manifest URL should fail");
-
-        assert!(error.to_string().contains("multiple manifests"));
-    }
-
-    #[test]
     fn catalog_v2_supported_child_releases_drops_pre_15_history() {
         let releases = catalog_v2_supported_child_releases(vec![
             child_release("0.1.0", ">=1.3.0, <1.4.0"),
@@ -11662,35 +10547,6 @@ distribution_base_url = "https://cdn.scryer.media/scryer/plugins-v3/email"
                 .map(|release| release.version.as_str())
                 .collect::<Vec<_>>(),
             vec!["0.3.0", "0.4.0"]
-        );
-    }
-
-    #[test]
-    fn official_child_catalog_accepts_all_releases_on_current_sdk_line() {
-        let entry = official_catalog_entry();
-        let catalog = official_child_catalog(vec![
-            child_release("0.1.0", ">=1.5.0, <1.6.0"),
-            child_release("0.2.0", &current_sdk_constraint()),
-        ]);
-
-        validate_official_child_catalog(&catalog, &entry).expect("catalog should validate");
-    }
-
-    #[test]
-    fn official_child_catalog_rejects_pre_15_release_history() {
-        let entry = official_catalog_entry();
-        let catalog = official_child_catalog(vec![
-            child_release("0.1.0", ">=1.5.0, <1.6.0"),
-            child_release("0.2.0", ">=1.4.0, <1.5.0"),
-        ]);
-
-        let error =
-            validate_official_child_catalog(&catalog, &entry).expect_err("catalog should fail");
-
-        assert!(
-            error
-                .to_string()
-                .contains("predates the catalog-v2 base SDK")
         );
     }
 

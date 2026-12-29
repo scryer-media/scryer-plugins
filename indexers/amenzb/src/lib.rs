@@ -8,9 +8,10 @@ use newznab_common::{
     IndexerDescriptor, IndexerFeedMode, IndexerLimitCapabilities, IndexerProtocol,
     IndexerResponseFeatures, IndexerSearchInput, IndexerSourceKind, NewznabConfig,
     NewznabHitBudget, NewznabHttpBehavior, PluginDescriptor, ProviderDescriptor, SDK_VERSION,
-    SearchRequest, SearchResponse, current_sdk_constraint, execute_full_search, execute_raw_search,
-    is_hit_budget_exhausted_error, standard_config_fields,
+    SearchRequest, SearchResponse, SearchRows, current_sdk_constraint, execute_full_search_rows,
+    execute_raw_search_rows, is_hit_budget_exhausted_error, standard_config_fields,
 };
+use scryer_plugin_pdk::component::RowSink;
 use scryer_plugin_pdk::*;
 use serde_json::json;
 
@@ -145,7 +146,7 @@ fn build_descriptor() -> PluginDescriptor {
     }
 }
 
-async fn search(req: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(req: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let ame_config = AmeConfig::from_host()?;
 
     let response = if let Some(info_hash) = request_id(&req, "info_hash")
@@ -157,18 +158,24 @@ async fn search(req: SearchRequest) -> FnResult<SearchResponse> {
             &raw_req,
             vec![("info_hash".to_string(), info_hash)],
         ));
-        execute_raw_search_gracefully(&config, &raw_req).await?
+        execute_raw_search_gracefully(&config, &raw_req, rows).await?
     } else if let Some(anidb_id) =
         request_id(&req, "anidb_id").or_else(|| request_id(&req, "anidb"))
     {
         let raw_req = req_for_exact_provider_filter(&req);
         let config =
             ame_config.newznab_config(provider_params(&raw_req, anime_id_pairs(&req, anidb_id)));
-        execute_raw_search_gracefully(&config, &raw_req).await?
+        execute_raw_search_gracefully(&config, &raw_req, rows).await?
     } else {
         let req = normalize_request_ids(req);
         let config = ame_config.newznab_config(provider_params(&req, Vec::new()));
-        execute_full_search(&config, &req, amenzb_metadata_extractor).await?
+        execute_full_search_rows(
+            &config,
+            &req,
+            amenzb_metadata_extractor,
+            SearchRows::new(rows),
+        )
+        .await?
     };
 
     Ok(response)
@@ -177,8 +184,10 @@ async fn search(req: SearchRequest) -> FnResult<SearchResponse> {
 async fn execute_raw_search_gracefully(
     config: &NewznabConfig,
     req: &SearchRequest,
+    rows: &mut RowSink,
 ) -> Result<SearchResponse, Error> {
-    match execute_raw_search(config, req, amenzb_metadata_extractor).await {
+    let rows = SearchRows::new(rows);
+    match execute_raw_search_rows(config, req, amenzb_metadata_extractor, rows).await {
         Ok(response) => Ok(response),
         Err(error) if is_hit_budget_exhausted_error(&error) => empty_hit_budget_response(config),
         Err(error) => Err(error),
@@ -200,9 +209,9 @@ fn empty_hit_budget_response(config: &NewznabConfig) -> Result<SearchResponse, E
     })
 }
 
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 #[cfg(test)]
@@ -442,6 +451,8 @@ fn request_id(req: &SearchRequest, key: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use scryer_plugin_pdk::component::collect_rows;
+
     use super::*;
     use serde_json::json;
 
@@ -801,9 +812,38 @@ mod tests {
             ..SearchRequest::default()
         };
 
-        let error = canned_host::run(search(request)).expect_err("the key is rejected");
+        let error = canned_host::run(collect_rows(async |rows: &mut RowSink| {
+            search(request, rows).await
+        }))
+        .expect_err("the key is rejected");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
         assert!(!error.public_message.contains("Invalid API Key"));
+    }
+
+    #[test]
+    fn rows_are_pushed_in_feed_order() {
+        canned_host::answer(
+            &[
+                ("base_url", "https://nzb.example.invalid"),
+                ("api_key", "synthetic-key"),
+            ],
+            200,
+            "<rss><channel><item><title>One</title></item><item><title>Two</title></item></channel></rss>",
+        );
+        let request = SearchRequest {
+            ids: HashMap::from([("info_hash".to_string(), "synthetic".to_string())]),
+            ..SearchRequest::default()
+        };
+
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search(request, &mut rows)).expect("the feed is read");
+        assert!(response.results.is_empty());
+        let titles: Vec<String> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, ["One", "Two"]);
     }
 }

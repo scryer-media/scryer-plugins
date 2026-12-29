@@ -27,28 +27,34 @@ thread_local! {
     static CLEARERS: RefCell<Vec<fn()>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Run `work` with the step caches live, emptying them when the outermost
-/// scope ends.
-pub(crate) fn scoped<T>(work: impl FnOnce() -> T) -> T {
-    struct Scope;
-    impl Drop for Scope {
-        fn drop(&mut self) {
-            let depth = DEPTH.with(|depth| {
-                let remaining = depth.get().saturating_sub(1);
-                depth.set(remaining);
-                remaining
-            });
-            if depth == 0 {
-                let clearers =
-                    CLEARERS.with(|clearers| std::mem::take(&mut *clearers.borrow_mut()));
-                for clear in clearers {
-                    clear();
-                }
+/// Keeps the step caches live, emptying them when the outermost one is dropped.
+pub(crate) struct Scope(());
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        let depth = DEPTH.with(|depth| {
+            let remaining = depth.get().saturating_sub(1);
+            depth.set(remaining);
+            remaining
+        });
+        if depth == 0 {
+            let clearers = CLEARERS.with(|clearers| std::mem::take(&mut *clearers.borrow_mut()));
+            for clear in clearers {
+                clear();
             }
         }
     }
+}
+
+/// Keep the step caches live for as long as the result is held.
+pub(crate) fn enter() -> Scope {
     DEPTH.with(|depth| depth.set(depth.get() + 1));
-    let _scope = Scope;
+    Scope(())
+}
+
+/// Run `work` with the step caches live.
+pub(crate) fn scoped<T>(work: impl FnOnce() -> T) -> T {
+    let _scope = enter();
     work()
 }
 

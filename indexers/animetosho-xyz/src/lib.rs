@@ -6,9 +6,11 @@ use newznab_common::{
     IndexerProtocol, IndexerResponseFeatures, IndexerSearchInput, IndexerSourceKind,
     IndexerTorrentCapabilities, MetadataExtractor, NewznabConfig, NewznabHttpBehavior,
     PluginActionRequest, PluginActionResponse, PluginDescriptor, ProviderDescriptor, SDK_VERSION,
-    SearchRequest, SearchResponse, SearchResult, current_sdk_constraint, execute_full_search,
-    extract_base_metadata, polite_http_get,
+    SearchRequest, SearchResponse, SearchResult, SearchRows, current_sdk_constraint,
+    execute_full_search_rows, extract_base_metadata, polite_http_get,
 };
+use scryer_plugin_pdk::component::RowSink;
+use scryer_plugin_pdk::json::lazy::{Document, Elements};
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
@@ -178,17 +180,15 @@ fn build_descriptor() -> PluginDescriptor {
     }
 }
 
-async fn search(mut req: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(mut req: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let mode = DownloadMode::from_config()?;
     let config = animetosho_config(mode)?;
-    let mut response = if req.ids.contains_key("anidb_id") {
-        execute_anidb_search(&config, &req, mode).await?
-    } else {
-        normalize_request(&mut req);
-        execute_full_search(&config, &req, mode.extractor()).await?
-    };
-    annotate_response(&mut response, mode);
-    Ok(response)
+    if req.ids.contains_key("anidb_id") {
+        return execute_anidb_search(&config, &req, mode, rows).await;
+    }
+    normalize_request(&mut req);
+    let rows = SearchRows::mapped(rows, |row| Some(annotated(row, mode)));
+    execute_full_search_rows(&config, &req, mode.extractor(), rows).await
 }
 
 async fn action(request: PluginActionRequest) -> FnResult<PluginActionResponse> {
@@ -312,6 +312,7 @@ async fn execute_anidb_search(
     config: &NewznabConfig,
     req: &SearchRequest,
     mode: DownloadMode,
+    rows: &mut RowSink,
 ) -> Result<SearchResponse, Error> {
     let anidb_id = anidb_id(req)?;
     let query = native_episode_query(req);
@@ -320,7 +321,6 @@ async fn execute_anidb_search(
     } else {
         req.limit.min(NATIVE_PAGE_SIZE * MAX_PAGES)
     };
-    let mut results = Vec::new();
     let mut seen = HashSet::new();
 
     for page in 1..=MAX_PAGES {
@@ -336,36 +336,14 @@ async fn execute_anidb_search(
             .err();
         }
         check_http_status(status, None)?;
-        let items = parse_native_page(&body)?;
-        let page_len = items.len();
+        let page_len = push_native_page(&body, mode, max_results, &mut seen, rows).await?;
 
-        for item in items {
-            let Some(result) = item
-                .into_object()
-                .and_then(|item| native_search_result(&item, mode))
-            else {
-                continue;
-            };
-            let Some(download_url) = result.download_url.as_deref() else {
-                continue;
-            };
-            if seen.insert(download_url.to_ascii_lowercase()) {
-                results.push(result);
-            }
-            if results.len() >= max_results {
-                break;
-            }
-        }
-
-        if results.len() >= max_results || page_len < NATIVE_PAGE_SIZE {
+        if rows.pushed() >= max_results || page_len < NATIVE_PAGE_SIZE {
             break;
         }
     }
 
-    Ok(SearchResponse {
-        results,
-        ..SearchResponse::default()
-    })
+    Ok(SearchResponse::default())
 }
 
 fn anidb_id(req: &SearchRequest) -> Result<u64, Error> {
@@ -442,13 +420,48 @@ fn native_search_url(
     )
 }
 
-/// One page of the JSON feed: entries that are not objects count toward the
-/// page but are skipped.
-fn parse_native_page(body: &str) -> Result<Vec<ObjectOr<NativeItem<'_>>>, Error> {
-    scryer_plugin_pdk::json::from_str(body).or_plugin_error(
-        codes::INVALID_RESPONSE,
-        "AnimeTosho returned a response that could not be read",
-    )
+/// Pushes the rows of one page of the JSON feed until `max_results` have gone
+/// out, and gives the number of entries on it. One entry is decoded at a time,
+/// so nothing but the body and that entry is in memory. Entries that are not
+/// objects count toward the page but are skipped, and an entry past the limit
+/// still has to be one that reads.
+async fn push_native_page(
+    body: &str,
+    mode: DownloadMode,
+    max_results: usize,
+    seen: &mut HashSet<String>,
+    rows: &mut RowSink,
+) -> Result<usize, Error> {
+    const UNREADABLE: &str = "AnimeTosho returned a response that could not be read";
+    type Page<'a> = Elements<'a, ObjectOr<NativeItem<'a>>>;
+
+    let body = Document::from_text(body);
+    let page: Page<'_> = body
+        .read()
+        .or_plugin_error(codes::INVALID_RESPONSE, UNREADABLE)?;
+    let mut page_len = 0;
+    for entry in page.iter() {
+        let entry = entry
+            .map_err(|_| body.refusal::<Page<'_>>())
+            .or_plugin_error(codes::INVALID_RESPONSE, UNREADABLE)?;
+        page_len += 1;
+        if rows.pushed() >= max_results {
+            continue;
+        }
+        let Some(result) = entry
+            .into_object()
+            .and_then(|item| native_search_result(&item, mode))
+        else {
+            continue;
+        };
+        let Some(download_url) = result.download_url.as_deref() else {
+            continue;
+        };
+        if seen.insert(download_url.to_ascii_lowercase()) {
+            rows.push(annotated(result, mode)).await?;
+        }
+    }
+    Ok(page_len)
 }
 
 scryer_plugin_pdk::json::loose_object! {
@@ -626,24 +639,23 @@ fn is_leap_year(year: i64) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
-fn annotate_response(response: &mut SearchResponse, mode: DownloadMode) {
-    for result in &mut response.results {
-        for url in [&mut result.download_url, &mut result.info_url]
-            .into_iter()
-            .flatten()
-        {
-            *url = migrate_animetosho_url(url);
-        }
-        result.source_kind = Some(mode.source_kind());
-        result.protocol = Some(mode.protocol());
-        result.provider_extra.insert(
-            "download_mode".to_string(),
-            serde_json::Value::from(match mode {
-                DownloadMode::Nzb => "nzb",
-                DownloadMode::Torrent => "torrent",
-            }),
-        );
+fn annotated(mut result: SearchResult, mode: DownloadMode) -> SearchResult {
+    for url in [&mut result.download_url, &mut result.info_url]
+        .into_iter()
+        .flatten()
+    {
+        *url = migrate_animetosho_url(url);
     }
+    result.source_kind = Some(mode.source_kind());
+    result.protocol = Some(mode.protocol());
+    result.provider_extra.insert(
+        "download_mode".to_string(),
+        serde_json::Value::from(match mode {
+            DownloadMode::Nzb => "nzb",
+            DownloadMode::Torrent => "torrent",
+        }),
+    );
+    result
 }
 
 fn config_string(key: &str) -> Result<Option<String>, Error> {
@@ -791,9 +803,9 @@ fn dedupe(values: Vec<String>) -> Vec<String> {
     out
 }
 
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = action,
 );
 
@@ -1061,13 +1073,8 @@ mod tests {
             {"title": "", "nzb_url": "https://example.test/nzb/2"},
             {"title": 5, "nzb_url": "https://example.test/nzb/3"}
         ]"#;
-        let items = parse_native_page(body).expect("page parses");
-        assert_eq!(items.len(), 7);
-        let results: Vec<SearchResult> = items
-            .into_iter()
-            .filter_map(ObjectOr::into_object)
-            .filter_map(|item| native_search_result(&item, DownloadMode::Nzb))
-            .collect();
+        let (outcome, results) = native_page(body, DownloadMode::Nzb, 10);
+        assert_eq!(outcome.expect("page parses"), 7);
         assert_eq!(results.len(), 1);
         let result = &results[0];
         assert_eq!(result.title, "Synthetic Show 01");
@@ -1089,7 +1096,11 @@ mod tests {
             .map(|(key, value)| (key.as_str(), value.to_string()))
             .collect();
         extra.sort();
-        assert_eq!(extra, [("anidb_eid", "9".to_string())]);
+        assert_eq!(
+            extra,
+            [("anidb_eid", "9"), ("download_mode", "\"nzb\"")]
+                .map(|(key, value)| (key, value.to_string()))
+        );
 
         let torrent: NativeItem<'_> = scryer_plugin_pdk::json::from_str(
             r#"{"title":"T","torrent_url":"u","seeders":"4","leechers":2.0,"info_hash":"AB"}"#,
@@ -1103,8 +1114,67 @@ mod tests {
         assert_eq!(result.info_hash_v1, None);
 
         for body in [r#"{"title":"T"}"#, "", "[", "12"] {
-            assert!(parse_native_page(body).is_err(), "{body}");
+            let (outcome, results) = native_page(body, DownloadMode::Nzb, 10);
+            assert!(outcome.is_err(), "{body}");
+            assert!(results.is_empty(), "{body}");
         }
+    }
+
+    /// The outcome of one page of the JSON feed and the rows it pushed.
+    fn native_page(
+        body: &str,
+        mode: DownloadMode,
+        max_results: usize,
+    ) -> (Result<usize, Error>, Vec<SearchResult>) {
+        let mut seen = HashSet::new();
+        let mut rows = RowSink::collecting();
+        let outcome = {
+            let push = push_native_page(body, mode, max_results, &mut seen, &mut rows);
+            let mut push = std::pin::pin!(push);
+            match push
+                .as_mut()
+                .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+            {
+                std::task::Poll::Ready(outcome) => outcome,
+                std::task::Poll::Pending => panic!("the sink never suspends"),
+            }
+        };
+        (outcome, rows.into_collected())
+    }
+
+    fn native_entry(number: usize) -> String {
+        format!(r#"{{"title":"Show {number}","nzb_url":"https://example.test/nzb/{number}"}}"#)
+    }
+
+    #[test]
+    fn a_native_page_is_pushed_once_each_in_order_up_to_the_limit() {
+        let body = format!("[{}]", [1, 2, 1, 3, 4].map(native_entry).join(","));
+        for (max_results, expected) in [
+            (10, &["Show 1", "Show 2", "Show 3", "Show 4"][..]),
+            (3, &["Show 1", "Show 2", "Show 3"]),
+        ] {
+            let (outcome, results) = native_page(&body, DownloadMode::Nzb, max_results);
+            assert_eq!(outcome.expect("page parses"), 5);
+            let titles: Vec<&str> = results.iter().map(|row| row.title.as_str()).collect();
+            assert_eq!(titles, expected);
+        }
+    }
+
+    #[test]
+    fn a_native_page_cut_inside_an_entry_fails() {
+        let whole = format!("[{}]", [1, 2].map(native_entry).join(","));
+        let (outcome, results) = native_page(&whole[..whole.len() - 20], DownloadMode::Nzb, 1);
+        let error = scryer_plugin_pdk::error::plugin_error_from(&outcome.unwrap_err());
+        assert!(results.is_empty());
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        assert_eq!(
+            error.public_message,
+            "AnimeTosho returned a response that could not be read"
+        );
+        assert_eq!(
+            error.debug_message.as_deref(),
+            Some("JSON input ended early at line 1 column 97: EOF while parsing")
+        );
     }
 }
 
@@ -1192,19 +1262,20 @@ mod legacy_result_tests {
     use super::*;
     #[test]
     fn download_and_info_links_migrate_without_changing_identity() {
-        let mut response = SearchResponse::default();
-        response.results.push(SearchResult {
-            download_url: Some("https://storage.animetosho.xyz/releases/42.nzb".into()),
-            info_url: Some("https://animetosho.xyz/view/42".into()),
-            ..SearchResult::default()
-        });
-        annotate_response(&mut response, DownloadMode::Nzb);
+        let result = annotated(
+            SearchResult {
+                download_url: Some("https://storage.animetosho.xyz/releases/42.nzb".into()),
+                info_url: Some("https://animetosho.xyz/view/42".into()),
+                ..SearchResult::default()
+            },
+            DownloadMode::Nzb,
+        );
         assert_eq!(
-            response.results[0].download_url.as_deref(),
+            result.download_url.as_deref(),
             Some("https://storage.animetosho.net/releases/42.nzb")
         );
         assert_eq!(
-            response.results[0].info_url.as_deref(),
+            result.info_url.as_deref(),
             Some("https://animetosho.net/view/42")
         );
     }
@@ -1373,8 +1444,12 @@ mod legacy_result_tests {
             ..SearchRequest::default()
         };
 
-        let error = canned_host::run(execute_full_search(&config, &request, mode.extractor()))
-            .expect_err("the key is rejected");
+        let error = canned_host::run(newznab_common::execute_full_search(
+            &config,
+            &request,
+            mode.extractor(),
+        ))
+        .expect_err("the key is rejected");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
         assert!(!error.public_message.contains("Invalid API Key"));
@@ -1388,7 +1463,8 @@ mod legacy_result_tests {
         let mut request = SearchRequest::default();
         request.ids.insert("anidb_id".to_string(), "42".to_string());
 
-        let error = canned_host::run(execute_anidb_search(&config, &request, mode))
+        let mut rows = RowSink::collecting();
+        let error = canned_host::run(execute_anidb_search(&config, &request, mode, &mut rows))
             .expect_err("the body is not JSON");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
@@ -1402,9 +1478,37 @@ mod legacy_result_tests {
         let mut request = SearchRequest::default();
         request.ids.insert("anidb_id".to_string(), "42".to_string());
 
-        let error = canned_host::run(execute_anidb_search(&config, &request, mode))
+        let mut rows = RowSink::collecting();
+        let error = canned_host::run(execute_anidb_search(&config, &request, mode, &mut rows))
             .expect_err("the endpoint is missing");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::ENDPOINT_NOT_FOUND));
+    }
+
+    #[test]
+    fn anidb_rows_are_pushed_once_each_in_feed_order() {
+        canned_host::answer(
+            &[],
+            200,
+            r#"[{"title":"One","nzb_url":"https://example.test/nzb/1"},
+                {"title":"Again","nzb_url":"https://EXAMPLE.test/nzb/1"},
+                {"title":"Two","nzb_url":"https://example.test/nzb/2"}]"#,
+        );
+        let mode = DownloadMode::Nzb;
+        let config = synthetic_config(mode);
+        let mut request = SearchRequest::default();
+        request.ids.insert("anidb_id".to_string(), "42".to_string());
+
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(execute_anidb_search(&config, &request, mode, &mut rows))
+            .expect("the page is read");
+        assert!(response.results.is_empty());
+        let rows = rows.into_collected();
+        let titles: Vec<&str> = rows.iter().map(|row| row.title.as_str()).collect();
+        assert_eq!(titles, ["One", "Two"]);
+        assert!(
+            rows.iter()
+                .all(|row| row.source_kind == Some(mode.source_kind()))
+        );
     }
 }

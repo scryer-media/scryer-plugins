@@ -10,9 +10,9 @@
 #
 # Supported clients read the modern redirect from the cdn first and from the
 # GitHub catalog release second, so both copies must name the same generation
-# before anything merges onto either. The legacy redirect ladder is frozen and
-# is never read: its rungs are per-stratum projections, and merging onto one
-# drops every release the projection filtered out.
+# before anything merges onto either. The per-stratum redirects are never read:
+# they serve projections, and merging onto one drops every release the
+# projection filtered out.
 #
 # Inputs (environment):
 #   CF_R2_PUBLIC_BASE_URL            cdn base, e.g. https://cdn.scryer.media/scryer

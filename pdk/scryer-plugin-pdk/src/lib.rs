@@ -4,13 +4,13 @@
 //!
 //! ## Transports
 //!
-//! Every plugin family is a WASI Preview 2 component. There are two guest
-//! shapes in this crate, and nothing else is loadable:
+//! Every plugin is a WebAssembly component. There are two guest shapes in this
+//! crate, and nothing else is loadable:
 //!
 //! | Shape | Target | Entry | Host services | Typed capabilities | Diagnostics |
 //! |---|---|---|---|---|---|
 //! | Family component (subtitles, download clients, notifications) | `wasm32-wasip2` `cdylib` | [`scryer_subtitle_component_main!`] and siblings | `scryer:host/services@1.0.0`, through [`host`] | `scryer:runtime/host@1.0.0` on `scryer:subtitle@1.1.0`, through [`runtime`]; none on the 1.0.0 worlds | stderr, through [`log`] |
-//! | Indexer component | `wasm32-wasip2` `cdylib` | [`scryer_indexer_component_main!`] | `scryer:indexer/host`, through [`component`] | `scryer:indexer/host@1.1.0`, through [`runtime`] | the world's `log` import, through [`log`] |
+//! | Indexer component | `wasm32-wasip2` `cdylib` | `scryer_indexer_v1_3_component_main!` or `scryer_indexer_v1_2_component_main!`, with the `payload` feature | `scryer:indexer/host`, through [`component`] | `scryer:indexer/host@1.1.0`, through [`runtime`] | the world's `log` import, through [`log`] |
 //!
 //! Crates shared between shapes — `newznab-common` and its kin — call
 //! [`log::log`], [`runtime::http`] and the other hook-backed entry points, and
@@ -19,24 +19,6 @@
 //! shape can reach keeps that import alive in the artifact, and it then fails
 //! to instantiate under a host that does not serve it. See [`log`] and
 //! [`runtime`] for the whole contract.
-//!
-//! ### What 0.6 changed
-//!
-//! [`host`] used to reach Scryer through a four-function core-module import
-//! (`scryer_host_call` and a response handle, in the `scryer:host/v1` module).
-//! A component has no exported linear memory for a host to slice and no
-//! handle table of its own, so that ABI is **removed**, not deprecated: the
-//! host side went component-only at the same time. Its replacement is one
-//! `list<u8>` in, one `list<u8>` out over `scryer:host/services@1.0.0`, with
-//! the transport injected by the family entry macro — see [`host`] for why the
-//! PDK holds a `fn` pointer rather than generating those bindings itself.
-//!
-//! The signatures of `host::config_get`, `host::http`, `host::state_*`,
-//! `host::socket_*` and `host::process_exec` are unchanged, as are the
-//! [`config`], [`var`] and [`http`] convenience modules built on them, so a
-//! plugin body migrated without edits. Outside a component — in a native
-//! `cargo test`, say — no transport is installed and those functions report
-//! [`host::HostCallError::Unavailable`].
 //!
 //! ### What 0.8 changed
 //!
@@ -68,16 +50,17 @@
 //!
 //! The `payload` feature, off by default, adds `payload` and `held`, for files
 //! that stay on the host, and the entry macros of the worlds that have them:
-//! `scryer:indexer@1.2.0`, `scryer:subtitle@1.2.0`,
+//! `scryer:indexer@1.2.0`, `scryer:indexer@1.3.0`, `scryer:subtitle@1.2.0`,
 //! `scryer:download-client@1.1.0`, `scryer:lists@1.1.0`,
-//! `scryer:notification@1.1.0` and `scryer:archive@1.2.0`.
+//! `scryer:notification@1.1.0`, `scryer:archive@1.2.0` and
+//! `scryer:archive@1.3.0`.
 //!
 //! ## What this crate is (and is not)
 //!
 //! This crate serves **Scryer's plugin contract**. It is intentionally *not* a
 //! general-purpose plugin framework. Its API promise is narrow and concrete:
 //! *"what Scryer's host provides"*. It owns only guest runtime bindings — the
-//! command entry glue, the stdin/stdout framing, and the panic hook. It carries
+//! component entry glue, the host-call transport, and the panic hook. It carries
 //! no wire types of its own: the protocol/descriptor/schema types remain the
 //! single source of truth in [`scryer_plugin_sdk`] (which this crate depends on
 //! and re-exports).
@@ -110,10 +93,10 @@
 //! ## Building the guest artifact
 //!
 //! Every family builds a `cdylib` for `wasm32-wasip2` — indexers through
-//! [`scryer_indexer_component_main!`], the rest through their family entry
-//! macro. A component imports single-attempt HTTP and time capabilities; it
-//! owns upstream pacing, quotas, retries, and fanout. Build guests with
-//! `panic = "abort"`.
+//! `scryer_indexer_v1_3_component_main!` or its 1.2 sibling, the rest through
+//! their family entry macro. A component imports single-attempt HTTP and time
+//! capabilities; it owns upstream pacing, quotas, retries, and fanout. Build
+//! guests with `panic = "abort"`.
 //!
 //! The host enables the full wasm feature surface Scryer supports, and the
 //! catalog `feature_sets` metadata selects a matching flavor per host. Build
@@ -136,6 +119,9 @@ pub mod component;
 #[cfg(feature = "payload")]
 #[doc(hidden)]
 pub mod component_v1_2;
+#[cfg(feature = "payload")]
+#[doc(hidden)]
+pub mod component_v1_3;
 mod download_client_bridge;
 pub mod error;
 pub mod family;
@@ -147,6 +133,7 @@ pub mod json;
 pub mod log;
 #[cfg(feature = "payload")]
 pub mod payload;
+mod row_sink;
 pub mod runtime;
 mod wire;
 
@@ -220,128 +207,6 @@ pub fn install_panic_hook() {
     }));
 }
 
-/// Define a WASIp2 component indexer from async search and optional action
-/// handlers. The handlers receive the existing SDK request models and return
-/// the existing SDK response models, so only their host capability calls need
-/// to become `await`-based.
-///
-/// The component ABI serializes the SDK operation payloads as UTF-8 JSON; WIT
-/// remains a small, stable capability boundary rather than duplicating the
-/// full SDK model graph.
-#[macro_export]
-macro_rules! scryer_indexer_component_main {
-    (descriptor = $descriptor:path, search = $search:path $(,)?) => {
-        struct ScryerIndexerComponent;
-
-        impl $crate::component::Guest for ScryerIndexerComponent {
-            fn describe() -> ::std::vec::Vec<u8> {
-                $crate::component::install_config_get();
-                $crate::component::install_log();
-                $crate::component::install_indexer_runtime();
-                $crate::component::descriptor_bytes($descriptor())
-            }
-
-            async fn search(
-                request: ::std::vec::Vec<u8>,
-            ) -> ::std::result::Result<
-                ::std::vec::Vec<u8>,
-                $crate::component::InvocationError,
-            > {
-                $crate::component::install_config_get();
-                $crate::component::install_log();
-                $crate::component::install_indexer_runtime();
-                $crate::component::dispatch_search(request, $search).await
-            }
-
-            async fn search_plan(
-                request: ::std::vec::Vec<u8>,
-            ) -> ::std::result::Result<
-                ::std::vec::Vec<u8>,
-                $crate::component::InvocationError,
-            > {
-                $crate::component::install_config_get();
-                $crate::component::install_log();
-                $crate::component::install_indexer_runtime();
-                let descriptor = $descriptor();
-                let parallelism = $crate::component::strategy_plan_parallelism(&descriptor)
-                    .ok_or($crate::component::InvocationError::InvalidResponse)?;
-                $crate::component::dispatch_search_plan(request, parallelism, $search).await
-            }
-
-            async fn action(
-                request: ::std::vec::Vec<u8>,
-            ) -> ::std::result::Result<
-                ::std::vec::Vec<u8>,
-                $crate::component::InvocationError,
-            > {
-                $crate::component::install_config_get();
-                $crate::component::install_log();
-                $crate::component::install_indexer_runtime();
-                $crate::component::unsupported_action_response(request)
-            }
-        }
-
-        $crate::component::export!(
-            ScryerIndexerComponent with_types_in $crate::component
-        );
-    };
-    (descriptor = $descriptor:path, search = $search:path, action = $action:path $(,)?) => {
-        struct ScryerIndexerComponent;
-
-        impl $crate::component::Guest for ScryerIndexerComponent {
-            fn describe() -> ::std::vec::Vec<u8> {
-                $crate::component::install_config_get();
-                $crate::component::install_log();
-                $crate::component::install_indexer_runtime();
-                $crate::component::descriptor_bytes($descriptor())
-            }
-
-            async fn search(
-                request: ::std::vec::Vec<u8>,
-            ) -> ::std::result::Result<
-                ::std::vec::Vec<u8>,
-                $crate::component::InvocationError,
-            > {
-                $crate::component::install_config_get();
-                $crate::component::install_log();
-                $crate::component::install_indexer_runtime();
-                $crate::component::dispatch_search(request, $search).await
-            }
-
-            async fn search_plan(
-                request: ::std::vec::Vec<u8>,
-            ) -> ::std::result::Result<
-                ::std::vec::Vec<u8>,
-                $crate::component::InvocationError,
-            > {
-                $crate::component::install_config_get();
-                $crate::component::install_log();
-                $crate::component::install_indexer_runtime();
-                let descriptor = $descriptor();
-                let parallelism = $crate::component::strategy_plan_parallelism(&descriptor)
-                    .ok_or($crate::component::InvocationError::InvalidResponse)?;
-                $crate::component::dispatch_search_plan(request, parallelism, $search).await
-            }
-
-            async fn action(
-                request: ::std::vec::Vec<u8>,
-            ) -> ::std::result::Result<
-                ::std::vec::Vec<u8>,
-                $crate::component::InvocationError,
-            > {
-                $crate::component::install_config_get();
-                $crate::component::install_log();
-                $crate::component::install_indexer_runtime();
-                $crate::component::dispatch_action(request, $action).await
-            }
-        }
-
-        $crate::component::export!(
-            ScryerIndexerComponent with_types_in $crate::component
-        );
-    };
-}
-
 /// The shared body of every family component entry macro.
 ///
 /// It expands to four things, in the module that invoked `wit_bindgen`:
@@ -355,7 +220,7 @@ macro_rules! scryer_indexer_component_main {
 /// 4. the `export!` that makes it the component's implementation.
 ///
 /// The macro has two arms. The default one is the synchronous world the
-/// download-client and notification families still use. The `async` arm, which
+/// download-client and notification families use. The `async` arm, which
 /// [`scryer_subtitle_component_main!`] selects, emits an `async fn process`
 /// against `scryer:subtitle@1.1.0` and additionally installs the
 /// `scryer:runtime/host@1.0.0` backend, so the handler and every shared crate
@@ -496,21 +361,6 @@ macro_rules! scryer_subtitle_component_main {
             component = ScryerSubtitleComponent,
             transport = __scryer_subtitle_host_call,
             dispatch = $crate::family::dispatch_subtitle,
-            descriptor = $descriptor,
-            handler = $handler,
-        );
-    };
-}
-
-/// Define a `scryer:download-client/download-client@1.0.0` component from a
-/// descriptor factory and a [`PluginDownloadClientCommand`] handler.
-#[macro_export]
-macro_rules! scryer_download_client_component_main {
-    (descriptor = $descriptor:expr, handler = $handler:expr $(,)?) => {
-        $crate::__scryer_family_component_main!(
-            component = ScryerDownloadClientComponent,
-            transport = __scryer_download_client_host_call,
-            dispatch = $crate::family::dispatch_download_client,
             descriptor = $descriptor,
             handler = $handler,
         );
@@ -674,9 +524,12 @@ macro_rules! __scryer_held_descriptor {
 /// Define a `scryer:indexer/indexer-plugin@1.2.0` component from async search
 /// and optional action handlers.
 ///
-/// It takes what [`scryer_indexer_component_main!`] takes, and the handlers
-/// call the same [`component`] functions. In `grab` and `checkCaptcha` they
-/// also have [`held`]: answer a grab with [`component::HeldGrabReply`] to leave
+/// The handlers receive the SDK's request models and return its response models,
+/// and reach the host through the functions of [`component`]. The operation
+/// payloads cross as UTF-8 JSON, so the WIT stays a small capability boundary.
+/// Without `action`, every action is answered as unsupported.
+///
+/// In `grab` and `checkCaptcha` the handlers also have [`held`]: answer a grab with [`component::HeldGrabReply`] to leave
 /// the file on the host all the way. The file of a [`component::GrabReply`] is
 /// moved there after the handler returns.
 ///
@@ -696,18 +549,117 @@ macro_rules! scryer_indexer_v1_2_component_main {
     };
 }
 
+/// Define a `scryer:indexer/indexer-plugin@1.3.0` component from async search
+/// and optional action handlers.
+///
+/// It takes the same handlers as [`scryer_indexer_v1_2_component_main!`] and
+/// does the same with them, except for the rows of a search. Those leave the
+/// component one by one as typed records, before the reply or strategy event
+/// they belong to, and are never written as JSON.
+///
+/// The search handler has one of two forms:
+///
+/// - `search_rows = path` takes a handler that pushes each row to a
+///   [`component::RowSink`] as soon as it is made, and returns the rest of the
+///   response. The plugin never holds its whole list of rows. Use this one.
+/// - `search = path` takes a handler that returns its rows in
+///   [`results`](sdk::PluginSearchResponse::results).
+///
+/// ```ignore
+/// async fn search(
+///     request: PluginSearchRequest,
+///     rows: &mut RowSink,
+/// ) -> FnResult<PluginSearchResponse> {
+///     let page = fetch(&request).await?;
+///     for item in page.items() {
+///         rows.push(to_result(item)).await?;
+///     }
+///     Ok(PluginSearchResponse {
+///         next_cursor: page.next_cursor(),
+///         ..PluginSearchResponse::default()
+///     })
+/// }
+///
+/// scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
+///     descriptor = descriptor,
+///     search_rows = search,
+/// );
+/// ```
+///
+/// When a handler that pushed rows fails with
+/// [`PartialResults`](sdk::IndexerSearchPluginError::PartialResults), those rows
+/// are the partial results, and the response in the error has none. Before any
+/// other error they have no reply to belong to, and the host discards them.
+///
+/// Needs `scryer-plugin-sdk` 3.24 in the plugin.
+#[cfg(feature = "payload")]
+#[macro_export]
+macro_rules! scryer_indexer_v1_3_component_main {
+    (descriptor = $descriptor:path, search = $search:path $(, action = $action:path)? $(,)?) => {
+        $crate::scryer_indexer_v1_3_component_main!(
+            @dispatch (dispatch_search, dispatch_search_plan)
+            $descriptor, $search $(, $action)?
+        );
+    };
+    (descriptor = $descriptor:path, search_rows = $search:path $(, action = $action:path)? $(,)?) => {
+        $crate::scryer_indexer_v1_3_component_main!(
+            @dispatch (dispatch_row_search, dispatch_row_search_plan)
+            $descriptor, $search $(, $action)?
+        );
+    };
+    (@dispatch $dispatch:tt $descriptor:path, $search:path $(, $action:path)?) => {
+        $crate::__scryer_held_descriptor!(Indexer, $descriptor);
+        $crate::__scryer_search_row!();
+        $crate::__scryer_indexer_component_main!(
+            bindings = component_v1_3,
+            dispatch = $dispatch,
+            rows = (__scryer_search_row),
+            descriptor = __scryer_held_payload_descriptor,
+            search = $search
+            $(, action = $action)?
+        );
+    };
+}
+
 /// [`scryer_indexer_v1_2_component_main!`] with the descriptor as it is.
 #[cfg(feature = "payload")]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __scryer_indexer_v1_2_component_main {
-    (@action $request:ident) => {
+    (descriptor = $descriptor:path, search = $search:path $(, action = $action:path)? $(,)?) => {
+        $crate::__scryer_indexer_component_main!(
+            bindings = component_v1_2,
+            dispatch = (dispatch_search, dispatch_search_plan),
+            rows = (),
+            descriptor = $descriptor,
+            search = $search
+            $(, action = $action)?
+        );
+    };
+}
+
+/// The shared body of the indexer entry macros. `bindings` is the module of the
+/// contract, `dispatch` its functions for the search handler, and `rows` the
+/// conversion they take, if any.
+#[cfg(feature = "payload")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __scryer_indexer_component_main {
+    (@action $bindings:ident $request:ident) => {
         $crate::component::unsupported_action_response($request)
     };
-    (@action $request:ident $action:path) => {
-        $crate::component_v1_2::dispatch_action($request, $action).await
+    (@action $bindings:ident $request:ident $action:path) => {
+        $crate::$bindings::dispatch_action($request, $action).await
     };
-    (descriptor = $descriptor:path, search = $search:path $(, action = $action:path)? $(,)?) => {
+    (
+        bindings = $bindings:ident,
+        dispatch = ($dispatch_search:ident, $dispatch_search_plan:ident),
+        rows = ($($to_row:path)?),
+        descriptor = $descriptor:path,
+        search = $search:path
+        $(, action = $action:path)?
+        $(,)?
+    ) => {
         struct ScryerIndexerComponent;
 
         fn __scryer_install_hooks() {
@@ -718,7 +670,7 @@ macro_rules! __scryer_indexer_v1_2_component_main {
             $crate::held::install_world_http();
         }
 
-        impl $crate::component_v1_2::Guest for ScryerIndexerComponent {
+        impl $crate::$bindings::Guest for ScryerIndexerComponent {
             fn describe() -> ::std::vec::Vec<u8> {
                 __scryer_install_hooks();
                 $crate::component::descriptor_bytes($descriptor())
@@ -728,11 +680,11 @@ macro_rules! __scryer_indexer_v1_2_component_main {
                 request: ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<
                 ::std::vec::Vec<u8>,
-                $crate::component_v1_2::InvocationError,
+                $crate::$bindings::InvocationError,
             > {
                 __scryer_install_hooks();
                 ::std::result::Result::Ok(
-                    $crate::component::dispatch_search(request, $search).await?,
+                    $crate::$bindings::$dispatch_search(request, $search $(, $to_row)?).await?,
                 )
             }
 
@@ -740,13 +692,19 @@ macro_rules! __scryer_indexer_v1_2_component_main {
                 request: ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<
                 ::std::vec::Vec<u8>,
-                $crate::component_v1_2::InvocationError,
+                $crate::$bindings::InvocationError,
             > {
                 __scryer_install_hooks();
                 let parallelism = $crate::component::strategy_plan_parallelism(&$descriptor())
-                    .ok_or($crate::component_v1_2::InvocationError::InvalidResponse)?;
+                    .ok_or($crate::$bindings::InvocationError::InvalidResponse)?;
                 ::std::result::Result::Ok(
-                    $crate::component::dispatch_search_plan(request, parallelism, $search).await?,
+                    $crate::$bindings::$dispatch_search_plan(
+                        request,
+                        parallelism,
+                        $search
+                        $(, $to_row)?
+                    )
+                    .await?,
                 )
             }
 
@@ -754,17 +712,17 @@ macro_rules! __scryer_indexer_v1_2_component_main {
                 request: ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<
                 ::std::vec::Vec<u8>,
-                $crate::component_v1_2::InvocationError,
+                $crate::$bindings::InvocationError,
             > {
                 __scryer_install_hooks();
                 ::std::result::Result::Ok(
-                    $crate::__scryer_indexer_v1_2_component_main!(@action request $($action)?)?,
+                    $crate::__scryer_indexer_component_main!(@action $bindings request $($action)?)?,
                 )
             }
         }
 
-        $crate::component_v1_2::export!(
-            ScryerIndexerComponent with_types_in $crate::component_v1_2
+        $crate::$bindings::export!(
+            ScryerIndexerComponent with_types_in $crate::$bindings
         );
     };
 }
@@ -1031,6 +989,73 @@ macro_rules! scryer_archive_v1_2_component_main {
 #[macro_export]
 macro_rules! __scryer_archive_v1_2_component_main {
     (descriptor = $descriptor:expr, handler = $handler:expr $(,)?) => {
+        $crate::__scryer_archive_component_main!(
+            process = [fn process],
+            descriptor = $descriptor,
+            handler = $handler,
+        );
+    };
+}
+
+/// Define a `scryer:archive/archive-extractor@1.3.0` component. The arguments,
+/// the descriptor and [`held`] are those of
+/// [`scryer_archive_v1_2_component_main!`]; the handler is the same plain
+/// function.
+///
+/// The world's `process` is an `async` function, so the handler may wait for
+/// its files on every WASI generation: a component of an earlier revision that
+/// is built for WASI Preview 3 traps when it waits for one. The handler still
+/// runs from start to end in one go, and blocks while it waits.
+///
+/// ```ignore
+/// wit_bindgen::generate!({
+///     world: "scryer:archive/archive-extractor@1.3.0",
+///     path: ["../../pdk/scryer-plugin-pdk/wit/payload-v1.0.0", "../../pdk/scryer-plugin-pdk/wit/archive-v1.1.0", "../../pdk/scryer-plugin-pdk/wit/archive-v1.3.0"],
+///     generate_all,
+/// });
+///
+/// scryer_plugin_pdk::scryer_archive_v1_3_component_main!(
+///     descriptor = build_descriptor,
+///     handler = handle_request,
+/// );
+/// ```
+#[cfg(feature = "payload")]
+#[macro_export]
+macro_rules! scryer_archive_v1_3_component_main {
+    (descriptor = $descriptor:expr, handler = $handler:expr $(,)?) => {
+        $crate::__scryer_held_descriptor!(ArchiveExtractor, $descriptor);
+        $crate::__scryer_archive_v1_3_component_main!(
+            descriptor = __scryer_held_payload_descriptor,
+            handler = $handler,
+        );
+    };
+}
+
+/// [`scryer_archive_v1_3_component_main!`] with the descriptor as it is.
+#[cfg(feature = "payload")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __scryer_archive_v1_3_component_main {
+    (descriptor = $descriptor:expr, handler = $handler:expr $(,)?) => {
+        $crate::__scryer_archive_component_main!(
+            process = [async fn process],
+            descriptor = $descriptor,
+            handler = $handler,
+        );
+    };
+}
+
+/// The exports of the archive worlds that hold payloads. They differ in what
+/// kind of function `process` is.
+#[cfg(feature = "payload")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __scryer_archive_component_main {
+    (
+        process = [$($process:tt)+],
+        descriptor = $descriptor:expr,
+        handler = $handler:expr $(,)?
+    ) => {
         struct ScryerArchiveComponent;
 
         impl Guest for ScryerArchiveComponent {
@@ -1040,7 +1065,7 @@ macro_rules! __scryer_archive_v1_2_component_main {
                 $crate::family::descriptor_bytes($descriptor())
             }
 
-            fn process(
+            $($process)+(
                 request: ::std::vec::Vec<u8>,
             ) -> ::std::result::Result<::std::vec::Vec<u8>, InvocationError> {
                 $crate::log::install_stderr_log();

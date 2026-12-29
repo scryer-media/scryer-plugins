@@ -17,12 +17,12 @@
 //!   account, so a search must never fan out where a fall-through will do.
 
 use scryer_plugin_pdk::json::{content_type, describe_answer};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::component::{self, RowSink, StartRateGate};
+use scryer_plugin_pdk::json::lazy::{Document, ElementsOr};
 use scryer_plugin_pdk::json::loose::Loose;
-use scryer_plugin_pdk::json::shape::ArrayOrObject;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -377,21 +377,34 @@ fn config_fields() -> Vec<ConfigFieldDef> {
 // Search
 // ---------------------------------------------------------------------------
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let config = FileListConfig::from_host()?;
-    let limit = result_limit(&request);
+    search_tiers(&config, &request, rows).await
+}
+
+async fn search_tiers(
+    config: &FileListConfig,
+    request: &SearchRequest,
+    rows: &mut RowSink,
+) -> FnResult<SearchResponse> {
+    let limit = result_limit(request);
 
     // Sonarr's tier chain: run a tier, and only fall through to the next one
     // when the tier before it produced nothing (`HttpIndexerBase.FetchReleases`
     // breaks out of the tier loop as soon as `releases.Any()`).
-    for url in build_request_tiers(&config, &request) {
+    for url in build_request_tiers(config, request) {
         let body = fetch_json(&url).await?;
-        let results = parse_torrents(&config, &body)?;
-        if !results.is_empty() {
-            return Ok(SearchResponse {
-                results: dedupe_results(results).into_iter().take(limit).collect(),
-                ..Default::default()
-            });
+        let mut seen = SeenReleases::default();
+        let mut produced = false;
+        for row in response_rows(config, &Document::new(&body))? {
+            let Some(result) = row? else { continue };
+            produced = true;
+            if rows.pushed() < limit && seen.is_new(&result) {
+                rows.push(result).await?;
+            }
+        }
+        if produced {
+            break;
         }
     }
 
@@ -698,7 +711,7 @@ fn union_categories(lists: &[&Vec<i64>]) -> Vec<i64> {
 // Transport and delivery classification
 // ---------------------------------------------------------------------------
 
-async fn fetch_json(url: &str) -> Result<String, Error> {
+async fn fetch_json(url: &str) -> Result<Vec<u8>, Error> {
     StartRateGate::new("filelist.request-start", 1, REQUEST_INTERVAL_MS)
         .acquire()
         .await
@@ -720,7 +733,8 @@ async fn fetch_json(url: &str) -> Result<String, Error> {
         )
     })?;
 
-    classify_response(response.status, &response.headers, &response.body)
+    classify_response(response.status, &response.headers, &response.body)?;
+    Ok(response.body)
 }
 
 fn request_headers(url: &str) -> BTreeMap<String, String> {
@@ -764,7 +778,7 @@ fn classify_response(
     status: u16,
     headers: &BTreeMap<String, String>,
     body: &[u8],
-) -> Result<String, Error> {
+) -> Result<(), Error> {
     match status {
         200 => {}
         300..=399 => {
@@ -850,7 +864,7 @@ fn classify_response(
         ));
     }
 
-    Ok(text.to_string())
+    Ok(())
 }
 
 /// A JSON delivery is one the server labelled JSON, or — when no content type
@@ -973,34 +987,38 @@ fn invalid_response_error(kind: IndexerSearchInvalidResponseKind, detail: String
 // Response parsing
 // ---------------------------------------------------------------------------
 
-fn parse_torrents(config: &FileListConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
-    let root: ArrayOrObject<FileListTorrent<'_>, FileListFault<'_>> =
-        scryer_plugin_pdk::json::from_str(body).map_err(|error| {
-            invalid_response_error(
-                IndexerSearchInvalidResponseKind::MalformedBody,
-                format!("FileList JSON parse failed: {error}"),
-            )
-        })?;
+/// The rows of one response in order, `None` for one that is no release. Each
+/// is decoded when it is asked for, so an answer costs its body and one row. A
+/// row that does not decode fails the answer when the iteration reaches it.
+fn response_rows<'d>(
+    config: &'d FileListConfig,
+    body: &'d Document<'_>,
+) -> Result<impl Iterator<Item = Result<Option<SearchResult>, Error>> + use<'d>, Error> {
+    let root: FileListAnswer<'d> = body.read().map_err(|error| malformed_answer(&error))?;
 
     let items = match root {
-        ArrayOrObject::Array(items) => items,
+        ElementsOr::Array(items) => items,
         // The API answers faults with `{"error": "…"}` even on a 200.
-        ArrayOrObject::Object(fault) => {
+        ElementsOr::Object(fault) => {
             if let Some(message) = fault.error.as_ref().and_then(value_text) {
                 return Err(classify_api_error(&message));
             }
             return Err(root_not_an_array());
         }
-        ArrayOrObject::Other => return Err(root_not_an_array()),
+        ElementsOr::Other => return Err(root_not_an_array()),
     };
 
-    let mut results = Vec::with_capacity(items.len());
-    for torrent in items {
-        if let Some(result) = torrent_to_result(config, torrent) {
-            results.push(result);
-        }
-    }
-    Ok(results)
+    Ok(items.iter().map(move |torrent| match torrent {
+        Ok(torrent) => Ok(torrent_to_result(config, torrent)),
+        Err(_) => Err(malformed_answer(&body.refusal::<FileListAnswer<'d>>())),
+    }))
+}
+
+fn malformed_answer(error: &scryer_plugin_pdk::json::JsonError) -> Error {
+    invalid_response_error(
+        IndexerSearchInvalidResponseKind::MalformedBody,
+        format!("FileList JSON parse failed: {error}"),
+    )
 }
 
 fn root_not_an_array() -> Error {
@@ -1237,18 +1255,18 @@ fn matches_mask(value: &str, mask: &str) -> bool {
     })
 }
 
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    for result in results {
-        let key = result.guid.clone().unwrap_or_else(|| result.title.clone());
-        if seen.iter().any(|existing| existing == &key) {
-            continue;
-        }
-        seen.push(key);
-        out.push(result);
+/// The releases already pushed, by guid, or by title without one.
+#[derive(Default)]
+struct SeenReleases {
+    keys: HashSet<String>,
+}
+
+impl SeenReleases {
+    /// Records `result` and says whether it is the first of its kind.
+    fn is_new(&mut self, result: &SearchResult) -> bool {
+        self.keys
+            .insert(result.guid.clone().unwrap_or_else(|| result.title.clone()))
     }
-    out
 }
 
 // ---------------------------------------------------------------------------
@@ -1308,6 +1326,9 @@ fn json_flag(value: &JsonScalar) -> bool {
         ),
     }
 }
+
+/// An `api.php` answer: the torrents, or a fault.
+type FileListAnswer<'a> = ElementsOr<'a, FileListTorrent<'a>, FileListFault<'a>>;
 
 scryer_plugin_pdk::json::loose_object! {
     /// A fault answer: an object with an `error` member.
@@ -1534,9 +1555,9 @@ fn tag_field(
     }
 }
 
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );
 
 // ---------------------------------------------------------------------------
@@ -1551,6 +1572,13 @@ mod tests {
     use super::*;
     use scryer_plugin_pdk::component::StructuredPluginError;
     use scryer_plugin_sdk::PluginSearchContext;
+
+    /// The releases of one answer.
+    fn parse_torrents(config: &FileListConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
+        response_rows(config, &Document::from_text(body))?
+            .filter_map(Result::transpose)
+            .collect()
+    }
 
     /// Sonarr's `Files/Indexers/FileList/RecentFeed.json`, verbatim.
     const RECENT_FEED: &str = r#"[
@@ -2215,10 +2243,9 @@ mod tests {
     // -- H3: delivery classification ----------------------------------------
 
     #[test]
-    fn a_successful_json_delivery_returns_the_body() {
-        let body = classify_response(200, &json_headers(), RECENT_FEED.as_bytes())
+    fn a_successful_json_delivery_is_accepted() {
+        classify_response(200, &json_headers(), RECENT_FEED.as_bytes())
             .expect("a JSON 200 should be accepted");
-        assert!(body.starts_with('['));
     }
 
     #[test]
@@ -2331,9 +2358,8 @@ mod tests {
 
     #[test]
     fn a_missing_content_type_falls_back_to_sniffing_the_body() {
-        let body = classify_response(200, &BTreeMap::new(), b"[]")
+        classify_response(200, &BTreeMap::new(), b"[]")
             .expect("a JSON body without a content type should be accepted");
-        assert_eq!(body, "[]");
 
         let error = classify_response(200, &BTreeMap::new(), b"<html></html>")
             .expect_err("an HTML body without a content type should fail");
@@ -2736,30 +2762,6 @@ mod tests {
         assert_eq!(k_drama.facets, vec!["series".to_string()]);
     }
 
-    // -- Dedupe --------------------------------------------------------------
-
-    #[test]
-    fn duplicate_guids_are_collapsed_keeping_the_first() {
-        let results = vec![
-            SearchResult {
-                guid: Some("FileList-1".to_string()),
-                ..torrent_result("first", None)
-            },
-            SearchResult {
-                guid: Some("FileList-1".to_string()),
-                ..torrent_result("second", None)
-            },
-            SearchResult {
-                guid: Some("FileList-2".to_string()),
-                ..torrent_result("third", None)
-            },
-        ];
-        let deduped = dedupe_results(results);
-        assert_eq!(deduped.len(), 2);
-        assert_eq!(deduped[0].title, "first");
-        assert_eq!(deduped[1].title, "third");
-    }
-
     /// A host that answers every HTTP request on this thread with one canned
     /// response, so a handler runs end to end without a network.
     mod canned_host {
@@ -2894,7 +2896,7 @@ mod tests {
             let body =
                 fetch_json("https://filelist.example.invalid/api.php?action=latest-torrents")
                     .await?;
-            parse_torrents(&test_config(), &body)
+            response_rows(&test_config(), &Document::new(&body)).map(drop)
         })
         .expect_err("the request fails");
         scryer_plugin_pdk::error::plugin_error_from(&error)
@@ -3027,6 +3029,71 @@ mod tests {
         assert_eq!(
             plugin_error(&error).code,
             PluginErrorCode::from(codes::INVALID_PASSKEY)
+        );
+    }
+
+    #[test]
+    fn releases_are_pushed_once_each_in_answer_order_up_to_the_limit() {
+        canned_host::answer(
+            &[],
+            200,
+            r#"[{"id":1,"name":"One"},{"id":1,"name":"One again"},{"id":2,"name":"Two"},{"id":3,"name":"Three"}]"#,
+        );
+        let request = SearchRequest {
+            limit: 2,
+            ..SearchRequest::default()
+        };
+
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search_tiers(&test_config(), &request, &mut rows))
+            .expect("the answer is read");
+        assert!(response.results.is_empty());
+        let titles: Vec<String> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, ["One", "Two"]);
+    }
+
+    /// The failure of a search answered with `body`, and the rows it pushed.
+    fn search_failure(body: &str, limit: usize) -> (Option<String>, usize) {
+        canned_host::answer(&[], 200, body);
+        let request = SearchRequest {
+            limit,
+            ..SearchRequest::default()
+        };
+        let mut rows = RowSink::collecting();
+        let error = canned_host::run(search_tiers(&test_config(), &request, &mut rows))
+            .expect_err("the answer is refused");
+        assert!(matches!(
+            details(&error),
+            IndexerSearchPluginError::InvalidResponse {
+                kind: IndexerSearchInvalidResponseKind::MalformedBody
+            }
+        ));
+        (
+            plugin_error(&error).debug_message,
+            rows.into_collected().len(),
+        )
+    }
+
+    #[test]
+    fn a_page_cut_inside_a_torrent_fails_with_its_place() {
+        assert_eq!(
+            search_failure(r#"[{"id":1,"name":"One"},{"id":2,"na"#, 0),
+            (Some("FileList JSON parse failed: JSON input ended early at line 1 column 34: EOF while parsing".to_string()), 0)
+        );
+    }
+
+    #[test]
+    fn a_bad_torrent_past_the_limit_still_fails_the_search() {
+        let (detail, _) = search_failure(r#"[{"id":1,"name":"One"},{"id":2,"name":"Two"},7]"#, 1);
+        assert_eq!(
+            detail.as_deref(),
+            Some(
+                "FileList JSON parse failed: JSON does not match the expected shape at line 1 column 46: invalid type: integer, expected a JSON object"
+            )
         );
     }
 }

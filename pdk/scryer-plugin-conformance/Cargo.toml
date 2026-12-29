@@ -10,9 +10,9 @@ repository = "https://github.com/scryer-media/scryer-plugins"
 # and would be a supply-chain surface nobody consumes.
 publish = false
 
-# The three family worlds are behind features so a plugin's test binary links
-# one `bindgen!` expansion rather than three, and so the subtitle family's
-# tokio runtime stays out of the other two.
+# The family worlds are behind features so a plugin's test binary links one
+# `bindgen!` expansion rather than all of them, and so tokio stays out of the
+# families that do not sleep.
 #
 # This crate is ONLY ever a `[dev-dependencies]` entry. Cargo unifies features
 # across normal and dev dependencies in one build graph, so pulling it in
@@ -21,6 +21,7 @@ publish = false
 [features]
 default = []
 download-client = []
+indexer = ["dep:tokio"]
 notification = []
 subtitle = ["dep:tokio"]
 
@@ -34,7 +35,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt", "time", "macros"], optional = true }
 # wasmtime's defaults minus `cache`: nothing here uses the on-disk compile
 # cache, and it pulls in zstd 0.13, which RustSec flags.
-wasmtime = { version = "~51.0.1", default-features = false, features = [
+wasmtime = { version = "~52.0.1", default-features = false, features = [
     "anyhow",
     "async",
     "backtrace",
@@ -61,4 +62,4 @@ wasmtime = { version = "~51.0.1", default-features = false, features = [
     "compile-time-builtins",
     "wit-parser",
 ] }
-wasmtime-wasi = "~51.0.1"
+wasmtime-wasi = "~52.0.1"

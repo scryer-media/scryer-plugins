@@ -4,9 +4,11 @@ use newznab_common::{
     Capabilities, IndexerCategoryModel, IndexerCategoryValueKind, IndexerDescriptor,
     IndexerFeedMode, IndexerLimitCapabilities, IndexerProtocol, IndexerSearchInput,
     IndexerSourceKind, NewznabConfig, PluginActionRequest, PluginActionResponse, PluginDescriptor,
-    ProviderDescriptor, SDK_VERSION, SearchRequest, SearchResponse, current_sdk_constraint,
-    execute_paged_search, extract_profile_metadata, standard_config_fields,
+    ProviderDescriptor, SDK_VERSION, SearchRequest, SearchResponse, SearchRows,
+    current_sdk_constraint, execute_paged_search_rows, extract_profile_metadata,
+    movie_identity_filter, standard_config_fields,
 };
+use scryer_plugin_pdk::component::RowSink;
 use scryer_plugin_pdk::*;
 
 mod provider_profiles;
@@ -116,11 +118,11 @@ fn build_descriptor() -> PluginDescriptor {
     }
 }
 
-async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
+async fn search(req: SearchRequest, rows: &mut RowSink) -> Result<SearchResponse, Error> {
     let config = NewznabConfig::from_host()?;
-    let mut response = execute_paged_search(&config, &req, extract_profile_metadata).await?;
-    newznab_common::retain_movie_identity_matches(&mut response, &req);
-    Ok(response)
+    let keep = movie_identity_filter(&req);
+    let rows = SearchRows::mapped(rows, |row| keep(&row).then_some(row));
+    execute_paged_search_rows(&config, &req, extract_profile_metadata, rows).await
 }
 
 async fn action(request: PluginActionRequest) -> Result<PluginActionResponse, Error> {
@@ -133,14 +135,16 @@ async fn action(request: PluginActionRequest) -> Result<PluginActionResponse, Er
     newznab_common::execute_provider_action(request).await
 }
 
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = action,
 );
 
 #[cfg(test)]
 mod tests {
+    use scryer_plugin_pdk::component::collect_rows;
+
     use super::*;
 
     #[test]
@@ -337,7 +341,10 @@ mod tests {
             ..SearchRequest::default()
         };
 
-        let error = canned_host::run(search(request)).expect_err("the key is rejected");
+        let error = canned_host::run(collect_rows(async |rows: &mut RowSink| {
+            search(request, rows).await
+        }))
+        .expect_err("the key is rejected");
         assert_eq!(
             plugin_error_of(&error).code,
             PluginErrorCode::from(codes::INVALID_API_KEY)
@@ -357,9 +364,50 @@ mod tests {
     #[test]
     fn a_missing_base_url_is_invalid_config() {
         canned_host::answer(&[], 200, "");
-        let error = canned_host::run(search(SearchRequest::default())).expect_err("no base URL");
+        let error = canned_host::run(collect_rows(async |rows: &mut RowSink| {
+            search(SearchRequest::default(), rows).await
+        }))
+        .expect_err("no base URL");
         let error = plugin_error_of(&error);
         assert_eq!(error.code, PluginErrorCode::InvalidConfig);
         assert!(error.public_message.contains("base_url"));
+    }
+
+    #[test]
+    fn rows_are_pushed_in_feed_order_without_the_conflicting_movie() {
+        let items: String = [("One", "8579674"), ("Two", "1"), ("Three", "8579674")]
+            .iter()
+            .map(|(title, imdb)| {
+                format!(
+                    r#"<item><title>{title}</title><guid>{title}</guid><link>https://nab.example.invalid/{title}</link><newznab:attr name="imdb" value="{imdb}"/></item>"#
+                )
+            })
+            .collect();
+        canned_host::answer(
+            &[
+                ("base_url", "https://nab.example.invalid"),
+                ("api_key", "synthetic-key"),
+            ],
+            200,
+            &format!(
+                r#"<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>{items}</channel></rss>"#
+            ),
+        );
+        let request = SearchRequest {
+            query: "Synthetic Title".to_string(),
+            facet: Some("movie".to_string()),
+            ids: HashMap::from([("imdb_id".to_string(), "tt8579674".to_string())]),
+            ..SearchRequest::default()
+        };
+
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search(request, &mut rows)).expect("the feed is read");
+        assert!(response.results.is_empty());
+        let titles: Vec<String> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.title)
+            .collect();
+        assert_eq!(titles, ["One", "Three"]);
     }
 }

@@ -16,7 +16,7 @@ mod tests;
 
 use std::collections::{BTreeMap, HashMap};
 
-use scryer_plugin_pdk::component::{self, HostError, structured_plugin_error};
+use scryer_plugin_pdk::component::{self, HostError, RowSink, structured_plugin_error};
 use scryer_plugin_pdk::error::{codes, plugin_error as build_plugin_error};
 use scryer_plugin_pdk::log::{LogLevel, log};
 use scryer_plugin_pdk::*;
@@ -198,16 +198,17 @@ impl Fetch for HostFetch {
     }
 }
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let config = MvwConfig::from_values(config_value)
         .map_err(|error| structured_plugin_error(plugin_error(&error)))?;
 
-    match engine::run_page(&config, &request, &HostFetch).await {
+    match engine::run_page(&config, &request, &HostFetch, rows).await {
         Ok(PageOutcome {
             response,
             ceiling_reached: true,
         }) => Err(structured_plugin_error(ceiling_error(response))),
         Ok(PageOutcome { response, .. }) => Ok(response),
+        Err(MvwError::RowsEnded(ended)) => Err(ended.into()),
         Err(error) => {
             log(
                 LogLevel::Warn,
@@ -284,7 +285,9 @@ pub(crate) fn plugin_error(error: &MvwError) -> PluginError {
             PluginErrorCode::Temporary,
             "the request to MediathekViewWeb timed out".into(),
         ),
-        MvwError::Cancelled => (PluginErrorCode::Temporary, detail.clone()),
+        MvwError::Cancelled | MvwError::RowsEnded(_) => {
+            (PluginErrorCode::Temporary, detail.clone())
+        }
     };
     let mut builder = build_plugin_error(code, public_message).debug(detail);
     if let MvwError::RateLimited {
@@ -304,7 +307,7 @@ pub(crate) fn plugin_error(error: &MvwError) -> PluginError {
     builder.build()
 }
 
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
 );

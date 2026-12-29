@@ -3,14 +3,10 @@
 Guest runtime bindings for **Scryer** WebAssembly plugins.
 
 This crate is the guest half of Scryer's plugin invocation protocols. Every
-plugin family now runs as a `wasm32-wasip2` **component**: indexers use typed
-host capabilities for single-attempt HTTP, time, configuration, state, and
-logging, and the other families exchange the same JSON command envelope over
+plugin runs as a WebAssembly **component**, built for `wasm32-wasip2`: indexers
+use typed host capabilities for single-attempt HTTP, time, configuration, state,
+and logging, and the other families exchange the same JSON command envelope over
 one `scryer:host/services@1.0.0` door.
-
-There is no Preview 1 path left: the stdin/stdout command runners and their
-`main` macros are gone, nothing builds for `wasm32-wasip1`, and no shipped
-Scryer host can instantiate a core module.
 
 It serves **Scryer's plugin contract** — it is deliberately *not* a
 general-purpose plugin framework. The API promise is "what Scryer's host
@@ -20,12 +16,17 @@ depends on and re-exports.
 
 ## What it provides
 
-- Family component entry macros (subtitles, download clients, notifications).
-  Each supplies the component's `describe` and `process` exports, installs the
-  `scryer:host/services@1.0.0` transport and the stderr log sink, and dispatches
-  the JSON command envelope to the plugin's handler.
-- Async component bindings and an indexer component macro. Indexers own their
-  upstream pacing, quotas, retries, pagination, and fanout.
+- Family component entry macros (subtitles, download clients, notifications,
+  lists). Each supplies the component's `describe` and `process` exports,
+  installs the `scryer:host/services@1.0.0` transport and the stderr log sink,
+  and dispatches the JSON command envelope to the plugin's handler.
+- Entry macros for indexers and archive extractors, and async component
+  bindings. Indexers own their upstream pacing, quotas, retries, pagination, and
+  fanout.
+- The `payload` feature, off by default: files that stay on the host, and the
+  entry macros of the contracts that have them. Those are the only macros for
+  indexers, download clients, lists and archive extractors, and they need
+  `scryer-plugin-sdk` 3.24 or newer in the plugin.
 - A panic hook that reports to stderr (guests build `panic = "abort"`, so the
   process then aborts / the host observes a trap).
 - Re-exports of command wire-protocol types from `scryer-plugin-sdk`, plus the
@@ -35,12 +36,12 @@ Protocol-level faults (a malformed request, an unserializable response) surface
 as the world's `invocation-error`. Operational outcomes are reported **in-band**
 through the protocol response, never as an invocation failure.
 
-For download-client command ABI v1, `ListQueue` is the live state snapshot and
-may include `failed` or `error` items so the host can trigger failure handling.
-`ListHistory` remains the completed-download shape used for imports. The
-first-party bridge merges failed/error entries from the legacy history function
-into `ListQueue`, with terminal history data taking precedence when the same
-client item is present in both sources.
+For download clients, `ListQueue` is the live state snapshot and may include
+`failed` or `error` items so the host can trigger failure handling.
+`ListHistory` is the completed-download shape used for imports. The first-party
+bridge merges failed/error entries from the history function into `ListQueue`,
+with terminal history data taking precedence when the same client item is
+present in both sources.
 
 ## Usage
 
@@ -69,13 +70,13 @@ scryer_plugin_pdk::scryer_notification_component_main!(
 ### Components
 
 Every family builds a `cdylib` for `wasm32-wasip2` with `panic = "abort"`. The
-family entry macro supplies the `describe` and `process` exports; there is no
-`main` and no host-crypto import namespace to route.
+entry macro supplies the world's exports; there is no `main`.
 
 Scryer's host supports baseline Wasm plus SIMD and relaxed SIMD. The catalog
 `feature_sets` metadata in each plugin's `[package.metadata.scryer]` selects a
-matching flavor per host. Build each flavor with the target/`RUSTFLAGS` below;
-the slugs mirror `required_features`:
+matching flavor per host, and its optional `runtimes` list names the WASI
+targets to build, `["wasm32-wasip2"]` when absent. Build each flavor with the
+target/`RUSTFLAGS` below; the slugs mirror `required_features`:
 
 | Flavor | `required_features` | Build |
 |---|---|---|
@@ -88,16 +89,53 @@ not publish plugin flavors that require either feature.
 
 ### Indexer components
 
-An indexer is a `cdylib` using `scryer_indexer_component_main!`. Its descriptor
-is exported directly by the component. Package components with
+An indexer is a `cdylib` using one of two entry macros of the `payload` feature:
+
+| Macro | Contract | Search rows |
+|---|---|---|
+| `scryer_indexer_v1_3_component_main!` | `scryer:indexer@1.3.0` | Leave the plugin one by one as typed records, ahead of the reply or strategy event they belong to |
+| `scryer_indexer_v1_2_component_main!` | `scryer:indexer@1.2.0` | The `results` list in the JSON of the reply or strategy event |
+
+Both contracts need Scryer 0.24.1 or newer. Use 1.3 for a new indexer: a search
+then holds no JSON document of its rows, in the plugin or in Scryer.
+
+The 1.3 macro takes the search handler in one of two forms:
+
+| Argument | Handler | Rows |
+|---|---|---|
+| `search_rows = path` | `async fn(PluginSearchRequest, &mut RowSink) -> FnResult<PluginSearchResponse>` | Pushed with `rows.push(row).await?` as soon as each is made; the plugin never holds the whole list |
+| `search = path` | `async fn(PluginSearchRequest) -> FnResult<PluginSearchResponse>`, as on 1.2 | Returned in `results` |
+
+A plugin's memory never shrinks while it is loaded, so prefer `search_rows`.
+`push` fails when the host has stopped reading; return that error. Rows pushed
+before a `PartialResults` error are the partial results. Before any other error
+Scryer discards them. When the strategies of a search plan run at the same time,
+one of them streams while the rows of the others wait in the plugin.
+`RowSink::collecting()` keeps the rows, for tests; `collect_rows` runs a handler
+with one and puts the rows back in its response or partial results.
+
+### Archive extractor components
+
+An archive extractor is a `cdylib` using one of two entry macros of the
+`payload` feature:
+
+| Macro | Contract | `process` |
+|---|---|---|
+| `scryer_archive_v1_3_component_main!` | `scryer:archive@1.3.0` | An `async` function: the extractor can use its files on WASI Preview 2 and Preview 3 |
+| `scryer_archive_v1_2_component_main!` | `scryer:archive@1.2.0` | A plain function: the extractor can use its files on WASI Preview 2 only |
+
+Both take the same handler, a plain function from `ArchivePluginProcessRequest`
+to `ArchivePluginProcessResponse`. It may block while it reads and writes.
+
+### Packaging
+
+The descriptor is exported directly by the component. Package components with
 `wasm-tools strip` followed by `wasm-tools validate`. The packaging tool then
 embeds the descriptor and performs its normal compression and signing steps.
 
 ## Versioning
 
-`0.x` during the RFC 123 program. Version 0.4 adds the standardized
-descriptor-aware entry points. Releases remain semver-honest, but the API
-promise stays "what Scryer's host provides", nothing broader. Publication to
-crates.io is owner-triggered.
+Releases are `0.x` and semver-honest. The API promise is "what Scryer's host
+provides", nothing broader. Publication to crates.io is owner-triggered.
 
 [`scryer-plugin-sdk`]: https://crates.io/crates/scryer-plugin-sdk

@@ -30,10 +30,12 @@
 //!
 //! The entry macros of the worlds that import `scryer:payload/held@1.0.0`
 //! install it: [`scryer_indexer_v1_2_component_main!`],
+//! [`scryer_indexer_v1_3_component_main!`],
 //! [`scryer_subtitle_v1_2_component_main!`],
 //! [`scryer_list_v1_1_component_main!`],
-//! [`scryer_notification_v1_1_component_main!`] and
-//! [`scryer_archive_v1_2_component_main!`]. Each also declares
+//! [`scryer_notification_v1_1_component_main!`],
+//! [`scryer_archive_v1_2_component_main!`] and
+//! [`scryer_archive_v1_3_component_main!`]. Each also declares
 //! `host_held_payload` in the descriptor and keeps the import in the artifact
 //! whether or not the plugin uses it, because the host refuses a component
 //! whose descriptor and imports disagree.
@@ -48,10 +50,12 @@
 //! archive extractor works on files, so none of its operations has them.
 //!
 //! [`scryer_indexer_v1_2_component_main!`]: crate::scryer_indexer_v1_2_component_main
+//! [`scryer_indexer_v1_3_component_main!`]: crate::scryer_indexer_v1_3_component_main
 //! [`scryer_subtitle_v1_2_component_main!`]: crate::scryer_subtitle_v1_2_component_main
 //! [`scryer_list_v1_1_component_main!`]: crate::scryer_list_v1_1_component_main
 //! [`scryer_notification_v1_1_component_main!`]: crate::scryer_notification_v1_1_component_main
 //! [`scryer_archive_v1_2_component_main!`]: crate::scryer_archive_v1_2_component_main
+//! [`scryer_archive_v1_3_component_main!`]: crate::scryer_archive_v1_3_component_main
 
 use std::fmt;
 use std::future::Future;

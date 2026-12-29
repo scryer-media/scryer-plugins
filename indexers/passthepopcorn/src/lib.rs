@@ -30,12 +30,13 @@
 
 use scryer_plugin_pdk::held::{self, HeldBody, HeldError, HeldHttpError, HeldPayload};
 use scryer_plugin_pdk::json::{JsonError, content_type, describe_answer};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use scryer_plugin_pdk::component::{self, StartRateGate};
+use scryer_plugin_pdk::component::{self, RowSink, StartRateGate};
+use scryer_plugin_pdk::json::lazy::{Document, Elements, ElementsOr, Refused};
 use scryer_plugin_pdk::json::loose::Loose;
 use scryer_plugin_pdk::json::loose_object;
-use scryer_plugin_pdk::json::shape::{ArrayOr, ObjectOr};
+use scryer_plugin_pdk::json::shape::ObjectOr;
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::command::PluginActionRequest;
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -377,7 +378,7 @@ impl GrabPayload {
     }
 }
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
     let config = PassThePopcornConfig::from_host()?;
     if let Some(marker) = catch_up_marker(&request) {
         let Some(query) = build_query_tiers(&config, &request).into_iter().next() else {
@@ -385,8 +386,10 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
         };
         return catch_up_search(
             marker,
-            |page| fetch_page(&config, &query, page),
+            &config,
+            async |page| get_query(&config, &page_query(&query, page)).await,
             has_time_for_a_page,
+            rows,
         )
         .await;
     }
@@ -397,12 +400,17 @@ async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
     // tier produced nothing.
     for query in build_query_tiers(&config, &request) {
         let body = get_query(&config, &query).await?;
-        let results = parse_response(&config, &body)?;
-        if !results.is_empty() {
-            return Ok(SearchResponse {
-                results: dedupe_results(results).into_iter().take(limit).collect(),
-                ..Default::default()
-            });
+        let mut seen = SeenReleases::default();
+        let mut produced = false;
+        for row in response_rows(&config, &Document::new(&body), false)? {
+            let Some(result) = row? else { continue };
+            produced = true;
+            if rows.pushed() < limit && seen.is_new(&result) {
+                rows.push(result).await?;
+            }
+        }
+        if produced {
+            break;
         }
     }
 
@@ -452,24 +460,6 @@ fn catch_up_marker(request: &SearchRequest) -> Option<&PluginRssCatchUp> {
         .filter(|_| is_recent_request(request))
 }
 
-struct CatchUpPage {
-    results: Vec<SearchResult>,
-    full: bool,
-}
-
-async fn fetch_page(
-    config: &PassThePopcornConfig,
-    query: &TorrentQuery,
-    page: usize,
-) -> Result<CatchUpPage, Error> {
-    let body = get_query(config, &page_query(query, page)).await?;
-    let (results, rows) = parse_response_rows(config, &body)?;
-    Ok(CatchUpPage {
-        results,
-        full: rows >= MAX_PAGE_SIZE,
-    })
-}
-
 fn page_query(query: &TorrentQuery, page_index: usize) -> TorrentQuery {
     TorrentQuery {
         // Prowlarr `PassThePopcornRequestGenerator`: page is 1-based (`offset / 50 + 1`).
@@ -486,16 +476,15 @@ fn has_time_for_a_page() -> bool {
         >= CATCH_UP_DEADLINE_RESERVE_MS
 }
 
-async fn catch_up_search<F, Fut>(
+/// The body of one page and one of its movies are in memory at a time.
+async fn catch_up_search(
     marker: &PluginRssCatchUp,
-    mut fetch: F,
+    config: &PassThePopcornConfig,
+    fetch: impl AsyncFn(usize) -> Result<Vec<u8>, Error>,
     has_time: impl Fn() -> bool,
-) -> Result<SearchResponse, Error>
-where
-    F: FnMut(usize) -> Fut,
-    Fut: std::future::Future<Output = Result<CatchUpPage, Error>>,
-{
-    let mut results = Vec::new();
+    rows: &mut RowSink,
+) -> Result<SearchResponse, Error> {
+    let mut seen = SeenReleases::default();
     let mut stopped: Option<(IndexerSearchIncompleteReason, Option<i64>, String)> = None;
     for page in 0..MAX_CATCH_UP_PAGES {
         if page > 0 && !has_time() {
@@ -508,19 +497,48 @@ where
             ));
             break;
         }
-        let fetched = match fetch(page).await {
-            Ok(fetched) => fetched,
-            Err(error) if page == 0 => return Err(error),
+        // A first page that fails is the whole answer; a later one ends a
+        // partial answer.
+        let failed = |error: Error| {
+            if page == 0 {
+                return Err(error);
+            }
+            let (reason, retry_after_seconds) = incomplete_reason(&error);
+            Ok((reason, retry_after_seconds, error.to_string()))
+        };
+        let body = match fetch(page).await {
+            Ok(body) => body,
             Err(error) => {
-                let (reason, retry_after_seconds) = incomplete_reason(&error);
-                stopped = Some((reason, retry_after_seconds, error.to_string()));
+                stopped = Some(failed(error)?);
                 break;
             }
         };
-        let reached = page_reaches_marker(&fetched.results, marker);
-        let more = fetched.full && !fetched.results.is_empty();
-        results.extend(fetched.results);
-        if reached || !more {
+        let body = Document::new(&body);
+        // No row of a page that fails is in a partial answer, so a later page
+        // is proved sound before its first row goes out.
+        let page_rows = match response_rows(config, &body, page > 0) {
+            Ok(page_rows) => page_rows,
+            Err(error) => {
+                stopped = Some(failed(error)?);
+                break;
+            }
+        };
+        let mut reach = MarkerReach::new(marker);
+        let mut sent = 0;
+        let mut releases = 0;
+        for row in page_rows {
+            let row = row?;
+            // A row that is no release still counts toward a full page.
+            sent += 1;
+            let Some(result) = row else { continue };
+            releases += 1;
+            reach.see(&result);
+            if seen.is_new(&result) {
+                rows.push(result).await?;
+            }
+        }
+        let more = sent >= MAX_PAGE_SIZE && releases > 0;
+        if reach.reached || !more {
             break;
         }
         if page + 1 == MAX_CATCH_UP_PAGES {
@@ -534,10 +552,7 @@ where
             ));
         }
     }
-    let response = SearchResponse {
-        results: dedupe_results(results),
-        ..Default::default()
-    };
+    let response = SearchResponse::default();
     match stopped {
         None => Ok(response),
         Some((reason, retry_after_seconds, detail)) => Err(incomplete_search_error(
@@ -549,18 +564,34 @@ where
     }
 }
 
-fn page_reaches_marker(page: &[SearchResult], marker: &PluginRssCatchUp) -> bool {
-    if page.iter().any(|result| marker.names(result)) {
-        return true;
+/// Whether a page reaches the release the previous poll ended on: it holds
+/// that release, or something published before it. A marker whose time cannot
+/// be read and that names no release gives nothing to page toward, so the
+/// first page is the whole poll, as it was before catch-up existed.
+struct MarkerReach<'m> {
+    marker: &'m PluginRssCatchUp,
+    last_seen: Option<i64>,
+    reached: bool,
+}
+
+impl<'m> MarkerReach<'m> {
+    fn new(marker: &'m PluginRssCatchUp) -> Self {
+        let last_seen = rfc3339_to_unix(&marker.last_seen_published_at);
+        Self {
+            marker,
+            last_seen,
+            reached: last_seen.is_none() && marker.last_seen_identity.is_none(),
+        }
     }
-    let Some(last_seen) = rfc3339_to_unix(&marker.last_seen_published_at) else {
-        return marker.last_seen_identity.is_none();
-    };
-    page.iter()
-        .filter_map(|result| result.published_at.as_deref())
-        .filter_map(rfc3339_to_unix)
-        .min()
-        .is_some_and(|oldest| oldest < last_seen)
+
+    /// Takes one release of the page into account.
+    fn see(&mut self, result: &SearchResult) {
+        let published = result.published_at.as_deref().and_then(rfc3339_to_unix);
+        self.reached |= self.marker.names(result)
+            || published
+                .zip(self.last_seen)
+                .is_some_and(|(published, last_seen)| published < last_seen);
+    }
 }
 
 fn incomplete_reason(error: &Error) -> (IndexerSearchIncompleteReason, Option<i64>) {
@@ -1015,7 +1046,7 @@ fn info_url(config: &PassThePopcornConfig, group_id: Option<&str>, torrent_id: &
     url.into()
 }
 
-async fn get_query(config: &PassThePopcornConfig, query: &TorrentQuery) -> Result<String, Error> {
+async fn get_query(config: &PassThePopcornConfig, query: &TorrentQuery) -> Result<Vec<u8>, Error> {
     StartRateGate::new("passthepopcorn.request-start", 1, REQUEST_INTERVAL_MS)
         .acquire()
         .await
@@ -1042,7 +1073,8 @@ async fn get_query(config: &PassThePopcornConfig, query: &TorrentQuery) -> Resul
         )
     })?;
 
-    classify_response(response.status, &response.headers, &response.body)
+    classify_response(response.status, &response.headers, &response.body)?;
+    Ok(response.body)
 }
 
 struct GrabbedTorrent {
@@ -1205,7 +1237,7 @@ fn classify_response(
     status: u16,
     headers: &BTreeMap<String, String>,
     body: &[u8],
-) -> Result<String, Error> {
+) -> Result<(), Error> {
     if status != 200 {
         return Err(classify_non_200_status(status, headers, body));
     }
@@ -1245,7 +1277,7 @@ fn classify_response(
         ));
     }
 
-    Ok(text.to_string())
+    Ok(())
 }
 
 fn classify_non_200_status(status: u16, headers: &BTreeMap<String, String>, body: &[u8]) -> Error {
@@ -1520,29 +1552,35 @@ fn invalid_response_error(kind: IndexerSearchInvalidResponseKind, detail: String
 // Response parsing (`PassThePopcornParser` & `PassThePopcornApi`)
 // ---------------------------------------------------------------------------
 
-fn parse_response(config: &PassThePopcornConfig, body: &str) -> Result<Vec<SearchResult>, Error> {
-    parse_response_rows(config, body).map(|(results, _)| results)
-}
-
-/// Parse one response body and also report how many raw torrent entries the
-/// `Movies[*].Torrents` arrays held before any unusable row was filtered out,
-/// so catch-up paging can tell a full 50-row page from the end of the feed.
-fn parse_response_rows(
-    config: &PassThePopcornConfig,
-    body: &str,
-) -> Result<(Vec<SearchResult>, usize), Error> {
-    let root: ObjectOr<PtpRoot<'_>> = scryer_plugin_pdk::json::from_str(body).map_err(|err| {
-        invalid_response_error(
-            IndexerSearchInvalidResponseKind::MalformedBody,
-            format!("PassThePopcorn JSON parse failed: {err}"),
-        )
-    })?;
+/// The rows of one response in order, `None` for one that is no release. A
+/// movie is decoded when the iteration reaches it and each of its torrents in
+/// turn, so an answer costs its body, one movie's members and one torrent. A
+/// row that does not decode fails the answer: when the iteration reaches it,
+/// or here when `prove` is set.
+fn response_rows<'d>(
+    config: &'d PassThePopcornConfig,
+    body: &'d Document<'_>,
+    prove: bool,
+) -> Result<impl Iterator<Item = Result<Option<SearchResult>, Error>> + use<'d>, Error> {
+    let root: ObjectOr<PtpRoot<'d>> = if prove {
+        body.read_proved()
+    } else {
+        body.read()
+    }
+    .map_err(|error| malformed_answer(&error))?;
 
     let Some(mut obj) = root.into_object() else {
         return Err(invalid_response_error(
             IndexerSearchInvalidResponseKind::InvalidRoot,
             "PassThePopcorn response root is not a JSON object".to_string(),
         ));
+    };
+
+    // An answer with a row that does not decode is malformed before it is
+    // anything else.
+    let malformed = || {
+        body.fault::<ObjectOr<PtpRoot<'d>>>()
+            .map(|error| malformed_answer(&error))
     };
 
     // Check for explicit error responses (`{"Result": "ERROR", "Message": "..."}`).
@@ -1552,58 +1590,83 @@ fn parse_response_rows(
         let message = obj
             .message()
             .unwrap_or_else(|| "PassThePopcorn API returned Result=ERROR".to_string());
-        return Err(classify_api_error(&message));
+        return Err(malformed().unwrap_or_else(|| classify_api_error(&message)));
     }
 
     let movies = match (obj.movies.take(), obj.movies_lower.take()) {
-        (Some(movies), _) | (None, Some(movies)) => movies.into_array(),
+        // The list that is not used still has to decode.
+        (Some(movies), Some(_)) => match malformed() {
+            Some(error) => return Err(error),
+            None => movies.into_elements(),
+        },
+        (Some(movies), None) | (None, Some(movies)) => movies.into_elements(),
         (None, None) => None,
     };
-    let Some(movies) = movies else {
-        if let Some(message) = obj.message() {
-            return Err(classify_api_error(&message));
-        }
-        // Prowlarr returns no results when `Movies` is absent or null
-        // (`TotalResults` of "0" or blank).
-        return Ok((Vec::new(), 0));
-    };
+    if movies.is_none()
+        && let Some(message) = obj.message()
+    {
+        return Err(malformed().unwrap_or_else(|| classify_api_error(&message)));
+    }
 
     let auth_key = first_present([&obj.auth_key, &obj.auth_key_lower]).and_then(as_string);
     let pass_key = first_present([&obj.pass_key, &obj.pass_key_lower]).and_then(as_string);
 
-    let mut raw_rows = 0usize;
-    let mut results = Vec::new();
-
-    for movie in movies {
-        let Some(mut movie) = movie.into_object() else {
-            continue;
-        };
-        let torrents = match (movie.torrents.take(), movie.torrents_lower.take()) {
-            (Some(torrents), _) | (None, Some(torrents)) => torrents.into_array(),
-            (None, None) => None,
-        };
-        let Some(torrents) = torrents else {
-            continue;
-        };
-
-        for torrent in torrents {
-            raw_rows += 1;
-            let Some(torrent) = torrent.into_object() else {
-                continue;
+    // Prowlarr returns no results when `Movies` is absent or null
+    // (`TotalResults` of "0" or blank).
+    Ok(movies
+        .unwrap_or_default()
+        .iter()
+        .flat_map(move |movie| {
+            let (movie, torrents, refused) = match movie.and_then(movie_torrents) {
+                Ok((movie, torrents)) => (movie, torrents, None),
+                Err(refused) => (PtpMovie::default(), Elements::default(), Some(refused)),
             };
-            if let Some(result) = parse_row(
-                config,
-                &movie,
-                &torrent,
-                auth_key.as_deref(),
-                pass_key.as_deref(),
-            ) {
-                results.push(result);
-            }
-        }
-    }
+            let auth_key = auth_key.clone();
+            let pass_key = pass_key.clone();
+            refused
+                .into_iter()
+                .map(Err)
+                .chain(torrents.iter().map(move |torrent| {
+                    torrent.map(|torrent| {
+                        parse_row(
+                            config,
+                            &movie,
+                            &torrent.into_object()?,
+                            auth_key.as_deref(),
+                            pass_key.as_deref(),
+                        )
+                    })
+                }))
+        })
+        .map(move |row| {
+            row.map_err(|_| malformed_answer(&body.refusal::<ObjectOr<PtpRoot<'d>>>()))
+        }))
+}
 
-    Ok((results, raw_rows))
+/// A movie and the torrents listed under it; none for an entry that is not an
+/// object.
+fn movie_torrents(
+    movie: ObjectOr<PtpMovie<'_>>,
+) -> Result<(PtpMovie<'_>, Elements<'_, ObjectOr<PtpTorrent<'_>>>), Refused> {
+    let mut movie = movie.into_object().unwrap_or_default();
+    let torrents = match (movie.torrents.take(), movie.torrents_lower.take()) {
+        (Some(torrents), unused) => {
+            // The list that is not used still has to decode.
+            if let Some(unused) = unused.and_then(ElementsOr::into_elements) {
+                unused.iter().check_rest()?;
+            }
+            torrents.into_elements()
+        }
+        (None, torrents) => torrents.and_then(ElementsOr::into_elements),
+    };
+    Ok((movie, torrents.unwrap_or_default()))
+}
+
+fn malformed_answer(error: &scryer_plugin_pdk::json::JsonError) -> Error {
+    invalid_response_error(
+        IndexerSearchInvalidResponseKind::MalformedBody,
+        format!("PassThePopcorn JSON parse failed: {error}"),
+    )
 }
 
 fn classify_api_error(message: &str) -> Error {
@@ -1883,18 +1946,18 @@ fn volume_factors(freeleech_type: Option<&str>) -> (f64, f64) {
     }
 }
 
-fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    for result in results {
-        let key = result.guid.clone().unwrap_or_else(|| result.title.clone());
-        if seen.iter().any(|existing| existing == &key) {
-            continue;
-        }
-        seen.push(key);
-        out.push(result);
+/// The releases already pushed, by guid, or by title without one.
+#[derive(Default)]
+struct SeenReleases {
+    keys: HashSet<String>,
+}
+
+impl SeenReleases {
+    /// Records `result` and says whether it is the first of its kind.
+    fn is_new(&mut self, result: &SearchResult) -> bool {
+        self.keys
+            .insert(result.guid.clone().unwrap_or_else(|| result.title.clone()))
     }
-    out
 }
 
 // ---------------------------------------------------------------------------
@@ -1911,8 +1974,8 @@ loose_object! {
         message_lower: Loose<'a> = "message",
         error: Loose<'a> = "Error",
         error_lower: Loose<'a> = "error",
-        movies: ArrayOr<ObjectOr<PtpMovie<'a>>> = "Movies",
-        movies_lower: ArrayOr<ObjectOr<PtpMovie<'a>>> = "movies",
+        movies: ElementsOr<'a, ObjectOr<PtpMovie<'a>>> = "Movies",
+        movies_lower: ElementsOr<'a, ObjectOr<PtpMovie<'a>>> = "movies",
         auth_key: Loose<'a> = "AuthKey",
         auth_key_lower: Loose<'a> = "auth_key",
         pass_key: Loose<'a> = "PassKey",
@@ -1946,8 +2009,8 @@ loose_object! {
         title_lower: Loose<'a> = "title",
         year: Loose<'a> = "Year",
         year_lower: Loose<'a> = "year",
-        torrents: ArrayOr<ObjectOr<PtpTorrent<'a>>> = "Torrents",
-        torrents_lower: ArrayOr<ObjectOr<PtpTorrent<'a>>> = "torrents",
+        torrents: ElementsOr<'a, ObjectOr<PtpTorrent<'a>>> = "Torrents",
+        torrents_lower: ElementsOr<'a, ObjectOr<PtpTorrent<'a>>> = "torrents",
     }
 }
 
@@ -2449,9 +2512,9 @@ fn connection_field(
     }
 }
 
-scryer_indexer_v1_2_component_main!(
+scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = handle_action,
 );
 
@@ -2464,11 +2527,38 @@ mod measure_tests;
 
 #[cfg(test)]
 mod tests {
+    use scryer_plugin_pdk::component::collect_rows;
     use serde_json::json;
 
     use super::*;
     use scryer_plugin_pdk::component::StructuredPluginError;
     use scryer_plugin_sdk::PluginError;
+
+    /// Every row of one answer in order, `None` for one that is no release.
+    fn read_rows(
+        config: &PassThePopcornConfig,
+        body: &str,
+    ) -> Result<Vec<Option<SearchResult>>, Error> {
+        response_rows(config, &Document::from_text(body), false)?.collect()
+    }
+
+    /// The releases of one answer.
+    fn parse_response(
+        config: &PassThePopcornConfig,
+        body: &str,
+    ) -> Result<Vec<SearchResult>, Error> {
+        Ok(read_rows(config, body)?.into_iter().flatten().collect())
+    }
+
+    /// The releases of one answer, and how many rows it held.
+    fn parse_response_rows(
+        config: &PassThePopcornConfig,
+        body: &str,
+    ) -> Result<(Vec<SearchResult>, usize), Error> {
+        let rows = read_rows(config, body)?;
+        let sent = rows.len();
+        Ok((rows.into_iter().flatten().collect(), sent))
+    }
 
     #[test]
     fn a_torrent_that_was_not_fetched_keeps_the_host_s_cause() {
@@ -3497,8 +3587,22 @@ mod tests {
             .insert("imdb_id".to_string(), "tt4385888".to_string());
         req.query = "20th Century Women".to_string();
 
-        let response = canned_host::run(search(req)).expect("search succeeds");
-        assert_eq!(response.results.len(), 4);
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search(req, &mut rows)).expect("search succeeds");
+        assert!(response.results.is_empty());
+        let pushed: Vec<Option<String>> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.guid)
+            .collect();
+        let in_answer_order: Vec<Option<String>> =
+            parse_response(&config(), PROWLARR_IMDB_SEARCH_FIXTURE)
+                .expect("parses")
+                .into_iter()
+                .map(|row| row.guid)
+                .collect();
+        assert_eq!(pushed.len(), 4);
+        assert_eq!(pushed, in_answer_order);
 
         let requests = canned_host::recorded_requests();
         assert_eq!(requests.len(), 2);
@@ -3767,29 +3871,23 @@ mod tests {
     const NEWEST_TIME: i64 = 1_800_000_000;
     const NEWEST_ID: i64 = 500_000;
 
-    fn synthetic_release(id: i64) -> SearchResult {
-        SearchResult {
-            title: format!("Synthetic.Movie.{id}.2024.1080p.BluRay.x264-GROUP"),
-            guid: Some(format!(
-                "https://passthepopcorn.me/torrents.php?id=100&torrentid={id}"
-            )),
-            published_at: unix_to_rfc3339(NEWEST_TIME - (NEWEST_ID - id) * 60),
-            ..SearchResult::default()
-        }
-    }
-
     fn published_at_for(id: i64) -> String {
-        synthetic_release(id).published_at.unwrap()
+        unix_to_rfc3339(NEWEST_TIME - (NEWEST_ID - id) * 60).unwrap()
     }
 
-    fn feed_page(index: usize) -> CatchUpPage {
+    fn feed_movie(id: i64) -> String {
+        format!(
+            r#"{{"GroupId":"100","Torrents":[{{"Id":{id},"ReleaseName":"Synthetic.Movie.{id}.2024.1080p.BluRay.x264-GROUP","UploadTime":"{}"}}]}}"#,
+            published_at_for(id).replace('T', " ").trim_end_matches('Z')
+        )
+    }
+
+    fn feed_page(index: usize) -> Vec<u8> {
         let newest = NEWEST_ID - (index * MAX_PAGE_SIZE) as i64;
-        CatchUpPage {
-            results: (0..MAX_PAGE_SIZE as i64)
-                .map(|n| synthetic_release(newest - n))
-                .collect(),
-            full: true,
-        }
+        let movies: Vec<String> = (0..MAX_PAGE_SIZE as i64)
+            .map(|n| feed_movie(newest - n))
+            .collect();
+        format!(r#"{{"Movies":[{}],"AuthKey":"ak"}}"#, movies.join(",")).into_bytes()
     }
 
     fn marker(identity: Option<&str>, published: String) -> PluginRssCatchUp {
@@ -3817,17 +3915,22 @@ mod tests {
 
     fn run_catch_up(
         marker: &PluginRssCatchUp,
-        mut respond: impl FnMut(usize) -> Result<CatchUpPage, Error>,
+        respond: impl Fn(usize) -> Result<Vec<u8>, Error>,
     ) -> (Result<SearchResponse, Error>, Vec<usize>) {
         let pages = std::cell::RefCell::new(Vec::new());
-        let outcome = canned_host::run(catch_up_search(
-            marker,
-            |page| {
-                pages.borrow_mut().push(page);
-                std::future::ready(respond(page))
-            },
-            || true,
-        ));
+        let outcome = canned_host::run(collect_rows(async |rows: &mut RowSink| {
+            catch_up_search(
+                marker,
+                &config(),
+                async |page| {
+                    pages.borrow_mut().push(page);
+                    respond(page)
+                },
+                || true,
+                rows,
+            )
+            .await
+        }));
         (outcome, pages.into_inner())
     }
 
@@ -4022,5 +4125,61 @@ mod tests {
                 "{body}"
             );
         }
+    }
+
+    fn search_error(body: &str, limit: usize) -> (Error, usize) {
+        canned_host::setup(
+            &[("api_user", "alice"), ("api_key", "secret123")],
+            vec![canned_host::CannedReply {
+                status: 200,
+                headers: Vec::new(),
+                body: body.as_bytes().to_vec(),
+            }],
+        );
+        let mut rows = RowSink::collecting();
+        let request = SearchRequest { limit, ..request() };
+        let error = canned_host::run(search(request, &mut rows)).unwrap_err();
+        (error, rows.into_collected().len())
+    }
+
+    fn is_malformed(error: &Error) -> bool {
+        matches!(
+            details(error),
+            IndexerSearchPluginError::InvalidResponse {
+                kind: IndexerSearchInvalidResponseKind::MalformedBody
+            }
+        )
+    }
+
+    #[test]
+    fn a_page_cut_inside_a_torrent_fails_with_its_place() {
+        let (error, pushed) = search_error(
+            r#"{"Movies":[{"GroupId":"1","Torrents":[{"Id":1,"ReleaseName":"One"},{"Id":2,"Rel"#,
+            0,
+        );
+        assert!(is_malformed(&error));
+        assert_eq!(
+            plugin_error(&error).debug_message.as_deref(),
+            Some(
+                "PassThePopcorn JSON parse failed: JSON input ended early at line 1 column 79: EOF while parsing"
+            )
+        );
+        assert_eq!(pushed, 0);
+    }
+
+    #[test]
+    fn a_later_page_that_fails_gives_the_partial_answer_none_of_its_rows() {
+        let m = marker(None, published_at_for(1));
+        let (outcome, pages) = run_catch_up(&m, |page| {
+            let mut body = feed_page(page);
+            if page > 0 {
+                body.truncate(1_000);
+            }
+            Ok(body)
+        });
+        assert_eq!(pages, vec![0, 1]);
+        let (response, reason) = partial_results(&outcome.expect_err("incomplete"));
+        assert_eq!(reason, IndexerSearchIncompleteReason::UpstreamFailure);
+        assert_eq!(response.results.len(), MAX_PAGE_SIZE);
     }
 }

@@ -22,7 +22,9 @@ use crate::engine::{self, Fetch, HttpReply, PAGE_CEILING, PageOutcome};
 use crate::release::{
     Variant, infer_height, media_geo, release_title, rfc3339_from_unix, subtitle_format, variant,
 };
+use scryer_plugin_pdk::component::RowSink;
 use scryer_plugin_pdk::error::codes;
+use scryer_plugin_pdk::json::lazy::Document;
 
 /// A real three-result answer for "Die Sendung mit der Maus".
 const QUERY_SAMPLE: &str = include_str!("../tests/fixtures/query_sample.json");
@@ -130,7 +132,14 @@ fn run(
     request: &SearchRequest,
     fetch: &FixtureFetch,
 ) -> Result<PageOutcome, MvwError> {
-    block_on(engine::run_page(config, request, fetch))
+    let mut rows = RowSink::collecting();
+    let outcome = block_on(engine::run_page(config, request, fetch, &mut rows));
+    let rows = rows.into_collected();
+    outcome.map(|mut outcome| {
+        assert!(outcome.response.results.is_empty(), "every row is pushed");
+        outcome.response.results = rows;
+        outcome
+    })
 }
 
 fn by_id<'a>(results: &'a [PluginSearchResult], id: &str) -> &'a PluginSearchResult {
@@ -1108,34 +1117,34 @@ fn unix_timestamps_render_as_rfc3339() {
 #[test]
 fn replies_classify_by_status_then_body() {
     assert_eq!(
-        parse_reply(500, None, ERROR_SERVER.as_bytes()).unwrap_err(),
+        parse_reply(500, None, &Document::new(ERROR_SERVER.as_bytes())).unwrap_err(),
         MvwError::Upstream {
             status: 500,
             message: Some("Cannot read properties of undefined (reading 'slice')".into()),
         }
     );
     assert_eq!(
-        parse_reply(503, None, ERROR_NOT_JSON.as_bytes()).unwrap_err(),
+        parse_reply(503, None, &Document::new(ERROR_NOT_JSON.as_bytes())).unwrap_err(),
         MvwError::Upstream {
             status: 503,
             message: None
         }
     );
     assert_eq!(
-        parse_reply(429, None, b"").unwrap_err(),
+        parse_reply(429, None, &Document::new(b"")).unwrap_err(),
         MvwError::RateLimited {
             retry_after_seconds: None
         }
     );
     assert_eq!(
-        parse_reply(429, Some(" 30 "), b"").unwrap_err(),
+        parse_reply(429, Some(" 30 "), &Document::new(b"")).unwrap_err(),
         MvwError::RateLimited {
             retry_after_seconds: Some(30)
         }
     );
     for ignored in ["-5", "Wed, 21 Oct 2026 07:28:00 GMT"] {
         assert_eq!(
-            parse_reply(429, Some(ignored), b"").unwrap_err(),
+            parse_reply(429, Some(ignored), &Document::new(b"")).unwrap_err(),
             MvwError::RateLimited {
                 retry_after_seconds: None
             },
@@ -1144,35 +1153,35 @@ fn replies_classify_by_status_then_body() {
     }
     for status in [200, 403, 503] {
         assert_eq!(
-            parse_reply(status, None, CHALLENGE_PAGE.as_bytes()).unwrap_err(),
+            parse_reply(status, None, &Document::new(CHALLENGE_PAGE.as_bytes())).unwrap_err(),
             MvwError::Challenge,
             "{status}"
         );
     }
     assert_eq!(
-        parse_reply(404, None, ERROR_NOT_JSON.as_bytes()).unwrap_err(),
+        parse_reply(404, None, &Document::new(ERROR_NOT_JSON.as_bytes())).unwrap_err(),
         MvwError::BadStatus {
             status: 404,
             message: None
         }
     );
     assert_eq!(
-        parse_reply(200, None, ERROR_REJECTED.as_bytes()).unwrap_err(),
+        parse_reply(200, None, &Document::new(ERROR_REJECTED.as_bytes())).unwrap_err(),
         MvwError::Rejected("Synthetic query failure".into())
     );
     assert!(matches!(
-        parse_reply(200, None, ERROR_NOT_JSON.as_bytes()).unwrap_err(),
+        parse_reply(200, None, &Document::new(ERROR_NOT_JSON.as_bytes())).unwrap_err(),
         MvwError::Malformed(_)
     ));
     assert!(matches!(
-        parse_reply(200, None, br#"{"result":null,"err":null}"#).unwrap_err(),
+        parse_reply(200, None, &Document::new(br#"{"result":null,"err":null}"#)).unwrap_err(),
         MvwError::Malformed(_)
     ));
     assert_eq!(
-        parse_reply(200, None, QUERY_SAMPLE.as_bytes())
+        parse_reply(200, None, &Document::new(QUERY_SAMPLE.as_bytes()))
             .unwrap()
             .results
-            .len(),
+            .count(),
         3
     );
 }
@@ -1333,6 +1342,57 @@ impl Fetch for CurlFetch {
     }
 }
 
+fn entry(title: &str) -> String {
+    format!(
+        r#"{{"id":"{title}","channel":"ARD","topic":"Example","title":"{title}","timestamp":1780000000,"duration":1800,"size":1000,"url_video":"https://media.example.invalid/{title}.mp4"}}"#
+    )
+}
+
+/// The counts follow the entries, as they do here.
+#[test]
+fn a_page_goes_out_entry_by_entry_in_the_order_sent() {
+    let body = format!(
+        r#"{{"result":{{"results":[{},{},{}],"queryInfo":{{"totalResults":9}}}},"err":null}}"#,
+        entry("Drei"),
+        entry("Eins"),
+        entry("Zwei")
+    );
+    let request = SearchRequest {
+        query: "Example".into(),
+        limit: 3,
+        ..SearchRequest::default()
+    };
+    let outcome = run(&MvwConfig::default(), &request, &FixtureFetch::ok(&body)).unwrap();
+    let pages: Vec<&str> = outcome
+        .response
+        .results
+        .iter()
+        .filter_map(|result| {
+            ["Drei", "Eins", "Zwei"]
+                .into_iter()
+                .find(|name| result.title.contains(name))
+        })
+        .collect();
+    assert_eq!(pages, ["Drei", "Eins", "Zwei"]);
+    assert!(outcome.response.next_cursor.is_some());
+}
+
+#[test]
+fn a_page_cut_inside_an_entry_fails_with_its_place() {
+    let body = format!(r#"{{"result":{{"results":[{},{{"id":"cut"#, entry("Eins"));
+    let request = SearchRequest {
+        query: "Example".into(),
+        ..SearchRequest::default()
+    };
+    let error = run(&MvwConfig::default(), &request, &FixtureFetch::ok(&body)).unwrap_err();
+    assert_eq!(
+        error,
+        MvwError::Malformed(
+            "query response: JSON input ended early at line 1 column 199: EOF while parsing".into()
+        )
+    );
+}
+
 /// One real query. Run with
 /// `MVW_LIVE=1 cargo nextest run --locked --lib --run-ignored only live_search`.
 #[test]
@@ -1342,15 +1402,17 @@ fn live_search_maps_releases() {
         eprintln!("MVW_LIVE is not 1; skipping the live call");
         return;
     }
+    let mut rows = RowSink::collecting();
     let outcome = block_on(engine::run_page(
         &config_with(&[]),
         &request_with("Die Sendung mit der Maus", 5, None),
         &CurlFetch,
+        &mut rows,
     ))
     .expect("live search");
-    let results = &outcome.response.results;
+    let results = rows.into_collected();
     assert!(!results.is_empty(), "no releases");
-    for result in results {
+    for result in &results {
         let http = result.http.as_ref().unwrap();
         let direct = http
             .resources

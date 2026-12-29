@@ -143,10 +143,11 @@ A plugin spends the operator's account standing. A ban costs them more than a mi
 
 ## Versions
 
-- **Every pull request carries the right semver bump for each plugin or crate whose shipped behaviour or artifact it changes.** Not left to a later release commit.
+- **Every pull request carries the right semver bump for each plugin or published crate whose shipped behaviour or artifact it changes.** Not left to a later release commit.
 - Patch: fixes and internal changes, including dependency or codec swaps that keep behaviour. Minor: new backward-compatible capability. Major: a breaking change to the plugin's contract, configuration or outputs.
 - Each plugin is bumped on its own. A pull request touching several bumps each by its own change.
 - A shared path crate that ships in a component changes every dependent's artifact: bump each. The release tool also counts a change to `rust-toolchain.toml`, `.cargo/config.toml`, `xtask/Cargo.toml` or `xtask/Cargo.lock` against every plugin; raise that in the pull request, do not bump them all unasked.
+- **Shared path crates carry no bump of their own.** The PDK, `newznab-common` and any other crate that is unpublished and used only by `path` keep their version; nothing selects a version of them. Their dependents are bumped as above.
 - Tests, comments and documents alone need no bump.
 - Update every place the version is recorded, `Cargo.toml` and the crate's `Cargo.lock` entry included. Confirm with `cargo check --locked`.
 - `package.description` is the published description. Official metadata lives in `[package.metadata.scryer]`. Neither is repeated elsewhere.

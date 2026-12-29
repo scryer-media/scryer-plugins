@@ -2,7 +2,7 @@
 //!
 //! This crate provides the core Newznab/Torznab API client logic used by
 //! both the generic `newznab` and the NZBGeek-specific `nzbgeek` plugins.
-//! Each plugin is a thin wrapper that calls [`execute_full_search`] with
+//! Each plugin is a thin wrapper that calls [`execute_full_search_rows`] with
 //! a provider-specific [`MetadataExtractor`] callback.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -15,7 +15,7 @@ use std::time::SystemTime;
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesRef, Event, attributes::Attribute};
 use quick_xml::{Reader, XmlVersion};
-use scryer_plugin_pdk::component::{self, StructuredPluginError};
+use scryer_plugin_pdk::component::{self, RowSink, StructuredPluginError, collect_rows};
 use scryer_plugin_pdk::log::LogLevel;
 use scryer_plugin_pdk::*;
 pub use scryer_plugin_sdk::command::{PluginActionRequest, PluginActionResponse};
@@ -36,13 +36,16 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 use url::Url;
 
+mod feed;
+
+use feed::{FeedPage, FeedParseFailure, NewznabJsonResponse, json_channel_is_empty};
+
 /// Emit one diagnostic through the PDK's world-agnostic sink.
 ///
 /// Deliberately *not* `component::log`: naming the indexer world's `log` import
 /// keeps it alive in any artifact that can reach this crate, and this engine is
-/// linked into family components too. `scryer_indexer_component_main!` installs
-/// the indexer host as the sink, so an indexer's lines land exactly where they
-/// did before.
+/// linked into family components too. The PDK's indexer entry macro installs the
+/// indexer host as the sink.
 macro_rules! log {
     ($level:expr, $($argument:tt)*) => {
         scryer_plugin_pdk::log::log($level, &format!($($argument)*))
@@ -695,55 +698,9 @@ struct ApiLimits {
     grab_max: Option<u32>,
 }
 
-#[derive(Debug)]
-struct FeedParseFailure {
-    kind: IndexerSearchInvalidResponseKind,
-    message: String,
-}
-
-fn parse_newznab_feed(
-    body: &str,
-    is_xml: bool,
-    limit: usize,
-    extract_fn: MetadataExtractor,
-) -> Result<(Vec<SearchResult>, ApiLimits, usize), FeedParseFailure> {
-    let trimmed = body.trim_start();
-    if trimmed.starts_with("<!DOCTYPE html")
-        || trimmed.starts_with("<html")
-        || (!is_xml && !trimmed.starts_with('{'))
-    {
-        return Err(FeedParseFailure {
-            kind: IndexerSearchInvalidResponseKind::UnexpectedContentType,
-            message: "Newznab endpoint returned an incompatible response format".to_string(),
-        });
-    }
-
-    let parsed = if is_xml {
-        parse_newznab_xml(body, limit, extract_fn)
-    } else {
-        parse_newznab_json(body, limit, extract_fn)
-    };
-    parsed.map_err(|error| {
-        let message = error.to_string();
-        let kind = if message.contains("missing channel root")
-            || message.contains("feed root: expected")
-        {
-            IndexerSearchInvalidResponseKind::InvalidRoot
-        } else if message.contains("UnexpectedEof")
-            || message.contains("unexpected end")
-            || (is_xml && trimmed.starts_with("<rss") && !trimmed.contains("</rss>"))
-        {
-            IndexerSearchInvalidResponseKind::TruncatedBody
-        } else {
-            IndexerSearchInvalidResponseKind::MalformedBody
-        };
-        FeedParseFailure { kind, message }
-    })
-}
-
-fn newznab_search_response(results: Vec<SearchResult>, limits: &ApiLimits) -> SearchResponse {
+fn newznab_search_response(limits: &ApiLimits) -> SearchResponse {
     SearchResponse {
-        results,
+        results: Vec::new(),
         api_current: limits.api_current,
         api_max: limits.api_max,
         grab_current: limits.grab_current,
@@ -793,6 +750,23 @@ fn incomplete_newznab_search_error(
     .into_error()
 }
 
+/// The error of a search whose next page cannot be read. No row of that page
+/// has been pushed.
+fn unreadable_page_error(
+    failure: FeedParseFailure,
+    last_limits: &ApiLimits,
+    completed_page: bool,
+) -> Error {
+    incomplete_newznab_search_error(
+        newznab_search_response(last_limits),
+        IndexerSearchIncompleteReason::MalformedContent,
+        None,
+        completed_page,
+        Some(failure.kind()),
+        failure.message,
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Main search orchestrator
 // ---------------------------------------------------------------------------
@@ -809,12 +783,67 @@ fn incomplete_newznab_search_error(
 /// Searches page through the provider inside this one call, up to the page
 /// ceiling or the request's `limit`. Plugins that declare `paged_search` use
 /// [`execute_paged_search`] instead.
+///
+/// This form returns its rows; [`execute_full_search_rows`] pushes them.
 pub async fn execute_full_search(
     config: &NewznabConfig,
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
 ) -> Result<SearchResponse, Error> {
-    search_with_paging(config, req, extract_fn, SearchPaging::Accumulate).await
+    collect_rows(async |rows: &mut RowSink| {
+        execute_full_search_rows(config, req, extract_fn, SearchRows::new(rows)).await
+    })
+    .await
+}
+
+/// [`execute_full_search`] for a handler that pushes its rows.
+///
+/// The body of one provider page and one of its rows are in memory at a time. A
+/// page is proved sound before its first row is pushed, because a feed can turn
+/// out to be cut short at its last byte and none of such a page's rows belong
+/// to the search.
+pub async fn execute_full_search_rows(
+    config: &NewznabConfig,
+    req: &SearchRequest,
+    extract_fn: MetadataExtractor,
+    mut rows: SearchRows<'_>,
+) -> Result<SearchResponse, Error> {
+    search_with_paging(config, req, extract_fn, SearchPaging::Accumulate, &mut rows).await
+}
+
+/// The rows of one search on their way to the [`RowSink`] of the handler.
+pub struct SearchRows<'a> {
+    sink: &'a mut RowSink,
+    finish: Box<dyn FnMut(SearchResult) -> Option<SearchResult> + 'a>,
+    /// Rows the search produced, counted before `finish` sees them: paging and
+    /// limits do not depend on what a plugin leaves out.
+    read: usize,
+}
+
+impl<'a> SearchRows<'a> {
+    pub fn new(sink: &'a mut RowSink) -> Self {
+        Self::mapped(sink, Some)
+    }
+
+    /// Passes every row through `finish`, which may change it or leave it out.
+    pub fn mapped(
+        sink: &'a mut RowSink,
+        finish: impl FnMut(SearchResult) -> Option<SearchResult> + 'a,
+    ) -> Self {
+        Self {
+            sink,
+            finish: Box::new(finish),
+            read: 0,
+        }
+    }
+
+    async fn push(&mut self, row: SearchResult) -> Result<(), Error> {
+        self.read += 1;
+        if let Some(row) = (self.finish)(row) {
+            self.sink.push(row).await?;
+        }
+        Ok(())
+    }
 }
 
 /// Execute one page of a Newznab search, for plugins that declare
@@ -832,8 +861,29 @@ pub async fn execute_paged_search(
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
 ) -> Result<SearchResponse, Error> {
+    collect_rows(async |rows: &mut RowSink| {
+        execute_paged_search_rows(config, req, extract_fn, SearchRows::new(rows)).await
+    })
+    .await
+}
+
+/// [`execute_paged_search`] for a handler that pushes its rows, as
+/// [`execute_full_search_rows`] does.
+pub async fn execute_paged_search_rows(
+    config: &NewznabConfig,
+    req: &SearchRequest,
+    extract_fn: MetadataExtractor,
+    mut rows: SearchRows<'_>,
+) -> Result<SearchResponse, Error> {
     let offset = decode_page_cursor(req.page_cursor.as_deref())?;
-    search_with_paging(config, req, extract_fn, SearchPaging::OnePage { offset }).await
+    search_with_paging(
+        config,
+        req,
+        extract_fn,
+        SearchPaging::OnePage { offset },
+        &mut rows,
+    )
+    .await
 }
 
 /// How a search walks the provider's pages.
@@ -899,11 +949,10 @@ fn decode_page_cursor(cursor: Option<&str>) -> Result<usize, Error> {
         })
 }
 
-/// The successful response of a search, carrying the API counters the
-/// provider or the local hit budget reported.
+/// The successful response of a search whose rows are pushed, carrying the API
+/// counters the provider or the local hit budget reported.
 fn completed_search_response(
     config: &NewznabConfig,
-    results: Vec<SearchResult>,
     limits: &ApiLimits,
     next_cursor: Option<String>,
 ) -> Result<SearchResponse, Error> {
@@ -912,7 +961,7 @@ fn completed_search_response(
         .unwrap_or((None, None));
 
     Ok(SearchResponse {
-        results,
+        results: Vec::new(),
         api_current: limits.api_current.or(budget_current),
         api_max: limits.api_max.or(budget_max),
         grab_current: limits.grab_current,
@@ -932,12 +981,13 @@ async fn search_with_paging(
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
     paging: SearchPaging,
+    rows: &mut SearchRows<'_>,
 ) -> Result<SearchResponse, Error> {
     // A search the user typed goes to the indexer as typed, the way Prowlarr's
     // manual search sends it; title cleaning and typed search modes belong to
     // searches the host derived from a title.
     if req.nab.is_some() || req.recent_paging || is_interactive_text_search(req) {
-        return raw_search_with_paging(config, req, extract_fn, paging).await;
+        return raw_search_with_paging(config, req, extract_fn, paging, rows).await;
     }
 
     let query = req.query.trim().to_string();
@@ -988,7 +1038,7 @@ async fn search_with_paging(
         && anidb_id.is_none()
         && mal_id.is_none()
     {
-        return execute_rss_search(config, req, extract_fn).await;
+        return execute_rss_search(config, req, extract_fn, rows).await;
     }
 
     // Determine search shape from typed context first, then legacy hints.
@@ -1027,14 +1077,13 @@ async fn search_with_paging(
 
     let wanted = paging.wanted(req.limit);
 
-    let mut all_results: Vec<SearchResult> = Vec::new();
     let mut last_limits = ApiLimits::default();
     let mut completed_page = false;
 
     let mut offset = first_offset;
     for page in 0..max_pages {
         let page_params = offset_page_params(&config.additional_params, offset);
-        let page_limit = page_size.min(wanted - all_results.len());
+        let page_limit = page_size.min(wanted - rows.read);
 
         let search_result = if search_shape == NabSearchShape::AnimeExact {
             execute_exact_anime_search(
@@ -1085,7 +1134,7 @@ async fn search_with_paging(
             Err(error) if is_hit_budget_exhausted_error(&error) => {
                 let retry_after_seconds = hit_budget_retry_after_seconds(&config.http_behavior, 1)?;
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::RateLimited,
                     retry_after_seconds,
                     completed_page,
@@ -1095,7 +1144,7 @@ async fn search_with_paging(
             }
             Err(error) => {
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::UpstreamFailure,
                     None,
                     completed_page,
@@ -1117,7 +1166,7 @@ async fn search_with_paging(
                     return Err(classify_and_format_error(&code, &description));
                 }
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::UpstreamFailure,
                     None,
                     completed_page,
@@ -1130,7 +1179,7 @@ async fn search_with_paging(
                 return Err(classify_and_format_error(&code, &description));
             }
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 IndexerSearchIncompleteReason::UpstreamFailure,
                 None,
                 completed_page,
@@ -1151,7 +1200,7 @@ async fn search_with_paging(
                 IndexerSearchIncompleteReason::UpstreamFailure
             };
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 reason,
                 None,
                 completed_page,
@@ -1160,37 +1209,28 @@ async fn search_with_paging(
             ));
         }
 
-        let (page_results, limits, page_count) =
-            match parse_newznab_feed(&body, is_xml, page_limit, extract_fn) {
-                Ok(parsed) => parsed,
-                Err(failure) => {
-                    return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
-                        IndexerSearchIncompleteReason::MalformedContent,
-                        None,
-                        completed_page,
-                        Some(failure.kind),
-                        failure.message,
-                    ));
-                }
-            };
-
-        last_limits = limits;
-        all_results.extend(page_results);
+        let feed = FeedPage::read(&body, is_xml, page_limit, extract_fn)
+            .map_err(|failure| unreadable_page_error(failure, &last_limits, completed_page))?;
+        for row in feed.rows().map_err(FeedParseFailure::into_error)? {
+            rows.push(row.map_err(FeedParseFailure::into_error)?)
+                .await?;
+        }
+        let page_count = feed.item_count;
+        last_limits = feed.limits;
         completed_page = true;
 
         if let SearchPaging::OnePage { .. } = paging {
             let next_cursor = next_page_cursor(offset, page_limit, page_count);
-            return completed_search_response(config, all_results, &last_limits, next_cursor);
+            return completed_search_response(config, &last_limits, next_cursor);
         }
         // Stop once the caller has as many results as it asked for, or once a
         // page comes back short (the indexer has nothing further).
-        if all_results.len() >= wanted || page_count < page_limit {
+        if rows.read >= wanted || page_count < page_limit {
             break;
         }
         if page + 1 == max_pages {
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 IndexerSearchIncompleteReason::PageCeilingReached,
                 None,
                 completed_page,
@@ -1206,7 +1246,7 @@ async fn search_with_paging(
         offset += page_limit;
     }
 
-    completed_search_response(config, all_results, &last_limits, None)
+    completed_search_response(config, &last_limits, None)
 }
 
 /// Run a plain `t=search` with the request's text and categories, one request
@@ -1221,7 +1261,21 @@ pub async fn execute_raw_search(
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
 ) -> Result<SearchResponse, Error> {
-    raw_search_with_paging(config, req, extract_fn, SearchPaging::Accumulate).await
+    collect_rows(async |rows: &mut RowSink| {
+        execute_raw_search_rows(config, req, extract_fn, SearchRows::new(rows)).await
+    })
+    .await
+}
+
+/// [`execute_raw_search`] for a handler that pushes its rows, as
+/// [`execute_full_search_rows`] does.
+pub async fn execute_raw_search_rows(
+    config: &NewznabConfig,
+    req: &SearchRequest,
+    extract_fn: MetadataExtractor,
+    mut rows: SearchRows<'_>,
+) -> Result<SearchResponse, Error> {
+    raw_search_with_paging(config, req, extract_fn, SearchPaging::Accumulate, &mut rows).await
 }
 
 fn raw_query_for_request(req: &SearchRequest) -> String {
@@ -1265,6 +1319,7 @@ async fn raw_search_with_paging(
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
     paging: SearchPaging,
+    rows: &mut SearchRows<'_>,
 ) -> Result<SearchResponse, Error> {
     let endpoint = build_endpoint(&config.base_url, &config.api_path)?;
     let query = raw_query_for_request(req);
@@ -1285,14 +1340,13 @@ async fn raw_search_with_paging(
     let first_offset = paging.first_offset();
     let wanted = paging.wanted(req.limit);
 
-    let mut all_results = Vec::new();
     let mut last_limits = ApiLimits::default();
     let mut completed_page = false;
 
     let mut offset = first_offset;
     for page in 0..max_pages {
         let page_params = offset_page_params(&additional_params, offset);
-        let page_limit = page_size.min(wanted - all_results.len());
+        let page_limit = page_size.min(wanted - rows.read);
 
         let search_result = execute_search(
             &endpoint,
@@ -1321,7 +1375,7 @@ async fn raw_search_with_paging(
             Err(error) if is_hit_budget_exhausted_error(&error) => {
                 let retry_after_seconds = hit_budget_retry_after_seconds(&config.http_behavior, 1)?;
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::RateLimited,
                     retry_after_seconds,
                     completed_page,
@@ -1331,7 +1385,7 @@ async fn raw_search_with_paging(
             }
             Err(error) => {
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::UpstreamFailure,
                     None,
                     completed_page,
@@ -1352,7 +1406,7 @@ async fn raw_search_with_paging(
                     return Err(classify_and_format_error(&code, &description));
                 }
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     IndexerSearchIncompleteReason::UpstreamFailure,
                     None,
                     completed_page,
@@ -1365,7 +1419,7 @@ async fn raw_search_with_paging(
                 return Err(classify_and_format_error(&code, &description));
             }
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 IndexerSearchIncompleteReason::UpstreamFailure,
                 None,
                 completed_page,
@@ -1386,7 +1440,7 @@ async fn raw_search_with_paging(
                 IndexerSearchIncompleteReason::UpstreamFailure
             };
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 reason,
                 None,
                 completed_page,
@@ -1395,35 +1449,26 @@ async fn raw_search_with_paging(
             ));
         }
 
-        let (page_results, limits, page_count) =
-            match parse_newznab_feed(&body, is_xml, page_limit, extract_fn) {
-                Ok(parsed) => parsed,
-                Err(failure) => {
-                    return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
-                        IndexerSearchIncompleteReason::MalformedContent,
-                        None,
-                        completed_page,
-                        Some(failure.kind),
-                        failure.message,
-                    ));
-                }
-            };
-
-        last_limits = limits;
-        all_results.extend(page_results);
+        let feed = FeedPage::read(&body, is_xml, page_limit, extract_fn)
+            .map_err(|failure| unreadable_page_error(failure, &last_limits, completed_page))?;
+        for row in feed.rows().map_err(FeedParseFailure::into_error)? {
+            rows.push(row.map_err(FeedParseFailure::into_error)?)
+                .await?;
+        }
+        let page_count = feed.item_count;
+        last_limits = feed.limits;
         completed_page = true;
 
         if let SearchPaging::OnePage { .. } = paging {
             let next_cursor = next_page_cursor(offset, page_limit, page_count);
-            return completed_search_response(config, all_results, &last_limits, next_cursor);
+            return completed_search_response(config, &last_limits, next_cursor);
         }
-        if all_results.len() >= wanted || page_count < page_limit {
+        if rows.read >= wanted || page_count < page_limit {
             break;
         }
         if page + 1 == max_pages {
             return Err(incomplete_newznab_search_error(
-                newznab_search_response(all_results, &last_limits),
+                newznab_search_response(&last_limits),
                 IndexerSearchIncompleteReason::PageCeilingReached,
                 None,
                 completed_page,
@@ -1439,7 +1484,7 @@ async fn raw_search_with_paging(
         offset += page_limit;
     }
 
-    completed_search_response(config, all_results, &last_limits, None)
+    completed_search_response(config, &last_limits, None)
 }
 
 /// Whether `req` is text the user typed into an interactive search, with no
@@ -1497,6 +1542,7 @@ async fn execute_rss_search(
     config: &NewznabConfig,
     req: &SearchRequest,
     extract_fn: MetadataExtractor,
+    rows: &mut SearchRows<'_>,
 ) -> Result<SearchResponse, Error> {
     let endpoint = build_endpoint(&config.base_url, &config.api_path)?;
     let newznab_cat = build_category_param(&req.categories);
@@ -1553,7 +1599,6 @@ async fn execute_rss_search(
         1
     };
 
-    let mut all_results: Vec<SearchResult> = Vec::new();
     let mut seen_identities: HashSet<String> = HashSet::new();
     let mut last_limits = ApiLimits::default();
     let mut completed_page = false;
@@ -1598,7 +1643,7 @@ async fn execute_rss_search(
                 Err(error) if error.downcast_ref::<StructuredPluginError>().is_some() => {
                     return Err(rss_branch_structured_error(
                         error,
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         completed_page,
                     ));
                 }
@@ -1606,7 +1651,7 @@ async fn execute_rss_search(
                     let retry_after_seconds =
                         hit_budget_retry_after_seconds(&config.http_behavior, 1)?;
                     return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         IndexerSearchIncompleteReason::RateLimited,
                         retry_after_seconds,
                         completed_page,
@@ -1616,7 +1661,7 @@ async fn execute_rss_search(
                 }
                 Err(error) => {
                     return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         IndexerSearchIncompleteReason::UpstreamFailure,
                         None,
                         completed_page,
@@ -1635,7 +1680,7 @@ async fn execute_rss_search(
                 if let Some((code, description)) = parse_error_xml(&body) {
                     if completed_page {
                         return Err(incomplete_newznab_search_error(
-                            newznab_search_response(all_results, &last_limits),
+                            newznab_search_response(&last_limits),
                             IndexerSearchIncompleteReason::FanoutBranchFailed,
                             None,
                             true,
@@ -1648,7 +1693,7 @@ async fn execute_rss_search(
             } else if let Some((code, description)) = parse_error_json(&body) {
                 if completed_page {
                     return Err(incomplete_newznab_search_error(
-                        newznab_search_response(all_results, &last_limits),
+                        newznab_search_response(&last_limits),
                         IndexerSearchIncompleteReason::FanoutBranchFailed,
                         None,
                         true,
@@ -1671,7 +1716,7 @@ async fn execute_rss_search(
                     IndexerSearchIncompleteReason::FanoutBranchFailed
                 };
                 return Err(incomplete_newznab_search_error(
-                    newznab_search_response(all_results, &last_limits),
+                    newznab_search_response(&last_limits),
                     reason,
                     None,
                     completed_page,
@@ -1680,39 +1725,27 @@ async fn execute_rss_search(
                 ));
             }
 
-            let (page_results, limits, page_count) =
-                match parse_newznab_feed(&body, is_xml, page_size, extract_fn) {
-                    Ok(parsed) => parsed,
-                    Err(failure) => {
-                        return Err(incomplete_newznab_search_error(
-                            newznab_search_response(all_results, &last_limits),
-                            IndexerSearchIncompleteReason::MalformedContent,
-                            None,
-                            completed_page,
-                            Some(failure.kind),
-                            failure.message,
-                        ));
-                    }
-                };
-
-            let reached_marker = catch_up.is_some_and(|marker| {
-                rss_page_reaches_marker(marker, marker_published_at, &page_results)
-            });
+            let feed = FeedPage::read(&body, is_xml, page_size, extract_fn)
+                .map_err(|failure| unreadable_page_error(failure, &last_limits, completed_page))?;
+            let mut span = RssPageSpan::default();
+            for row in feed.rows().map_err(FeedParseFailure::into_error)? {
+                let row = row.map_err(FeedParseFailure::into_error)?;
+                span.note(catch_up, &row);
+                if seen_identities.insert(PluginRssCatchUp::identity_of(&row).to_string()) {
+                    rows.push(row).await?;
+                }
+            }
+            let reached_marker = catch_up.is_some() && span.reaches_marker(marker_published_at);
             log!(
                 LogLevel::Debug,
                 "rss_search: t={} page={} returned {} results reached_marker={}",
                 search_type,
                 page,
-                page_results.len(),
+                span.rows,
                 reached_marker
             );
-            last_limits = limits;
-            let oldest_published_at = rss_page_oldest_published_at(&page_results);
-            for result in page_results {
-                if seen_identities.insert(PluginRssCatchUp::identity_of(&result).to_string()) {
-                    all_results.push(result);
-                }
-            }
+            let page_count = feed.item_count;
+            last_limits = feed.limits;
             completed_page = true;
 
             if catch_up.is_none() || reached_marker || page_count < page_size {
@@ -1720,8 +1753,8 @@ async fn execute_rss_search(
             }
             if rss_catch_up_limit_ends_paging(
                 req.limit,
-                all_results.len(),
-                oldest_published_at,
+                rows.read,
+                span.oldest_published_at,
                 rss_now_epoch_seconds(),
             ) {
                 limit_search_types.push(search_type);
@@ -1736,13 +1769,13 @@ async fn execute_rss_search(
     log!(
         LogLevel::Debug,
         "rss_search: total {} results across {} search types",
-        all_results.len(),
+        rows.read,
         search_types.len()
     );
 
     if !out_of_time_search_types.is_empty() {
         return Err(incomplete_newznab_search_error(
-            newznab_search_response(all_results, &last_limits),
+            newznab_search_response(&last_limits),
             IndexerSearchIncompleteReason::PageCeilingReached,
             None,
             completed_page,
@@ -1756,7 +1789,7 @@ async fn execute_rss_search(
 
     if !limit_search_types.is_empty() {
         return Err(incomplete_newznab_search_error(
-            newznab_search_response(all_results, &last_limits),
+            newznab_search_response(&last_limits),
             IndexerSearchIncompleteReason::PageCeilingReached,
             None,
             completed_page,
@@ -1772,7 +1805,7 @@ async fn execute_rss_search(
 
     if !ceiling_search_types.is_empty() {
         return Err(incomplete_newznab_search_error(
-            newznab_search_response(all_results, &last_limits),
+            newznab_search_response(&last_limits),
             IndexerSearchIncompleteReason::PageCeilingReached,
             None,
             completed_page,
@@ -1789,7 +1822,7 @@ async fn execute_rss_search(
         .unwrap_or((None, None));
 
     Ok(SearchResponse {
-        results: all_results,
+        results: Vec::new(),
         api_current: last_limits.api_current.or(budget_current),
         api_max: last_limits.api_max.or(budget_max),
         grab_current: last_limits.grab_current,
@@ -1901,12 +1934,48 @@ fn offset_page_params(additional_params: &str, offset: usize) -> String {
 /// result limit may end the walk short of the marker.
 const RSS_CATCH_UP_LIMIT_MIN_AGE_SECONDS: i64 = 24 * 60 * 60;
 
-/// The oldest readable publish time on one RSS page, in Unix seconds.
-fn rss_page_oldest_published_at(page: &[SearchResult]) -> Option<i64> {
-    page.iter()
-        .filter_map(|result| result.published_at.as_deref())
-        .filter_map(parse_publish_epoch_seconds)
-        .min()
+/// What a catch-up walk keeps of an RSS page once its rows are gone. Releases
+/// whose publish time cannot be read count as rows only.
+#[derive(Default)]
+struct RssPageSpan {
+    rows: usize,
+    names_last_seen: bool,
+    /// Unix seconds.
+    oldest_published_at: Option<i64>,
+    /// Unix seconds.
+    newest_published_at: Option<i64>,
+}
+
+impl RssPageSpan {
+    fn note(&mut self, catch_up: Option<&PluginRssCatchUp>, row: &SearchResult) {
+        self.rows += 1;
+        let Some(marker) = catch_up else {
+            return;
+        };
+        self.names_last_seen |= marker.names(row);
+        if let Some(at) = row
+            .published_at
+            .as_deref()
+            .and_then(parse_publish_epoch_seconds)
+        {
+            self.oldest_published_at = Some(self.oldest_published_at.map_or(at, |old| old.min(at)));
+            self.newest_published_at = Some(self.newest_published_at.map_or(at, |new| new.max(at)));
+        }
+    }
+
+    /// Whether the page reaches the host's catch-up marker: it contains the
+    /// last-seen release, or even its newest release was published before the
+    /// marker's publish time. A feed is ordered by when the indexer listed a
+    /// release while `published_at` is when it was posted, so one late-listed
+    /// old post on a page says nothing about the rest of it; only a page that
+    /// is older throughout lies behind the marker.
+    fn reaches_marker(&self, marker_published_at: Option<i64>) -> bool {
+        self.names_last_seen
+            || self
+                .newest_published_at
+                .zip(marker_published_at)
+                .is_some_and(|(newest, marker)| newest < marker)
+    }
 }
 
 /// The host's wall clock in Unix seconds, read through the installed runtime.
@@ -1939,31 +2008,6 @@ fn rss_catch_up_limit_ends_paging(
 fn rss_catch_up_has_time_for_a_page() -> bool {
     component::operation_deadline_monotonic_ms().saturating_sub(component::monotonic_now_ms())
         >= RSS_CATCH_UP_DEADLINE_RESERVE_MS
-}
-
-/// Whether one RSS page reaches the host's catch-up marker: it contains the
-/// last-seen release, or even its newest release was published before the
-/// marker's publish time. A feed is ordered by when the indexer listed a
-/// release while `published_at` is when it was posted, so one late-listed old
-/// post on a page says nothing about the rest of it; only a page that is older
-/// throughout lies behind the marker. Releases whose publish time cannot be
-/// read do not count.
-fn rss_page_reaches_marker(
-    marker: &PluginRssCatchUp,
-    marker_published_at: Option<i64>,
-    page: &[SearchResult],
-) -> bool {
-    if page.iter().any(|result| marker.names(result)) {
-        return true;
-    }
-    let Some(marker_published_at) = marker_published_at else {
-        return false;
-    };
-    page.iter()
-        .filter_map(|result| result.published_at.as_deref())
-        .filter_map(parse_publish_epoch_seconds)
-        .max()
-        .is_some_and(|newest| newest < marker_published_at)
 }
 
 /// Unix seconds for a feed publish time: RFC 3339 (the catch-up marker) or
@@ -2695,11 +2739,10 @@ async fn execute_exact_anime_search(
             false,
         )
         .await?;
-        let looks_empty = is_empty_response(body.trim_start());
-        last_response = (status, body.clone());
-        if is_success_status(status) && !looks_empty {
+        if is_success_status(status) && !is_empty_response(body.trim_start()) {
             return Ok((status, body));
         }
+        last_response = (status, body);
     }
 
     Ok(last_response)
@@ -2782,12 +2825,12 @@ async fn execute_tiered_search(
         )
         .await?;
 
-        last_response = Some((status, body.clone()));
         if !search_response_needs_fallback(status, &body)
             && !movie_response_has_only_conflicts(status, &body, search_type, requested_ids)
         {
             return Ok((status, body));
         }
+        last_response = Some((status, body));
     }
 
     // Tier 2: focused text fallback without IDs, only where the mode takes `q`.
@@ -2799,6 +2842,8 @@ async fn execute_tiered_search(
             .filter(|query| !query.is_empty())
         {
             let query_text = with_movie_year(text_plan.text_query(query_text), movie_text_year);
+            // Only the last answer is used, so an earlier one makes room.
+            drop(last_response.take());
             let (status, body) = execute_search(
                 endpoint,
                 text_plan.search_type,
@@ -2819,10 +2864,10 @@ async fn execute_tiered_search(
             )
             .await?;
 
-            last_response = Some((status, body.clone()));
             if !search_response_needs_fallback(status, &body) {
                 return Ok((status, body));
             }
+            last_response = Some((status, body));
         }
     }
 
@@ -2888,14 +2933,7 @@ fn is_success_status(status: u16) -> bool {
 fn is_empty_response(trimmed: &str) -> bool {
     // JSON: no items
     if trimmed.starts_with('{') {
-        return serde_json::from_str::<serde_json::Value>(trimmed)
-            .ok()
-            .and_then(|value| value.get("channel").cloned())
-            .is_some_and(|channel| match channel.get("item") {
-                None | Some(serde_json::Value::Null) => true,
-                Some(serde_json::Value::Array(items)) => items.is_empty(),
-                _ => false,
-            });
+        return json_channel_is_empty(trimmed);
     }
     // XML: no <item> elements
     if trimmed.starts_with('<') {
@@ -3095,7 +3133,8 @@ async fn polite_http_get_redacting(
 
         let status = resp.status;
         let headers = capture_known_headers(&resp);
-        let body = String::from_utf8_lossy(&resp.body).to_string();
+        let body = String::from_utf8(resp.body)
+            .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
 
         log!(
             LogLevel::Debug,
@@ -3749,8 +3788,9 @@ fn append_additional_query_pairs_with_values(
     url.set_query(Some(&query));
 }
 
-/// Discard explicit movie identity conflicts, while retaining releases without IDs.
-pub fn retain_movie_identity_matches(response: &mut SearchResponse, req: &SearchRequest) {
+/// Whether a row stays in the answer to `req`: a movie search discards explicit
+/// identity conflicts, and retains releases without IDs.
+pub fn movie_identity_filter(req: &SearchRequest) -> impl Fn(&SearchResult) -> bool + '_ {
     let id = |key: &str| req.ids.get(key).map(|v| v.trim()).filter(|v| !v.is_empty());
     let shape = determine_nab_search_shape(
         req,
@@ -3764,12 +3804,8 @@ pub fn retain_movie_identity_matches(response: &mut SearchResponse, req: &Search
             tvmaze_id: id("tvmaze_id"),
         },
     );
-    if shape != NabSearchShape::Movie {
-        return;
-    }
-    response
-        .results
-        .retain(|result| movie_identity_matches(result, id("imdb_id"), id("tmdb_id")));
+    let (imdb, tmdb) = (id("imdb_id"), id("tmdb_id"));
+    move |result| shape != NabSearchShape::Movie || movie_identity_matches(result, imdb, tmdb)
 }
 
 fn movie_identity_matches(result: &SearchResult, imdb: Option<&str>, tmdb: Option<&str>) -> bool {
@@ -3803,18 +3839,21 @@ fn movie_response_has_only_conflicts(
     }
     // Parse the whole feed: a match beyond the requested page size still counts.
     // Leave malformed responses to the normal error path rather than masking them.
-    parse_newznab_feed(
-        body,
-        body.trim_start().starts_with('<'),
-        usize::MAX,
-        extract_base_metadata,
-    )
-    .is_ok_and(|(results, _, _)| {
-        !results.is_empty()
-            && results
-                .iter()
-                .all(|result| !movie_identity_matches(result, ids.imdb, ids.tmdb))
-    })
+    let is_xml = body.trim_start().starts_with('<');
+    let Ok(feed) = FeedPage::read(body, is_xml, usize::MAX, extract_base_metadata) else {
+        return false;
+    };
+    let Ok(rows) = feed.rows() else {
+        return false;
+    };
+    let mut conflicts = false;
+    for row in rows {
+        match row {
+            Ok(row) if !movie_identity_matches(&row, ids.imdb, ids.tmdb) => conflicts = true,
+            Ok(_) | Err(_) => return false,
+        }
+    }
+    conflicts
 }
 
 fn normalize_imdbid_param(raw: &str) -> String {
@@ -4168,153 +4207,6 @@ fn parse_attr_f64(value: &str) -> Option<f64> {
 // JSON error parsing
 // ---------------------------------------------------------------------------
 
-#[derive(Deserialize)]
-struct NewznabJsonResponse {
-    channel: Option<NewznabJsonChannel>,
-    error: Option<NewznabJsonErrorNode>,
-    #[serde(default, alias = "apilimits")]
-    limits: Option<NewznabJsonLimitsNode>,
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonLimitsNode {
-    #[serde(rename = "@attributes", default)]
-    attributes: Option<NewznabJsonLimitsAttrs>,
-}
-
-#[derive(Deserialize, Default)]
-struct NewznabJsonLimitsAttrs {
-    #[serde(default, alias = "apicurrent")]
-    api_current: Option<String>,
-    #[serde(default, alias = "apimax")]
-    api_max: Option<String>,
-    #[serde(default, alias = "grabcurrent")]
-    grab_current: Option<String>,
-    #[serde(default, alias = "grabmax")]
-    grab_max: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonChannel {
-    item: Option<NewznabJsonItems>,
-    account: Option<NewznabJsonAccountNode>,
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonAccountNode {
-    #[serde(rename = "@attributes")]
-    attributes: Option<NewznabJsonAccountAttrs>,
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonAccountAttrs {
-    status: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum NewznabJsonItems {
-    Many(Vec<NewznabJsonItem>),
-    One(Box<NewznabJsonItem>),
-}
-
-impl NewznabJsonItems {
-    fn into_vec(self) -> Vec<NewznabJsonItem> {
-        match self {
-            NewznabJsonItems::Many(v) => v,
-            NewznabJsonItems::One(v) => vec![*v],
-        }
-    }
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonItem {
-    title: Option<String>,
-    guid: Option<String>,
-    link: Option<String>,
-    comments: Option<String>,
-    #[serde(rename = "pubDate")]
-    pub_date: Option<String>,
-    enclosure: Option<NewznabJsonEnclosure>,
-    attr: Option<NewznabJsonAttributes>,
-    #[serde(rename = "newznab:attr")]
-    newznab_attr: Option<NewznabJsonAttributes>,
-    #[serde(rename = "torznab:attr")]
-    torznab_attr: Option<NewznabJsonAttributes>,
-    #[serde(default)]
-    category: Option<NewznabJsonCategories>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum NewznabJsonCategories {
-    One(String),
-    Many(Vec<String>),
-}
-
-impl NewznabJsonCategories {
-    fn into_vec(self) -> Vec<String> {
-        match self {
-            NewznabJsonCategories::One(value) => vec![value],
-            NewznabJsonCategories::Many(values) => values,
-        }
-    }
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonEnclosure {
-    #[serde(rename = "@attributes")]
-    attributes: Option<NewznabJsonEnclosureAttrs>,
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonEnclosureAttrs {
-    url: Option<String>,
-    length: Option<String>,
-    #[serde(rename = "type")]
-    mime_type: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum NewznabJsonAttributes {
-    Many(Vec<NewznabJsonAttributeNode>),
-    One(Box<NewznabJsonAttributeNode>),
-}
-
-impl NewznabJsonAttributes {
-    fn into_vec(self) -> Vec<NewznabJsonAttributeNode> {
-        match self {
-            NewznabJsonAttributes::Many(v) => v,
-            NewznabJsonAttributes::One(v) => vec![*v],
-        }
-    }
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonAttributeNode {
-    #[serde(rename = "@attributes")]
-    attributes: Option<NewznabJsonAttributeAttrs>,
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonAttributeAttrs {
-    name: Option<String>,
-    value: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonErrorNode {
-    #[serde(rename = "@attributes")]
-    attributes: Option<NewznabJsonErrorAttrs>,
-}
-
-#[derive(Deserialize)]
-struct NewznabJsonErrorAttrs {
-    code: Option<String>,
-    description: Option<String>,
-}
-
 fn parse_error_json(body: &str) -> Option<(String, String)> {
     let parsed: NewznabJsonResponse = serde_json::from_str(body).ok()?;
     if let Some(attrs) = parsed.error.and_then(|error| error.attributes) {
@@ -4345,159 +4237,6 @@ fn error_from_account_status(status: &str) -> Option<(String, String)> {
     } else {
         None
     }
-}
-
-// ---------------------------------------------------------------------------
-// JSON response parsing
-// ---------------------------------------------------------------------------
-
-fn parse_newznab_json(
-    body: &str,
-    limit: usize,
-    extract_fn: MetadataExtractor,
-) -> Result<(Vec<SearchResult>, ApiLimits, usize), Error> {
-    let parsed: NewznabJsonResponse = serde_json::from_str(body)
-        .map_err(|error| Error::msg(format!("invalid Newznab JSON feed: {error}")))?;
-
-    // Extract API limits from channel.limits if present
-    let limits = parsed
-        .limits
-        .map(|l| {
-            let attrs = l.attributes.unwrap_or_default();
-            ApiLimits {
-                api_current: attrs.api_current.and_then(|v| v.parse().ok()),
-                api_max: attrs.api_max.and_then(|v| v.parse().ok()),
-                grab_current: attrs.grab_current.and_then(|v| v.parse().ok()),
-                grab_max: attrs.grab_max.and_then(|v| v.parse().ok()),
-            }
-        })
-        .unwrap_or_default();
-
-    let channel = parsed
-        .channel
-        .ok_or_else(|| Error::msg("invalid Newznab JSON feed: missing channel root"))?;
-    let items = match channel.item {
-        Some(items) => items.into_vec(),
-        None => return Ok((vec![], limits, 0)),
-    };
-    let item_count = items.len();
-
-    let results: Vec<SearchResult> = items
-        .into_iter()
-        .take(limit)
-        .filter_map(|item| {
-            let title = item.title?;
-            let enclosure_attrs = item.enclosure.and_then(|e| e.attributes);
-            let download_url = enclosure_attrs.as_ref().and_then(|a| a.url.clone());
-            let size_bytes = enclosure_attrs
-                .as_ref()
-                .and_then(|a| a.length.as_ref())
-                .and_then(|v| v.replace(',', "").parse::<i64>().ok());
-
-            // Check enclosure MIME type
-            let enclosure_type = enclosure_attrs.as_ref().and_then(|a| a.mime_type.clone());
-
-            // Keep originals separate from the normalized provider facts.
-            let mut attributes = Vec::new();
-            for (namespace, group) in [
-                (None, item.attr),
-                (Some("newznab"), item.newznab_attr),
-                (Some("torznab"), item.torznab_attr),
-            ] {
-                for node in group.into_iter().flat_map(NewznabJsonAttributes::into_vec) {
-                    if let Some(attrs) = node.attributes {
-                        if let (Some(name), Some(value)) = (attrs.name, attrs.value) {
-                            attributes.push(PluginReleaseAttribute {
-                                origin: PluginReleaseAttributeOrigin::Attribute,
-                                namespace: namespace.map(str::to_owned),
-                                namespace_uri: None,
-                                name,
-                                value,
-                            });
-                        }
-                    }
-                }
-            }
-            let mut pairs: Vec<(String, String)> = attributes
-                .iter()
-                .map(|attr| (attr.name.clone(), attr.value.clone()))
-                .collect();
-            for category in item
-                .category
-                .map(NewznabJsonCategories::into_vec)
-                .unwrap_or_default()
-            {
-                push_category_element(&category, &mut pairs);
-                attributes.push(PluginReleaseAttribute {
-                    origin: PluginReleaseAttributeOrigin::Element,
-                    namespace: None,
-                    namespace_uri: None,
-                    name: "category".to_owned(),
-                    value: category,
-                });
-            }
-
-            // Run provider-specific extractor
-            let (languages, grabs, extra) = extract_fn(&pairs);
-
-            let mut result = SearchResult {
-                title,
-                attributes,
-                link: item.link,
-                download_url,
-                size_bytes,
-                published_at: item.pub_date.clone(),
-                grabs,
-                languages,
-                thumbs_up: extra
-                    .get("thumbs_up")
-                    .and_then(|value| value.as_i64())
-                    .map(|value| value as i32),
-                thumbs_down: extra
-                    .get("thumbs_down")
-                    .and_then(|value| value.as_i64())
-                    .map(|value| value as i32),
-                subtitles: extra
-                    .get("subtitles")
-                    .and_then(|value| serde_json::from_value(value.clone()).ok())
-                    .unwrap_or_default(),
-                password_hint: password_hint_from_extra(&extra),
-                protected: protected_from_extra(&extra),
-                provider_extra: extra,
-                guid: item.guid,
-                info_url: item
-                    .comments
-                    .as_ref()
-                    .map(|c| c.split('#').next().unwrap_or(c).trim().to_string())
-                    .filter(|s| !s.is_empty()),
-                ..SearchResult::default()
-            };
-
-            // Apply standard attrs (usenetdate, prematch, nuked, response IDs)
-            let mut usenet_date = None;
-            apply_standard_attrs(&pairs, &mut result, &mut usenet_date);
-            apply_provider_extra_fields(&mut result);
-
-            // Prefer usenetdate over pubDate
-            if usenet_date.is_some() {
-                result.published_at = usenet_date;
-            }
-
-            // Store non-NZB enclosure type as metadata
-            if let Some(ref mime) = enclosure_type {
-                if mime != "application/x-nzb" {
-                    result.provider_extra.insert(
-                        "enclosure_type".to_string(),
-                        serde_json::Value::from(mime.as_str()),
-                    );
-                }
-            }
-
-            Some(result)
-        })
-        .collect();
-
-    Ok((results, limits, item_count))
 }
 
 // ---------------------------------------------------------------------------
@@ -4697,264 +4436,6 @@ fn push_flag(flags: &mut Vec<String>, value: &str) {
     if !normalized.is_empty() && !flags.iter().any(|existing| existing == &normalized) {
         flags.push(normalized);
     }
-}
-
-// ---------------------------------------------------------------------------
-// XML (RSS) response parsing
-// ---------------------------------------------------------------------------
-
-fn parse_newznab_xml(
-    body: &str,
-    limit: usize,
-    extract_fn: MetadataExtractor,
-) -> Result<(Vec<SearchResult>, ApiLimits, usize), Error> {
-    // Text is not trimmed per event: an element's content arrives as several
-    // events split at every entity, so the whitespace around `&amp;` belongs
-    // to the value. It is trimmed once, when the element closes.
-    let mut reader = quick_xml::NsReader::from_str(body);
-
-    let mut buf = Vec::new();
-    let mut results = Vec::new();
-    let mut item_count = 0;
-    let mut text = String::new();
-    let mut api_limits = ApiLimits::default();
-    let mut in_item = false;
-
-    // Per-item accumulators
-    let mut title: Option<String> = None;
-    let mut guid: Option<String> = None;
-    let mut link: Option<String> = None;
-    let mut comments: Option<String> = None;
-    let mut pub_date: Option<String> = None;
-    let mut download_url: Option<String> = None;
-    let mut size_bytes: Option<i64> = None;
-    let mut enclosure_type: Option<String> = None;
-    let mut attrs: Vec<(String, String)> = Vec::new();
-    let mut attributes: Vec<PluginReleaseAttribute> = Vec::new();
-    let mut current_tag: Option<String> = None;
-    let mut saw_rss_root = false;
-    let mut saw_channel = false;
-    let mut saw_rss_end = false;
-    let mut saw_channel_end = false;
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref e)) => {
-                let tag_name = e.name().as_ref().to_string();
-                if !saw_rss_root {
-                    if tag_name != "rss" {
-                        return Err(Error::msg(format!(
-                            "invalid Newznab XML feed root: expected rss, found {tag_name}"
-                        )));
-                    }
-                    saw_rss_root = true;
-                } else if tag_name == "channel" {
-                    saw_channel = true;
-                } else if tag_name == "item" {
-                    in_item = true;
-                    title = None;
-                    guid = None;
-                    link = None;
-                    comments = None;
-                    pub_date = None;
-                    download_url = None;
-                    size_bytes = None;
-                    enclosure_type = None;
-                    attrs.clear();
-                    attributes.clear();
-                    current_tag = None;
-                } else if in_item {
-                    text.clear();
-                    match tag_name.as_str() {
-                        "title" | "guid" | "link" | "comments" | "pubDate" | "category" => {
-                            current_tag = Some(tag_name);
-                        }
-                        "enclosure" => {
-                            parse_enclosure_attrs(
-                                e,
-                                &mut download_url,
-                                &mut size_bytes,
-                                &mut enclosure_type,
-                            );
-                        }
-                        name if name == "attr" || name.ends_with(":attr") => {
-                            push_attr_element(e, &mut attrs);
-                            push_original_attr_element(e, reader.resolver(), &mut attributes);
-                            current_tag = None;
-                        }
-                        _ => {
-                            current_tag = None;
-                        }
-                    }
-                }
-            }
-            Ok(Event::Empty(ref e)) if !in_item => {
-                // Channel-level <limits>/<newznab:limits> (Newznab's own
-                // spelling) or <newznab:apilimits> (NNTmux's).
-                if is_api_limits_element(e.name().as_ref()) {
-                    for a in e.attributes().flatten() {
-                        apply_api_limit_attribute(&mut api_limits, a.key.as_ref(), &a.value);
-                    }
-                }
-            }
-            Ok(Event::Empty(ref e)) if in_item => {
-                let qname = e.name();
-                let local_name = qname.as_ref();
-                let is_attr = local_name == "attr" || local_name.ends_with(":attr");
-                if is_attr {
-                    push_attr_element(e, &mut attrs);
-                    push_original_attr_element(e, reader.resolver(), &mut attributes);
-                } else if qname.as_ref() == "category" {
-                    attributes.push(PluginReleaseAttribute {
-                        origin: PluginReleaseAttributeOrigin::Element,
-                        namespace: None,
-                        namespace_uri: None,
-                        name: "category".to_owned(),
-                        value: String::new(),
-                    });
-                } else if qname.as_ref() == "enclosure" {
-                    parse_enclosure_attrs(
-                        e,
-                        &mut download_url,
-                        &mut size_bytes,
-                        &mut enclosure_type,
-                    );
-                }
-            }
-            Ok(Event::Text(ref e)) if in_item && current_tag.is_some() => {
-                text.push_str(&e.xml10_content());
-            }
-            Ok(Event::GeneralRef(ref e)) if in_item && current_tag.is_some() => {
-                push_general_ref(&mut text, e);
-            }
-            Ok(Event::CData(ref e)) if in_item && current_tag.is_some() => {
-                text.push_str(&e.xml10_content());
-            }
-            Ok(Event::End(ref e)) => {
-                let tag_name = e.name().as_ref().to_string();
-                if in_item && current_tag.as_deref() == Some(tag_name.as_str()) {
-                    if tag_name == "category" {
-                        attributes.push(PluginReleaseAttribute {
-                            origin: PluginReleaseAttributeOrigin::Element,
-                            namespace: None,
-                            namespace_uri: None,
-                            name: "category".to_owned(),
-                            value: text.clone(),
-                        });
-                    }
-                    let value = text.trim().to_string();
-                    text.clear();
-                    if !value.is_empty() {
-                        match tag_name.as_str() {
-                            "title" => title = Some(value),
-                            "guid" => guid = Some(value),
-                            "link" => link = Some(value),
-                            "comments" => comments = Some(value),
-                            "pubDate" => pub_date = Some(value),
-                            "category" => push_category_element(&value, &mut attrs),
-                            _ => {}
-                        }
-                    }
-                }
-                if tag_name == "rss" {
-                    saw_rss_end = true;
-                } else if tag_name == "channel" {
-                    saw_channel_end = true;
-                } else if tag_name == "item" && in_item {
-                    in_item = false;
-                    item_count += 1;
-                    if let Some(ref t) = title {
-                        if !t.is_empty() {
-                            // Fallback: use size from newznab:attr if enclosure length was 0 or missing
-                            if size_bytes.is_none() || size_bytes == Some(0) {
-                                for (n, v) in &attrs {
-                                    if n == "size" {
-                                        size_bytes = v.replace(',', "").parse::<i64>().ok();
-                                        break;
-                                    }
-                                }
-                            }
-
-                            // Run provider-specific extractor
-                            let (languages, grabs, extra) = extract_fn(&attrs);
-
-                            let info_url = comments
-                                .as_ref()
-                                .map(|c| c.split('#').next().unwrap_or(c).trim().to_string())
-                                .filter(|s| !s.is_empty());
-
-                            let mut result = SearchResult {
-                                title: t.clone(),
-                                attributes: std::mem::take(&mut attributes),
-                                link: link.clone(),
-                                download_url: download_url.clone(),
-                                size_bytes,
-                                published_at: pub_date.clone(),
-                                grabs,
-                                languages,
-                                thumbs_up: extra
-                                    .get("thumbs_up")
-                                    .and_then(|value| value.as_i64())
-                                    .map(|value| value as i32),
-                                thumbs_down: extra
-                                    .get("thumbs_down")
-                                    .and_then(|value| value.as_i64())
-                                    .map(|value| value as i32),
-                                subtitles: extra
-                                    .get("subtitles")
-                                    .and_then(|value| serde_json::from_value(value.clone()).ok())
-                                    .unwrap_or_default(),
-                                password_hint: password_hint_from_extra(&extra),
-                                protected: protected_from_extra(&extra),
-                                provider_extra: extra,
-                                guid: guid.clone(),
-                                info_url,
-                                ..SearchResult::default()
-                            };
-
-                            // Apply standard attrs
-                            let mut usenet_date = None;
-                            apply_standard_attrs(&attrs, &mut result, &mut usenet_date);
-                            apply_provider_extra_fields(&mut result);
-
-                            if usenet_date.is_some() {
-                                result.published_at = usenet_date;
-                            }
-
-                            // Store non-NZB enclosure type
-                            if let Some(ref mime) = enclosure_type {
-                                if mime != "application/x-nzb" {
-                                    result.provider_extra.insert(
-                                        "enclosure_type".to_string(),
-                                        serde_json::Value::from(mime.as_str()),
-                                    );
-                                }
-                            }
-
-                            if results.len() < limit {
-                                results.push(result);
-                            }
-                        }
-                    }
-                }
-                current_tag = None;
-            }
-            Ok(Event::Eof) => break,
-            Err(error) => {
-                return Err(Error::msg(format!("invalid Newznab XML feed: {error}")));
-            }
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    if !saw_rss_root || !saw_channel || !saw_rss_end || !saw_channel_end {
-        return Err(Error::msg(
-            "invalid Newznab XML feed: missing rss/channel root",
-        ));
-    }
-
-    Ok((results, api_limits, item_count))
 }
 
 /// `<newznab:attr>` / `<torznab:attr>` carries its payload in attributes and
@@ -5196,16 +4677,14 @@ fn validate_newznab_connection_feed(
             .map_err(|error| error.context("Newznab connection feed failed"))?;
     }
 
-    let (results, _, _) = parse_newznab_feed(body, is_xml, page_size, extract_base_metadata)
-        .map_err(|failure| {
-            plugin_error(
-                codes::INVALID_RESPONSE,
-                "the indexer answered with a feed that could not be read",
-            )
-            .debug(failure.message)
-            .into_error()
-        })?;
-    if results.is_empty() {
+    let feed = FeedPage::read(body, is_xml, page_size, extract_base_metadata)
+        .map_err(FeedParseFailure::into_error)?;
+    let first = feed.rows().map_err(FeedParseFailure::into_error)?.next();
+    if first
+        .transpose()
+        .map_err(FeedParseFailure::into_error)?
+        .is_none()
+    {
         return plugin_error(
             PluginErrorCode::Temporary,
             "the indexer returned no results for the connection test",
@@ -5425,7 +4904,7 @@ async fn resolve_search_caps_for_search(
                 None
             };
             Err(incomplete_newznab_search_error(
-                newznab_search_response(Vec::new(), &ApiLimits::default()),
+                newznab_search_response(&ApiLimits::default()),
                 if rate_limited {
                     IndexerSearchIncompleteReason::RateLimited
                 } else {
@@ -5651,8 +5130,43 @@ fn default_newznab_categories() -> Vec<NewznabCategoryOption> {
     }]
 }
 
+/// The rows of one page as a list, with its limits and item count.
+#[cfg(test)]
+mod whole_page {
+    use super::*;
+
+    type Page = (Vec<SearchResult>, ApiLimits, usize);
+
+    fn listed(page: Result<FeedPage<'_>, FeedParseFailure>) -> Result<Page, Error> {
+        let page = page.map_err(|failure| Error::msg(failure.message))?;
+        let rows = page
+            .rows()
+            .and_then(|rows| rows.collect())
+            .map_err(FeedParseFailure::into_error)?;
+        Ok((rows, page.limits, page.item_count))
+    }
+
+    pub(super) fn parse_newznab_xml(
+        body: &str,
+        limit: usize,
+        extract_fn: MetadataExtractor,
+    ) -> Result<Page, Error> {
+        listed(FeedPage::xml(body, limit, extract_fn))
+    }
+
+    pub(super) fn parse_newznab_json(
+        body: &str,
+        limit: usize,
+        extract_fn: MetadataExtractor,
+    ) -> Result<Page, Error> {
+        listed(FeedPage::json(body, limit, extract_fn))
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::feed::FeedFault;
+    use super::whole_page::{parse_newznab_json, parse_newznab_xml};
     use super::*;
 
     #[test]
@@ -5764,7 +5278,7 @@ mod tests {
         feed.push_str("</channel></rss>");
 
         let (results, _, item_count) =
-            parse_newznab_feed(&feed, true, RESULT_LIMIT, extract_base_metadata).unwrap();
+            parse_newznab_xml(&feed, RESULT_LIMIT, extract_base_metadata).unwrap();
 
         assert_eq!(item_count, ITEM_COUNT);
         assert_eq!(results.len(), RESULT_LIMIT);
@@ -7790,32 +7304,146 @@ mod tests {
         assert!(error.to_string().contains("invalid Newznab JSON feed"));
     }
 
+    fn read_failure(
+        body: &str,
+        is_xml: bool,
+        limit: usize,
+        extract_fn: MetadataExtractor,
+    ) -> FeedParseFailure {
+        match FeedPage::read(body, is_xml, limit, extract_fn) {
+            Ok(_) => panic!("the page reads"),
+            Err(failure) => failure,
+        }
+    }
+
     #[test]
     fn feed_parser_classifies_html_invalid_roots_and_truncation() {
-        let html = parse_newznab_feed(
+        let html = read_failure(
             "<html>upstream landing page</html>",
             false,
             100,
             extract_base_metadata,
-        )
-        .unwrap_err();
+        );
         assert!(matches!(
-            html.kind,
+            html.kind(),
             IndexerSearchInvalidResponseKind::UnexpectedContentType
         ));
 
-        let invalid_root = parse_newznab_feed("{}", false, 100, extract_base_metadata).unwrap_err();
+        let invalid_root = read_failure("{}", false, 100, extract_base_metadata);
         assert!(matches!(
-            invalid_root.kind,
+            invalid_root.kind(),
             IndexerSearchInvalidResponseKind::InvalidRoot
         ));
 
-        let truncated =
-            parse_newznab_feed("<rss><channel>", true, 100, extract_base_metadata).unwrap_err();
+        let truncated = read_failure("<rss><channel>", true, 100, extract_base_metadata);
         assert!(matches!(
-            truncated.kind,
+            truncated.kind(),
             IndexerSearchInvalidResponseKind::TruncatedBody
         ));
+    }
+
+    #[test]
+    fn every_feed_fault_is_raised_with_its_response_kind_and_message() {
+        use IndexerSearchInvalidResponseKind as Kind;
+
+        const XML_CUT: &str = "invalid Newznab XML feed: syntax error: tag not closed: `>` not found before end of input";
+        const XML_INCOMPLETE: &str = "invalid Newznab XML feed: missing rss/channel root";
+        for (body, is_xml, fault, kind, message) in [
+            (
+                "<html></html>",
+                true,
+                FeedFault::WrongFormat,
+                Kind::UnexpectedContentType,
+                "Newznab endpoint returned an incompatible response format",
+            ),
+            (
+                "[]",
+                false,
+                FeedFault::WrongFormat,
+                Kind::UnexpectedContentType,
+                "Newznab endpoint returned an incompatible response format",
+            ),
+            (
+                "<feed></feed>",
+                true,
+                FeedFault::WrongRoot,
+                Kind::InvalidRoot,
+                "invalid Newznab XML feed root: expected rss, found feed",
+            ),
+            (
+                "{}",
+                false,
+                FeedFault::WrongRoot,
+                Kind::InvalidRoot,
+                "invalid Newznab JSON feed: missing channel root",
+            ),
+            (
+                "<rss><channel>",
+                true,
+                FeedFault::LeftOpen,
+                Kind::TruncatedBody,
+                XML_INCOMPLETE,
+            ),
+            (
+                "<rss><channel><item",
+                true,
+                FeedFault::LeftOpen,
+                Kind::TruncatedBody,
+                XML_CUT,
+            ),
+            (
+                "<rss></rss>",
+                true,
+                FeedFault::Incomplete,
+                Kind::MalformedBody,
+                XML_INCOMPLETE,
+            ),
+            (
+                "<?xml version=\"1.0\"?><rss><channel><item",
+                true,
+                FeedFault::CutInside,
+                Kind::MalformedBody,
+                XML_CUT,
+            ),
+            (
+                r#"{"channel":"#,
+                false,
+                FeedFault::CutInside,
+                Kind::MalformedBody,
+                "invalid Newznab JSON feed: EOF while parsing a value at line 1 column 11",
+            ),
+            (
+                "<rss><channel></item></channel></rss>",
+                true,
+                FeedFault::Malformed,
+                Kind::MalformedBody,
+                "invalid Newznab XML feed: ill-formed document: expected `</channel>`, but `</item>` was found",
+            ),
+            (
+                r#"{"channel":{}]"#,
+                false,
+                FeedFault::Malformed,
+                Kind::MalformedBody,
+                "invalid Newznab JSON feed: expected `,` or `}` at line 1 column 14",
+            ),
+        ] {
+            let failure = read_failure(body, is_xml, 100, extract_base_metadata);
+            assert_eq!(failure.fault, fault, "{body}");
+            assert_eq!(failure.kind(), kind, "{body}");
+            assert_eq!(failure.message, message, "{body}");
+        }
+    }
+
+    #[test]
+    fn text_quoted_in_a_message_does_not_choose_the_kind() {
+        let failure = read_failure(
+            r#"{"channel":"missing channel root"}"#,
+            false,
+            100,
+            extract_base_metadata,
+        );
+        assert!(failure.message.contains("missing channel root"));
+        assert_eq!(failure.fault, FeedFault::Malformed);
     }
 
     #[test]
@@ -8865,7 +8493,10 @@ mod tests {
     /// rate-limited feed cost exactly one failed run instead of two.
     #[test]
     fn a_rate_limited_rss_branch_after_a_completed_page_is_partial_not_failed() {
-        let response = newznab_search_response(vec![make_result()], &ApiLimits::default());
+        let response = SearchResponse {
+            results: vec![make_result()],
+            ..SearchResponse::default()
+        };
         let folded =
             rss_branch_structured_error(rate_limited_structured_error(Some(360)), response, true);
 
@@ -8895,7 +8526,7 @@ mod tests {
     /// one failed run the host records.
     #[test]
     fn a_rate_limited_rss_branch_before_any_page_stays_a_failed_run() {
-        let response = newznab_search_response(vec![], &ApiLimits::default());
+        let response = newznab_search_response(&ApiLimits::default());
         let folded =
             rss_branch_structured_error(rate_limited_structured_error(Some(360)), response, false);
 
@@ -9300,6 +8931,197 @@ mod tests {
                 .iter()
                 .map(|offset| ("tvsearch".to_string(), Some(*offset)))
                 .collect()
+        }
+
+        /// Serves `body` as the page of `search_type` at `offset`.
+        fn serve_body(search_type: &str, offset: usize, body: String) {
+            SCRIPT.with(|script| {
+                script
+                    .borrow_mut()
+                    .pages
+                    .insert((search_type.to_string(), offset), body)
+            });
+        }
+
+        fn json_feed(items: &[(&str, &str)]) -> String {
+            let items: Vec<String> = items
+                .iter()
+                .map(|(title, guid)| {
+                    format!(
+                        r#"{{"title":"{title}","guid":"{guid}","enclosure":{{"@attributes":{{"url":"https://nab.example.invalid/getnzb/{guid}","length":"1,000","type":"application/x-nzb"}}}},"attr":[{{"@attributes":{{"name":"grabs","value":"7"}}}}]}}"#
+                    )
+                })
+                .collect();
+            format!(
+                r#"{{"channel":{{"item":[{}]}},"limits":{{"@attributes":{{"api_current":"4","api_max":"50"}}}}}}"#,
+                items.join(",")
+            )
+        }
+
+        fn text_request(limit: usize) -> SearchRequest {
+            SearchRequest {
+                query: "Sample Feed Release".to_string(),
+                recent_paging: true,
+                limit,
+                ..SearchRequest::default()
+            }
+        }
+
+        /// `body` cut in the middle of the item that carries `guid`.
+        fn cut_inside(body: &str, guid: &str) -> String {
+            let at = body.find(guid).expect("the item is in the page") + guid.len();
+            body[..at].to_string()
+        }
+
+        #[test]
+        fn an_xml_page_goes_out_in_order_with_the_limits_that_follow_it() {
+            install_script();
+            let page = feed(&[
+                (guid("search", 0), 0),
+                (guid("search", 1), 1),
+                (guid("search", 2), 2),
+            ])
+            .replace(
+                "</channel>",
+                "<newznab:limits api_current=\"4\" api_max=\"50\"/></channel>",
+            );
+            serve_body("search", 0, page);
+
+            let response = run(&config(10), &text_request(PAGE_SIZE)).expect("the page is sound");
+
+            assert_eq!(
+                guids(&response.results),
+                ["guid-search-0", "guid-search-1", "guid-search-2"]
+            );
+            assert_eq!(response.results[1].title, "Sample.Feed.Release.1");
+            assert_eq!(response.results[1].size_bytes, Some(1_000));
+            assert_eq!(response.api_current, Some(4));
+            assert_eq!(response.api_max, Some(50));
+            assert_eq!(requests(), [("search".to_string(), Some(0))]);
+        }
+
+        #[test]
+        fn a_json_page_goes_out_in_order_with_the_limits_that_follow_it() {
+            install_script();
+            serve_body(
+                "search",
+                0,
+                json_feed(&[("One", "g-1"), ("Two", "g-2"), ("Three", "g-3")]),
+            );
+
+            let response = run(&config(10), &text_request(PAGE_SIZE)).expect("the page is sound");
+
+            assert_eq!(guids(&response.results), ["g-1", "g-2", "g-3"]);
+            assert_eq!(response.results[2].title, "Three");
+            assert_eq!(response.results[2].size_bytes, Some(1_000));
+            assert_eq!(response.results[2].grabs, Some(7));
+            assert_eq!(response.api_current, Some(4));
+            assert_eq!(response.api_max, Some(50));
+            assert_eq!(requests(), [("search".to_string(), Some(0))]);
+        }
+
+        #[test]
+        fn a_first_page_cut_inside_an_item_is_an_invalid_response() {
+            let items = [("One", "g-1"), ("Two", "g-2")];
+            for (body, kind, debug) in [
+                (
+                    cut_inside(
+                        &feed(&[(guid("search", 0), 0), (guid("search", 1), 1)]),
+                        "/getnzb/guid-search-1",
+                    ),
+                    IndexerSearchInvalidResponseKind::MalformedBody,
+                    "invalid Newznab XML feed: syntax error: attribute value not closed: `\"` not found before end of input",
+                ),
+                (
+                    cut_inside(&json_feed(&items), r#""guid":"g-2"#),
+                    IndexerSearchInvalidResponseKind::MalformedBody,
+                    "invalid Newznab JSON feed: EOF while parsing a string at line 1 column 250",
+                ),
+            ] {
+                install_script();
+                serve_body("search", 0, body);
+
+                let error = run(&config(10), &text_request(6)).expect_err("the page is cut");
+
+                let plugin_error = error
+                    .downcast_ref::<StructuredPluginError>()
+                    .expect("a structured error")
+                    .plugin_error();
+                assert_eq!(plugin_error.code.as_str(), codes::INVALID_RESPONSE);
+                assert_eq!(plugin_error.debug_message.as_deref(), Some(debug));
+                match indexer_search_details(&error) {
+                    IndexerSearchPluginError::InvalidResponse { kind: found } => {
+                        assert_eq!(found, kind);
+                    }
+                    other => panic!("expected an invalid response, got {other:?}"),
+                }
+            }
+        }
+
+        #[test]
+        fn a_later_page_cut_inside_an_item_keeps_the_earlier_pages_only() {
+            let first = [("One", "g-1"), ("Two", "g-2"), ("Three", "g-3")];
+            let second = [("Four", "g-4"), ("Five", "g-5"), ("Six", "g-6")];
+            for (body, next) in [
+                (
+                    feed(&[
+                        (guid("search", 0), 0),
+                        (guid("search", 1), 1),
+                        (guid("search", 2), 2),
+                    ]),
+                    cut_inside(
+                        &feed(&[(guid("search", 3), 3), (guid("search", 4), 4)]),
+                        "/getnzb/guid-search-4",
+                    ),
+                ),
+                (
+                    json_feed(&first),
+                    cut_inside(&json_feed(&second), r#""guid":"g-6"#),
+                ),
+            ] {
+                install_script();
+                serve_body("search", 0, body.clone());
+                serve_body("search", PAGE_SIZE, next);
+
+                let error = run(&config(10), &text_request(6)).expect_err("the page is cut");
+
+                match indexer_search_details(&error) {
+                    IndexerSearchPluginError::PartialResults {
+                        response, reason, ..
+                    } => {
+                        assert_eq!(reason, IndexerSearchIncompleteReason::MalformedContent);
+                        let expected = if body.starts_with('{') {
+                            ["g-1", "g-2", "g-3"]
+                        } else {
+                            ["guid-search-0", "guid-search-1", "guid-search-2"]
+                        };
+                        assert_eq!(guids(&response.results), expected);
+                    }
+                    other => panic!("expected partial results, got {other:?}"),
+                }
+            }
+        }
+
+        #[test]
+        fn an_item_of_the_wrong_shape_refuses_the_page() {
+            install_script();
+            serve_body(
+                "search",
+                0,
+                r#"{"channel":{"item":[{"title":"One"},{"title":2}]}}"#.to_string(),
+            );
+
+            let error = run(&config(10), &text_request(6)).expect_err("the item does not fit");
+
+            assert_eq!(
+                error
+                    .downcast_ref::<StructuredPluginError>()
+                    .and_then(|error| error.plugin_error().debug_message.clone())
+                    .as_deref(),
+                Some(
+                    "invalid Newznab JSON feed: data did not match any variant of untagged enum NewznabJsonItems at line 1 column 49"
+                )
+            );
         }
 
         #[test]
@@ -10428,7 +10250,7 @@ mod search_identity_regressions {
             }
             response.results.push(result);
         }
-        retain_movie_identity_matches(&mut response, &req);
+        response.results.retain(movie_identity_filter(&req));
         assert_eq!(response.results.len(), 3);
         assert!(
             response
@@ -10498,7 +10320,7 @@ mod review_regressions {
                 .insert("imdb_id".into(), "0000001".into());
             let mut response = SearchResponse::default();
             response.results.push(result);
-            retain_movie_identity_matches(&mut response, &req);
+            response.results.retain(movie_identity_filter(&req));
             assert_eq!(
                 response.results.len(),
                 usize::from(category == Some("5000"))
@@ -10511,7 +10333,7 @@ mod review_regressions {
         result.external_ids.insert("tmdb_id".into(), "1".into());
         let mut response = SearchResponse::default();
         response.results.push(result);
-        retain_movie_identity_matches(&mut response, &req);
+        response.results.retain(movie_identity_filter(&req));
         assert!(response.results.is_empty());
     }
 

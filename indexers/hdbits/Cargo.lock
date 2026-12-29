@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "hdbits-indexer"
-version = "2.5.0"
+version = "2.5.1"
 dependencies = [
  "scryer-plugin-measure",
  "scryer-plugin-pdk",

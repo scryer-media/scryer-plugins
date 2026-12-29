@@ -5,9 +5,11 @@ use newznab_common::{
     IndexerFeedMode, IndexerLimitCapabilities, IndexerProtocol, IndexerResponseFeatures,
     IndexerSearchInput, IndexerSourceKind, IndexerTorrentCapabilities, NewznabConfig,
     PasswordMetadataClassification, PluginActionRequest, PluginActionResponse, PluginDescriptor,
-    ProviderDescriptor, SDK_VERSION, SearchRequest, SearchResponse, classify_password_metadata,
-    current_sdk_constraint, execute_paged_search, standard_config_fields,
+    ProviderDescriptor, SDK_VERSION, SearchRequest, SearchResponse, SearchResult, SearchRows,
+    classify_password_metadata, current_sdk_constraint, execute_paged_search_rows,
+    standard_config_fields,
 };
+use scryer_plugin_pdk::component::RowSink;
 use scryer_plugin_pdk::*;
 
 fn build_descriptor() -> PluginDescriptor {
@@ -124,11 +126,13 @@ fn build_descriptor() -> PluginDescriptor {
     }
 }
 
-async fn search(req: SearchRequest) -> Result<SearchResponse, Error> {
+async fn search(req: SearchRequest, rows: &mut RowSink) -> Result<SearchResponse, Error> {
     let config = NewznabConfig::from_host()?;
-    let mut response = execute_paged_search(&config, &req, torznab_metadata_extractor).await?;
-    apply_magnet_fallback(&mut response);
-    Ok(response)
+    let rows = SearchRows::mapped(rows, |mut row| {
+        apply_magnet_fallback(&mut row);
+        Some(row)
+    });
+    execute_paged_search_rows(&config, &req, torznab_metadata_extractor, rows).await
 }
 
 /// Provider-extra key the extractor uses for a magnet it *synthesized* from
@@ -143,22 +147,20 @@ const MAGNET_URI_FALLBACK_KEY: &str = "magnet_uri_fallback";
 /// synthesizes one — and on a private tracker it can never fetch metadata at
 /// all. Keep it strictly as the last resort for an item that offers no other
 /// way to download.
-fn apply_magnet_fallback(response: &mut SearchResponse) {
-    for result in &mut response.results {
-        let fallback = result
-            .provider_extra
-            .remove(MAGNET_URI_FALLBACK_KEY)
-            .and_then(|value| value.as_str().map(str::to_string));
-        if result.magnet_url.is_some() || result.download_url.is_some() {
-            continue;
-        }
-        if let Some(magnet_uri) = fallback {
-            result.provider_extra.insert(
-                "magnet_uri".to_string(),
-                serde_json::Value::from(magnet_uri.clone()),
-            );
-            result.magnet_url = Some(magnet_uri);
-        }
+fn apply_magnet_fallback(result: &mut SearchResult) {
+    let fallback = result
+        .provider_extra
+        .remove(MAGNET_URI_FALLBACK_KEY)
+        .and_then(|value| value.as_str().map(str::to_string));
+    if result.magnet_url.is_some() || result.download_url.is_some() {
+        return;
+    }
+    if let Some(magnet_uri) = fallback {
+        result.provider_extra.insert(
+            "magnet_uri".to_string(),
+            serde_json::Value::from(magnet_uri.clone()),
+        );
+        result.magnet_url = Some(magnet_uri);
     }
 }
 
@@ -406,14 +408,16 @@ fn dedupe(values: Vec<String>) -> Vec<String> {
     out
 }
 
-scryer_plugin_pdk::scryer_indexer_v1_2_component_main!(
+scryer_plugin_pdk::scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = action,
 );
 
 #[cfg(test)]
 mod tests {
+    use scryer_plugin_pdk::component::collect_rows;
+
     use super::*;
     use newznab_common::SearchResult;
 
@@ -488,21 +492,11 @@ mod tests {
         }
     }
 
-    fn response_of(results: Vec<SearchResult>) -> SearchResponse {
-        SearchResponse {
-            results,
-            ..Default::default()
-        }
-    }
-
     #[test]
     fn a_synthesized_magnet_never_competes_with_a_torrent_link() {
-        let mut response = response_of(vec![result_with_fallback(
-            Some("https://tracker.example/download/1.torrent"),
-            None,
-        )]);
-        apply_magnet_fallback(&mut response);
-        let result = &response.results[0];
+        let mut result =
+            result_with_fallback(Some("https://tracker.example/download/1.torrent"), None);
+        apply_magnet_fallback(&mut result);
         assert_eq!(result.magnet_url, None);
         assert_eq!(result.provider_extra.get("magnet_uri"), None);
         assert_eq!(result.provider_extra.get(MAGNET_URI_FALLBACK_KEY), None);
@@ -515,9 +509,8 @@ mod tests {
 
     #[test]
     fn a_synthesized_magnet_is_the_last_resort_for_an_item_with_no_download_path() {
-        let mut response = response_of(vec![result_with_fallback(None, None)]);
-        apply_magnet_fallback(&mut response);
-        let result = &response.results[0];
+        let mut result = result_with_fallback(None, None);
+        apply_magnet_fallback(&mut result);
         let magnet = result.magnet_url.as_deref().expect("fallback promoted");
         assert!(magnet.starts_with("magnet:?xt=urn:btih:abcdef1234567890abcdef1234567890abcdef12"));
         assert_eq!(
@@ -532,12 +525,11 @@ mod tests {
 
     #[test]
     fn an_indexer_provided_magnet_is_left_alone() {
-        let mut response = response_of(vec![result_with_fallback(
+        let mut result = result_with_fallback(
             Some("https://tracker.example/download/1.torrent"),
             Some("magnet:?xt=urn:btih:abcdef"),
-        )]);
-        apply_magnet_fallback(&mut response);
-        let result = &response.results[0];
+        );
+        apply_magnet_fallback(&mut result);
         assert_eq!(
             result.magnet_url.as_deref(),
             Some("magnet:?xt=urn:btih:abcdef")
@@ -764,9 +756,44 @@ mod tests {
             ..SearchRequest::default()
         };
 
-        let error = canned_host::run(search(request)).expect_err("the key is rejected");
+        let error = canned_host::run(collect_rows(async |rows: &mut RowSink| {
+            search(request, rows).await
+        }))
+        .expect_err("the key is rejected");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_API_KEY));
         assert!(!error.public_message.contains("Invalid API Key"));
+    }
+
+    #[test]
+    fn rows_are_pushed_in_feed_order_with_the_magnet_decided() {
+        let hash = "abcdef1234567890abcdef1234567890abcdef12";
+        canned_host::answer(
+            &[
+                ("base_url", "https://torznab.example.invalid"),
+                ("api_key", "synthetic-key"),
+            ],
+            200,
+            &format!(
+                r#"<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>One</title><enclosure url="https://torznab.example.invalid/1.torrent" length="1" type="application/x-bittorrent"/><torznab:attr name="infohash" value="{hash}"/></item><item><title>Two</title><torznab:attr name="infohash" value="{hash}"/></item></channel></rss>"#
+            ),
+        );
+        let request = SearchRequest {
+            query: "Synthetic Title".to_string(),
+            ..SearchRequest::default()
+        };
+
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search(request, &mut rows)).expect("the feed is read");
+        assert!(response.results.is_empty());
+        let rows: Vec<(String, bool)> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| (row.title, row.magnet_url.is_some()))
+            .collect();
+        assert_eq!(
+            rows,
+            [("One".to_string(), false), ("Two".to_string(), true)]
+        );
     }
 }

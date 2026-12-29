@@ -2,8 +2,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 
-use scryer_plugin_pdk::component::{self, GrabFile, HeldGrabReply};
+use scryer_plugin_pdk::component::{self, GrabFile, HeldGrabReply, RowSink, RowSinkError};
 use scryer_plugin_pdk::held::{self, HeldBody, HeldError, HeldHttpError, HeldPayload, HeldWriter};
+use scryer_plugin_pdk::json::JsonError;
+use scryer_plugin_pdk::json::lazy::{Document, Elements};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::command::PluginActionRequest;
 use scryer_plugin_sdk::current_sdk_constraint;
@@ -39,21 +41,18 @@ const NZB_STORAGE_URL_PREFIX: &str = "https://storage.tsukihime.org/nzbs/";
 /// The largest NZB a grab returns, compressed or not; a larger one is refused.
 const MAX_NZB_BYTES: u64 = 128 * 1024 * 1024;
 
-async fn search(request: SearchRequest) -> FnResult<SearchResponse> {
-    let response = match search_impl(&request).await {
+async fn search(request: SearchRequest, rows: &mut RowSink) -> FnResult<SearchResponse> {
+    let response = match search_impl(&request, rows).await {
         Ok(response) => response,
         Err(TsukihimeError::RateLimited(retry_after_seconds)) => {
             return Err(rate_limited_error(retry_after_seconds).into_error());
         }
         Err(TsukihimeError::Incomplete {
-            response,
             reason,
             retry_after_seconds,
             detail,
         }) => {
-            return Err(
-                partial_results_error(response, reason, retry_after_seconds, detail).into_error(),
-            );
+            return Err(partial_results_error(reason, retry_after_seconds, detail).into_error());
         }
         Err(error) => return Err(error.into_plugin_error()),
     };
@@ -87,8 +86,8 @@ fn with_retry_after(
     }
 }
 
+/// The rows of the pages read are with the host, so the error carries none.
 fn partial_results_error(
-    response: Box<SearchResponse>,
     reason: IndexerSearchIncompleteReason,
     retry_after_seconds: Option<i64>,
     detail: String,
@@ -103,7 +102,7 @@ fn partial_results_error(
             .debug(detail)
             .details(PluginErrorDetails::IndexerSearch(
                 IndexerSearchPluginError::PartialResults {
-                    response,
+                    response: Box::default(),
                     reason,
                     retry_after_seconds,
                 },
@@ -234,21 +233,59 @@ fn config_fields() -> Vec<ConfigFieldDef> {
     ]
 }
 
-async fn search_impl(request: &SearchRequest) -> Result<SearchResponse, TsukihimeError> {
+async fn search_impl(
+    request: &SearchRequest,
+    rows: &mut RowSink,
+) -> Result<SearchResponse, TsukihimeError> {
     let config = TsukihimeConfig::from_host();
     let limit = config.limit_for_request(request.limit);
-    let results = if let Some(anime_id) = resolve_anime_id(&config, request).await? {
-        anime_results(&config, anime_id, request, limit).await?
+    if let Some(anime_id) = resolve_anime_id(&config, request).await? {
+        let path = anime_torrents_path(anime_id, request, limit);
+        push_page(&config, &path, ParentAnime::Adopted, limit, rows).await?;
     } else if let Some(pager) = catch_up_pager(request, config.include_adult) {
-        return catch_up_recent_results(&config, pager).await;
-    } else {
-        text_or_recent_results(&config, request, limit).await?
-    };
+        return catch_up_recent_results(&config, pager, rows).await;
+    } else if let Some(path) = text_or_recent_path(request, limit) {
+        push_page(&config, &path, ParentAnime::Ignored, limit, rows).await?;
+    }
+    Ok(SearchResponse::default())
+}
 
-    Ok(SearchResponse {
-        results: torrents_to_search_results(results, config.include_adult, limit),
-        ..SearchResponse::default()
-    })
+/// Whether a torrent that names no anime takes the one its page is about.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ParentAnime {
+    Adopted,
+    Ignored,
+}
+
+/// Pushes the rows of the first `limit` torrents of one page the configuration
+/// keeps. The page's body and one torrent are in memory at a time.
+async fn push_page(
+    config: &TsukihimeConfig,
+    path: &str,
+    parent: ParentAnime,
+    limit: usize,
+    rows: &mut RowSink,
+) -> Result<(), TsukihimeError> {
+    let body = get_body(config, path).await?;
+    let body = Document::new(&body);
+    let page: TorrentPage<'_> = body.read().map_err(|error| unreadable_answer(&error))?;
+    let parent_anime = page
+        .anime
+        .as_ref()
+        .filter(|_| parent == ParentAnime::Adopted);
+    let mut kept = 0;
+    for torrent in page.torrents(&body) {
+        // A torrent past the limit still has to be one that reads.
+        let torrent = torrent?;
+        if kept == limit || !include_torrent(&torrent, config.include_adult) {
+            continue;
+        }
+        kept += 1;
+        for row in torrent_to_search_results(&torrent, parent_anime) {
+            rows.push(row).await?;
+        }
+    }
+    Ok(())
 }
 
 async fn resolve_anime_id(
@@ -284,51 +321,27 @@ fn first_request_id(request: &SearchRequest, keys: &[&str]) -> Option<String> {
     })
 }
 
-async fn anime_results(
-    config: &TsukihimeConfig,
-    anime_id: i64,
-    request: &SearchRequest,
-    limit: usize,
-) -> Result<Vec<Torrent>, TsukihimeError> {
+fn anime_torrents_path(anime_id: i64, request: &SearchRequest, limit: usize) -> String {
     let episode = request.episode.or(request.absolute_episode);
-    let page = if let Some(episode) = episode.filter(|episode| *episode > 0) {
-        get_json::<TorrentPage>(config, &format!("animes/{anime_id}/episodes/{episode}")).await?
-    } else {
-        get_json::<TorrentPage>(config, &format!("animes/{anime_id}?limit={limit}&offset=0"))
-            .await?
-    };
-
-    let parent_anime = page.anime;
-    Ok(page
-        .results
-        .into_iter()
-        .map(|mut torrent| {
-            if torrent.anime.is_none() {
-                torrent.anime = parent_anime.clone();
-            }
-            torrent
-        })
-        .collect())
+    match episode.filter(|episode| *episode > 0) {
+        Some(episode) => format!("animes/{anime_id}/episodes/{episode}"),
+        None => format!("animes/{anime_id}?limit={limit}&offset=0"),
+    }
 }
 
-async fn text_or_recent_results(
-    config: &TsukihimeConfig,
-    request: &SearchRequest,
-    limit: usize,
-) -> Result<Vec<Torrent>, TsukihimeError> {
+/// The listing a search without an anime id reads; none for a text too short
+/// to search for.
+fn text_or_recent_path(request: &SearchRequest, limit: usize) -> Option<String> {
     let query = search_query(request);
-    let path = if query.trim().is_empty() {
-        recent_torrents_path(limit, 0)
-    } else if query.chars().count() < 2 {
-        return Ok(Vec::new());
-    } else {
+    if query.trim().is_empty() {
+        return Some(recent_torrents_path(limit, 0));
+    }
+    (query.chars().count() >= 2).then(|| {
         format!(
             "search/torrents?q={}&limit={limit}&offset=0",
             url_encode(&query)
         )
-    };
-
-    Ok(get_json::<TorrentPage>(config, &path).await?.results)
+    })
 }
 
 /// The newest-first listing behind the recent/RSS feed. `/torrents` pages by
@@ -360,7 +373,12 @@ struct CatchUpPager {
     marker_published_at: i64,
     include_adult: bool,
     seen: HashSet<i64>,
-    torrents: Vec<Torrent>,
+    /// The torrents seen on the page being read.
+    page_len: usize,
+    /// Whether the page being read holds the marked release or anything
+    /// published before it.
+    reached_marker: bool,
+    /// The pages read to their end.
     pages: usize,
 }
 
@@ -384,37 +402,37 @@ fn catch_up_pager(request: &SearchRequest, include_adult: bool) -> Option<CatchU
         marker_published_at,
         include_adult,
         seen: HashSet::new(),
-        torrents: Vec::new(),
+        page_len: 0,
+        reached_marker: false,
         pages: 0,
     })
 }
 
 impl CatchUpPager {
-    fn accept(&mut self, page: Vec<Torrent>) -> CatchUpStep {
-        self.pages += 1;
-        let page_len = page.len();
-        let mut reached_marker = false;
-        let mut oldest_published_at: Option<i64> = None;
-        for torrent in page {
-            if let Some(published_at) = torrent.source_date.or(torrent.added_date) {
-                oldest_published_at = Some(
-                    oldest_published_at.map_or(published_at, |oldest| oldest.min(published_at)),
-                );
-            }
-            if torrent_to_search_results(&torrent, None)
-                .iter()
-                .any(|result| self.marker.names(result))
-            {
-                reached_marker = true;
-            }
-            if self.seen.insert(torrent.id) {
-                self.torrents.push(torrent);
-            }
+    /// Takes the next torrent of a page into account, and gives the rows to
+    /// push for it: none for one an earlier page repeated or the configuration
+    /// leaves out.
+    fn see(&mut self, torrent: &Torrent) -> Vec<SearchResult> {
+        self.page_len += 1;
+        let results = torrent_to_search_results(torrent, None);
+        self.reached_marker |= torrent
+            .source_date
+            .or(torrent.added_date)
+            .is_some_and(|published_at| published_at < self.marker_published_at)
+            || results.iter().any(|result| self.marker.names(result));
+        if self.seen.insert(torrent.id) && include_torrent(torrent, self.include_adult) {
+            results
+        } else {
+            Vec::new()
         }
+    }
 
-        let passed_marker_time =
-            oldest_published_at.is_some_and(|oldest| oldest < self.marker_published_at);
-        if reached_marker || passed_marker_time || page_len < CATCH_UP_PAGE_SIZE {
+    /// Ends the page being read and says what to do next.
+    fn finish_page(&mut self) -> CatchUpStep {
+        self.pages += 1;
+        let page_len = std::mem::take(&mut self.page_len);
+        let reached_marker = std::mem::take(&mut self.reached_marker);
+        if reached_marker || page_len < CATCH_UP_PAGE_SIZE {
             return CatchUpStep::CaughtUp;
         }
         let offset = self.pages * CATCH_UP_PAGE_SIZE;
@@ -422,18 +440,6 @@ impl CatchUpPager {
             return CatchUpStep::CeilingReached;
         }
         CatchUpStep::NextPage { offset }
-    }
-
-    fn response(&self) -> SearchResponse {
-        SearchResponse {
-            results: self
-                .torrents
-                .iter()
-                .filter(|torrent| include_torrent(torrent, self.include_adult))
-                .flat_map(|torrent| torrent_to_search_results(torrent, None))
-                .collect(),
-            ..SearchResponse::default()
-        }
     }
 
     /// Stops the catch-up after a failed page. The first page failing is the
@@ -450,7 +456,6 @@ impl CatchUpPager {
             _ => (IndexerSearchIncompleteReason::UpstreamFailure, None),
         };
         TsukihimeError::Incomplete {
-            response: Box::new(self.response()),
             reason,
             retry_after_seconds,
             detail: format!(
@@ -461,15 +466,17 @@ impl CatchUpPager {
     }
 }
 
+/// Reads the recent feed back to the marker. The body of one page and one of its
+/// torrents are in memory at a time.
 async fn catch_up_recent_results(
     config: &TsukihimeConfig,
     mut pager: CatchUpPager,
+    rows: &mut RowSink,
 ) -> Result<SearchResponse, TsukihimeError> {
     let mut offset = 0;
     loop {
         if pager.pages > 0 && !has_time_for_a_page() {
             return Err(TsukihimeError::Incomplete {
-                response: Box::new(pager.response()),
                 reason: IndexerSearchIncompleteReason::PageCeilingReached,
                 retry_after_seconds: None,
                 detail: format!(
@@ -478,21 +485,34 @@ async fn catch_up_recent_results(
                 ),
             });
         }
-        let page = match get_json::<TorrentPage>(
-            config,
-            &recent_torrents_path(CATCH_UP_PAGE_SIZE, offset),
-        )
-        .await
-        {
-            Ok(page) => page.results,
+        let path = recent_torrents_path(CATCH_UP_PAGE_SIZE, offset);
+        let body = match get_body(config, &path).await {
+            Ok(body) => body,
             Err(error) => return Err(pager.interrupted(error)),
         };
-        match pager.accept(page) {
+        let body = Document::new(&body);
+        // No row of a page that fails is in a partial answer, so a later page
+        // is proved sound before its first row goes out.
+        let page: Result<TorrentPage<'_>, JsonError> = if pager.pages > 0 {
+            body.read_proved()
+        } else {
+            body.read()
+        };
+        let page = match page {
+            Ok(page) => page,
+            Err(error) => return Err(pager.interrupted(unreadable_answer(&error))),
+        };
+        for torrent in page.torrents(&body) {
+            for row in pager.see(&torrent?) {
+                rows.push(row).await?;
+            }
+        }
+        let step = pager.finish_page();
+        match step {
             CatchUpStep::NextPage { offset: next } => offset = next,
-            CatchUpStep::CaughtUp => return Ok(pager.response()),
+            CatchUpStep::CaughtUp => return Ok(SearchResponse::default()),
             CatchUpStep::CeilingReached => {
                 return Err(TsukihimeError::Incomplete {
-                    response: Box::new(pager.response()),
                     reason: IndexerSearchIncompleteReason::PageCeilingReached,
                     retry_after_seconds: None,
                     detail: format!(
@@ -586,19 +606,6 @@ fn include_torrent(torrent: &Torrent, include_adult: bool) -> bool {
     let completed = torrent.state.as_deref().unwrap_or("completed") == "completed";
     let adult = torrent.is_adult.unwrap_or(0) != 0;
     completed && (include_adult || !adult)
-}
-
-fn torrents_to_search_results(
-    torrents: Vec<Torrent>,
-    include_adult: bool,
-    limit: usize,
-) -> Vec<SearchResult> {
-    torrents
-        .into_iter()
-        .filter(|torrent| include_torrent(torrent, include_adult))
-        .take(limit)
-        .flat_map(|torrent| torrent_to_search_results(&torrent, None))
-        .collect()
 }
 
 fn torrent_to_search_results(torrent: &Torrent, parent_anime: Option<&Anime>) -> Vec<SearchResult> {
@@ -1075,6 +1082,20 @@ async fn get_json<T: for<'de> Deserialize<'de>>(
     config: &TsukihimeConfig,
     path: &str,
 ) -> Result<T, TsukihimeError> {
+    let body = get_body(config, path).await?;
+    scryer_plugin_pdk::json::from_slice(&body).map_err(|error| unreadable_answer(&error))
+}
+
+fn unreadable_answer(error: &JsonError) -> TsukihimeError {
+    TsukihimeError::failed(
+        PluginErrorCode::from(codes::INVALID_RESPONSE),
+        "Tsukihime returned a response that could not be read",
+        format!("Tsukihime JSON parse error: {error}"),
+    )
+}
+
+/// The body the API answered `path` with.
+async fn get_body(config: &TsukihimeConfig, path: &str) -> Result<Vec<u8>, TsukihimeError> {
     reserve_api_request(path).await?;
     let url = format!(
         "{}/{}",
@@ -1084,13 +1105,7 @@ async fn get_json<T: for<'de> Deserialize<'de>>(
     let response = http_get(&url).await?;
     defer_rate_limit_from_headers(path, &response.headers);
     match response.status {
-        200..=299 => scryer_plugin_pdk::json::from_slice(&response.body).map_err(|error| {
-            TsukihimeError::failed(
-                PluginErrorCode::from(codes::INVALID_RESPONSE),
-                "Tsukihime returned a response that could not be read",
-                format!("Tsukihime JSON parse error: {error}"),
-            )
-        }),
+        200..=299 => Ok(response.body),
         404 => Err(TsukihimeError::NotFound),
         429 => {
             let retry_after = retry_after_delay_ms(&response.headers);
@@ -1276,13 +1291,20 @@ enum TsukihimeError {
     },
     NotFound,
     RateLimited(Option<i64>),
-    /// Paging stopped before it finished; `response` holds what was read.
+    /// Paging stopped before it finished; the rows read were pushed.
     Incomplete {
-        response: Box<SearchResponse>,
         reason: IndexerSearchIncompleteReason,
         retry_after_seconds: Option<i64>,
         detail: String,
     },
+    /// The row sink takes no more releases.
+    RowsEnded(RowSinkError),
+}
+
+impl From<RowSinkError> for TsukihimeError {
+    fn from(ended: RowSinkError) -> Self {
+        Self::RowsEnded(ended)
+    }
 }
 
 impl fmt::Display for TsukihimeError {
@@ -1298,6 +1320,7 @@ impl fmt::Display for TsukihimeError {
             }
             Self::RateLimited(None) => formatter.write_str("Tsukihime API rate limited"),
             Self::Incomplete { detail, .. } => formatter.write_str(detail),
+            Self::RowsEnded(ended) => ended.fmt(formatter),
         }
     }
 }
@@ -1349,11 +1372,11 @@ impl TsukihimeError {
             )
             .into_error(),
             Self::Incomplete {
-                response,
                 reason,
                 retry_after_seconds,
                 detail,
-            } => partial_results_error(response, reason, retry_after_seconds, detail).into_error(),
+            } => partial_results_error(reason, retry_after_seconds, detail).into_error(),
+            Self::RowsEnded(ended) => ended.into(),
         }
     }
 }
@@ -1390,12 +1413,26 @@ impl TsukihimeConfig {
     }
 }
 
+/// One page of torrents, still in the body they arrived in.
 #[derive(Debug, Deserialize)]
-struct TorrentPage {
-    #[serde(default)]
-    results: Vec<Torrent>,
+struct TorrentPage<'a> {
+    #[serde(borrow, default)]
+    results: Elements<'a, Torrent>,
     #[serde(default)]
     anime: Option<Anime>,
+}
+
+impl<'a> TorrentPage<'a> {
+    /// The torrents in order, each decoded when it is asked for. One that does
+    /// not decode fails with the error of its page.
+    fn torrents(
+        &self,
+        body: &'a Document<'_>,
+    ) -> impl Iterator<Item = Result<Torrent, TsukihimeError>> + use<'a> {
+        self.results.iter().map(move |torrent| {
+            torrent.map_err(|_| unreadable_answer(&body.refusal::<TorrentPage<'a>>()))
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -1567,9 +1604,9 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-scryer_indexer_v1_2_component_main!(
+scryer_indexer_v1_3_component_main!(
     descriptor = build_descriptor,
-    search = search,
+    search_rows = search,
     action = action,
 );
 
@@ -1800,7 +1837,7 @@ mod tests {
 
     #[test]
     fn torrent_fixture_maps_to_magnet_download_and_external_ids() {
-        let page: TorrentPage = serde_json::from_str(
+        let body = Document::from_text(
             r#"{
                 "results": [{
                     "id": 10062,
@@ -1821,10 +1858,14 @@ mod tests {
                     "group": {"id": 6, "name": "Feibanyama", "is_fansub": 0}
                 }]
             }"#,
-        )
-        .expect("fixture parses");
-
-        let results = torrents_to_search_results(page.results, false, 1);
+        );
+        let page: TorrentPage<'_> = body.read().expect("fixture parses");
+        let torrent = page
+            .torrents(&body)
+            .next()
+            .unwrap()
+            .expect("torrent parses");
+        let results = torrent_to_search_results(&torrent, None);
         assert_eq!(results.len(), 2);
 
         let result = &results[0];
@@ -1979,14 +2020,32 @@ mod tests {
         }
     }
 
-    fn pager(identity: Option<&str>) -> CatchUpPager {
-        catch_up_pager(&recent_request(Some(marker(identity))), false)
-            .expect("a recent poll with a marker pages")
+    /// A pager and the rows it gave.
+    struct Poll {
+        pager: CatchUpPager,
+        rows: Vec<SearchResult>,
     }
 
-    fn result_guids(response: &SearchResponse) -> Vec<String> {
-        response
-            .results
+    impl Poll {
+        fn accept(&mut self, page: Vec<Torrent>) -> CatchUpStep {
+            for torrent in &page {
+                self.rows.extend(self.pager.see(torrent));
+            }
+            self.pager.finish_page()
+        }
+    }
+
+    fn pager(identity: Option<&str>) -> Poll {
+        let pager = catch_up_pager(&recent_request(Some(marker(identity))), false)
+            .expect("a recent poll with a marker pages");
+        Poll {
+            pager,
+            rows: Vec::new(),
+        }
+    }
+
+    fn result_guids(poll: &Poll) -> Vec<String> {
+        poll.rows
             .iter()
             .filter_map(|result| result.guid.clone())
             .collect()
@@ -2036,7 +2095,7 @@ mod tests {
             CatchUpStep::CaughtUp
         );
 
-        let guids = result_guids(&pager.response());
+        let guids = result_guids(&pager);
         assert_eq!(guids.len(), 2 * CATCH_UP_PAGE_SIZE);
         assert_eq!(guids.first().map(String::as_str), Some("tsukihime-1000"));
         assert!(guids.contains(&"tsukihime-850".to_string()));
@@ -2077,11 +2136,11 @@ mod tests {
         let mut page = full_page(1_000, MARKER_UNIX);
         page.truncate(3);
         assert_eq!(short.accept(page), CatchUpStep::CaughtUp);
-        assert_eq!(result_guids(&short.response()).len(), 3);
+        assert_eq!(result_guids(&short).len(), 3);
 
         let mut empty = pager(Some("tsukihime-1"));
         assert_eq!(empty.accept(Vec::new()), CatchUpStep::CaughtUp);
-        assert!(empty.response().results.is_empty());
+        assert!(empty.rows.is_empty());
     }
 
     #[test]
@@ -2099,7 +2158,7 @@ mod tests {
 
         assert_eq!(step, CatchUpStep::CeilingReached);
         let pages = CATCH_UP_MAX_TORRENTS / CATCH_UP_PAGE_SIZE;
-        assert_eq!(pager.pages, pages);
+        assert_eq!(pager.pager.pages, pages);
         assert_eq!(
             offsets,
             (1..pages)
@@ -2107,7 +2166,7 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(
-            pager.response().results.len(),
+            pager.rows.len(),
             CATCH_UP_MAX_TORRENTS,
             "partial results are kept"
         );
@@ -2127,7 +2186,7 @@ mod tests {
             CatchUpStep::CaughtUp
         );
 
-        let guids = result_guids(&pager.response());
+        let guids = result_guids(&pager);
         let unique: HashSet<&String> = guids.iter().collect();
         assert_eq!(unique.len(), guids.len());
         assert_eq!(guids.len(), 2 * CATCH_UP_PAGE_SIZE - 5);
@@ -2140,7 +2199,7 @@ mod tests {
         page[5].is_adult = Some(1);
         assert_eq!(pager.accept(page), CatchUpStep::CaughtUp);
         assert!(
-            !result_guids(&pager.response()).contains(&"tsukihime-995".to_string()),
+            !result_guids(&pager).contains(&"tsukihime-995".to_string()),
             "include_adult still applies to what is returned"
         );
     }
@@ -2149,7 +2208,9 @@ mod tests {
     fn a_failure_on_the_first_page_is_reported_as_before() {
         let pager = pager(None);
         assert!(matches!(
-            pager.interrupted(TsukihimeError::RateLimited(Some(30))),
+            pager
+                .pager
+                .interrupted(TsukihimeError::RateLimited(Some(30))),
             TsukihimeError::RateLimited(Some(30))
         ));
     }
@@ -2160,20 +2221,22 @@ mod tests {
         pager.accept(full_page(1_000, MARKER_UNIX));
 
         let TsukihimeError::Incomplete {
-            response,
             reason,
             retry_after_seconds,
             ..
-        } = pager.interrupted(TsukihimeError::RateLimited(Some(30)))
+        } = pager
+            .pager
+            .interrupted(TsukihimeError::RateLimited(Some(30)))
         else {
             panic!("expected partial results");
         };
         assert_eq!(reason, IndexerSearchIncompleteReason::RateLimited);
         assert_eq!(retry_after_seconds, Some(30));
-        assert_eq!(response.results.len(), CATCH_UP_PAGE_SIZE);
+        assert_eq!(pager.rows.len(), CATCH_UP_PAGE_SIZE);
 
-        let TsukihimeError::Incomplete { reason, .. } =
-            pager.interrupted(TsukihimeError::http_status(502, "HTTP 502".to_string()))
+        let TsukihimeError::Incomplete { reason, .. } = pager
+            .pager
+            .interrupted(TsukihimeError::http_status(502, "HTTP 502".to_string()))
         else {
             panic!("expected partial results");
         };
@@ -2182,12 +2245,7 @@ mod tests {
 
     #[test]
     fn the_page_ceiling_is_reported_as_typed_partial_results() {
-        let response = SearchResponse {
-            results: torrent_to_search_results(&synthetic_torrent(7, MARKER_UNIX), None),
-            ..SearchResponse::default()
-        };
         let error = partial_results_error(
-            Box::new(response),
             IndexerSearchIncompleteReason::PageCeilingReached,
             None,
             "ceiling".to_string(),
@@ -2203,7 +2261,7 @@ mod tests {
             panic!("expected typed partial results");
         };
         assert_eq!(reason, IndexerSearchIncompleteReason::PageCeilingReached);
-        assert_eq!(response.results.len(), 1);
+        assert!(response.results.is_empty(), "the rows were pushed");
     }
 
     #[test]
@@ -2530,8 +2588,136 @@ mod tests {
             query: "Synthetic Title".to_string(),
             ..SearchRequest::default()
         };
-        let error = canned_host::run(search(request)).expect_err("the body is not JSON");
+        let error = canned_host::run(search(request, &mut RowSink::collecting()))
+            .expect_err("the body is not JSON");
         let error = scryer_plugin_pdk::error::plugin_error_from(&error);
         assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+    }
+
+    #[test]
+    fn rows_are_pushed_in_answer_order_up_to_the_limit() {
+        canned_host::answer(
+            &[],
+            200,
+            r#"{"results":[{"id":1,"name":"One","has_nzb":1},{"id":2,"name":"Two"},{"id":3,"name":"Three"}]}"#,
+        );
+        let request = SearchRequest {
+            query: "Synthetic Title".to_string(),
+            limit: 2,
+            ..SearchRequest::default()
+        };
+        let mut rows = RowSink::collecting();
+        let response = canned_host::run(search(request, &mut rows)).expect("the answer is read");
+        assert!(response.results.is_empty());
+        let guids: Vec<Option<String>> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.guid)
+            .collect();
+        assert_eq!(
+            guids,
+            ["tsukihime-1", "tsukihime-1-nzb", "tsukihime-2"].map(|guid| Some(guid.to_string()))
+        );
+    }
+
+    /// A search answered with `body`: the guids pushed, and the outcome.
+    fn search_page(
+        body: &str,
+        request: SearchRequest,
+    ) -> (Vec<String>, Result<SearchResponse, Error>) {
+        canned_host::answer(&[], 200, body);
+        let mut rows = RowSink::collecting();
+        let outcome = canned_host::run(search(request, &mut rows));
+        let guids = rows
+            .into_collected()
+            .into_iter()
+            .filter_map(|row| row.guid)
+            .collect();
+        (guids, outcome)
+    }
+
+    fn text_request(limit: usize) -> SearchRequest {
+        SearchRequest {
+            query: "Synthetic Title".to_string(),
+            limit,
+            ..SearchRequest::default()
+        }
+    }
+
+    fn unreadable(outcome: Result<SearchResponse, Error>) -> Option<String> {
+        let error = scryer_plugin_pdk::error::plugin_error_from(
+            &outcome.expect_err("the answer is refused"),
+        );
+        assert_eq!(error.code, PluginErrorCode::from(codes::INVALID_RESPONSE));
+        error.debug_message
+    }
+
+    #[test]
+    fn a_page_cut_inside_a_torrent_fails_with_its_place() {
+        let (guids, outcome) = search_page(
+            r#"{"results":[{"id":1,"name":"One"},{"id":2,"na"#,
+            text_request(0),
+        );
+        assert!(guids.is_empty());
+        assert_eq!(
+            unreadable(outcome).as_deref(),
+            Some(
+                "Tsukihime JSON parse error: JSON input ended early at line 1 column 45: EOF while parsing"
+            )
+        );
+    }
+
+    #[test]
+    fn a_bad_torrent_past_the_limit_still_fails_the_search() {
+        let (_, outcome) = search_page(
+            r#"{"results":[{"id":1,"name":"One"},{"id":2,"name":"Two"},{"id":3}]}"#,
+            text_request(1),
+        );
+        assert_eq!(
+            unreadable(outcome).as_deref(),
+            Some(
+                "Tsukihime JSON parse error: JSON does not match the expected shape at line 1 column 64: missing field `name`"
+            )
+        );
+    }
+
+    /// The anime a page is about stands behind its torrents. The canned answer
+    /// serves the anime lookup too.
+    #[test]
+    fn torrents_take_the_anime_their_page_is_about() {
+        let body = r#"{"id":75,"title":"Synthetic","results":[{"id":1,"name":"One"},{"id":2,"name":"Two","anime":{"id":8,"title":"Other","anidb":8}}],"anime":{"id":75,"title":"Synthetic","anidb":18889}}"#;
+        canned_host::answer(&[], 200, body);
+        let request = SearchRequest {
+            ids: HashMap::from([("anidb_id".to_string(), "18889".to_string())]),
+            ..SearchRequest::default()
+        };
+        let mut rows = RowSink::collecting();
+        canned_host::run(search(request, &mut rows)).expect("the answer is read");
+        let anidb: Vec<Option<String>> = rows
+            .into_collected()
+            .into_iter()
+            .map(|row| row.external_ids.get("anidb_id").cloned())
+            .collect();
+        assert_eq!(anidb, ["18889", "8"].map(|id| Some(id.to_string())));
+
+        // A text search reads the same page without it.
+        canned_host::answer(&[], 200, body);
+        let mut rows = RowSink::collecting();
+        canned_host::run(search(text_request(0), &mut rows)).expect("the answer is read");
+        assert_eq!(rows.into_collected()[0].external_ids.get("anidb_id"), None);
+    }
+
+    #[test]
+    fn a_first_catch_up_page_that_fails_is_the_plain_error() {
+        let (_, outcome) = search_page(
+            r#"{"results":[{"id":1,"name":"One"},{"id":3}]}"#,
+            recent_request(Some(marker(None))),
+        );
+        assert_eq!(
+            unreadable(outcome).as_deref(),
+            Some(
+                "Tsukihime JSON parse error: JSON does not match the expected shape at line 1 column 42: missing field `name`"
+            )
+        );
     }
 }

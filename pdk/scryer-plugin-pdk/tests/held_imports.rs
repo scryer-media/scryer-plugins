@@ -3,7 +3,7 @@
 //! round. The entry macros declare it; these tests build a component with each
 //! of them, the way a plugin is built, and read its imports.
 //!
-//! Needs the `wasm32-wasip2` target.
+//! Needs the [`TARGET`] target.
 #![cfg(feature = "payload")]
 
 use std::collections::BTreeSet;
@@ -12,6 +12,9 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use wasmparser::{Parser, Payload};
+
+/// The target plugins are built for.
+const TARGET: &str = "wasm32-wasip2";
 
 const HELD: &str = "scryer:payload/held@1.0.0";
 
@@ -22,7 +25,7 @@ fn components() -> &'static Path {
         let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("held-imports");
         let status = Command::new(env!("CARGO"))
             .args(["build", "--locked", "--release", "--features", "payload"])
-            .args(["--examples", "--target", "wasm32-wasip2"])
+            .args(["--examples", "--target", TARGET])
             .args(["--config", "profile.release.lto=\"fat\""])
             .args(["--config", "profile.release.strip=true"])
             .args(["--config", "profile.release.panic=\"abort\""])
@@ -33,7 +36,7 @@ fn components() -> &'static Path {
             .status()
             .expect("cargo runs");
         assert!(status.success(), "the example components do not build");
-        target.join("wasm32-wasip2/release/examples")
+        target.join(TARGET).join("release/examples")
     })
 }
 
@@ -120,11 +123,12 @@ fn an_archive_1_2_keeps_the_payload_import() {
 /// component of an older contract.
 #[test]
 fn an_older_contract_never_gains_the_payload_import() {
-    for example in ["component_smoke", "held_shared_code"] {
-        assert_eq!(
-            scryer_imports(example),
-            imports(&["scryer:indexer/host@1.1.0"]),
-            "{example}"
-        );
-    }
+    let found = scryer_imports("held_shared_code");
+    assert!(
+        found.is_subset(&imports(&[
+            "scryer:host/services@1.0.0",
+            "scryer:runtime/host@1.0.0",
+        ])),
+        "{found:?}"
+    );
 }

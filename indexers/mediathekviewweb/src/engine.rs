@@ -4,6 +4,8 @@
 //! The HTTP transport is a trait so the whole flow runs against fixtures in
 //! native tests.
 
+use scryer_plugin_pdk::component::RowSink;
+use scryer_plugin_pdk::json::lazy::Document;
 use scryer_plugin_sdk::{
     PluginSearchRequest as SearchRequest, PluginSearchResponse as SearchResponse,
 };
@@ -93,10 +95,14 @@ pub fn keep(config: &MvwConfig, entry: &Entry) -> bool {
     true
 }
 
+/// Reads one page and pushes its releases in the API's order. An entry is
+/// decoded when its turn comes and dropped as its release goes out, so the
+/// reply and one entry are in memory.
 pub async fn run_page<F: Fetch>(
     config: &MvwConfig,
     request: &SearchRequest,
     fetch: &F,
+    rows: &mut RowSink,
 ) -> Result<PageOutcome, MvwError> {
     let query = build_query(request);
     if query.is_empty() {
@@ -135,15 +141,19 @@ pub async fn run_page<F: Fetch>(
         size,
     };
     let reply = fetch.post(&call).await?;
-    let result = api::parse_reply(reply.status, reply.retry_after.as_deref(), &reply.body)?;
+    let body = Document::new(&reply.body);
+    let result = api::parse_reply(reply.status, reply.retry_after.as_deref(), &body)?;
 
-    let read = result.results.len();
-    let results = result
-        .results
-        .iter()
-        .filter(|entry| keep(config, entry))
-        .filter_map(build_result)
-        .collect::<Vec<_>>();
+    let mut read = 0_usize;
+    for entry in result.results.iter() {
+        let entry = entry.map_err(|_| api::refused_entry(&body))?;
+        read += 1;
+        if keep(config, &entry)
+            && let Some(row) = build_result(&entry)
+        {
+            rows.push(row).await.map_err(MvwError::RowsEnded)?;
+        }
+    }
 
     let next_offset = offset.saturating_add(read);
     let total = result
@@ -173,7 +183,6 @@ pub async fn run_page<F: Fetch>(
 
     Ok(PageOutcome {
         response: SearchResponse {
-            results,
             next_cursor,
             ..SearchResponse::default()
         },

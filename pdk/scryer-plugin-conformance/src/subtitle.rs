@@ -33,8 +33,8 @@ use scryer_plugin_sdk::{
     SubtitleValidateConfigStatus,
 };
 use std::collections::BTreeMap;
-use wasmtime::component::{Component, HasSelf, Linker};
-use wasmtime::{Config, Engine, Store};
+use wasmtime::component::{HasSelf, Linker};
+use wasmtime::{Engine, Store};
 use wasmtime_wasi::WasiCtx;
 
 use crate::held;
@@ -213,10 +213,7 @@ impl<R: HostResponder> RuntimeHostWithStore<Ctx<R>> for HasSelf<Ctx<R>> {
 /// engine without component-model async rejects the artifact outright rather
 /// than quietly degrading to a blocking call.
 pub fn engine() -> Engine {
-    let mut config = Config::new();
-    config.wasm_component_model(true);
-    config.wasm_component_model_async(true);
-    Engine::new(&config).expect("build the subtitle engine")
+    crate::component::engine()
 }
 
 /// One current-thread runtime, shared by every helper below.
@@ -287,7 +284,7 @@ fn instantiate_in<R: HostResponder>(
     ctx: Ctx<R>,
 ) -> (Store<Ctx<R>>, SubtitleProvider) {
     let engine = engine();
-    let component = Component::from_file(&engine, wasm_path).expect("compile subtitle component");
+    let component = crate::component::load(&engine, wasm_path);
     let linker = linker::<R>(&engine);
 
     let mut store = Store::new(&engine, ctx);
@@ -707,8 +704,7 @@ impl SubtitleConformance {
 
     fn imports(&self, interface: &str) -> bool {
         let engine = engine();
-        Component::from_file(&engine, self.wasm_path())
-            .expect("compile subtitle component")
+        crate::component::load(&engine, &self.wasm_path())
             .component_type()
             .imports(&engine)
             .any(|(name, _)| name == interface)
@@ -771,8 +767,8 @@ impl SubtitleConformance {
         }
     }
 
-    /// The subtitle host has no core-module backing, so a core wasm artifact is
-    /// not a degraded plugin but an uninstallable one.
+    /// The subtitle host runs components only, so any other artifact is
+    /// uninstallable.
     pub fn assert_artifact_is_a_component(&self) {
         crate::assert_artifact_is_a_component(&self.wasm_path());
     }
@@ -790,8 +786,7 @@ impl SubtitleConformance {
     /// outside WASI but the payload interfaces of contract 1.2.
     pub fn assert_world_conformance(&self) {
         let engine = engine();
-        let component =
-            Component::from_file(&engine, self.wasm_path()).expect("compile subtitle component");
+        let component = crate::component::load(&engine, &self.wasm_path());
         let linker = linker::<DefaultResponder>(&engine);
         linker
             .instantiate_pre(&component)
@@ -1085,6 +1080,7 @@ impl SubtitleConformance {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wasmtime::component::Component;
 
     #[test]
     fn a_component_that_imports_held_payloads_is_driven() {

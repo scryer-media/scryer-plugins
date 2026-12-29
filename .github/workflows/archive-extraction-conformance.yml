@@ -6,7 +6,9 @@ on:
       - .gitattributes
       - archive_extractors/archive-extraction/**
       - pdk/scryer-plugin-pdk/**
+      - .github/actions/wasm-toolchain/**
       - .github/workflows/archive-extraction-conformance.yml
+      - rust-toolchain.toml
   workflow_dispatch:
 
 concurrency:
@@ -25,11 +27,8 @@ jobs:
         with:
           lfs: true
 
-      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
-        with:
-          # The archive extractor is a WASI Preview 2 component, and the
-          # conformance suite builds that exact release artifact.
-          targets: wasm32-wasip2
+      # The conformance suite builds the exact release component.
+      - uses: ./.github/actions/wasm-toolchain
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
 

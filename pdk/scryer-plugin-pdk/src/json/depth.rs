@@ -17,7 +17,7 @@
 use std::cell::Cell;
 use std::fmt;
 
-use crate::json::loose;
+use crate::json::{lazy, loose};
 use serde::de::{
     self, DeserializeSeed, Deserializer, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor,
 };
@@ -36,13 +36,30 @@ enum Members<'de> {
     },
 }
 
-/// Shared state of one decode: the depth counter, and how loose members are
-/// decoded.
+/// How the lists of [`lazy`](crate::json::lazy) are decoded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lists<'de> {
+    /// Not at all: the decode is not that of a
+    /// [`Document`](crate::json::lazy::Document).
+    Refused,
+    /// Each is checked for syntax and remembered by its place.
+    Placed {
+        /// The whole input, which the places are in.
+        text: &'de str,
+    },
+    /// Every element is decoded and dropped, as a decode that keeps them reads
+    /// them, with the same errors.
+    Checked,
+}
+
+/// Shared state of one decode: the depth counter, and how loose members and
+/// lazy lists are decoded.
 pub(crate) struct Depth<'de> {
     limit: usize,
     current: Cell<usize>,
     exceeded: Cell<bool>,
     members: Members<'de>,
+    lists: Lists<'de>,
     loose: Cell<bool>,
 }
 
@@ -53,15 +70,25 @@ impl<'de> Depth<'de> {
             current: Cell::new(0),
             exceeded: Cell::new(false),
             members: Members::Direct,
+            lists: Lists::Refused,
             loose: Cell::new(false),
         }
     }
 
+    /// The decode of a value with `level` containers around it.
+    pub(crate) fn within(self, level: usize, lists: Lists<'de>) -> Self {
+        Self {
+            current: Cell::new(level),
+            lists,
+            ..self
+        }
+    }
+
     /// A decode of `text` that delimits the members of loose objects.
-    pub(crate) fn delimiting_members(text: &'de str, limit: usize) -> Self {
+    pub(crate) fn delimiting_members(self, text: &'de str) -> Self {
         Self {
             members: Members::Delimited { text },
-            ..Self::new(limit)
+            ..self
         }
     }
 
@@ -155,6 +182,13 @@ struct Delimit<'de> {
     text: &'de str,
 }
 
+/// `part` again, borrowed from the `text` it was cut from. `None` when it was
+/// not.
+pub(crate) fn part_of<'de>(text: &'de str, part: &str) -> Option<&'de str> {
+    let start = (part.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
+    text.get(start..start.checked_add(part.len())?)
+}
+
 impl<'de> Visitor<'de> for Delimit<'de> {
     type Value = &'de str;
 
@@ -163,10 +197,7 @@ impl<'de> Visitor<'de> for Delimit<'de> {
     }
 
     fn visit_str<E: de::Error>(self, value: &str) -> Result<&'de str, E> {
-        (value.as_ptr() as usize)
-            .checked_sub(self.text.as_ptr() as usize)
-            .and_then(|start| self.text.get(start..start.checked_add(value.len())?))
-            .ok_or_else(|| E::custom("a member value could not be delimited"))
+        part_of(self.text, value).ok_or_else(|| E::custom("a value could not be delimited"))
     }
 
     fn visit_borrowed_str<E: de::Error>(self, value: &'de str) -> Result<&'de str, E> {
@@ -246,6 +277,19 @@ impl<'de, 's, D: Deserializer<'de>> Deserializer<'de> for Guarded<'s, 'de, D> {
                     visitor
                         .visit_some(Guarded::new(&mut value, self.depth))
                         .map_err(de::Error::custom)
+                }
+            };
+        }
+        if name == lazy::LIST {
+            return match self.depth.lists {
+                Lists::Refused => visitor.visit_newtype_struct(self),
+                Lists::Checked => visitor.visit_some(self),
+                Lists::Placed { text } => {
+                    let raw = self
+                        .inner
+                        .deserialize_newtype_struct(RAW_VALUE, Delimit { text })?;
+                    let level = self.depth.current.get();
+                    visitor.visit_seq(lazy::Placed::new(text, raw, level))
                 }
             };
         }
