@@ -371,8 +371,8 @@ impl<'a, T: Deserialize<'a>> ElementIter<'a, T> {
 
 /// Any JSON value: an array is iterated as [`Elements`], an object decodes as
 /// `O`, and any other value is skipped. The lazy form of
-/// [`ArrayOrObject`](super::shape::ArrayOrObject) and, left with its default
-/// `O`, of [`ArrayOr`](super::shape::ArrayOr).
+/// [`ArrayOrObject`] and, left with its default
+/// `O`, of [`ArrayOr`].
 #[derive(Debug)]
 pub enum ElementsOr<'a, T, O = IgnoredAny> {
     /// The value was an array.
