@@ -2,7 +2,8 @@
 //! `wasm32-wasip2` component, plus the small C++ bridge in `src/tess_bridge.cpp`.
 //!
 //! Sources are the trimmed, pinned archives in `vendor/*/source.tar.zst` (see
-//! each `SCRYER_VENDOR_METADATA`). C and C++ are compiled with a wasi-sdk
+//! each `SCRYER_VENDOR_METADATA`); `vendor/tessdata_fast` is embedded by the
+//! crate itself. C and C++ are compiled with a wasi-sdk
 //! release: `WASI_SDK_PATH` names its root, or `CLANG` and `WASI_SYSROOT` (as
 //! the CI workflows set them) name its clang and sysroot. libc++ and libc++abi
 //! come from that sysroot, in their no-exceptions build when it has one.

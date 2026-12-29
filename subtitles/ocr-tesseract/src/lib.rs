@@ -4,9 +4,11 @@
 //! * `generate` reads a staged image subtitle stream (Blu-ray PGS, or DVD
 //!   VobSub with its `.idx` header) one display set at a time, recognises each
 //!   shown subtitle with Tesseract 5 (LSTM engine) and Leptonica compiled into
-//!   the component, cleans the text and answers SRT. The recognition model is
-//!   a declared plugin resource the host fetches, verifies and stages; the
-//!   plugin never falls back to another language's model.
+//!   the component, cleans the text and answers SRT. The English recognition
+//!   model is part of the component, so English needs no download. A model
+//!   that is not embedded is a declared plugin resource the host fetches,
+//!   verifies and stages. The plugin never falls back to another language's
+//!   model.
 //! * `cleanup` applies Subtitle Edit's OCR fix lists and this repository's
 //!   overlay (`ocr-cleanup`) to an SRT file, changing only cue text.
 //!
@@ -15,6 +17,7 @@
 //!
 //! Every other operation answers `unsupported`.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -84,7 +87,7 @@ pub mod codes {
     pub const OCR_LANGUAGE_MISSING: &str = "ocr_language_missing";
     /// The model for the language was not staged, or not at its declared size.
     pub const OCR_MODEL_MISSING: &str = "ocr_model_missing";
-    /// Tesseract could not load the staged model.
+    /// Tesseract could not load the model.
     pub const OCR_MODEL_INVALID: &str = "ocr_model_invalid";
     /// The staged stream or its header could not be read or decoded.
     pub const OCR_INPUT_INVALID: &str = "ocr_input_invalid";
@@ -117,7 +120,7 @@ pub mod codes {
     ];
 }
 
-/// A recognition model the host fetches and stages for one language.
+/// The recognition model for one language.
 struct Model {
     /// Language code as subtitle search sends it.
     language: &'static str,
@@ -125,23 +128,70 @@ struct Model {
     short_code: &'static str,
     /// Tesseract's name for the model's language.
     tesseract_language: &'static core::ffi::CStr,
+    source: ModelSource,
+}
+
+/// Where a model's traineddata comes from.
+enum ModelSource {
+    /// Part of the component. The host fetches nothing for it.
+    Embedded(&'static [u8]),
+    /// A plugin resource the host fetches, verifies and stages.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "every language so far is embedded")
+    )]
+    Fetched(FetchedModel),
+}
+
+/// A model declared as a plugin resource.
+struct FetchedModel {
     resource_id: &'static str,
     url: &'static str,
     blake3: &'static str,
     size_bytes: u64,
 }
 
-/// The models this plugin declares. One entry per language.
-const MODELS: &[Model] = &[Model {
+/// The models this plugin has. One entry per language. A `static`, so the
+/// embedded bytes are in the component once.
+static MODELS: &[Model] = &[Model {
     language: "eng",
     short_code: "en",
     tesseract_language: c"eng",
-    resource_id: "tessdata-fast-eng",
-    // tessdata_fast at 87416418657359cb625c412a48b6e1d6d41c29bd (Apache-2.0).
-    url: "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata",
-    blake3: "325711fc74693b998a6d6cb2abe24ba8a3b317df69bf92fd58530939e2a49e6a",
-    size_bytes: 4_113_088,
+    // Released before 0.3.0 as the resource `tessdata-fast-eng`; never reuse
+    // that id for another file. `vendor/tessdata_fast/SCRYER_VENDOR_METADATA`
+    // records the source.
+    source: ModelSource::Embedded(include_bytes!("../vendor/tessdata_fast/eng.traineddata")),
 }];
+
+impl Model {
+    /// The resource the host fetches for this model, if it is not embedded.
+    fn resource(&self) -> Option<PluginResource> {
+        match &self.source {
+            ModelSource::Embedded(_) => None,
+            ModelSource::Fetched(fetched) => Some(PluginResource {
+                id: fetched.resource_id.to_string(),
+                url: fetched.url.to_string(),
+                blake3: fetched.blake3.to_string(),
+                size_bytes: fetched.size_bytes,
+                languages: vec![self.language.to_string()],
+            }),
+        }
+    }
+
+    /// The model's traineddata. An embedded model is borrowed, not copied;
+    /// staged resources are read only for a fetched one.
+    fn traineddata(
+        &self,
+        resources: &[StagedPluginResource],
+    ) -> Result<Cow<'static, [u8]>, PluginError> {
+        match &self.source {
+            ModelSource::Embedded(data) => Ok(Cow::Borrowed(data)),
+            ModelSource::Fetched(fetched) => {
+                read_staged_model(self.language, fetched, resources).map(Cow::Owned)
+            }
+        }
+    }
+}
 
 async fn handle_subtitle_command(command: PluginSubtitleCommand) -> PluginSubtitleCommandResult {
     match command {
@@ -248,13 +298,17 @@ fn model_for(language: &str) -> Result<&'static Model, PluginError> {
 
 /// Read the staged model, checking it is the declared resource at its
 /// declared size.
-fn read_model(model: &Model, resources: &[StagedPluginResource]) -> Result<Vec<u8>, PluginError> {
+fn read_staged_model(
+    language: &str,
+    model: &FetchedModel,
+    resources: &[StagedPluginResource],
+) -> Result<Vec<u8>, PluginError> {
     let missing = |detail: &str| {
         error(
             codes::OCR_MODEL_MISSING,
             format!(
-                "the {} recognition model ({}) was not staged: {detail}",
-                model.language, model.resource_id
+                "the {language} recognition model ({}) was not staged: {detail}",
+                model.resource_id
             ),
         )
     };
@@ -316,7 +370,7 @@ fn generate(
     }
 
     let engine = {
-        let data = read_model(model, &request.resources)?;
+        let data = model.traineddata(&request.resources)?;
         Tesseract::new(&data, model.tesseract_language)
             .map_err(|e| error(codes::OCR_MODEL_INVALID, e))?
     };
@@ -497,16 +551,7 @@ fn descriptor() -> PluginDescriptor {
                 sync: None,
                 generator_inputs: vec![SubtitleGeneratorInputKind::ImageSubtitleStream],
                 image_subtitle_codecs: vec![SubtitleImageCodec::Pgs, SubtitleImageCodec::Vobsub],
-                generator_resources: MODELS
-                    .iter()
-                    .map(|m| PluginResource {
-                        id: m.resource_id.to_string(),
-                        url: m.url.to_string(),
-                        blake3: m.blake3.to_string(),
-                        size_bytes: m.size_bytes,
-                        languages: vec![m.language.to_string()],
-                    })
-                    .collect(),
+                generator_resources: MODELS.iter().filter_map(Model::resource).collect(),
                 supports_text_cleanup: true,
                 text_cleanup_languages: ocr_cleanup::languages().map(str::to_string).collect(),
                 ..SubtitleCapabilities::default()
@@ -535,8 +580,41 @@ mod tests {
         }
     }
 
+    /// A language whose model the host fetches; no production entry is one.
+    fn fetched_model() -> Model {
+        Model {
+            language: "tst",
+            short_code: "ts",
+            tesseract_language: c"tst",
+            source: ModelSource::Fetched(FetchedModel {
+                resource_id: "test-model",
+                url: "https://example.invalid/model",
+                blake3: "00",
+                size_bytes: 5,
+            }),
+        }
+    }
+
     #[test]
-    fn declared_resources_validate_and_serve_their_language() {
+    fn the_embedded_english_model_is_the_pinned_file() {
+        let model = model_for("eng").unwrap();
+        let ModelSource::Embedded(data) = &model.source else {
+            panic!("English is embedded");
+        };
+        assert_eq!(data.len(), 4_113_088);
+        assert_eq!(
+            blake3::hash(data).to_hex().as_str(),
+            "325711fc74693b998a6d6cb2abe24ba8a3b317df69bf92fd58530939e2a49e6a"
+        );
+        // Handed to Tesseract in place, whatever the host staged.
+        assert!(matches!(
+            model.traineddata(&[]).unwrap(),
+            Cow::Borrowed(borrowed) if std::ptr::eq(borrowed, *data)
+        ));
+    }
+
+    #[test]
+    fn the_descriptor_reads_english_and_declares_no_download_for_it() {
         let PluginDescriptor {
             provider: ProviderDescriptor::Subtitle(subtitle),
             ..
@@ -545,17 +623,8 @@ mod tests {
             panic!("subtitle descriptor");
         };
         let capabilities = subtitle.capabilities;
-        assert!(
-            scryer_plugin_sdk::validate_plugin_resources(&capabilities.generator_resources).is_ok()
-        );
-        for language in &capabilities.supported_languages {
-            assert!(
-                capabilities
-                    .generator_resources
-                    .iter()
-                    .any(|r| r.serves_language(language))
-            );
-        }
+        assert_eq!(capabilities.supported_languages, ["eng"]);
+        assert!(capabilities.generator_resources.is_empty());
         assert!(
             capabilities
                 .text_cleanup_languages
@@ -569,17 +638,17 @@ mod tests {
 
     #[test]
     fn a_missing_model_is_a_typed_error_not_a_fallback() {
-        let model = model_for("eng").unwrap();
-        let error = read_model(model, &[]).unwrap_err();
+        let model = fetched_model();
+        let error = model.traineddata(&[]).unwrap_err();
         assert_eq!(error.code.as_str(), codes::OCR_MODEL_MISSING);
         let wrong = StagedPluginResource {
-            id: model.resource_id.to_string(),
+            id: "test-model".into(),
             path: "/nonexistent".into(),
-            size_bytes: model.size_bytes - 1,
-            blake3: model.blake3.to_string(),
+            size_bytes: 4,
+            blake3: "00".into(),
         };
         assert_eq!(
-            read_model(model, &[wrong]).unwrap_err().code.as_str(),
+            model.traineddata(&[wrong]).unwrap_err().code.as_str(),
             codes::OCR_MODEL_MISSING
         );
         assert_eq!(
@@ -589,16 +658,13 @@ mod tests {
     }
 
     #[test]
-    fn a_staged_model_at_its_declared_size_is_read() {
-        let model = Model {
-            language: "tst",
-            short_code: "ts",
-            tesseract_language: c"tst",
-            resource_id: "test-model",
-            url: "https://example.invalid/model",
-            blake3: "00",
-            size_bytes: 5,
-        };
+    fn a_fetched_model_is_declared_and_read_at_its_declared_size() {
+        let model = fetched_model();
+        let resource = model.resource().expect("a fetched model is a resource");
+        assert_eq!(resource.id, "test-model");
+        assert_eq!(resource.url, "https://example.invalid/model");
+        assert_eq!(resource.size_bytes, 5);
+        assert!(resource.serves_language("tst"));
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("model");
         std::fs::write(&path, b"12345").unwrap();
@@ -609,12 +675,15 @@ mod tests {
             blake3: "00".into(),
         };
         assert_eq!(
-            read_model(&model, std::slice::from_ref(&staged)).unwrap(),
+            model
+                .traineddata(std::slice::from_ref(&staged))
+                .unwrap()
+                .as_ref(),
             b"12345"
         );
         std::fs::write(&path, b"123456").unwrap();
         assert_eq!(
-            read_model(&model, &[staged]).unwrap_err().code.as_str(),
+            model.traineddata(&[staged]).unwrap_err().code.as_str(),
             codes::OCR_MODEL_MISSING
         );
     }

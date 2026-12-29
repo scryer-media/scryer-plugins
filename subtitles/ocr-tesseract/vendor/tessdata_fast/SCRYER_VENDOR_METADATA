@@ -1,0 +1,9 @@
+repository=https://github.com/tesseract-ocr/tessdata_fast.git
+revision=87416418657359cb625c412a48b6e1d6d41c29bd
+upstream_file_url=https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata
+contents=eng.traineddata,LICENSE
+size_bytes=4113088
+source_sha256=7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+source_blake3=325711fc74693b998a6d6cb2abe24ba8a3b317df69bf92fd58530939e2a49e6a
+license=Apache-2.0
+license_file=LICENSE
