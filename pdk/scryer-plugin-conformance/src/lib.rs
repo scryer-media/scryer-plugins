@@ -47,9 +47,11 @@ use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 #[cfg(any(
     feature = "download-client",
     feature = "indexer",
-    feature = "notification"
+    feature = "notification",
+    feature = "subtitle"
 ))]
-// An indexer has other exports than `process`, so it takes only the engine.
+// An indexer or a subtitle provider has other exports than `process`, so it
+// takes only the engine and the compiled component.
 #[cfg_attr(
     not(any(feature = "download-client", feature = "notification")),
     allow(dead_code)

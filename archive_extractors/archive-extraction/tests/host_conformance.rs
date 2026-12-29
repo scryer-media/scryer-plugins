@@ -244,8 +244,7 @@ fn assert_artifact_is_a_component(artifact: &Artifact) {
 /// `process`, so both have to be in the artifact.
 fn assert_world_conformance(artifact: &Artifact) {
     let engine = engine();
-    let component =
-        Component::from_file(&engine, &artifact.path).expect("compile archive component");
+    let component = compiled(&engine, &artifact.path);
     let linker = linker(&engine, artifact.target);
     linker
         .instantiate_pre(&component)
@@ -1541,12 +1540,39 @@ fn runtime() -> &'static tokio::runtime::Runtime {
 
 /// The payload import has an `async func`, so the engine has to accept the
 /// component model's async types.
+///
+/// One engine for the whole file, so a component compiled for one check
+/// serves every other.
 fn engine() -> Engine {
-    let mut config = Config::new();
-    config
-        .wasm_component_model(true)
-        .wasm_component_model_async(true);
-    Engine::new(&config).expect("create the component engine")
+    static ENGINE: std::sync::OnceLock<Engine> = std::sync::OnceLock::new();
+    ENGINE
+        .get_or_init(|| {
+            let mut config = Config::new();
+            config
+                .wasm_component_model(true)
+                .wasm_component_model_async(true);
+            Engine::new(&config).expect("create the component engine")
+        })
+        .clone()
+}
+
+/// Compile an artifact once. Every check instantiates the component, and
+/// compiling is by far the slowest step. The lock is held while compiling so
+/// tests running side by side share one compilation.
+fn compiled(engine: &Engine, path: &Path) -> Component {
+    static COMPILED: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<PathBuf, Component>>,
+    > = std::sync::OnceLock::new();
+    let mut compiled = COMPILED
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(component) = compiled.get(path) {
+        return component.clone();
+    }
+    let component = Component::from_file(engine, path).expect("compile archive component");
+    compiled.insert(path.to_path_buf(), component.clone());
+    component
 }
 
 /// The WASI target a component is built for.
@@ -1597,8 +1623,7 @@ fn linker(engine: &Engine, target: WasiTarget) -> Linker<Ctx> {
 /// `TMPDIR`, no network.
 fn instance(artifact: &Artifact, source_dir: &Path, output_dir: &Path) -> (Store<Ctx>, Instance) {
     let engine = engine();
-    let component =
-        Component::from_file(&engine, &artifact.path).expect("compile archive component");
+    let component = compiled(&engine, &artifact.path);
     let linker = linker(&engine, artifact.target);
 
     // Leaked deliberately: the scratch dir must outlive the store, and this

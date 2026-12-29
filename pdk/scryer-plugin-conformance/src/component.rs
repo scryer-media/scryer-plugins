@@ -2,7 +2,10 @@
 //! contract and an `async func` in the one that holds payloads on the host.
 //! Both are driven the same way, on the store's concurrent scheduler.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
 
 use wasmtime::component::{Component, ComponentType, Lift, Linker, TypedFunc};
 use wasmtime::{Config, Engine, Store};
@@ -65,12 +68,18 @@ impl FamilyComponent {
     }
 }
 
-/// An engine that takes components with an `async func` export.
+/// The engine that takes components with an `async func` export. One per test
+/// binary, so a component compiled for one case serves every other.
 pub(crate) fn engine() -> Engine {
-    let mut config = Config::new();
-    config.wasm_component_model(true);
-    config.wasm_component_model_async(true);
-    Engine::new(&config).expect("build the component engine")
+    static ENGINE: OnceLock<Engine> = OnceLock::new();
+    ENGINE
+        .get_or_init(|| {
+            let mut config = Config::new();
+            config.wasm_component_model(true);
+            config.wasm_component_model_async(true);
+            Engine::new(&config).expect("build the component engine")
+        })
+        .clone()
 }
 
 /// Whether the component imports `interface`, which tells the contract it was
@@ -82,7 +91,32 @@ pub(crate) fn imports(component: &Component, interface: &str) -> bool {
         .any(|(name, _)| name == interface)
 }
 
+/// The artifact a compiled component was read from: its path, size and
+/// modification time, so a rebuilt file is compiled again.
+type Artifact = (PathBuf, u64, Option<SystemTime>);
+
+/// Compile the component, once per artifact. A conformance file instantiates
+/// its plugin for every case, and compiling is by far the slowest step. The
+/// lock is held while compiling so tests running side by side share one
+/// compilation instead of each starting their own.
 pub(crate) fn load(engine: &Engine, wasm_path: &Path) -> Component {
-    Component::from_file(engine, wasm_path)
-        .unwrap_or_else(|error| panic!("compile {}: {error:#}", wasm_path.display()))
+    static COMPILED: OnceLock<Mutex<HashMap<Artifact, Component>>> = OnceLock::new();
+    let metadata = std::fs::metadata(wasm_path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", wasm_path.display()));
+    let artifact = (
+        wasm_path.to_path_buf(),
+        metadata.len(),
+        metadata.modified().ok(),
+    );
+    let mut compiled = COMPILED
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(component) = compiled.get(&artifact) {
+        return component.clone();
+    }
+    let component = Component::from_file(engine, wasm_path)
+        .unwrap_or_else(|error| panic!("compile {}: {error:#}", wasm_path.display()));
+    compiled.insert(artifact, component.clone());
+    component
 }
