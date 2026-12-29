@@ -48,7 +48,7 @@ pub(super) fn resume_into(
     rows: &mut RowSink,
 ) -> Result<Step, EngineError> {
     match super::resume(continuation, input)? {
-        Step::SearchPage { page } => block_on(read_search_page(page, rows)),
+        Step::SearchPage { page } => block_on(read_search_page(*page, rows)),
         step => Ok(step),
     }
 }

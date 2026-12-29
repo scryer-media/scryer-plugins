@@ -141,7 +141,7 @@ pub enum Step {
     /// A search page whose releases are still to be read, by
     /// [`read_search_page`].
     SearchPage {
-        page: SearchPage,
+        page: Box<SearchPage>,
     },
     /// A search finished. Its releases went to the row sink.
     SearchComplete {
@@ -621,7 +621,7 @@ async fn drive_operation<H: EngineHost>(
                     last_response = Some(response.clone());
                 }
                 step = match resume(continuation, ResumeInput::Http(response))? {
-                    Step::SearchPage { page } => read_search_page(page, rows).await?,
+                    Step::SearchPage { page } => read_search_page(*page, rows).await?,
                     step => step,
                 };
             }
@@ -673,7 +673,7 @@ async fn drive_operation<H: EngineHost>(
                 )?;
             }
             // Only a tracker response leads to one, and it is read right there.
-            Step::SearchPage { page } => step = read_search_page(page, rows).await?,
+            Step::SearchPage { page } => step = read_search_page(*page, rows).await?,
             Step::Complete { output } => {
                 persist_session(host, &state_key, &session)
                     .await
@@ -974,12 +974,12 @@ fn resume_step(continuation: Continuation, input: ResumeInput) -> Result<Step, E
                 return Ok(step);
             }
             Ok(Step::SearchPage {
-                page: SearchPage {
+                page: Box::new(SearchPage {
                     context,
                     definition,
                     body: std::mem::take(&mut response.body),
                     document,
-                },
+                }),
             })
         }
         (Continuation::GrabResolveBefore(mut context), ResumeInput::Http(response)) => {

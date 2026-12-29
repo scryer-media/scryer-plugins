@@ -1696,8 +1696,7 @@ mod tests {
             let body = post_query(BASE_URL, "synthetic-key", &recent_query(), 0).await?;
             read_answer(&Document::from_text(&body), false).map(drop)
         })
-        .err()
-        .expect("the query fails");
+        .expect_err("the query fails");
         scryer_plugin_pdk::error::plugin_error_from(&error)
     }
 
