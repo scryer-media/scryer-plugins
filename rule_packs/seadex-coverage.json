@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.84",
-  "snapshot_sha256": "1a79db7d7753ca47430780677175c1c01e86dd60df75099348e69fd9442d8bf3",
+  "pack_version": "1.0.85",
+  "snapshot_sha256": "8bfea6ef1382ba74b51d554a6237c641e021c60c16e06eca77900c23d0e88502",
   "converter_revision": "726adab26e8210225dcdb66d2a84468ea2ffedf392b97f93870dd32e00549d86",
   "included": [
     {
@@ -42913,7 +42913,7 @@
       "alias_sources": 0,
       "entry_id": "k8dyhbeexbf3wmv",
       "file_sources": 13,
-      "release_id": "xczj8dr5vguirvc",
+      "release_id": "4go458sc8mnod5e",
       "strict_keys": 13,
       "tolerant_keys": 13
     },
@@ -42921,7 +42921,15 @@
       "alias_sources": 0,
       "entry_id": "k8dyhbeexbf3wmv",
       "file_sources": 13,
-      "release_id": "xri7iu1xah6n1j8",
+      "release_id": "wmx9kkcqgzr1pdq",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "k8dyhbeexbf3wmv",
+      "file_sources": 13,
+      "release_id": "wuao35v5dysvp0i",
       "strict_keys": 13,
       "tolerant_keys": 13
     },
@@ -57193,7 +57201,15 @@
       "alias_sources": 0,
       "entry_id": "qcu9sbday97mhuw",
       "file_sources": 4,
-      "release_id": "rydx5ecf8x0j792",
+      "release_id": "g3xaro4cdt2g97u",
+      "strict_keys": 4,
+      "tolerant_keys": 4
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "qcu9sbday97mhuw",
+      "file_sources": 4,
+      "release_id": "mbae0n4j35m934d",
       "strict_keys": 4,
       "tolerant_keys": 4
     },
@@ -71052,6 +71068,22 @@
       "release_id": "hjbsfahcdkteqwc",
       "strict_keys": 13,
       "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "wcldjcoapgueboh",
+      "file_sources": 16,
+      "release_id": "agkoze0x7ecomb2",
+      "strict_keys": 16,
+      "tolerant_keys": 16
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "wcldjcoapgueboh",
+      "file_sources": 16,
+      "release_id": "p1zo702vnc3tndo",
+      "strict_keys": 16,
+      "tolerant_keys": 16
     },
     {
       "alias_sources": 0,
@@ -368888,34 +368920,24 @@
   "changes": {
     "entries": {
       "added": [
-        "2vlvllsmlprfstu",
-        "8bekie32rhwianl",
-        "9d7bu0pnnx8ilp1",
-        "k8dyhbeexbf3wmv"
+        "wcldjcoapgueboh"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "07uwn6anhl76wwn",
-        "6lr6cvb4m6ssn20",
-        "74thd4pha3ii94m",
-        "7dxh3u3gvqj4rfk",
-        "ch4oa4aih8sg9yy",
-        "gkqdl8psqi333o6",
-        "ju1vojeb65ni2sj",
-        "knu34euo1n99ct8",
-        "kp94989a10u6h54",
-        "sb32gn4a9hd0wju",
-        "tze6bu4c5q49hsm",
-        "uiladxzwpg9ik6w",
-        "vqij6ppn2bq0u1b",
-        "xczj8dr5vguirvc",
-        "xri7iu1xah6n1j8"
+        "4go458sc8mnod5e",
+        "agkoze0x7ecomb2",
+        "g3xaro4cdt2g97u",
+        "mbae0n4j35m934d",
+        "p1zo702vnc3tndo",
+        "wmx9kkcqgzr1pdq",
+        "wuao35v5dysvp0i"
       ],
       "removed": [
-        "3kk3vr99tia51zd",
-        "f27624tu2of8wk8"
+        "rydx5ecf8x0j792",
+        "xczj8dr5vguirvc",
+        "xri7iu1xah6n1j8"
       ]
     }
   },
@@ -368937,15 +368959,15 @@
       "frame_entries": 18447,
       "frame_groups": 1961,
       "route_buckets": 264,
-      "source_bytes": 2692461,
-      "source_lines": 62425,
+      "source_bytes": 2693317,
+      "source_lines": 62441,
       "template_buckets": {
         "bucket_count": 264,
-        "key_count": 7220,
+        "key_count": 7224,
         "max_keys": 122,
-        "mean_keys": 27.348484848484848
+        "mean_keys": 27.363636363636363
       },
-      "template_groups": 7250
+      "template_groups": 7254
     },
     "lower_level": [
       {
@@ -372506,13 +372528,13 @@
       }
     ],
     "provenance": {
-      "batch_keys": 2057,
-      "info_hash_keys": 5146,
-      "strict_keys": 66495,
-      "tolerant_keys": 54942,
-      "torrent_id_keys": 9498,
-      "torrent_size_keys": 4361,
-      "tracker_listing_keys": 1628
+      "batch_keys": 2059,
+      "info_hash_keys": 5148,
+      "strict_keys": 66524,
+      "tolerant_keys": 54971,
+      "torrent_id_keys": 9502,
+      "torrent_size_keys": 4363,
+      "tracker_listing_keys": 1630
     },
     "stale_overrides": []
   }
