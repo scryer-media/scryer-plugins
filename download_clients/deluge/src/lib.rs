@@ -1594,7 +1594,7 @@ fn apply_seed_limits(
     call::<IgnoredAny>(
         config,
         "core.set_torrent_options",
-        serde_json::json!([[hash], { "stop_ratio": ratio, "stop_at_ratio": 1 }]),
+        serde_json::json!([[hash], { "stop_ratio": ratio, "stop_at_ratio": true }]),
     )?;
     Ok(())
 }
@@ -3405,10 +3405,10 @@ mod tests {
         assert_eq!(
             written(
                 "core.set_torrent_options",
-                serde_json::json!([["abc"], { "stop_ratio": 1.0, "stop_at_ratio": 1 }]),
+                serde_json::json!([["abc"], { "stop_ratio": 1.0, "stop_at_ratio": true }]),
                 3
             ),
-            r#"{"jsonrpc":"2.0","method":"core.set_torrent_options","params":[["abc"],{"stop_ratio":1.0,"stop_at_ratio":1}],"id":3}"#
+            r#"{"jsonrpc":"2.0","method":"core.set_torrent_options","params":[["abc"],{"stop_ratio":1.0,"stop_at_ratio":true}],"id":3}"#
         );
     }
 }
