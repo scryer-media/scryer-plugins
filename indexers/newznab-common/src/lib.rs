@@ -584,23 +584,36 @@ fn extract_mapped_metadata(
     }
 
     for mapping in mappings {
-        let Some(value) = pairs.iter().find_map(|(name, value)| {
+        let mut matches = pairs.iter().filter_map(|(name, value)| {
             let normalized = normalize_attribute_name(name);
             mapping
                 .provider_names
                 .iter()
                 .any(|candidate| normalize_attribute_name(candidate) == normalized)
                 .then_some(value)
-        }) else {
+        });
+        let Some(value) = matches.next() else {
             continue;
         };
 
         use ProfileAttributeValue::{Integer, List, Password};
         use scryer_plugin_sdk::PluginNewznabCanonicalAttribute as Field;
-        match (
-            mapping.canonical_field,
-            parse_profile_attribute_value(mapping.value_kind, value),
-        ) {
+        let mut parsed = parse_profile_attribute_value(mapping.value_kind, value);
+        // A list may come as one attribute per item (NZBGeek sends `language`
+        // and `subs` once per language), so every occurrence counts. Scalars
+        // keep their first occurrence.
+        if let Some(List(values)) = &mut parsed {
+            for value in matches {
+                if let Some(List(more)) = parse_profile_attribute_value(mapping.value_kind, value) {
+                    for item in more {
+                        if !values.contains(&item) {
+                            values.push(item);
+                        }
+                    }
+                }
+            }
+        }
+        match (mapping.canonical_field, parsed) {
             (Field::Languages, Some(List(values))) => languages.extend(values),
             (Field::Subtitles, Some(List(values))) => {
                 if !values.is_empty() {
@@ -5332,6 +5345,41 @@ mod tests {
             Some(true)
         );
         assert!(!extra.contains_key("newznab_profile_id"));
+    }
+
+    #[test]
+    fn repeated_list_attributes_keep_every_value() {
+        use scryer_plugin_sdk::{
+            PluginNewznabAttributeValueKind as Kind, PluginNewznabCanonicalAttribute as Field,
+            PluginNewznabResponseAttributeMapping,
+        };
+
+        let pair = |name: &str, value: &str| (name.to_string(), value.to_string());
+        let pairs = vec![
+            pair("language", "English"),
+            pair("language", "French"),
+            pair("language", "English - Czech"),
+            pair("subs", "French"),
+            pair("subs", "English"),
+            pair("grabs", "12"),
+            pair("grabs", "99"),
+        ];
+        let mapping =
+            |name: &str, canonical_field, value_kind| PluginNewznabResponseAttributeMapping {
+                provider_names: vec![name.to_string()],
+                canonical_field,
+                value_kind,
+            };
+        let mappings = vec![
+            mapping("language", Field::Languages, Kind::DashSeparatedList),
+            mapping("subs", Field::Subtitles, Kind::DashSeparatedList),
+            mapping("grabs", Field::Grabs, Kind::Integer),
+        ];
+
+        let (languages, grabs, extra) = extract_mapped_metadata(&pairs, &mappings, None);
+        assert_eq!(languages, vec!["English", "French", "Czech"]);
+        assert_eq!(extra["subtitles"], serde_json::json!(["French", "English"]));
+        assert_eq!(grabs, Some(12));
     }
 
     #[test]
