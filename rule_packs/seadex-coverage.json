@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.85",
-  "snapshot_sha256": "8bfea6ef1382ba74b51d554a6237c641e021c60c16e06eca77900c23d0e88502",
+  "pack_version": "1.0.86",
+  "snapshot_sha256": "f69e4583d6adf60b60b06016a3d7202b2cd554e26859b87b87d3922f9aa30e7d",
   "converter_revision": "726adab26e8210225dcdb66d2a84468ea2ffedf392b97f93870dd32e00549d86",
   "included": [
     {
@@ -3721,7 +3721,7 @@
       "alias_sources": 0,
       "entry_id": "1oue7yjk8tu84y3",
       "file_sources": 1,
-      "release_id": "ntriqu90nxsn8ul",
+      "release_id": "t9t1orbp7afqrze",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -3729,15 +3729,7 @@
       "alias_sources": 0,
       "entry_id": "1oue7yjk8tu84y3",
       "file_sources": 1,
-      "release_id": "rmn87l75lesocml",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "1oue7yjk8tu84y3",
-      "file_sources": 1,
-      "release_id": "txyenukdtr0wm4b",
+      "release_id": "u7lzc0911vthzpt",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -18352,18 +18344,26 @@
     {
       "alias_sources": 0,
       "entry_id": "8h97vfx38txrg4l",
+      "file_sources": 36,
+      "release_id": "54ay8kme3jno1fs",
+      "strict_keys": 36,
+      "tolerant_keys": 36
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8h97vfx38txrg4l",
       "file_sources": 28,
-      "release_id": "i8mal57cou69fic",
+      "release_id": "deptlkknaozdyf9",
       "strict_keys": 28,
       "tolerant_keys": 28
     },
     {
       "alias_sources": 0,
       "entry_id": "8h97vfx38txrg4l",
-      "file_sources": 28,
-      "release_id": "mt8wmxmp2smxue5",
-      "strict_keys": 28,
-      "tolerant_keys": 28
+      "file_sources": 24,
+      "release_id": "m9cab3lmmvufxq7",
+      "strict_keys": 24,
+      "tolerant_keys": 24
     },
     {
       "alias_sources": 0,
@@ -24769,6 +24769,14 @@
       "alias_sources": 0,
       "entry_id": "bj6pyv4vrg195q9",
       "file_sources": 1,
+      "release_id": "4ig16ce503wlip9",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "bj6pyv4vrg195q9",
+      "file_sources": 1,
       "release_id": "b93jd5al4ivzlwg",
       "strict_keys": 1,
       "tolerant_keys": 1
@@ -24778,6 +24786,14 @@
       "entry_id": "bj6pyv4vrg195q9",
       "file_sources": 1,
       "release_id": "ntwyt0p0ykqq235",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "bj6pyv4vrg195q9",
+      "file_sources": 1,
+      "release_id": "ua9olzvdtu80r97",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -39193,7 +39209,15 @@
       "alias_sources": 0,
       "entry_id": "iw072uaphb8te2j",
       "file_sources": 12,
-      "release_id": "vs4r4t0oslpizzy",
+      "release_id": "80qolwehybf5zxa",
+      "strict_keys": 12,
+      "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "iw072uaphb8te2j",
+      "file_sources": 12,
+      "release_id": "92xc6nwha5lohf3",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -42340,6 +42364,22 @@
       "release_id": "pys42l7mqtah5f4",
       "strict_keys": 29,
       "tolerant_keys": 29
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "jxx9we26ituzqvx",
+      "file_sources": 1,
+      "release_id": "7x1fy6s98yrxqxk",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "jxx9we26ituzqvx",
+      "file_sources": 1,
+      "release_id": "w68a7cu6snijk0s",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -47236,6 +47276,30 @@
       "release_id": "zz6ux0xlwtovvgt",
       "strict_keys": 12,
       "tolerant_keys": 12
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "lvjlbawnp9xbgrb",
+      "file_sources": 26,
+      "release_id": "1r5mc6w2r0eg12w",
+      "strict_keys": 26,
+      "tolerant_keys": 26
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "lvjlbawnp9xbgrb",
+      "file_sources": 35,
+      "release_id": "9zradj3fnvdez8t",
+      "strict_keys": 35,
+      "tolerant_keys": 35
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "lvjlbawnp9xbgrb",
+      "file_sources": 35,
+      "release_id": "hk73f8egdzizfzo",
+      "strict_keys": 35,
+      "tolerant_keys": 35
     },
     {
       "alias_sources": 0,
@@ -55279,6 +55343,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "pld79ylf5a8kpoy",
+      "file_sources": 47,
+      "release_id": "gxfiwfvn6bk2ele",
+      "strict_keys": 47,
+      "tolerant_keys": 47
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "pld79ylf5a8kpoy",
+      "file_sources": 47,
+      "release_id": "hco1klgjdhznn7p",
+      "strict_keys": 47,
+      "tolerant_keys": 47
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "pmbx2cuevl7109a",
       "file_sources": 10,
       "release_id": "bd0nvku19exq42g",
@@ -59769,9 +59849,25 @@
       "alias_sources": 0,
       "entry_id": "reez95jj5umorqm",
       "file_sources": 1,
+      "release_id": "4m7r3pdvc6ec4qm",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "reez95jj5umorqm",
+      "file_sources": 1,
       "release_id": "533ssgqfihbbxdb",
       "strict_keys": 1,
       "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "reez95jj5umorqm",
+      "file_sources": 1,
+      "release_id": "wyv4v327c9d1yvr",
+      "strict_keys": 1,
+      "tolerant_keys": 1
     },
     {
       "alias_sources": 0,
@@ -67999,6 +68095,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "uze8bqf5c2tevcr",
+      "file_sources": 16,
+      "release_id": "7jm6ea2dvvpmuqt",
+      "strict_keys": 16,
+      "tolerant_keys": 16
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "uze8bqf5c2tevcr",
+      "file_sources": 13,
+      "release_id": "acqs0ux2f0gsidw",
+      "strict_keys": 13,
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "uzfmc8yet57mp77",
       "file_sources": 25,
       "release_id": "qj0g94l9i0p8whf",
@@ -71335,6 +71447,22 @@
     },
     {
       "alias_sources": 0,
+      "entry_id": "wfrhypwo3e3ioqc",
+      "file_sources": 28,
+      "release_id": "1nekrc0e0t88e7m",
+      "strict_keys": 28,
+      "tolerant_keys": 28
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "wfrhypwo3e3ioqc",
+      "file_sources": 28,
+      "release_id": "nyad0lg6b4r02pi",
+      "strict_keys": 28,
+      "tolerant_keys": 28
+    },
+    {
+      "alias_sources": 0,
       "entry_id": "wfrlyknjkxvodjc",
       "file_sources": 12,
       "release_id": "2bcwuo581qh7fi1",
@@ -71896,18 +72024,10 @@
     {
       "alias_sources": 0,
       "entry_id": "wnaepxf1s69xfx6",
-      "file_sources": 15,
-      "release_id": "jqnobjyfzbofwy5",
-      "strict_keys": 15,
+      "file_sources": 12,
+      "release_id": "wp0cgkbx96c026p",
+      "strict_keys": 12,
       "tolerant_keys": 12
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "wnaepxf1s69xfx6",
-      "file_sources": 46,
-      "release_id": "rhwe56w9maqpu62",
-      "strict_keys": 46,
-      "tolerant_keys": 38
     },
     {
       "alias_sources": 0,
@@ -127458,6 +127578,35 @@
       "entry_id": "8h2bfwth4nrmb2t",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "ygu7y47iq73vbkl"
+    },
+    {
+      "entry_id": "8h97vfx38txrg4l",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "54ay8kme3jno1fs"
+    },
+    {
+      "entry_id": "8h97vfx38txrg4l",
+      "reason": "non_release_file",
+      "release_id": "m9cab3lmmvufxq7",
+      "source_name": "Extras/[FLE] That Time I Got Reincarnated as a Slime - S01NCED1 (BD 1080p HEVC Opus) [79B5D222].mkv"
+    },
+    {
+      "entry_id": "8h97vfx38txrg4l",
+      "reason": "non_release_file",
+      "release_id": "m9cab3lmmvufxq7",
+      "source_name": "Extras/[FLE] That Time I Got Reincarnated as a Slime - S01NCED2 (BD 1080p HEVC Opus) [93F0717F].mkv"
+    },
+    {
+      "entry_id": "8h97vfx38txrg4l",
+      "reason": "non_release_file",
+      "release_id": "m9cab3lmmvufxq7",
+      "source_name": "Extras/[FLE] That Time I Got Reincarnated as a Slime - S01NCOP1 (BD 1080p HEVC Opus) [9C034A2A].mkv"
+    },
+    {
+      "entry_id": "8h97vfx38txrg4l",
+      "reason": "non_release_file",
+      "release_id": "m9cab3lmmvufxq7",
+      "source_name": "Extras/[FLE] That Time I Got Reincarnated as a Slime - S01NCOP2 (BD 1080p HEVC Opus) [B9D2C24E].mkv"
     },
     {
       "entry_id": "8iedp8nmji6mhf4",
@@ -208480,6 +208629,12 @@
       "release_id": "zuxae6h8xieqg1x"
     },
     {
+      "entry_id": "jxx9we26ituzqvx",
+      "reason": "non_release_file",
+      "release_id": "7x1fy6s98yrxqxk",
+      "source_name": "[Kuraze] Ghost Sweeper Mikami - Gokuraku Daisakusen!! Trailer (R2DVD 720x480 H264 Hi10p AC3) [15881B3E].mkv"
+    },
+    {
       "entry_id": "jza9cqpsha0jwdf",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "wxhzivr9e08k2ps"
@@ -227982,6 +228137,75 @@
       "entry_id": "lu8knkbk35e9h6u",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "l23cyzb9xfvvrmx"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "1r5mc6w2r0eg12w"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCED1v1 - (BD 1080p HEVC Opus) [C44882C8].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCED2 - (BD 1080p HEVC Opus) [9DB91E6D].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCOP1v1 - (BD 1080p HEVC Opus) [5FB7FCFF].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCOP2v1 - (BD 1080p HEVC Opus) [A9650563].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCOP2v2 - (BD 1080p HEVC Opus) [2B119E9F].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCOP2v3 - (BD 1080p HEVC Opus) [94320072].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCOP2v4 - (BD 1080p HEVC Opus) [A8B9B5EF].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCOP2v5 - (BD 1080p HEVC Opus) [B08F592E].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "non_release_file",
+      "release_id": "1r5mc6w2r0eg12w",
+      "source_name": "Extras/[Kaleido-subs] Summer Pockets - NCOP2v6 - (BD 1080p HEVC Opus) [CC40A95D].mkv"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "9zradj3fnvdez8t"
+    },
+    {
+      "entry_id": "lvjlbawnp9xbgrb",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "hk73f8egdzizfzo"
     },
     {
       "entry_id": "lvs2o2z2hu6gtyh",
@@ -280300,6 +280524,29 @@
       "release_id": "swswtimiwenjgxv"
     },
     {
+      "entry_id": "uze8bqf5c2tevcr",
+      "reason": "non_release_file",
+      "release_id": "acqs0ux2f0gsidw",
+      "source_name": "Extras/[sam] MF Ghost - NCED 03 [BD 1080p FLAC] [E5023779].mkv"
+    },
+    {
+      "entry_id": "uze8bqf5c2tevcr",
+      "reason": "non_release_file",
+      "release_id": "acqs0ux2f0gsidw",
+      "source_name": "Extras/[sam] MF Ghost - NCOP 04 [BD 1080p FLAC] [928E734C].mkv"
+    },
+    {
+      "entry_id": "uze8bqf5c2tevcr",
+      "reason": "non_release_file",
+      "release_id": "acqs0ux2f0gsidw",
+      "source_name": "Extras/[sam] MF Ghost - NCOP 05 [BD 1080p FLAC] [4A150747].mkv"
+    },
+    {
+      "entry_id": "uze8bqf5c2tevcr",
+      "reason": "tracker_listing_season_is_not_certain",
+      "release_id": "acqs0ux2f0gsidw"
+    },
+    {
       "entry_id": "uzfmc8yet57mp77",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "syrmhli4v12uf7p"
@@ -287529,79 +287776,21 @@
     },
     {
       "entry_id": "wnaepxf1s69xfx6",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "jqnobjyfzbofwy5"
+      "reason": "non_release_file",
+      "release_id": "wp0cgkbx96c026p",
+      "source_name": "Extras/Jojo's Bizarre Adventure - S05 NCED1a (BD Remux 1080p AVC FLAC 2.0) [NTRX].mkv"
     },
     {
       "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "jqnobjyfzbofwy5",
-      "source_name": "NCs/NCED.1.mkv"
+      "reason": "non_release_file",
+      "release_id": "wp0cgkbx96c026p",
+      "source_name": "Extras/Jojo's Bizarre Adventure - S05 NCOP1a (BD Remux 1080p AVC FLAC 2.0) [NTRX].mkv"
     },
     {
       "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "jqnobjyfzbofwy5",
-      "source_name": "NCs/NCOP.1.Sound.Effects-ver.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "jqnobjyfzbofwy5",
-      "source_name": "NCs/NCOP.1.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "rhwe56w9maqpu62"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "rhwe56w9maqpu62",
-      "source_name": "NCED.1.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "rhwe56w9maqpu62",
-      "source_name": "NCED.2.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "rhwe56w9maqpu62",
-      "source_name": "NCED.3.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "rhwe56w9maqpu62",
-      "source_name": "NCOP.1.Sound.Effects-ver.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "rhwe56w9maqpu62",
-      "source_name": "NCOP.1.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "rhwe56w9maqpu62",
-      "source_name": "NCOP.1b.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "rhwe56w9maqpu62",
-      "source_name": "NCOP.2a.mkv"
-    },
-    {
-      "entry_id": "wnaepxf1s69xfx6",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "rhwe56w9maqpu62",
-      "source_name": "NCOP.2b.mkv"
+      "reason": "non_release_file",
+      "release_id": "wp0cgkbx96c026p",
+      "source_name": "Extras/Jojo's Bizarre Adventure - S05 NCOP1a (SFX version) (BD Remux 1080p AVC FLAC 2.0) [NTRX].mkv"
     },
     {
       "entry_id": "wnpodni8mnfp1o8",
@@ -363071,6 +363260,20 @@
           "release_id": "vugkpadznxkywss",
           "source": "release",
           "source_name": "sam"
+        },
+        {
+          "anilist_id": 185753,
+          "entry_id": "uze8bqf5c2tevcr",
+          "release_id": "7jm6ea2dvvpmuqt",
+          "source": "release",
+          "source_name": "sam"
+        },
+        {
+          "anilist_id": 185753,
+          "entry_id": "uze8bqf5c2tevcr",
+          "release_id": "acqs0ux2f0gsidw",
+          "source": "release",
+          "source_name": "sam"
         }
       ],
       "key": "sam|mfghost|s1|bd|1080p||",
@@ -367903,34 +368106,6 @@
     {
       "candidates": [
         {
-          "anilist_id": 101280,
-          "entry_id": "8h97vfx38txrg4l",
-          "release_id": "mt8wmxmp2smxue5",
-          "source": "release",
-          "source_name": "Vodes"
-        },
-        {
-          "anilist_id": 108511,
-          "entry_id": "eujneyrzis673uj",
-          "release_id": "0vfz1b6of4yjiaq",
-          "source": "release",
-          "source_name": "Vodes"
-        },
-        {
-          "anilist_id": 108511,
-          "entry_id": "eujneyrzis673uj",
-          "release_id": "8tgtjbzpd4bqve3",
-          "source": "release",
-          "source_name": "Vodes"
-        }
-      ],
-      "key": "vodes|tenseishitaraslimedattaken|s1|bd|1080p|h265|",
-      "kind": "tracker_listing",
-      "reason": "tracker_listing_season_one_covers_other_seasons"
-    },
-    {
-      "candidates": [
-        {
           "anilist_id": 21424,
           "entry_id": "c0b0f612auvr92j",
           "release_id": "j56z8uxjksaojid",
@@ -368920,24 +369095,48 @@
   "changes": {
     "entries": {
       "added": [
-        "wcldjcoapgueboh"
+        "jxx9we26ituzqvx",
+        "lvjlbawnp9xbgrb",
+        "pld79ylf5a8kpoy",
+        "uze8bqf5c2tevcr",
+        "wfrhypwo3e3ioqc"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "4go458sc8mnod5e",
-        "agkoze0x7ecomb2",
-        "g3xaro4cdt2g97u",
-        "mbae0n4j35m934d",
-        "p1zo702vnc3tndo",
-        "wmx9kkcqgzr1pdq",
-        "wuao35v5dysvp0i"
+        "1nekrc0e0t88e7m",
+        "1r5mc6w2r0eg12w",
+        "4ig16ce503wlip9",
+        "4m7r3pdvc6ec4qm",
+        "54ay8kme3jno1fs",
+        "7jm6ea2dvvpmuqt",
+        "7x1fy6s98yrxqxk",
+        "80qolwehybf5zxa",
+        "92xc6nwha5lohf3",
+        "9zradj3fnvdez8t",
+        "acqs0ux2f0gsidw",
+        "deptlkknaozdyf9",
+        "gxfiwfvn6bk2ele",
+        "hco1klgjdhznn7p",
+        "hk73f8egdzizfzo",
+        "m9cab3lmmvufxq7",
+        "nyad0lg6b4r02pi",
+        "t9t1orbp7afqrze",
+        "u7lzc0911vthzpt",
+        "ua9olzvdtu80r97",
+        "w68a7cu6snijk0s",
+        "wp0cgkbx96c026p",
+        "wyv4v327c9d1yvr"
       ],
       "removed": [
-        "rydx5ecf8x0j792",
-        "xczj8dr5vguirvc",
-        "xri7iu1xah6n1j8"
+        "i8mal57cou69fic",
+        "jqnobjyfzbofwy5",
+        "mt8wmxmp2smxue5",
+        "ntriqu90nxsn8ul",
+        "rmn87l75lesocml",
+        "txyenukdtr0wm4b",
+        "vs4r4t0oslpizzy"
       ]
     }
   },
@@ -368945,29 +369144,29 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 245,
-        "key_count": 4139,
+        "key_count": 4153,
         "max_keys": 64,
-        "mean_keys": 16.89387755102041
+        "mean_keys": 16.951020408163266
       },
-      "direct_entries": 4139,
+      "direct_entries": 4153,
       "frame_buckets": {
         "bucket_count": 153,
-        "key_count": 1805,
+        "key_count": 1804,
         "max_keys": 45,
-        "mean_keys": 11.797385620915033
+        "mean_keys": 11.790849673202615
       },
-      "frame_entries": 18447,
-      "frame_groups": 1961,
+      "frame_entries": 18441,
+      "frame_groups": 1960,
       "route_buckets": 264,
-      "source_bytes": 2693317,
-      "source_lines": 62441,
+      "source_bytes": 2701465,
+      "source_lines": 62528,
       "template_buckets": {
         "bucket_count": 264,
-        "key_count": 7224,
+        "key_count": 7250,
         "max_keys": 122,
-        "mean_keys": 27.363636363636363
+        "mean_keys": 27.46212121212121
       },
-      "template_groups": 7254
+      "template_groups": 7280
     },
     "lower_level": [
       {
@@ -372528,13 +372727,13 @@
       }
     ],
     "provenance": {
-      "batch_keys": 2059,
-      "info_hash_keys": 5148,
-      "strict_keys": 66524,
-      "tolerant_keys": 54971,
-      "torrent_id_keys": 9502,
-      "torrent_size_keys": 4363,
-      "tracker_listing_keys": 1630
+      "batch_keys": 2063,
+      "info_hash_keys": 5158,
+      "strict_keys": 66734,
+      "tolerant_keys": 55181,
+      "torrent_id_keys": 9518,
+      "torrent_size_keys": 4369,
+      "tracker_listing_keys": 1634
     },
     "stale_overrides": []
   }
