@@ -2,7 +2,7 @@ package scryer.user.trash_guides_asian
 import rego.v1
 
 
-# Generated from parser snapshot b83927339a6e098a154ef9e166270f46c38de6d2.
+# Generated from parser snapshot 64dbf10fe1fd52f6ce30e9ea7b2e7425988cb282.
 trash_detection_tables := {
   "blocked_title_rules_by_anchor": {},
   "fact_rules_by_anchor": {},
@@ -91,6 +91,12 @@ trash_detection_tables := {
         "any"
       ]
     ],
+    "movie|m4gn3t0": [
+      [
+        "trash.locale.asian.lq",
+        "any"
+      ]
+    ],
     "movie|magicstar": [
       [
         "trash.locale.asian.lq",
@@ -116,6 +122,12 @@ trash_detection_tables := {
       ]
     ],
     "movie|next": [
+      [
+        "trash.locale.asian.lq",
+        "any"
+      ]
+    ],
+    "movie|oldguys": [
       [
         "trash.locale.asian.lq",
         "any"
@@ -265,6 +277,12 @@ trash_detection_tables := {
         "any"
       ]
     ],
+    "series|m4gn3t0": [
+      [
+        "trash.locale.asian.lq",
+        "any"
+      ]
+    ],
     "series|magicstar": [
       [
         "trash.locale.asian.lq",
@@ -290,6 +308,12 @@ trash_detection_tables := {
       ]
     ],
     "series|next": [
+      [
+        "trash.locale.asian.lq",
+        "any"
+      ]
+    ],
+    "series|oldguys": [
       [
         "trash.locale.asian.lq",
         "any"

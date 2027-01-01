@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "b83927339a6e098a154ef9e166270f46c38de6d2",
+  "source_revision": "64dbf10fe1fd52f6ce30e9ea7b2e7425988cb282",
   "input_files": [
     {
       "path": "docs/json/guide-only/language-german-and-original.json",
@@ -156,7 +156,7 @@
     },
     {
       "path": "docs/json/radarr/cf/asian-lq.json",
-      "sha256": "b6fb5f029a3e5337171dec570293c1bcc73623d45cd16ec7ba7c38177f60a732"
+      "sha256": "e35a8e9ab9f3b964334281ef782f0a5a33e4a6ae20b38d712a0d4f70726cb40c"
     },
     {
       "path": "docs/json/radarr/cf/asian-tier-01.json",
@@ -192,7 +192,7 @@
     },
     {
       "path": "docs/json/radarr/cf/bad-dual-groups.json",
-      "sha256": "838683e0a09bc71b8854ffe02f8225066641dd647a4483b588f9c4837fc1a2be"
+      "sha256": "69eed40c53cbb893833b43353320d94428ce728342f0f8c65df36b43d86491e0"
     },
     {
       "path": "docs/json/radarr/cf/bcore.json",
@@ -864,11 +864,11 @@
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-tier-02.json",
-      "sha256": "afaada29fe9196ec7d6385f9469093d30740606f6bb94e7e69c08587260c55ff"
+      "sha256": "c934ea10b605021438930a009fa1a537d6e8e62fdc166f1256ffdb45f87d58e9"
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-tier-03.json",
-      "sha256": "9479b97634fd971140378bc9edce8875f3371fb6696b5021c07f48060e4b5084"
+      "sha256": "97d8638e60334bd542e57e58fe03b5f918518480e320b310c20dd788fb012e25"
     },
     {
       "path": "docs/json/radarr/cf/uncensored.json",
@@ -1124,7 +1124,7 @@
     },
     {
       "path": "docs/json/sonarr/cf/asian-lq.json",
-      "sha256": "f4d9030088dc1ad88f8c4c0a8d6fdfd8f0bbca3102a7a68c4f5478b02dee24be"
+      "sha256": "eb3c01effde12470e621dc2db93431e0d6aac1a335aaa679b79e2f6c28c088bd"
     },
     {
       "path": "docs/json/sonarr/cf/asian-tier-01.json",
@@ -1160,7 +1160,7 @@
     },
     {
       "path": "docs/json/sonarr/cf/bad-dual-groups.json",
-      "sha256": "26ac3e8f4342bfa8465cdef963a24c9baaccbb4a971e42e4987137b084192b9a"
+      "sha256": "603a105ac715fe9b213098b3106934135e602135298628d1c01f761b3682bbf7"
     },
     {
       "path": "docs/json/sonarr/cf/bglobal.json",
@@ -1532,7 +1532,7 @@
     },
     {
       "path": "docs/json/sonarr/cf/hd-streaming-boost.json",
-      "sha256": "4e314f6e445f0046fa33b6684adbf04823f26b13a1e8d14ec844560fc89db9ad"
+      "sha256": "f99160179e5093b93989c1fc03d3d05f821c9846c2442735169ad1d071ce7a02"
     },
     {
       "path": "docs/json/sonarr/cf/hdr.json",
@@ -1812,7 +1812,7 @@
     },
     {
       "path": "docs/json/sonarr/cf/uhd-streaming-boost.json",
-      "sha256": "4d9ed930a6b55029e4e567323566b9c51a65e4aeb3baa9d24bee43df32ddf8e5"
+      "sha256": "db4df45634d3eb4e28ea3652336c57bbe4d8a5d73236f89da527dc6cf668bf85"
     },
     {
       "path": "docs/json/sonarr/cf/uncensored.json",
@@ -1887,6 +1887,10 @@
       "sha256": "feed1e02986950a096096c452e5fe26d6ce600bb51320496d5ec101f7132a6a7"
     },
     {
+      "path": "docs/json/sonarr/cf/webdl-boost.json",
+      "sha256": "325540ed6b897c5218eb9b49a26da763e54727038152f82c2e395804a010f8f4"
+    },
+    {
       "path": "docs/json/sonarr/cf/wetv.json",
       "sha256": "e3dad94da3bef474bfe5c008ed985d486406a522a52afcbca00f22eff8534540"
     },
@@ -1934,13 +1938,13 @@
   "table_counts": {
     "blocked_title_rules": 56,
     "fact_rules": 136,
-    "locale_group_fact_rules": 1275,
+    "locale_group_fact_rules": 1279,
     "no_release_group_fact_facets": 2,
     "service_alias_rules": 106,
     "token_signal_rules": 53
   },
-  "core_sha256": "d239acd74ab31f7a1a61b8ed381416afbffeea74e2954ac58d0b1397830bcd29",
-  "detection_sha256": "310298f6c3cd599942aae7554b7733af29580f2ecb9b6cc9b6d9f6ecd06fb6e3",
+  "core_sha256": "64c30c44916c436a231a3684c461e76a3b9d0d164d3ba62c258b60f0f1fc796a",
+  "detection_sha256": "d4dba54d4ad54be957696d43ad3fd66120e1be50b649d3d211c0c7ec7a3f9e53",
   "ignored_records": [
     "docs/json/radarr/cf/amzn.json:WEBDL:requires_positive_title",
     "docs/json/radarr/cf/amzn.json:WEBRIP:requires_positive_title",
