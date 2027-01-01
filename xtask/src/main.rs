@@ -1446,6 +1446,47 @@ fn run_capture(command: &mut Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
+/// Run a command and return its stdout, failing once that passes `limit` bytes.
+/// The command is stopped at that point, so what it would still have written is
+/// never held.
+fn run_capture_bounded(command: &mut Command, limit: u64) -> Result<Vec<u8>> {
+    let debug = format!("{command:?}");
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("failed to run {debug}"))?;
+    let read = match child.stdout.take() {
+        Some(stdout) => read_bounded(stdout, limit),
+        None => Err(anyhow!("stdout was not captured")),
+    };
+    let output = match read {
+        Ok(output) => output,
+        Err(error) => {
+            // It may have exited already; either way it is reaped here.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error.context(format!("command failed: {debug}")));
+        }
+    };
+    let status = child.wait()?;
+    if !status.success() {
+        bail!("command failed: {debug}");
+    }
+    Ok(output)
+}
+
+fn read_bounded(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
+    let mut output = Vec::new();
+    reader
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut output)?;
+    if output.len() as u64 > limit {
+        bail!("output is larger than {limit} bytes");
+    }
+    Ok(output)
+}
+
 fn rustup_toolchain_override() -> Option<String> {
     env::var("SCRYER_RUSTUP_TOOLCHAIN")
         .ok()
@@ -5300,12 +5341,10 @@ fn write_brotli_file(input: &Path, output: &Path) -> Result<()> {
     fs::write(output, compressed).with_context(|| format!("failed to write {}", output.display()))
 }
 
-fn read_brotli_file(path: &Path) -> Result<Vec<u8>> {
+fn read_brotli_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
-    let mut reader = brotli::Decompressor::new(bytes.as_slice(), 4096);
-    let mut decompressed = Vec::new();
-    reader.read_to_end(&mut decompressed)?;
-    Ok(decompressed)
+    read_bounded(brotli::Decompressor::new(bytes.as_slice(), 4096), limit)
+        .with_context(|| format!("failed to decompress {}", path.display()))
 }
 
 fn decompress_plugin_wasm_artifact(
@@ -5333,7 +5372,7 @@ fn decompress_plugin_wasm_artifact(
         .and_then(|value| value.to_str())
         .is_some_and(|name| name.ends_with(".br"))
     {
-        fs::write(output, read_brotli_file(artifact)?)
+        fs::write(output, read_brotli_file(artifact, MAX_PLUGIN_WASM_BYTES)?)
             .with_context(|| format!("failed to write {}", output.display()))?;
         return Ok(());
     }
@@ -5729,12 +5768,28 @@ fn stage_hashed_central_catalog_v3_artifacts(
     )])
 }
 
+/// The largest catalog read from a compressed file: far above any real
+/// catalog, and a bound on what a compressed file can expand to.
+const MAX_CATALOG_BYTES: u64 = 512 * 1024 * 1024;
+
+/// The largest signature bundle read from a compressed file. Bundles are around
+/// ten kilobytes, and one is expanded before anything about it is verified.
+const MAX_SIGNATURE_BUNDLE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The largest component read from a Brotli artifact.
+const MAX_PLUGIN_WASM_BYTES: u64 = 1024 * 1024 * 1024;
+
 fn read_catalog_bytes(ctx: &TaskContext, path: &Path) -> Result<Vec<u8>> {
+    read_possibly_compressed(ctx, path, MAX_CATALOG_BYTES)
+}
+
+/// Read a file, expanding `.zst` and `.br` to no more than `limit` bytes.
+fn read_possibly_compressed(ctx: &TaskContext, path: &Path, limit: u64) -> Result<Vec<u8>> {
     if path.extension().and_then(OsStr::to_str) == Some("zst") {
-        return Ok(run_capture(ctx.command("zstd").arg("-dc").arg(path))?.into_bytes());
+        return run_capture_bounded(ctx.command("zstd").arg("-dc").arg(path), limit);
     }
     if path.extension().and_then(OsStr::to_str) == Some("br") {
-        return read_brotli_file(path);
+        return read_brotli_file(path, limit);
     }
 
     fs::read(path).with_context(|| format!("failed to read {}", path.display()))
@@ -7388,7 +7443,7 @@ fn release_asset_url_parts(url: &str, expected_repo: &str) -> Result<(String, St
     let (tag, asset) = rest
         .split_once('/')
         .ok_or_else(|| anyhow!("release asset URL is missing an asset name: {url}"))?;
-    if asset.contains('/') || asset.is_empty() {
+    if !is_single_path_component(asset) {
         bail!("release asset URL has invalid asset name: {url}");
     }
     Ok((
@@ -7465,7 +7520,7 @@ fn cosign_verify_blob_with_identity_pattern(
         Some("zst" | "br")
     ) {
         let temp_bundle = tempfile::NamedTempFile::new()?;
-        let bundle_bytes = read_catalog_bytes(ctx, bundle)?;
+        let bundle_bytes = read_possibly_compressed(ctx, bundle, MAX_SIGNATURE_BUNDLE_BYTES)?;
         fs::write(temp_bundle.path(), bundle_bytes)?;
         Some(temp_bundle)
     } else {
@@ -7507,6 +7562,22 @@ fn require_blake3_file(label: &str, expected: &str, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Whether `name` is the name of one file or directory on every platform, so
+/// joining it to a directory stays directly inside that directory.
+fn is_single_path_component(name: &str) -> bool {
+    !matches!(name, "" | "." | "..")
+        && !name
+            .chars()
+            .any(|ch| matches!(ch, '/' | '\\' | ':') || ch.is_control())
+}
+
+fn validate_plugin_id(id: &str) -> Result<()> {
+    if !is_single_path_component(id) {
+        bail!("plugin id {id:?} must be a single name without path separators");
+    }
+    Ok(())
+}
+
 fn validate_community_child_catalog(catalog: &ChildCatalogV2, repo: &str) -> Result<()> {
     if catalog.schema_version != CHILD_CATALOG_V2_SCHEMA {
         bail!(
@@ -7527,6 +7598,7 @@ fn validate_community_child_catalog(catalog: &ChildCatalogV2, repo: &str) -> Res
             bail!("child catalog field {label} is required");
         }
     }
+    validate_plugin_id(&catalog.id)?;
     if catalog.support_tier != "verified_community" && catalog.support_tier != "unverified" {
         bail!(
             "community child catalog cannot self-declare support tier {}",
@@ -7615,6 +7687,7 @@ fn validate_catalog_v3_plugin_entry(plugin: &CatalogV3PluginEntry) -> Result<()>
             bail!("catalog-v3 plugin field {label} is required");
         }
     }
+    validate_plugin_id(&plugin.id)?;
     if plugin.releases.is_empty() {
         bail!(
             "{}: catalog-v3 plugin must include at least one release",
@@ -8016,6 +8089,12 @@ fn validate_catalog_v3(catalog: &CatalogV3) -> Result<()> {
     Ok(())
 }
 
+/// Where one release of a community repository is downloaded for verification.
+/// The name comes from its position, never from the repository's catalog.
+fn community_release_dir(root: &Path, release_index: usize) -> PathBuf {
+    root.join("releases").join(release_index.to_string())
+}
+
 fn run_community_verify(ctx: &TaskContext, github_repo: &str) -> Result<()> {
     let repo = parse_github_repo(github_repo)?;
     step(format!("Verifying community repo {repo}"));
@@ -8050,8 +8129,8 @@ fn run_community_verify(ctx: &TaskContext, github_repo: &str) -> Result<()> {
             );
         }
 
-        for release in &plugin.releases {
-            let release_dir = temp.path().join(&plugin.id).join(&release.version);
+        for (release_index, release) in plugin.releases.iter().enumerate() {
+            let release_dir = community_release_dir(temp.path(), release_index);
             for (index, artifact) in release.artifacts.iter().enumerate() {
                 let (artifact_tag, artifact_name) = release_asset_url_parts(&artifact.url, &repo)?;
                 let (_, signature_name) = release_asset_url_parts(&artifact.signature_url, &repo)?;
@@ -8106,9 +8185,9 @@ fn run_community_verify(ctx: &TaskContext, github_repo: &str) -> Result<()> {
         .with_context(|| format!("failed to parse {}", catalog.display()))?;
     validate_community_child_catalog(&child, &repo)?;
 
-    for release in &child.releases {
+    for (release_index, release) in child.releases.iter().enumerate() {
         let (tag, manifest_asset) = release_asset_url_parts(&release.artifact_manifest_url, &repo)?;
-        let release_dir = temp.path().join(&child.id).join(&release.version);
+        let release_dir = community_release_dir(temp.path(), release_index);
         let manifest_path =
             github_release_download(ctx, &repo, &tag, &manifest_asset, &release_dir)?;
         let manifest_bundle = github_release_download(
@@ -9814,6 +9893,153 @@ support_tier = "verified_community"
                 .collect::<Vec<_>>();
             assert_eq!(offered, expected, "fanzub releases offered to {host}");
         }
+    }
+
+    fn synthetic_child_catalog(id: &str) -> ChildCatalogV2 {
+        ChildCatalogV2 {
+            schema_version: CHILD_CATALOG_V2_SCHEMA.to_string(),
+            id: id.to_string(),
+            name: "Synthetic".to_string(),
+            description: "Synthetic".to_string(),
+            plugin_type: "indexer".to_string(),
+            provider_type: "synthetic".to_string(),
+            publisher: "synthetic".to_string(),
+            support_tier: "verified_community".to_string(),
+            docs_url: "https://docs.example/synthetic".to_string(),
+            source_repo: "https://github.com/synthetic/plugin".to_string(),
+            releases: vec![ChildCatalogReleaseV2 {
+                version: "1.0.0".to_string(),
+                sdk_constraint: ">=3.0.0, <4.0.0".to_string(),
+                artifact_manifest_url:
+                    "https://github.com/synthetic/plugin/releases/download/v1.0.0/plugin.manifest.json"
+                        .to_string(),
+            }],
+        }
+    }
+
+    const UNSAFE_PATH_COMPONENTS: [&str; 10] = [
+        ".",
+        "..",
+        "../outside",
+        "/absolute",
+        "nested/id",
+        "..\\outside",
+        "C:outside",
+        "nul\0byte",
+        "line\nbreak",
+        "trailing/",
+    ];
+
+    #[test]
+    fn community_catalogs_refuse_a_plugin_id_that_is_not_one_name() {
+        for id in ["animetosho-xyz", "email", "trash_guides.v2"] {
+            validate_community_child_catalog(&synthetic_child_catalog(id), "synthetic/plugin")
+                .expect("child catalog id is accepted");
+            validate_catalog_v3_plugin_entry(&catalog_v3_test_entry(
+                id,
+                PluginCatalogStatus::Beta,
+                vec![catalog_v3_test_release(
+                    id,
+                    "1.0.0",
+                    ">=3.0.0, <4.0.0",
+                    None,
+                )],
+            ))
+            .expect("catalog-v3 id is accepted");
+        }
+        for id in UNSAFE_PATH_COMPONENTS {
+            let error =
+                validate_community_child_catalog(&synthetic_child_catalog(id), "synthetic/plugin")
+                    .expect_err("child catalog id is refused");
+            assert!(error.to_string().contains("single name"), "{id:?}: {error}");
+            let error = validate_catalog_v3_plugin_entry(&catalog_v3_test_entry(
+                id,
+                PluginCatalogStatus::Beta,
+                vec![catalog_v3_test_release(
+                    "synthetic",
+                    "1.0.0",
+                    ">=3.0.0, <4.0.0",
+                    None,
+                )],
+            ))
+            .expect_err("catalog-v3 id is refused");
+            assert!(error.to_string().contains("single name"), "{id:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn community_catalogs_refuse_a_release_version_that_names_a_path() {
+        for version in ["../1.0.0", "1.0.0/..", "1.0.0-a/b", "1.0.0+a\\b", "/1.0.0"] {
+            let mut child = synthetic_child_catalog("synthetic");
+            child.releases[0].version = version.to_string();
+            validate_community_child_catalog(&child, "synthetic/plugin")
+                .expect_err("child catalog version is refused");
+            let entry = catalog_v3_test_entry(
+                "synthetic",
+                PluginCatalogStatus::Beta,
+                vec![catalog_v3_test_release(
+                    "synthetic",
+                    version,
+                    ">=3.0.0, <4.0.0",
+                    None,
+                )],
+            );
+            validate_catalog_v3_plugin_entry(&entry).expect_err("catalog-v3 version is refused");
+        }
+    }
+
+    #[test]
+    fn release_asset_names_are_one_name() {
+        let url = |asset: &str| {
+            format!("https://github.com/synthetic/plugin/releases/download/v1.0.0/{asset}")
+        };
+        assert_eq!(
+            release_asset_url_parts(&url("plugin-v3.abc123.wasm.zst"), "synthetic/plugin")
+                .expect("asset name is accepted"),
+            (
+                "v1.0.0".to_string(),
+                "plugin-v3.abc123.wasm.zst".to_string()
+            )
+        );
+        for asset in UNSAFE_PATH_COMPONENTS {
+            release_asset_url_parts(&url(asset), "synthetic/plugin")
+                .expect_err("asset name is refused");
+        }
+    }
+
+    #[test]
+    fn compressed_files_expand_only_up_to_their_limit() {
+        let ctx = TaskContext {
+            repo_root: PathBuf::new(),
+        };
+        let temp = tempfile::tempdir().expect("tempdir");
+        let content = vec![b'a'; 300_000];
+        let zst = temp.path().join("bundle.json.zst");
+        fs::write(
+            &zst,
+            zstd::encode_all(content.as_slice(), 3).expect("zstd encodes"),
+        )
+        .expect("zst is written");
+        let br = temp.path().join("bundle.json.br");
+        let mut writer = brotli::CompressorWriter::new(Vec::new(), 4096, 5, 22);
+        writer.write_all(&content).expect("brotli encodes");
+        fs::write(&br, writer.into_inner()).expect("br is written");
+
+        for path in [&zst, &br] {
+            assert_eq!(
+                read_possibly_compressed(&ctx, path, 300_000).expect("content at the limit reads"),
+                content
+            );
+            let error = read_possibly_compressed(&ctx, path, 299_999)
+                .expect_err("content past the limit is refused");
+            assert!(
+                format!("{error:#}").contains("larger than 299999 bytes"),
+                "{error:#}"
+            );
+        }
+
+        fs::write(&zst, b"not zstd").expect("zst is replaced");
+        read_possibly_compressed(&ctx, &zst, 300_000).expect_err("a corrupt file is refused");
     }
 
     #[test]
