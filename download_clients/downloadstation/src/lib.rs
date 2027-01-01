@@ -1,7 +1,7 @@
 use download_client_common::{RequestFailure, request_failure};
 use scryer_plugin_pdk::json::loose::{Loose, LooseOwned};
 use scryer_plugin_pdk::json::{Answer, AnswerSummary, JsonError, JsonErrorKind, content_type};
-use scryer_plugin_pdk::payload::{Payload, PayloadBody};
+use scryer_plugin_pdk::payload::{Payload, PayloadBody, PayloadError};
 use scryer_plugin_pdk::*;
 use scryer_plugin_sdk::current_sdk_constraint;
 use scryer_plugin_sdk::{
@@ -17,6 +17,8 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use std::collections::{HashMap, HashSet};
+
+use download_client_common::multipart::free_boundary;
 
 const SID_VAR_KEY: &str = "downloadstation.sid";
 const APIS_VAR_KEY: &str = "downloadstation.apis";
@@ -1721,14 +1723,21 @@ fn api_multipart(
                 upload.info.path.trim_start_matches('/')
             )
         };
+        let boundary = upload_boundary(&upload, &sid).map_err(|error| {
+            DsError::new(
+                PluginErrorCode::Permanent,
+                "Scryer sent a file Download Station could not accept",
+            )
+            .with_debug(error.to_string())
+        })?;
         let request = HttpRequest::new(url)
             .with_method("POST")
             .with_header(
                 "Content-Type",
-                format!("multipart/form-data; boundary={UPLOAD_BOUNDARY}"),
+                format!("multipart/form-data; boundary={boundary}"),
             )
             .with_header("User-Agent", user_agent());
-        let response = upload_body(&upload, &sid)
+        let response = upload_body(&upload, &sid, &boundary)
             .send(&request, Some(upload.file))
             .map_err(|error| transport_error(&error))?;
         let answer = accepted_answer(response)?;
@@ -1745,9 +1754,19 @@ fn api_multipart(
 
 const UPLOAD_BOUNDARY: &str = "scryer-downloadstation-boundary";
 
+/// The boundary of that body: neither the file nor a text around it holds it.
+fn upload_boundary(upload: &MultipartUpload<'_>, sid: &str) -> Result<String, PayloadError> {
+    let texts = upload
+        .fields
+        .iter()
+        .map(|(_, value)| value.as_str())
+        .chain([sid, upload.file_name, upload.content_type])
+        .collect::<Vec<_>>();
+    free_boundary(UPLOAD_BOUNDARY, &texts, upload.file)
+}
+
 /// The body of an upload in the session `sid`.
-fn upload_body(upload: &MultipartUpload<'_>, sid: &str) -> PayloadBody {
-    let boundary = UPLOAD_BOUNDARY;
+fn upload_body(upload: &MultipartUpload<'_>, sid: &str, boundary: &str) -> PayloadBody {
     let mut head = Vec::new();
     if !upload.sid_in_query {
         write_form_field(&mut head, boundary, "_sid", sid);
@@ -1759,8 +1778,10 @@ fn upload_body(upload: &MultipartUpload<'_>, sid: &str) -> PayloadBody {
         format!(
             "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
             upload.file_field,
-            upload.file_name.replace('"', ""),
-            upload.content_type
+            upload
+                .file_name
+                .replace(|ch: char| ch == '"' || ch.is_control(), ""),
+            upload.content_type.replace(char::is_control, "")
         )
         .as_bytes(),
     );
@@ -3527,8 +3548,10 @@ mod tests {
             file: &file,
         };
         for sid in ["first", "a-longer-second"] {
+            let boundary = upload_boundary(&upload, sid).expect("a boundary");
+            assert_eq!(boundary, UPLOAD_BOUNDARY);
             assert_eq!(
-                upload_body(&upload, sid),
+                upload_body(&upload, sid, &boundary),
                 PayloadBody::new()
                     .bytes(format!(
                         concat!(
@@ -3546,6 +3569,42 @@ mod tests {
                     .bytes("\r\n--scryer-downloadstation-boundary--\r\n")
             );
         }
+    }
+
+    #[test]
+    fn a_file_cannot_hold_the_boundary_of_its_upload_nor_a_text_leave_its_header() {
+        let info = ApiInfo::default();
+        // `\r\n--scryer-downloadstation-boundary\r\nx`
+        let file = Payload::from_base64(
+            "DQotLXNjcnllci1kb3dubG9hZHN0YXRpb24tYm91bmRhcnkNCng=".to_string(),
+        )
+        .expect("base64");
+        let upload = MultipartUpload {
+            api: DsApi::DownloadStationTask,
+            info: &info,
+            sid_in_query: true,
+            fields: &[],
+            file_field: "file",
+            file_name: "a\"\r\nX-Other: 1.torrent",
+            content_type: "application/x-bittorrent\r\nX-Other: 1\r\n\r\n",
+            file: &file,
+        };
+        let boundary = upload_boundary(&upload, "sid").expect("a boundary");
+        assert!(boundary.starts_with("scryer-downloadstation-boundary-"));
+        assert_eq!(
+            upload_body(&upload, "sid", &boundary),
+            PayloadBody::new()
+                .bytes(format!(
+                    concat!(
+                        "--{}\r\n",
+                        "Content-Disposition: form-data; name=\"file\"; filename=\"aX-Other: 1.torrent\"\r\n",
+                        "Content-Type: application/x-bittorrentX-Other: 1\r\n\r\n",
+                    ),
+                    boundary
+                ))
+                .payload()
+                .bytes(format!("\r\n--{boundary}--\r\n"))
+        );
     }
 
     #[test]

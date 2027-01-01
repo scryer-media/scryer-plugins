@@ -29,6 +29,8 @@ use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use std::collections::HashMap;
 
+use download_client_common::multipart::free_boundary;
+
 const SESSION_VAR_KEY: &str = "freebox.session_token";
 
 /// Sonarr sends its own product/version; the port shipped a hard-coded `0.1`
@@ -629,11 +631,10 @@ fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginErro
     let config = FreeboxConfig::from_host();
     match request.action {
         DownloadControlAction::Remove => {
-            let path = if request.remove_data {
-                format!("/downloads/{}/erase", request.client_item_id)
-            } else {
-                format!("/downloads/{}", request.client_item_id)
-            };
+            let mut path = task_path(&request.client_item_id)?;
+            if request.remove_data {
+                path.push_str("/erase");
+            }
             match api_unit(&config, "DELETE", &path, RequestBody::none(), true) {
                 Ok(()) => Ok(()),
                 // A task that is already gone is the outcome the caller wanted.
@@ -660,11 +661,23 @@ fn control(request: PluginDownloadClientControlRequest) -> Result<(), PluginErro
     }
 }
 
+/// The path of one task. The box numbers its tasks, and only a number is put
+/// in a path: `42/erase` would name an operation that deletes the files.
+fn task_path(id: &str) -> Result<String, PluginError> {
+    if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(typed_error(
+            PluginErrorCode::Permanent,
+            "client_item_id is not a Freebox task id",
+        ));
+    }
+    Ok(format!("/downloads/{id}"))
+}
+
 fn set_status(config: &FreeboxConfig, id: &str, status: &str) -> Result<(), PluginError> {
     api_unit(
         config,
         "PUT",
-        &format!("/downloads/{id}"),
+        &task_path(id)?,
         RequestBody::json(&TaskUpdate {
             status: Some(status),
             ..TaskUpdate::default()
@@ -846,7 +859,7 @@ fn add_file(
     } else {
         vec![("download_dir".to_string(), STANDARD.encode(directory))]
     };
-    let body = RequestBody::multipart(&form, file_name, torrent);
+    let body = RequestBody::multipart(&form, file_name, torrent)?;
     added_task_id(api_result(config, "POST", "/downloads/add", body, true)?)
 }
 
@@ -863,19 +876,47 @@ fn added_task_id(task: FreeboxDownloadTask) -> Result<String, ApiError> {
     Ok(task.id)
 }
 
-/// The task an `exists` refers to: matched on the info hash the indexer gave
-/// us, else on the per-release job folder, which is unique by construction.
+/// The task an `exists` refers to.
 fn find_existing_task(
     config: &FreeboxConfig,
     info_hash: Option<&str>,
     directory: &str,
 ) -> Result<Option<FreeboxDownloadTask>, PluginError> {
-    let tasks = list_tasks(config)?;
-    Ok(tasks.into_iter().find(|task| {
-        info_hash.is_some_and(|hash| normalize_hash(&task.info_hash) == hash)
-            || (!directory.is_empty()
-                && decode_base64(&task.download_directory).trim_end_matches('/') == directory)
-    }))
+    Ok(select_existing_task(
+        list_tasks(config)?,
+        info_hash,
+        directory,
+    ))
+}
+
+/// Matched on the info hash the indexer gave us. The per-release job folder
+/// decides only without one, and only when a single task downloads into it:
+/// two releases can share a title, and so a folder.
+///
+/// The box reports v1 hashes, so a hash of another length names no task. With
+/// a v1 hash in hand, the folder can still name a task the box lists without
+/// a hash, but never one whose hash is a different torrent's.
+fn select_existing_task(
+    tasks: Vec<FreeboxDownloadTask>,
+    info_hash: Option<&str>,
+    directory: &str,
+) -> Option<FreeboxDownloadTask> {
+    let hash = info_hash.filter(|hash| hash.len() == 40);
+    if let Some(hash) = hash
+        && let Some(index) = tasks
+            .iter()
+            .position(|task| normalize_hash(&task.info_hash) == hash)
+    {
+        return tasks.into_iter().nth(index);
+    }
+    if directory.is_empty() {
+        return None;
+    }
+    let mut matching = tasks.into_iter().filter(|task| {
+        decode_base64(&task.download_directory).trim_end_matches('/') == directory
+            && (hash.is_none() || task.info_hash.trim().is_empty())
+    });
+    matching.next().filter(|_| matching.next().is_none())
 }
 
 fn set_torrent_settings(
@@ -889,7 +930,7 @@ fn set_torrent_settings(
     api_unit(
         config,
         "PUT",
-        &format!("/downloads/{id}"),
+        &task_path(id).map_err(ApiError::new)?,
         RequestBody::json(&body)?,
         true,
     )
@@ -1337,12 +1378,28 @@ impl<'a> RequestBody<'a> {
         }
     }
 
-    fn multipart(fields: &[(String, String)], file_name: &str, torrent: &'a Payload) -> Self {
-        Self {
-            content_type: format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}"),
-            body: multipart_body(MULTIPART_BOUNDARY, fields, file_name),
+    fn multipart(
+        fields: &[(String, String)],
+        file_name: &str,
+        torrent: &'a Payload,
+    ) -> Result<Self, ApiError> {
+        let texts = fields
+            .iter()
+            .map(|(_, value)| value.as_str())
+            .chain([file_name])
+            .collect::<Vec<_>>();
+        let boundary = free_boundary(MULTIPART_BOUNDARY, &texts, torrent).map_err(|error| {
+            ApiError::new(detailed_error(
+                PluginErrorCode::Permanent,
+                "The torrent Scryer supplied could not be read.",
+                error.to_string(),
+            ))
+        })?;
+        Ok(Self {
+            content_type: format!("multipart/form-data; boundary={boundary}"),
+            body: multipart_body(&boundary, fields, file_name),
             torrent: Some(torrent),
-        }
+        })
     }
 }
 
@@ -1884,7 +1941,7 @@ fn multipart_body(boundary: &str, fields: &[(String, String)], file_name: &str) 
         "--{boundary}\r\n\
          Content-Disposition: form-data; name=\"download_file\"; filename=\"{}\"\r\n\
          Content-Type: application/x-bittorrent\r\n\r\n",
-        file_name.replace(['"', '\r', '\n'], "")
+        file_name.replace(|ch: char| ch == '"' || ch.is_control(), "")
     ));
     PayloadBody::new()
         .bytes(head)
@@ -3117,6 +3174,95 @@ mod tests {
                 .payload()
                 .bytes("\r\n--b--\r\n")
         );
+    }
+
+    #[test]
+    fn a_torrent_cannot_hold_the_boundary_of_its_upload() {
+        let plain = Payload::from_base64(STANDARD.encode("d4:infodee")).expect("base64");
+        let body = RequestBody::multipart(&[], "a.torrent", &plain).expect("a body");
+        assert_eq!(
+            body.content_type,
+            "multipart/form-data; boundary=scryer-freebox-boundary"
+        );
+
+        let bytes = "\r\n--scryer-freebox-boundary\r\nContent-Disposition: form-data";
+        let hostile = Payload::from_base64(STANDARD.encode(bytes)).expect("base64");
+        let body = RequestBody::multipart(&[], "a.torrent", &hostile).expect("a body");
+        let boundary = body
+            .content_type
+            .strip_prefix("multipart/form-data; boundary=")
+            .expect("a boundary");
+        assert!(!bytes.contains(boundary));
+        assert_eq!(body.body, multipart_body(boundary, &[], "a.torrent"));
+    }
+
+    #[test]
+    fn an_upload_name_stays_within_its_header() {
+        assert_eq!(
+            multipart_body("b", &[], "a\"\r\nX-Other: 1\0\u{85}é.torrent"),
+            multipart_body("b", &[], "aX-Other: 1é.torrent")
+        );
+    }
+
+    #[test]
+    fn only_a_task_number_is_put_in_a_path() {
+        assert_eq!(task_path("42").expect("a path"), "/downloads/42");
+        for id in ["", "42/erase", "42?x", "4%2F2", "../42", "-1", " 42", "٤٢"] {
+            for action in [
+                DownloadControlAction::Remove,
+                DownloadControlAction::Pause,
+                DownloadControlAction::Resume,
+            ] {
+                let error = control(PluginDownloadClientControlRequest {
+                    action,
+                    client_item_id: id.to_string(),
+                    remove_data: false,
+                    is_history: false,
+                })
+                .expect_err(id);
+                assert_eq!(error.code, PluginErrorCode::Permanent);
+                assert_eq!(
+                    error.public_message,
+                    "client_item_id is not a Freebox task id"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_existing_task_is_found_by_its_hash_before_its_folder() {
+        let task = |id: &str, hash: &str, directory: &str| FreeboxDownloadTask {
+            id: id.to_string(),
+            info_hash: hash.to_string(),
+            download_directory: STANDARD.encode(directory),
+            ..FreeboxDownloadTask::default()
+        };
+        let (ours, other) = ("a".repeat(40), "b".repeat(40));
+        let tasks = vec![
+            task("1", &other, "/dl/Show"),
+            task("2", &ours.to_ascii_uppercase(), "/dl/Show/"),
+            task("3", &"c".repeat(40), "/dl/Film/"),
+        ];
+        let select = |hash: Option<&str>, directory: &str| {
+            select_existing_task(tasks.clone(), hash, directory).map(|task| task.id)
+        };
+        assert_eq!(select(Some(&ours), "/dl/Show"), Some("2".to_string()));
+        assert_eq!(select(Some(&"d".repeat(40)), "/dl/Film"), None);
+        assert_eq!(select(None, "/dl/Film"), Some("3".to_string()));
+        assert_eq!(
+            select(Some(&"d".repeat(64)), "/dl/Film"),
+            Some("3".to_string())
+        );
+        assert_eq!(select(None, "/dl/Show"), None);
+        assert_eq!(select(None, ""), None);
+
+        // A task the box lists without a hash is still found by its folder.
+        let unhashed = vec![task("4", "", "/dl/Film"), task("5", &other, "/dl/Show")];
+        let select = |hash: &str, directory: &str| {
+            select_existing_task(unhashed.clone(), Some(hash), directory).map(|task| task.id)
+        };
+        assert_eq!(select(&ours, "/dl/Film"), Some("4".to_string()));
+        assert_eq!(select(&ours, "/dl/Show"), None);
     }
 
     #[test]
