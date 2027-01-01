@@ -35,6 +35,13 @@ enum {
     SCRYER_FFMPEG_ERROR = 2,
 };
 
+/*
+ * The longest gap before the first audio frame that is filled with silence:
+ * 24 hours, the same limit MAX_TIMELINE_MS puts on every other time in the
+ * plugin. The timestamp comes from the file and sets how much silence is made.
+ */
+#define SCRYER_MAX_LEADING_GAP_MS ((int64_t)24 * 60 * 60 * 1000)
+
 typedef struct ScryerFfmpegDecodeResult {
     int32_t status_code;
     uint32_t sample_rate_hz;
@@ -734,6 +741,11 @@ int32_t scryer_ffmpeg_decode_sync_audio(const char *input_path,
                 int64_t pts = frame->best_effort_timestamp;
                 if (pts != AV_NOPTS_VALUE) {
                     int64_t pts_ms = av_rescale_q(pts, istream->time_base, (AVRational){1, 1000});
+                    /* av_rescale_q answers INT64_MIN when the result does not fit. */
+                    if (pts_ms == INT64_MIN || pts_ms > SCRYER_MAX_LEADING_GAP_MS) {
+                        set_sync_decode_error(out, "first decoded audio timestamp is out of range");
+                        goto fail;
+                    }
                     if (pts_ms > 0) {
                         int64_t silence_samples = av_rescale_q(pts_ms, (AVRational){1, 1000},
                                                                (AVRational){1, (int)out->sample_rate_hz});

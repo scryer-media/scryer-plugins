@@ -1776,6 +1776,143 @@ mod tests {
         assert!(chunks > 0);
     }
 
+    /// One Matroska element. The size is always written in eight bytes.
+    fn matroska_element(id: &[u8], body: &[u8]) -> Vec<u8> {
+        let mut size = (body.len() as u64).to_be_bytes();
+        size[0] = 0x01;
+        [id, &size, body].concat()
+    }
+
+    /// A Matroska file holding the AC-3 fixture, whose first frame is at
+    /// `first_frame_ms`.
+    fn ac3_matroska_starting_at(first_frame_ms: u64) -> tempfile::NamedTempFile {
+        let audio = std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sine440_stereo.ac3"),
+        )
+        .expect("AC-3 fixture reads");
+        let header = matroska_element(
+            &[0x1A, 0x45, 0xDF, 0xA3],
+            &matroska_element(&[0x42, 0x82], b"matroska"),
+        );
+        // One tick is one millisecond.
+        let info = matroska_element(
+            &[0x15, 0x49, 0xA9, 0x66],
+            &matroska_element(&[0x2A, 0xD7, 0xB1], &1_000_000_u32.to_be_bytes()),
+        );
+        let track = [
+            matroska_element(&[0xD7], &[1]),
+            matroska_element(&[0x73, 0xC5], &[1]),
+            matroska_element(&[0x83], &[2]),
+            matroska_element(&[0x86], b"A_AC3"),
+            matroska_element(
+                &[0xE1],
+                &[
+                    matroska_element(&[0xB5], &48_000_f32.to_be_bytes()),
+                    matroska_element(&[0x9F], &[2]),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat();
+        let tracks = matroska_element(
+            &[0x16, 0x54, 0xAE, 0x6B],
+            &matroska_element(&[0xAE], &track),
+        );
+        let frame_starts: Vec<usize> = (0..audio.len().saturating_sub(1))
+            .filter(|&at| audio[at..at + 2] == [0x0B, 0x77])
+            .collect();
+        let mut cluster = matroska_element(&[0xE7], &first_frame_ms.to_be_bytes());
+        for (index, &start) in frame_starts.iter().enumerate() {
+            let end = frame_starts.get(index + 1).copied().unwrap_or(audio.len());
+            // An AC-3 frame at 48 kHz lasts 32 ms.
+            let offset_ms = i16::try_from(index * 32).expect("the fixture is short");
+            let mut block = vec![0x81];
+            block.extend(offset_ms.to_be_bytes());
+            block.push(0x80);
+            block.extend(&audio[start..end]);
+            cluster.extend(matroska_element(&[0xA3], &block));
+        }
+        let segment = [
+            info,
+            tracks,
+            matroska_element(&[0x1F, 0x43, 0xB6, 0x75], &cluster),
+        ]
+        .concat();
+
+        let file = tempfile::NamedTempFile::new().expect("temporary file");
+        std::fs::write(
+            file.path(),
+            [
+                header,
+                matroska_element(&[0x18, 0x53, 0x80, 0x67], &segment),
+            ]
+            .concat(),
+        )
+        .expect("media is written");
+        file
+    }
+
+    #[test]
+    fn a_gap_before_the_first_audio_frame_is_silence() {
+        let media = ac3_matroska_starting_at(2_000);
+        let mut samples = Vec::new();
+        let decoded = ffmpeg_backend::decode_sync_audio(
+            media.path(),
+            Some(SyncAudioCodec::Ac3),
+            &AudioStreamSelector::Default,
+            0,
+            |chunk, _, _| {
+                samples.extend_from_slice(chunk);
+                Ok(())
+            },
+        )
+        .expect("audio decodes");
+
+        assert_eq!(decoded.samples_decoded, samples.len() as u64);
+        assert_eq!(decoded.timeline_start_ms, 0);
+        assert!(samples.len() > 32_000);
+        assert!(samples[..32_000].iter().all(|&sample| sample == 0));
+        assert!(samples[32_000..].iter().any(|&sample| sample != 0));
+    }
+
+    #[test]
+    fn a_first_audio_frame_at_the_limit_is_accepted() {
+        let media = ac3_matroska_starting_at(24 * 60 * 60 * 1000);
+        let decoded = ffmpeg_backend::decode_sync_audio(
+            media.path(),
+            Some(SyncAudioCodec::Ac3),
+            &AudioStreamSelector::Default,
+            4_096,
+            |_, _, _| Ok(()),
+        )
+        .expect("audio decodes");
+        assert_eq!(decoded.samples_decoded, 4_096);
+    }
+
+    #[test]
+    fn a_first_audio_frame_past_the_limit_is_refused_before_any_output() {
+        for first_frame_ms in [24 * 60 * 60 * 1000 + 1, 1 << 50] {
+            let media = ac3_matroska_starting_at(first_frame_ms);
+            let mut chunks = 0_usize;
+            let result = ffmpeg_backend::decode_sync_audio(
+                media.path(),
+                Some(SyncAudioCodec::Ac3),
+                &AudioStreamSelector::Default,
+                // Keeps the test short if the silence is made after all.
+                4_096,
+                |_, _, _| {
+                    chunks += 1;
+                    Ok(())
+                },
+            );
+            assert!(
+                matches!(result, Err(ffmpeg_backend::DecodeFailure::Error { .. })),
+                "{first_frame_ms}"
+            );
+            assert_eq!(chunks, 0, "{first_frame_ms}");
+        }
+    }
+
     #[test]
     #[ignore = "requires local media files; set SCRYER_ENHANCED_SYNC_ACCEPT_* env vars"]
     fn local_media_streams_targeted_codecs_to_sync_pcm() {
