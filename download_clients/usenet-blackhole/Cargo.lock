@@ -1734,7 +1734,7 @@ dependencies = [
 
 [[package]]
 name = "usenet-blackhole-download-client"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "download-client-common",
  "scryer-plugin-conformance",
