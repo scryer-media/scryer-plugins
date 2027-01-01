@@ -5347,6 +5347,53 @@ fn read_brotli_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
         .with_context(|| format!("failed to decompress {}", path.display()))
 }
 
+/// Expand a `.zst` file into `output`, failing once the expanded size passes
+/// `limit` bytes. The decoder is stopped at that point and the partial output
+/// removed, so a small file cannot fill the disk.
+fn zstd_decompress_to_file(
+    ctx: &TaskContext,
+    artifact: &Path,
+    output: &Path,
+    limit: u64,
+) -> Result<()> {
+    let mut command = ctx.command("zstd");
+    command.arg("-dc").arg(artifact);
+    let debug = format!("{command:?}");
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("failed to run {debug}"))?;
+    let copied = match child.stdout.take() {
+        Some(stdout) => fs::File::create(output)
+            .and_then(|mut file| {
+                std::io::copy(&mut stdout.take(limit.saturating_add(1)), &mut file)
+            })
+            .with_context(|| format!("failed to write {}", output.display())),
+        None => Err(anyhow!("stdout was not captured")),
+    };
+    let failure = match copied {
+        Ok(copied) if copied > limit => Some(anyhow!(
+            "{} expands to more than {limit} bytes",
+            artifact.display()
+        )),
+        Ok(_) => None,
+        Err(error) => Some(error),
+    };
+    if let Some(error) = failure {
+        // It may have exited already; either way it is reaped here.
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = fs::remove_file(output);
+        return Err(error.context(format!("command failed: {debug}")));
+    }
+    if !child.wait()?.success() {
+        let _ = fs::remove_file(output);
+        bail!("command failed: {debug}");
+    }
+    Ok(())
+}
+
 fn decompress_plugin_wasm_artifact(
     ctx: &TaskContext,
     artifact: &Path,
@@ -5357,15 +5404,7 @@ fn decompress_plugin_wasm_artifact(
         .and_then(|value| value.to_str())
         .is_some_and(|name| name.ends_with(".zst"))
     {
-        run_checked(
-            ctx.command("zstd")
-                .arg("-d")
-                .arg("-f")
-                .arg(artifact)
-                .arg("-o")
-                .arg(output),
-        )?;
-        return Ok(());
+        return zstd_decompress_to_file(ctx, artifact, output, MAX_PLUGIN_WASM_BYTES);
     }
     if artifact
         .file_name()
@@ -7452,6 +7491,19 @@ fn release_asset_url_parts(url: &str, expected_repo: &str) -> Result<(String, St
     ))
 }
 
+/// A release tag and asset name as `gh release download` is given them: the
+/// tag is a bare argument, so it must not read as an option, and the asset is
+/// joined to the download directory, so it must be one name.
+fn validate_release_download(tag: &str, asset: &str) -> Result<()> {
+    if tag.is_empty() || tag.starts_with('-') || tag.chars().any(char::is_control) {
+        bail!("release tag {tag:?} is not a tag name");
+    }
+    if !is_single_path_component(asset) || asset.starts_with('-') {
+        bail!("release asset {asset:?} is not a single file name");
+    }
+    Ok(())
+}
+
 fn github_release_download(
     ctx: &TaskContext,
     repo: &str,
@@ -7459,6 +7511,7 @@ fn github_release_download(
     asset: &str,
     dir: &Path,
 ) -> Result<PathBuf> {
+    validate_release_download(tag, asset)?;
     fs::create_dir_all(dir)?;
     run_checked(
         ctx.command("gh")
@@ -7487,6 +7540,7 @@ fn github_release_download_if_exists(
     asset: &str,
     dir: &Path,
 ) -> Result<Option<PathBuf>> {
+    validate_release_download(tag, asset)?;
     fs::create_dir_all(dir)?;
     let status = run_status(
         ctx.command("gh")
@@ -8210,14 +8264,7 @@ fn run_community_verify(ctx: &TaskContext, github_repo: &str) -> Result<()> {
         require_blake3_file("compressed artifact", &manifest.artifact_digest, &artifact)?;
 
         let wasm = release_dir.join("plugin.wasm");
-        run_checked(
-            ctx.command("zstd")
-                .arg("-d")
-                .arg("-f")
-                .arg(&artifact)
-                .arg("-o")
-                .arg(&wasm),
-        )?;
+        zstd_decompress_to_file(ctx, &artifact, &wasm, MAX_PLUGIN_WASM_BYTES)?;
         require_blake3_file("decompressed WASM", &manifest.wasm_digest, &wasm)?;
     }
 
@@ -9986,6 +10033,46 @@ support_tier = "verified_community"
             );
             validate_catalog_v3_plugin_entry(&entry).expect_err("catalog-v3 version is refused");
         }
+    }
+
+    #[test]
+    fn a_release_tag_or_asset_cannot_read_as_an_option_or_a_path() {
+        for tag in ["v1.0.0", "catalog/v3", "plugins/synthetic/v1.0.0"] {
+            validate_release_download(tag, "plugin.wasm.zst").expect("tag is accepted");
+        }
+        for tag in ["", "-R", "--repo=other/repo", "v1\n--clobber"] {
+            validate_release_download(tag, "plugin.wasm.zst").expect_err("tag is refused");
+        }
+        for asset in UNSAFE_PATH_COMPONENTS.into_iter().chain(["", "--dir"]) {
+            validate_release_download("v1.0.0", asset).expect_err("asset is refused");
+        }
+    }
+
+    #[test]
+    fn a_zst_artifact_expands_to_a_file_only_up_to_its_limit() {
+        let ctx = TaskContext {
+            repo_root: PathBuf::new(),
+        };
+        let temp = tempfile::tempdir().expect("tempdir");
+        let content = vec![b'a'; 300_000];
+        let zst = temp.path().join("plugin.wasm.zst");
+        fs::write(
+            &zst,
+            zstd::encode_all(content.as_slice(), 3).expect("zstd encodes"),
+        )
+        .expect("zst is written");
+
+        let output = temp.path().join("out.wasm");
+        zstd_decompress_to_file(&ctx, &zst, &output, 300_000).expect("at the limit");
+        assert_eq!(fs::read(&output).expect("output"), content);
+
+        let refused = temp.path().join("refused.wasm");
+        zstd_decompress_to_file(&ctx, &zst, &refused, 299_999).expect_err("over the limit");
+        assert!(!refused.exists());
+
+        fs::write(&zst, b"not zstd").expect("zst is replaced");
+        zstd_decompress_to_file(&ctx, &zst, &refused, 300_000).expect_err("not a zstd file");
+        assert!(!refused.exists());
     }
 
     #[test]
