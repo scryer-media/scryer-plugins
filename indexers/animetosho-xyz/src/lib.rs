@@ -999,10 +999,10 @@ mod tests {
                 "https://feed.animetosho.net/",
             ),
             ("", "https://feed.animetosho.net"),
-            ("https://feed.example.test", "https://feed.example.test"),
+            ("https://feed.host.example", "https://feed.host.example"),
             (
-                "https://feed.animetosho.xyz.example.test",
-                "https://feed.animetosho.xyz.example.test",
+                "https://feed.animetosho.xyz.host.example",
+                "https://feed.animetosho.xyz.host.example",
             ),
         ] {
             let config = animetosho_config_from(DownloadMode::Nzb, |key| {
@@ -1030,9 +1030,9 @@ mod tests {
     fn native_torrent_result_preserves_identity_and_peer_metadata() {
         let item = serde_json::json!({
             "title": "Synthetic Animation S02E03 1080p WEB-DL",
-            "link": "https://example.test/view/42",
-            "torrent_url": "https://example.test/download/42/torrent",
-            "nzb_url": "https://example.test/nzb/42",
+            "link": "https://host.example/view/42",
+            "torrent_url": "https://host.example/download/42/torrent",
+            "nzb_url": "https://host.example/nzb/42",
             "timestamp": 1_700_000_000_i64,
             "total_size": 1_234_567_i64,
             "torrent_downloaded_count": 9,
@@ -1052,7 +1052,7 @@ mod tests {
 
         assert_eq!(
             result.download_url.as_deref(),
-            Some("https://example.test/download/42/torrent")
+            Some("https://host.example/download/42/torrent")
         );
         assert_eq!(
             result.external_ids.get("anidb_id").map(String::as_str),
@@ -1112,7 +1112,7 @@ mod tests {
         ] {
             let item = serde_json::json!({
                 "title": "Synthetic Show 01",
-                "nzb_url": "https://example.test/nzb/1",
+                "nzb_url": "https://host.example/nzb/1",
                 "timestamp": timestamp,
             })
             .to_string();
@@ -1128,12 +1128,12 @@ mod tests {
     fn loose_feed_entries_read_as_before() {
         let body = r#"[
             7, "x", null, [1],
-            {"title": " T1 ", "title": "Synthetic Show 01", "nzb_url": " https://example.test/nzb/1 ",
+            {"title": " T1 ", "title": "Synthetic Show 01", "nzb_url": " https://host.example/nzb/1 ",
              "torrent_url": null, "seeders": "4", "leechers": 2.0, "total_size": " 99 ",
              "timestamp": 18446744073709551615, "anidb_aid": "15", "anidb_eid": 9, "num_files": 1.0,
              "link": "   ", "extra": {"deep": [[{}]]}},
-            {"title": "", "nzb_url": "https://example.test/nzb/2"},
-            {"title": 5, "nzb_url": "https://example.test/nzb/3"}
+            {"title": "", "nzb_url": "https://host.example/nzb/2"},
+            {"title": 5, "nzb_url": "https://host.example/nzb/3"}
         ]"#;
         let (outcome, results) = native_page(body, DownloadMode::Nzb, 10);
         assert_eq!(outcome.expect("page parses"), 7);
@@ -1142,7 +1142,7 @@ mod tests {
         assert_eq!(result.title, "Synthetic Show 01");
         assert_eq!(
             result.download_url.as_deref(),
-            Some("https://example.test/nzb/1")
+            Some("https://host.example/nzb/1")
         );
         assert_eq!(result.size_bytes, Some(99));
         assert_eq!(result.published_at, None);
@@ -1205,7 +1205,7 @@ mod tests {
     }
 
     fn native_entry(number: usize) -> String {
-        format!(r#"{{"title":"Show {number}","nzb_url":"https://example.test/nzb/{number}"}}"#)
+        format!(r#"{{"title":"Show {number}","nzb_url":"https://host.example/nzb/{number}"}}"#)
     }
 
     #[test]
@@ -1306,11 +1306,11 @@ mod legacy_url_tests {
             assert_eq!(migrate_animetosho_url(before), after);
         }
         for custom in [
-            "https://feed.animetosho.xyz.example.test/path",
+            "https://feed.animetosho.xyz.host.example/path",
             "https://notanimetosho.xyz/",
-            "https://feed.animetosho.xyz@example.test/path",
-            "https://example.test/?url=https://animetosho.xyz",
-            "https://example.test/animetosho.xyz",
+            "https://feed.animetosho.xyz@host.example/path",
+            "https://host.example/?url=https://animetosho.xyz",
+            "https://host.example/animetosho.xyz",
             "https://feed.animetosho.net/",
             "http://[::1]:8080/",
         ] {
@@ -1552,9 +1552,9 @@ mod legacy_result_tests {
         canned_host::answer(
             &[],
             200,
-            r#"[{"title":"One","nzb_url":"https://example.test/nzb/1"},
-                {"title":"Again","nzb_url":"https://EXAMPLE.test/nzb/1"},
-                {"title":"Two","nzb_url":"https://example.test/nzb/2"}]"#,
+            r#"[{"title":"One","nzb_url":"https://host.example/nzb/1"},
+                {"title":"Again","nzb_url":"https://HOST.example/nzb/1"},
+                {"title":"Two","nzb_url":"https://host.example/nzb/2"}]"#,
         );
         let mode = DownloadMode::Nzb;
         let config = synthetic_config(mode);
