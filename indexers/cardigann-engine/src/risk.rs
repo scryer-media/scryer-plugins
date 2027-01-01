@@ -214,10 +214,14 @@ impl CredentialRequests<'_> {
                 self.add(Operation::LoginSubmit, &page, &[path, inputs, headers]);
             }
         }
-        if let Some(path) = login.test.as_ref().and_then(|test| test.path.as_deref()) {
-            let test = destinations(self.definition, path);
-            self.add(Operation::LoginTest, &test, &[text_value(path)]);
-        }
+        // Without a test path the connection test requests the base URL.
+        let path = login
+            .test
+            .as_ref()
+            .and_then(|test| test.path.as_deref())
+            .unwrap_or("");
+        let test = destinations(self.definition, path);
+        self.add(Operation::LoginTest, &test, &[text_value(path)]);
     }
 }
 
@@ -902,6 +906,38 @@ search:
         ] {
             assert!(moves.iter().any(|item| item == expected), "{moves:?}");
         }
+    }
+
+    #[test]
+    fn a_connection_test_without_a_path_follows_the_default_link() {
+        let before = form_login()
+            .replace("  test:\n    path: index.php\n", "")
+            .replace("path: login.php", "path: https://tracker.example/login.php")
+            .replace(
+                "submitpath: submit.php",
+                "submitpath: https://tracker.example/submit.php",
+            )
+            .replace(
+                "path: browse.php",
+                "path: https://tracker.example/browse.php",
+            )
+            .replace(
+                "      selector: a\n      attribute: href\n",
+                "      text: https://tracker.example/get\n",
+            );
+        let after = before
+            .replace(
+                "  - https://tracker.example/\n",
+                "  - http://tracker.example/\n",
+            )
+            .replace(
+                "legacylinks:\n  - http://tracker.example/\n",
+                "legacylinks:\n  - https://tracker.example/\n",
+            );
+        assert_eq!(
+            credential_moves(&before, &after),
+            ["session cookies via login.test to http://tracker.example"]
+        );
     }
 
     #[test]
