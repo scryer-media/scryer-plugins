@@ -12,7 +12,8 @@ name: cardigann-daily-refresh
 # no definition that was already baked and references a secret setting gained
 # an origin it may reach or changed a templated endpoint host (compared as
 # text, since only the default configuration is rendered), none rendered a
-# secret somewhere new, and none
+# secret somewhere new, none pointed a request that carries a secret at a
+# different origin, and none
 # stopped declaring a password setting as a password. Otherwise it stays open
 # for a maintainer, listing what was flagged. A definition with no secret, such
 # as a public tracker adding mirrors, may gain origins without review.
@@ -346,21 +347,21 @@ jobs:
               print()
               print("This pull request does not auto-merge. These definitions were baked before")
               print("and now reach new origins while holding a secret, render a secret somewhere")
-              print("new, or no longer declare a password setting as a password. Check each")
-              print("before merging.")
+              print("new, send a request that carries a secret to a different origin, or no")
+              print("longer declare a password setting as a password. Check each before merging.")
               print()
-              print("| Definition | New origins | New secret placements | Weakened settings |")
-              print("| --- | --- | --- | --- |")
+              print("| Definition | New origins | New secret placements | New credential destinations | Weakened settings |")
+              print("| --- | --- | --- | --- | --- |")
               for item in flagged:
                   origins = capped(item["new_origins"] + [f"templated {authority}" for authority in item["new_templated_authorities"]])
                   if item["unresolved"]:
                       reason = item["unresolved"].replace("|", "\\|").replace("\n", " ")[:300]
                       origins = f"could not resolve: {reason}"
-                  print(f"| `{item['id']}` | {origins} | {capped(item['new_secret_placements'])} | {capped(item['weakened_settings'])} |")
+                  print(f"| `{item['id']}` | {origins} | {capped(item['new_secret_placements'])} | {capped(item['new_credential_destinations'])} | {capped(item['weakened_settings'])} |")
           else:
               print("No definition that was already baked and holds a secret gained an origin,")
-              print("rendered a secret somewhere new, or weakened a password setting, so this")
-              print("pull request merges itself once checks pass.")
+              print("rendered a secret somewhere new, moved a request that carries a secret, or")
+              print("weakened a password setting, so this pull request merges itself once checks pass.")
           print()
           if risk["secretless_new_origins"]:
               print(f"New origins on definitions that hold no secret: {capped(risk['secretless_new_origins'], 50)}")
