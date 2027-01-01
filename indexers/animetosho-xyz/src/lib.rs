@@ -537,7 +537,7 @@ fn native_search_result(item: &NativeItem<'_>, mode: DownloadMode) -> Option<Sea
         link: link.clone(),
         download_url: Some(download_url.to_string()),
         size_bytes: json_i64(&item.total_size),
-        published_at: json_i64(&item.timestamp).map(format_timestamp),
+        published_at: json_i64(&item.timestamp).and_then(format_timestamp),
         grabs: json_i64(&item.torrent_downloaded_count),
         provider_extra,
         external_ids,
@@ -599,44 +599,50 @@ fn url_encode(input: &str) -> String {
     output
 }
 
-fn format_timestamp(timestamp: i64) -> String {
-    const DAYS_IN_MONTH: [[i64; 12]; 2] = [
-        [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31],
-        [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31],
-    ];
+/// A Unix timestamp as an RFC 3339 UTC date and time.
+///
+/// `None` outside 1970 to 9999: the feed supplies the number, no release has
+/// such a date, and a year past four digits is not RFC 3339. The work is the
+/// same for every value.
+fn format_timestamp(timestamp: i64) -> Option<String> {
+    /// 9999-12-31T23:59:59Z.
+    const LAST_TIMESTAMP: i64 = 253_402_300_799;
+    const SECONDS_PER_DAY: i64 = 86_400;
+    /// Days in a 400-year cycle of the Gregorian calendar.
+    const DAYS_PER_ERA: i64 = 146_097;
+    /// Days from 0000-03-01 to 1970-01-01.
+    const EPOCH_DAYS: i64 = 719_468;
 
-    let second = timestamp.rem_euclid(60);
-    let minutes = (timestamp - second) / 60;
-    let minute = minutes.rem_euclid(60);
-    let hours = (minutes - minute) / 60;
-    let hour = hours.rem_euclid(24);
-    let mut days = (hours - hour) / 24;
-    let mut year = 1970;
-    loop {
-        let days_in_year = if is_leap_year(year) { 366 } else { 365 };
-        if days < days_in_year {
-            break;
-        }
-        days -= days_in_year;
-        year += 1;
+    if !(0..=LAST_TIMESTAMP).contains(&timestamp) {
+        return None;
     }
 
-    let leap_index = usize::from(is_leap_year(year));
-    let mut month = 0;
-    while month < 12 && days >= DAYS_IN_MONTH[leap_index][month] {
-        days -= DAYS_IN_MONTH[leap_index][month];
-        month += 1;
-    }
+    let second_of_day = timestamp % SECONDS_PER_DAY;
+    let (hour, minute, second) = (
+        second_of_day / 3_600,
+        second_of_day / 60 % 60,
+        second_of_day % 60,
+    );
 
-    format!(
-        "{year:04}-{:02}-{:02}T{hour:02}:{minute:02}:{second:02}Z",
-        month + 1,
-        days + 1
-    )
-}
+    // Years are counted from 1 March, which puts the leap day last.
+    let days = timestamp / SECONDS_PER_DAY + EPOCH_DAYS;
+    let era = days / DAYS_PER_ERA;
+    let day_of_era = days % DAYS_PER_ERA;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let months_from_march = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * months_from_march + 2) / 5 + 1;
+    let month = if months_from_march < 10 {
+        months_from_march + 3
+    } else {
+        months_from_march - 9
+    };
+    let year = era * 400 + year_of_era + i64::from(month <= 2);
 
-fn is_leap_year(year: i64) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+    Some(format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z"
+    ))
 }
 
 fn annotated(mut result: SearchResult, mode: DownloadMode) -> SearchResult {
@@ -1060,6 +1066,62 @@ mod tests {
         assert_eq!(result.leechers, Some(28));
         assert_eq!(result.peers, Some(31));
         assert_eq!(result.published_at.as_deref(), Some("2023-11-14T22:13:20Z"));
+    }
+
+    #[test]
+    fn timestamps_format_as_utc_dates() {
+        for (timestamp, expected) in [
+            (0, "1970-01-01T00:00:00Z"),
+            (86_399, "1970-01-01T23:59:59Z"),
+            (86_400, "1970-01-02T00:00:00Z"),
+            (31_535_999, "1970-12-31T23:59:59Z"),
+            (31_536_000, "1971-01-01T00:00:00Z"),
+            (68_169_600, "1972-02-29T00:00:00Z"),
+            (68_256_000, "1972-03-01T00:00:00Z"),
+            (951_782_400, "2000-02-29T00:00:00Z"),
+            (951_868_800, "2000-03-01T00:00:00Z"),
+            (978_307_199, "2000-12-31T23:59:59Z"),
+            (978_307_200, "2001-01-01T00:00:00Z"),
+            (1_700_000_000, "2023-11-14T22:13:20Z"),
+            (1_709_251_199, "2024-02-29T23:59:59Z"),
+            (1_735_689_599, "2024-12-31T23:59:59Z"),
+            (1_735_689_600, "2025-01-01T00:00:00Z"),
+            // 2100 is not a leap year.
+            (4_107_542_399, "2100-02-28T23:59:59Z"),
+            (4_107_542_400, "2100-03-01T00:00:00Z"),
+            (253_402_300_799, "9999-12-31T23:59:59Z"),
+        ] {
+            assert_eq!(
+                format_timestamp(timestamp).as_deref(),
+                Some(expected),
+                "{timestamp}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_timestamp_without_a_four_digit_year_gives_no_date() {
+        for timestamp in [
+            serde_json::json!(253_402_300_800_i64),
+            serde_json::json!(i64::MAX),
+            serde_json::json!(i64::MIN),
+            serde_json::json!(-1),
+            serde_json::json!(i64::MAX.to_string()),
+            serde_json::json!(i64::MIN.to_string()),
+            serde_json::json!("-86400"),
+        ] {
+            let item = serde_json::json!({
+                "title": "Synthetic Show 01",
+                "nzb_url": "https://example.test/nzb/1",
+                "timestamp": timestamp,
+            })
+            .to_string();
+            let item: NativeItem<'_> =
+                scryer_plugin_pdk::json::from_str(&item).expect("item decodes");
+            let result = native_search_result(&item, DownloadMode::Nzb)
+                .expect("the release is kept without its date");
+            assert_eq!(result.published_at, None, "{timestamp}");
+        }
     }
 
     #[test]
