@@ -3087,8 +3087,6 @@ L[orz] nobunagun nced2 - chiisana hoshi ver. β (bd 1080p flac) [b9b350dd]
 
 L[pv] hiyoko's basketball - last game (april fool's day) [april 01, 2017]
 
-L[sergey_krs] tari tari - oab - creditless ed [bdrip 1920x1080 x264 flac]
-
 L[tess] okusama ga seitokaichou! - ova [dvd 1280x720 hevc flac][080e1e5b]
 
 L[utw]_carnival_phantasm_-_special_season_[bd][h264-1080p_flac][ef2d9aba]
@@ -3351,8 +3349,6 @@ Lrio.rainbow.gate.s01ncop1.720p.bluray.flac2.0.x264-hi10p-rasetsu.[5b6b780c]
 Lsailor moon supers the movie [1080p_hi10p_blu-ray_flac] [hark0n] [235ef696]
 
 Lthe.moment.you.fall.in.love.2016.1080p.bluray.opus5.1.10bit.x264-headpatter
-
-Lutopia (true tears x hanasaku iroha x tari tari) [bd-1080p][flep][5bfecbe9]
 
 X[yousei-raws] minami-ke okaeri (spot collection) [dvdrip 1024x576 x264 ac3]
 `,
@@ -3819,10 +3815,6 @@ B[chsck] karigurashi no arrietty (2010) v2 (bd remux 1080p avc dts-hd 5.1) [9b56
 B[diablotriplea] noumin kanren no skill bakka agetetara naze ka tsuyoku natta. - ncop
 
 B[fle] boku no hero academia - s01ncopv1 (bd 1080p hevc opus) [dual audio] [24f31610]
-
-B[fle] tensei shitara slime datta ken (creditless ed) (bd 1080p hevc flac) [7fe19c55]
-
-B[fle] tensei shitara slime datta ken (creditless op) (bd 1080p hevc flac) [af320805]
 
 B[fle] wistoria - wand and sword - s01op (bd 1080p hevc opus) [dual audio] [06c3b8f1]
 
@@ -4457,8 +4449,6 @@ Bboruto naruto next generations an interview with amanda c. miller english voice
 Bgundam.reconguista.in.g.movie.iv.love.that.cries.out.in.battle.2022.1080p.bluray.opus2.0.x265-mehul
 
 Blove, chunibyo & other delusions! rikka version (2013) [bd remux 1080p avc flac] [dual audio] [uba]
-
-L[asakura] tensei shitara slime datta ken season 1 24.5 [bdrip 1920x1080 x265 10bit flac] [473ebd6e]
 
 L[dragsterps] flavors of youth - international version [1080p] [multi-audio] [multi-subs] [05f9360f]
 
@@ -8390,10 +8380,6 @@ s01.e20 - echoes
 2 ncop
 `,
   "20": `	
-	=[-__-'] tari tari - 	L]	
-ncop [bd 1080p] [7954f9d1
-ova [bd 1080p] [63d44ff9
-	
 	=[arid] death note - 	L]	
 01v2 - rebirth [59a81606
 02 - confrontation [0966be87
@@ -15772,20 +15758,6 @@ ncop [bdrip 1080p x264 flac] [f74baf44
 11 - between life and death [b30f9576
 12 - see you tomorrow... [7c7239eb
 	
-	=[fle] tensei shitara slime datta ken - s02e	B]	
-01 - rimuru's busy life [e411414c
-02 - trade with the animal kingdom [4ee366ed
-03 - paradise, once more [82b1f43e
-04 - the scheming kingdom of falmuth [140270ba
-05 - prelude to the disaster [5672eec5
-06 - the beauty makes her move [e7b782f6
-07 - despair [0c490bb4
-08 - hope [8ac52614
-09 - putting everything on the line [9db0de3f
-10 - megiddo [047e7a38
-11 - birth of a demon lord [450e368e
-12 - the one unleashed [2a915fed
-	
 	=[hchcsen] aim for the top 1! gunbuster s00e	L [bd 1080p x264 hi10p flac]	
 01 science lesson 1 - ether space
 02 science lesson 2 - starbows and the rip van winkle effect
@@ -15973,6 +15945,10 @@ ncop v2 (bd 1080p hevc flac) [df57807c
 	=that.time.i.got.reincarnated.as.a.slime.s00e	B.1080p.bluray.remux.avc.flac.2.0-crucible	
 07.digression.hinata.sakaguchi
 08.tales.veldora's.journal.2
+	B.repack.1080p.blu-ray.dual-audio.opus2.0.x265-mehul	
+10.visions.of.coleus.to.coleus
+11.visions.of.coleus.great.phantom.thief.satoru
+12.visions.of.coleus.purple.and.roses
 	
 	=that.time.i.got.reincarnated.as.a.slime.s02e	B.1080p.bluray.remux.avc.flac.2.0-crucible	
 01.rimuru's.busy.life
@@ -17742,7 +17718,6 @@ strict_template_routes := {
 	=[reza] oreimo - s§ova§	L,	 01,01 01,02 01,03 01,04 02,01 02,02 02,03 	
 	=[toshy] new game!! - §	L	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=beck - § [§x§ x§ flac]	B,960,720,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 	
-	=one piece - § [f-r][§]	L,63e5c556	 0492 492 	
 	=toonami s§ short promo	B	 2 5 	
 	=toonami s§ § sec promo	B,30	 4 6 `,
   "23": `	
@@ -17769,10 +17744,6 @@ strict_template_routes := {
 	=[senjou] s§e§ - episode §	L01,,	 01,01 02,02 03,03 04,04 05,05 06,06 07,07 08,08 09,09 10,10 11,11 12,12 13,13 14,14 15,15 16,16 17,17 18,18 19,19 20,20 21,21 22,22 23,23 24,24 	
 	=[§volt] hanebado! - § [§]	L9,,	 01,ad5ceda8 02,6c96b36f 03,d0b8f455 04,33c801ed 05,124d3f0c 06,6ae2c75a 07,400cf0d3 08,9eda5958 09,33215c4a 10,a7de4507 11,968b6835 12,08a85a88 13,ed5c4db1 	
 	=juuou mujin no fafnir - §	L	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=one piece - § v§ [f-r][§]	L,2,	 0459,9d4e6bc5 0460,b86f7e1a 0461,828bc675 0462,0124830e 0463,874f5900 0464,8b3ca66a 0465,a809a449 0466,1cb0fca7 0467,b0195acc 0468,5fe50ea6 0469,7d7f66f0 0470,fed122db 0471,f8807de4 0472,36bc31ff 0473,336b34f7 0474,65847edb 0475,b1929031 0476,73a507e0 0477,9826c121 0478,9d534a45 0479,07832b8a 0480,a5a0c71a 0481,8182a1f5 0482,53b24ae5 0483,702ec1da 0484,6c345978 0485,51a54247 0486,f827282a 0488,5e0287d4 0489,58c810f9 0491,cadfa2e6 0493,82ac751e 0494,2e797ddd 0495,83a762eb 0496,48f032b7 
- 0497,cd52b768 0498,a9086059 0499,9d32200b 0500,4f5fc8a8 0501,3346d610 0502,4df5a41b 0503,79e92579 0504,a4a614cb 0505,fe1fa3ec 0506,09052d36 0507,d9baad40 0508,64511665 0509,64d30180 0510,131b96a5 0511,b54cac48 0512,c6b17c5f 0513,b9f8df45 0514,7fa15b68 0515,4e0b542c 0516,54ce21cf 459,9d4e6bc5 460,b86f7e1a 461,828bc675 462,0124830e 463,874f5900 464,8b3ca66a 465,a809a449 466,1cb0fca7 467,b0195acc 468,5fe50ea6 469,7d7f66f0 470,fed122db 471,f8807de4 472,36bc31ff 473,336b34f7 474,65847edb 
- 475,b1929031 476,73a507e0 477,9826c121 478,9d534a45 479,07832b8a 480,a5a0c71a 481,8182a1f5 482,53b24ae5 483,702ec1da 484,6c345978 485,51a54247 486,f827282a 487,3b9c3d50 488,5e0287d4 489,58c810f9 490,9ae82f3e 491,cadfa2e6 493,82ac751e 494,2e797ddd 495,83a762eb 496,48f032b7 497,cd52b768 498,a9086059 499,9d32200b 500,4f5fc8a8 501,3346d610 502,4df5a41b 503,79e92579 504,a4a614cb 505,fe1fa3ec 506,09052d36 507,d9baad40 508,64511665 509,64d30180 510,131b96a5 511,b54cac48 512,c6b17c5f 513,b9f8df45 
- 514,7fa15b68 515,4e0b542c 516,54ce21cf 	
 	=sword gai the animation §	L	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 `,
   "26": `	
 	=[dekinai] bokurano - § [§]	B,	 01,69c6d34e 02,0e1f9e68 03,63916fd6 04,257d5346 05,77345f0b 06,347eb5cc 07,d51b68ef 08,a52d02f2 09,a4544c68 10,56892307 11,c7d5804c 12,95d48ef9 13,a4ec4850 14,0987fb00 15,a016fb78 16,6324abec 17,1e1be56c 18,86fc86bb 19,abb00674 20,347976d7 21,2f37e31f 22,b0402355 23,94aaa277 24,1efcfed3 	
@@ -17839,7 +17810,6 @@ strict_template_routes := {
 	=shinkon gattai godannar!! - §	L	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 	
 	=s§e§-singapore sky (case §.§)	L01,,2,	 06,1 07,2 08,3 09,4 10,5 `,
   "30": `	
-	=[-__-'] tari tari - menu § [§]	L,	 1,f2b1b54e 2,6b48fa75 3,74b70401 4,ff3e1661 5,e705ff5f 6,56ff9546 	
 	=[bd menu §] +tic nee-san [§-§]	L,2011,2012	 01 02 	
 	=[dekinai] bokurano - nced§ [§]	B,	 01,30519ddf 02,48161127 	
 	=[geonope] bakuon!! oad - § [§]	L,	 01,f9ba33b2 02,a27240bd 	
@@ -17913,7 +17883,6 @@ strict_template_routes := {
 	=shinkon gattai godannar!! - op §	L	 1 2 3 4 	
 	=toonami usa op§ - tom s§ [arian]	B,	 04,3 06,4 `,
   "33": `	
-	=[-__-'] tari tari - § [bd §p] [§]	L,1080,	 01,e8c556ba 02,f316ef98 03,ca16cb35 04,d1401719 05,72efb3ca 06,dad98957 07,f12539c5 08,9508888b 09,7da9add5 10,f691c198 11,07b6dec1 12,30767241 13,75814feb 	
 	=[asakura] net-juu no susume § [§]	L,	 01,2bfe2a67 02,db239e85 03,43ce2554 04,22ba7511 05,4f3d1c15 06,2eef6631 07,bf0d5783 08,3060f6b1 09,c0f77e41 10,0597b1bd 11,9f919fe0 	
 	=[beta] ergo proxy - § (bd §p) [§]	L,1080,	 01,523a2418 02,894421ba 03,1ad95703 04,60e1da33 05,b333e85d 06,68d77561 07,0d4af3b6 08,003f58f3 09,3eda5ad7 10,feb87f94 11,568e5084 12,fe2f7dca 13,c00e0019 14,ebc4b169 15,d7ce0c6c 16,2391c183 17,d01e6bb9 18,c6e2b35d 19,2ee3eb84 20,84657d2c 21,409af618 22,ee8fb8dc 23,2c10f4c4 	
 	=[bolshevik] killing bites - § [§]	L,	 01,2550c5dc 02,1a6a909e 03,95d65e10 04,065c7329 05,dd4e35ab 06,bb13e371 07,24ac66e4 08,af0bdfe8 09,66ff9bd3 10,2ada0974 11,6d7e31f9 12,36f03b63 	
@@ -17955,8 +17924,8 @@ strict_template_routes := {
 	=[sam] deaimon - § [bd §p flac] [§]	B,1080,	 01,ff723f66 02,14cf4fed 03,376db401 04,2f8f8351 05,3d7c7ca2 06,c9247f5d 07,311f47e9 08,f3e89090 09,36eb6aca 10,8632e13f 11,a13baa84 12,32f3b528 	
 	=[subsplease] noblesse - § (§p) [§]	L,1080,	 07,91f7d966 08,48e56559 10,38a9faf7 11,ade000b5 12,3ad7deee 13,d08cbe77 	
 	=ange vierge - §v§ [bd §p flac] [§]	L,,1080,	 01,3,08d1f780 02,3,e892e451 03,3,01c9589d 04,2,a5b5fbec 05,2,34e26d47 06,2,d0e52c83 	
-	=one piece - § v§ (web §p) [f-r][§]	L,,1080,	 0487,3,6ab750c1 0490,3,d146136a 0518,2,3d85a2d4 0519,2,12c9290d 0520,2,d6c9ad89 0521,2,e17d4d39 0522,2,04bbde49 0523,2,009962f6 0524,2,599117c0 0525,2,8ba272d6 0526,2,ba2eee97 0527,2,2219e578 0528,2,c6318602 0529,2,f3a11db1 0530,2,8c4b8bd0 0531,2,18d9f997 0532,2,2249591c 0533,2,84483688 0534,2,28818def 0535,2,8aea3e9d 0536,2,e4cead25 0537,2,a83fb7f4 0538,2,f61aac62 0539,2,b3f9157f 0540,2,f6d3e11b 0541,2,94318fe0 0542,2,a060715e 0543,2,958fdfe3 0544,2,9c69880b 0545,2,80a14b4e 0546,2,0eb2d582 
- 0547,2,0d78a198 0548,2,358df6e6 0549,2,5f5c1a65 0550,2,1de00e5a 0551,2,61624bda 0552,2,37e110fd 0553,2,c0a9a846 0554,2,360b1457 0555,2,c900b4db 0556,2,ed4283dd 0557,2,ccf47fa2 0558,2,ef7b565c 0559,2,4cb7fe2f 0560,2,ad787c8c 0561,2,7d9b0756 0562,2,3deaac93 0563,2,2578dd3f 0564,2,342fdc8b 0565,2,2e7dac08 0566,2,83908e0f 0567,2,59b89356 0568,2,753006d4 0569,2,3823d6ed 0570,2,89330f08 0571,2,0ed13607 0572,2,62dfdd03 0573,2,db5d8564 0574,2,f7bbc63b 	
+	=one piece - § v§ (web §p) [f-r][§]	L,2,1080,	 0518,3d85a2d4 0519,12c9290d 0520,d6c9ad89 0521,e17d4d39 0522,04bbde49 0523,009962f6 0524,599117c0 0525,8ba272d6 0526,ba2eee97 0527,2219e578 0528,c6318602 0529,f3a11db1 0530,8c4b8bd0 0531,18d9f997 0532,2249591c 0533,84483688 0534,28818def 0535,8aea3e9d 0536,e4cead25 0537,a83fb7f4 0538,f61aac62 0539,b3f9157f 0540,f6d3e11b 0541,94318fe0 0542,a060715e 0543,958fdfe3 0544,9c69880b 0545,80a14b4e 0546,0eb2d582 0547,0d78a198 0548,358df6e6 0549,5f5c1a65 0550,1de00e5a 0551,61624bda 0552,37e110fd 
+ 0553,c0a9a846 0554,360b1457 0555,c900b4db 0556,ed4283dd 0557,ccf47fa2 0558,ef7b565c 0559,4cb7fe2f 0560,ad787c8c 0561,7d9b0756 0562,3deaac93 0563,2578dd3f 0564,342fdc8b 0565,2e7dac08 0566,83908e0f 0567,59b89356 0568,753006d4 0569,3823d6ed 0570,89330f08 0571,0ed13607 0572,62dfdd03 0573,db5d8564 0574,f7bbc63b 	
 	=s§e§-wizard of far east (case §.§)	L01,,4,	 15,1 16,2 17,3 18,4 19,5 20,6 21,7 22,8 23,9 	
 	=tate no yuusha no nariagari nced §	L	 01 02 	
 	=tate no yuusha no nariagari ncop §	L	 01 02 `,
@@ -18021,7 +17990,6 @@ strict_template_routes := {
 	=k-on.s§e§.§p.bluray.opus§.§.x§-koala	B,,1080,2,0,265	 00,17 00,19 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 01,13 02,01 02,02 02,03 02,04 02,05 02,06 02,07 02,08 02,09 02,10 02,11 02,12 02,13 02,14 02,15 02,16 02,17 02,18 02,19 02,20 02,21 02,22 02,23 02,24 02,25 02,26 	
 	=otaku ni koi wa muzukashii-nced§ [§]	B,	 1,e86f00b2 2,434912d6 `,
   "37": `	
-	=[-__-'] tari tari - nced§ [bd §p] [§]	L,1080,	 1,bd3cfa8d 2,3ecc573b 3,76cb242d 4,fb4b99c2 	
 	=[aro] shigofumi - sp§ [bd §p x§ flac]	B,1080,264	 1 2 3 4 5 6 7 	
 	=[commie] mix - nced § [bd §p aac] [§]	L,1080,	 1,aafe1a46 2,63e45e0d 	
 	=[commie] mix - ncop § [bd §p aac] [§]	L,1080,	 1,81710c0d 2,92e78b1e 	
@@ -18050,7 +18018,6 @@ strict_template_routes := {
 	=[sand] choushin hime dangaizer § ep §	B3,	 1 2 3 4 	
 	=[seicher] inuyashiki - § [bd §p flac]	L,1080	 01 02 03 04 05 06 07 08 09 10 11 	
 	=[subsplease] kancolle s§ - § (§p) [§]	L2,,1080,	 01,bea9f0fc 02,e7bcc506 03,9245a385 04,0a4154a5 05,01a98c33 06,ec78802f 07,dbebd8a2 08,78fa8a2d 	
-	=[subsplease] seija musou - § (§p) [§]	L,1080,	 01,519c50d4 02,150592a6 03,357eb31a 04,85e11742 05,df5871a7 06,46ed35b3 07,e2482c6d 08,fca08905 09,b6259db4 10,793ba4b3 11,6abd625d 12,4dc268de 	
 	=[subsplease] under ninja - § (§p) [§]	L,1080,	 01,205a08cf 02,e31b05c8 03,1e03241a 04,6bda389b 05,6dfb88f6 06,0798fc2a 07,058e9090 08,ebafc10b 09,86b3c0e7 10,6c08aa51 11,9f75414a 12,1589ce24 	
 	=[subsplus+] helck - s§e§ (web §p) [§]	L01,,1080,	 01,1566c931 02,43333ef8 03,c3dcbe8a 04,a4048fb7 05,395e23f2 06,bef1a2af 07,85f1583e 08,d440fe32 09,c5b65b99 10,1d04dc53 11,1a57186a 12,782ec714 13,2b202790 14,610d0d57 15,abf5cf5c 16,77e86476 17,f9b52daa 18,b149485b 19,d5c0b524 20,af325feb 21,e422f1e1 22,6443f3f8 23,debd894c 24,4c58c1f1 	
 	=[virtuality] dark gathering - §v§ [§]	L,2,	 01,7ff530d3 02,be8eb16e 03,2590b13e 04,41ab0cc7 05,daa19ee0 06,faac1f0a 07,8184693d 08,a57da24f 09,caeb845e 10,a3610c70 11,5b6bc444 12,122538af 13,c01c2291 14,a51e648d 15,30dcd5a3 16,ea452bd2 17,d5493b32 18,1d8bcec7 19,191e337a 20,32c3ee2d 21,51a9d4f3 22,40b3a3cc 23,f65c269e 24,3abaad12 25,86028d53 	
@@ -18062,7 +18029,6 @@ strict_template_routes := {
 	=urara meirochou - cm§ [bd §p x§ flac]	B,1080,264	 1 2 3 4 5 6 7 8 	
 	=§bit sensation - another layer - s§e§	B16,01,	 01 02 03 04 05 06 07 08 09 10 11 12 13 `,
   "38": `	
-	=[-__-'] tari tari - loop § [bd §p] [§]	L,1080,	 01,e70eb620 02,c16b3b63 03,f2a86bd3 04,8b97e9e6 05,c6761926 06,90a856bf 07,f651c1e2 08,1567a7a2 09,c41ae6e3 10,8f81b324 11,a919d6b4 12,5c86be73 13,f204c668 	
 	=[aro] shigofumi - § v§ [bd §p x§ flac]	B,2,1080,264	 01 02 03 04 05 07 08 09 10 11 12 13 	
 	=[asc] bleach - § (dvd §p hi§ flac) [§]	B,576,10,	 001,7978bcb3 002,bcf51a41 003,3314bb22 004,5bfa6bd9 005,8008f00d 006,65add401 007,07310656 008,662bb77e 009,f716dd8b 010,113720ed 011,b878f664 012,0c700e28 013,fdde9bd1 014,493c3681 015,c0f4f079 016,2926023f 017,d9457ef0 018,fcaae764 019,371f70bb 020,1c0a8899 021,61d82f99 022,47823d03 023,cd42a501 024,c98eec9a 025,51411fb8 026,0d228a7c 027,233f7d7a 028,2805ae3b 029,84233fa0 030,7d8f9df4 031,52d40a72 032,897be817 033,7f856c83 034,d60957c0 035,ea9147a8 036,108029c0 037,11502a78 038,0efe5912 
  039,0dfa76f6 040,f7dee912 041,c54cb0ce 042,cac4651c 043,17a48aff 044,64a3102a 045,2f94c1a1 046,42a6d38d 047,dce04836 048,9746762d 049,2a7aef46 050,25a3981b 051,0db553ba 052,1fbe9407 053,6477bc7b 054,957b5d4a 055,80c5a2f3 056,73f4a73a 057,a09d738b 058,806e198f 059,6f97353e 060,85fde59c 061,5e061a4b 062,efeeb83d 063,51aa6498 064,e1b5af87 065,15704d4a 066,f2022425 067,61a0b982 068,07be7bec 069,abbaacab 070,c388355d 071,8040ec5e 072,275809e0 073,27110414 074,53cd925c 075,5daa42e5 076,03423bcf 
@@ -18514,7 +18480,6 @@ strict_template_routes := {
 	=[subsplease] shinobi no ittoki - §v§ (§p) [§]	B,2,1080,	 01,096bb35e 02,a9465bb5 03,89170cb8 04,2432f49f 05,1098f183 06,4bbfe2b5 07,69b45791 08,9255471d 10,33cb0a94 	
 	=[ukw] shamanic princess § [dvd x§ §x§ ac§][§]	L,264,768,576,3,	 01,8598a8dc 02,a9c92fe8 03,24b19e85 04,d46a99aa 05,9eddcfed 06,24457f87 	
 	=[vodes] ninja kamui - s§e§ (hmax web §p hevc)	L01,,1080	 01 02 03 	
-	=[vodes] tensei shitara slime datta ken - s§e§	B02,	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=[wap] horimiya - nced§ (bd remux §p avc flac)	B,1080	 01 02 	
 	=[whomst] blue box - s§e§ [web §p x§ eac§] [§]	L01,,1080,264,3,	 21,ae78fb70 22,2eb33808 23,00bf9be2 24,c7248ecd 25,f4f89303 	
 	=[yoghurt] date a live ii - § [bd §x§ x§ flac]	L,1920,1080,264	 01 02 03 04 05 06 07 08 09 10 	
@@ -19081,6 +19046,7 @@ strict_template_routes := {
 	=stars.align.s§e§.§p.cr.web-dl.aac§.§.x§-trollorange	L01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=subete ga f ni naru - vol. § menu § [bd §p x§ flac]	L,,1080,264	 1,01 2,02 3,01 3,02 	
 	=symphogear.s§e§.g.§p-hi§p.bluray.flac§.§.x§-ctr.[§]	L02,,1080,10,2,0,264,	 01,f1deaf1a 02,20e6ebf8 03,bdfea1bf 04,1eb633c6 05,131e1bc3 06,49d0dc98 07,39495915 08,7c55f921 09,81980c9b 10,81e56bb8 11,6ff5e64d 12,bfb2674f 13,9595159f 	
+	=tari.tari.s§e§.§p.bluray.opus§.§.§bit.x§-headpatter	L01,,1080,2,0,10,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=tengoku.daimakyou.s§e§.§p.bluray.opus.§.§.x§-ignore	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=trigun.stampede.s§e§.§p.webrip.x§.ddp.§.§-zerobuild	L,,1080,265,2,0	 00,01 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 	
 	=udon no kuni no kiniro kemari - cm§ [bd §p x§ flac]	B,1080,264	 1 2 	
@@ -19269,6 +19235,7 @@ strict_template_routes := {
 	=pluto.s§e§.§p.nf.web-dl.dual-audio.ddp§.§.dv.h.§-arg§	B01,,1080,5,1,265,0	 01 02 03 04 05 06 07 08 	
 	=pseudo.harem.s§e§.§p.bluray.§-bit.flac§.§.x§-yurasuka	L01,,1080,10,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=smart-san.s§e§.§p.bluray.remux.avc.flac§.§-headpatter	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 	
+	=tari.tari.s§e§.§p.bluray.remux.avc.flac§.§-headpatter	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=the.devil.lady.s§e§.§p.bluray.remux.flac§.§.h.§-nogrp	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 	
 	=www.working.s§e§.§p.bluray.remux.flac.§.§.h.§-lacroix	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 `,
   "54": `	
@@ -19753,7 +19720,8 @@ strict_template_routes := {
 	=twilight.out.of.focus.s§e§.§p.bluray.flac.§.§.x§-starlight	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=vermeil in gold - s§e§ [bdrip §p x§ aac-flac] [dual-audio]	L01,,1080,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=www.working.s§.nced.§.§p.bluray.remux.flac.§.§.h.§-lacroix	B01,,1080,2,0,264	 01 02 03 	
-	=your.forma.s§e§.§p.bluray.dual-audio.opus§.§.x§-headpatter	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 `,
+	=your.forma.s§e§.§p.bluray.dual-audio.opus§.§.x§-headpatter	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
+	=§.days.to.the.wedding.s§e§.§p.bluray.opus§.§.x§-headpatter	B365,01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 `,
   "59": `	
 	=[ac] kamisama kiss s§ - § [bd][§p-hi§][flac][dual-audio][§]	L2,,1080,10,	 01,032a44c8 02,bb3808bb 03,50351b66 04,2de70c62 05,ef2cb95d 06,f45e8e2d 07,c7cca30b 08,69a8355e 09,ec86c9db 10,8fe02023 11,ec8b3526 12,2f8c9f2b 	
 	=[asakura] isekai quartet s§ - § [bdrip §x§ x§ §bit aac] [§]	L2,,1920,1080,265,10,	 01,352f5d3f 02,6b3cb13a 03,26f13241 04,386021d6 05,4ec44245 06,71a5ea9f 07,34ac0a52 08,2a1cec77 09,6b9781d1 10,ddd81913 11,a5908534 12,5160f217 	
@@ -19939,17 +19907,19 @@ strict_template_routes := {
 	=xam'd.lost.memories.s§e§.bluray.§p-hi§p.flac§.§.x§-karios[§]	B01,,1080,10,5,1,264,	 01,75e3f2e8 02,8a237af5 03,ce20f850 04,471b2195 05,210d9c78 06,3c63ac81 07,9f30431e 08,62b6f48f 09,2a1eca33 10,10a921fe 11,8bfda4d3 12,7dad4d15 13,0c1c8af2 14,fbf26a9c 15,ac40fddb 16,0bbfccc6 17,57d2f58d 18,3bc5c9e4 19,84bcc2ad 20,4c87da27 21,dffdbb96 22,c3e4ed36 23,cabf5f0b 24,6921900e 25,71c77e88 26,1a3cdc89 	
 	=zatsutabi.that's.journey.s§e§.§p.bluray.opus.§.§.x§-yurasuka	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 `,
   "61": `	
-	=[a&c] one piece s§e§ (§) (web hevc §p) [multi-audio-subs] [§]	B,,,1080,	 07,12,0207,4ed88c18 07,13,0208,31738370 07,14,0209,57c4cd67 07,15,0210,44c47770 07,16,0211,a525ae27 07,17,0212,3f1f3b99 07,18,0213,af0b265b 07,19,0214,b8556a2a 07,20,0215,8558f707 07,21,0216,f5a46983 07,22,0217,6d4ce359 07,23,0218,239eef53 07,24,0219,93528e08 07,25,0220,2fd1bdb2 07,26,0221,e449e4a8 07,27,0222,0f2e7d40 07,28,0223,a7b3e9c1 07,29,0224,0f73831d 07,30,0225,af39c246 07,31,0226,dd6c469c 07,32,0227,fd6cd8fb 07,33,0228,875fc37a 08,01,0229,bf5dba09 08,02,0230,9ad7e33b 08,03,0231,67a9c8fe 
- 08,04,0232,e5ec319e 08,05,0233,6b2643bb 08,06,0234,e0959b30 08,07,0235,8e79b2db 08,08,0236,10cb9202 08,09,0237,1c67a198 08,10,0238,0c864705 08,11,0239,10a6fca6 08,12,0240,0e456c11 08,13,0241,d5879c1f 08,14,0242,c8a18812 08,15,0243,a84e0604 08,16,0244,85770f37 08,17,0245,2ca2eecf 08,18,0246,fec17fc0 08,19,0247,5124ed5b 08,20,0248,2137245b 08,21,0249,71de58fd 08,22,0250,81b64820 08,23,0251,b722263d 08,24,0252,37691662 08,25,0253,e7c6b8cf 08,26,0254,649e03f7 08,27,0255,03fb03bc 08,28,0256,dd0435f8 
- 08,29,0257,d7716e66 08,30,0258,70061b64 08,31,0259,a20f49a8 08,32,0260,c89297f5 08,33,0261,b1dcaa43 08,34,0262,0bc97c11 08,35,0263,e7e197dc 09,01,0264,891cdde6 09,02,0265,b96fab11 09,03,0266,9d589a6c 09,04,0267,e876122a 09,05,0268,fc75f9a7 09,06,0269,52b629d4 09,07,0270,3b3c7a8a 09,08,0271,567206b1 09,09,0272,006f63f9 09,10,0273,c254f849 09,11,0274,d42ffab5 09,12,0275,6d364e31 09,13,0276,43bc245c 09,14,0277,bed34d7c 09,15,0278,0afd9867 09,16,0279,c6609717 09,17,0280,ce875963 09,18,0281,f5f1fc19 
- 09,19,0282,b3e804ef 09,20,0283,3ca6bf92 09,21,0284,d4db723f 09,22,0285,aeb213f6 09,23,0286,21a05119 09,24,0287,7a90691c 09,25,0288,76db3bdc 09,26,0289,b6689dc9 09,27,0290,a8847952 09,28,0291,d444b9a9 09,29,0292,5f276261 09,30,0293,63f57786 09,31,0294,f1cab0b9 09,32,0295,25dbb402 09,33,0296,15574b01 09,34,0297,42e713f4 09,35,0298,605fb4ee 09,36,0299,f7ace099 09,37,0300,d7b1edf8 09,38,0301,b1d34f7b 09,39,0302,6767022f 09,40,0303,3af6f909 09,41,0304,56cca7dc 09,42,0305,6976885d 09,43,0306,8bac3116 
- 09,44,0307,8c5c287a 09,45,0308,9337aa96 09,46,0309,ae58ad36 09,47,0310,17927e08 09,48,0311,a0e0788d 09,49,0312,ac8bf961 09,50,0313,afb6d242 09,51,0314,fe919595 09,52,0315,3b35b886 09,53,0316,b9dda54a 09,54,0317,3d70a240 09,55,0318,fc02e541 09,56,0319,0308d471 09,57,0320,25c2ea04 09,58,0321,a23fd141 09,59,0322,06592890 09,60,0323,d7519fd6 09,61,0324,32d3aacf 09,62,0325,5f0335cd 09,63,0326,dbdee048 09,64,0327,20390c90 09,65,0328,bb416f9a 09,66,0329,0c38c4c8 09,67,0330,c6ef130b 09,68,0331,644347a3 
- 09,69,0332,f356584e 09,70,0333,ac437697 09,71,0334,fe70bb60 09,72,0335,0a6375c3 09,73,0336,421e7dec 10,01,0337,f161a3b0 10,02,0338,16606850 10,03,0339,2c7f13a6 10,04,0340,5722e396 10,05,0341,525e783d 10,06,0342,7f8b1b58 10,07,0343,6446da51 10,08,0344,f01b2591 10,09,0345,8dbe2899 10,10,0346,54b7f10e 10,11,0347,6878e7bc 10,12,0348,c5cbfb48 10,13,0349,f7ae43f7 10,14,0350,10be48e0 10,15,0351,7597305c 10,16,0352,1226034a 10,17,0353,2c98fc41 10,18,0354,75d3b8d2 10,19,0355,67ab2700 10,20,0356,88db3a13 
- 10,21,0357,ec139dcd 10,22,0358,f32e2638 10,23,0359,e4fac8ab 10,24,0360,8c660b66 10,25,0361,5f09ce73 10,26,0362,bb1d3aaf 10,27,0363,3e2452c5 10,28,0364,5f4dfab1 10,29,0365,1f3670c5 10,30,0366,588def66 10,31,0367,f08d350b 10,32,0368,8c865005 10,33,0369,ab07e504 10,34,0370,6e7ae317 10,35,0371,d64439f4 10,36,0372,58ad9501 10,37,0373,fb3853a5 10,38,0374,55f59dc8 10,39,0375,d648a0dc 10,40,0376,e659cc3f 10,41,0377,a51e32dd 10,42,0378,37907a82 10,43,0379,0963745c 10,44,0380,ae728e01 10,45,0381,61fecdad 
- 11,01,0382,dc11a782 11,02,0383,f6dba990 11,03,0384,cb9d7e34 11,04,0385,6d987016 11,05,0386,a8d40137 11,06,0387,3e5c51a0 11,07,0388,278fd37b 11,08,0389,f24f0979 11,09,0390,52bd0207 11,10,0391,fdd55a49 11,11,0392,f16dafa2 11,12,0393,432bc92a 11,13,0394,ae820fb8 11,14,0395,c3c44a3e 11,15,0396,d4837839 11,16,0397,4e34f3f8 11,17,0398,bf33e8f4 11,18,0399,834a2abf 11,19,0400,16d55ad0 11,20,0401,da655d85 11,21,0402,917db7a8 11,22,0403,7aeca3d9 11,23,0404,d5406d3b 11,24,0405,58935a34 11,25,0406,7d0859f4 
- 11,26,0407,6ca70f75 12,01,0408,f56f6b0d 12,02,0409,0a93c6b2 12,03,0410,8cd84adc 12,04,0411,da355653 12,05,0412,5104b689 12,06,0413,f92e65ff 12,07,0414,a7eb3482 12,08,0415,f12f5e56 12,09,0416,64615713 12,10,0417,44a79d55 12,11,0418,24536b8e 12,12,0419,c9d72c3a 12,13,0420,7026be20 12,14,0421,f2a38e82 13,01,0422,ffe1f47f 13,02,0423,217b47e4 13,03,0424,58aac09d 13,04,0425,f7528e57 13,05,0426,b0d347f7 13,06,0427,2c9d279b 13,07,0428,da958308 13,08,0429,8be664d0 13,09,0430,7cbe5ce5 13,10,0431,63edb385 
- 13,11,0432,b7b55fca 13,12,0433,6930ef70 13,13,0434,792cca5d 13,14,0435,16f50e04 13,15,0436,e3b384cf 13,16,0437,71793dd7 13,17,0438,b76e241f 13,18,0439,9a209673 13,19,0440,9bd1dbcb 13,20,0441,ce17e2e5 13,21,0442,4583b11d 13,22,0443,5261d679 13,23,0444,61b4d87d 13,24,0445,c64853fe 13,25,0446,8b6af66e 13,26,0447,95b8c7aa 13,27,0448,a50f801c 13,28,0449,5fcacc99 13,29,0450,06033892 13,30,0451,d40cacf1 13,31,0452,5a9839e4 13,32,0453,810a98fb 13,33,0454,c4e36426 13,34,0455,01240a8d 13,35,0456,05dbe2d6 
- 13,36,0457,3653fc3c 13,37,0458,1e903065 	
+	=[a&c] one piece s§e§ (§) (web hevc §p) [multi-audio-subs] [§]	B,,,1080,	 014,01,0459,b7d26163 014,02,0460,7892788f 014,03,0461,53dd6e23 014,04,0462,5fd247ea 014,05,0463,ca9ac4a8 014,06,0464,6af3bcee 014,07,0465,c0b1c07b 014,08,0466,e89114df 014,09,0467,b762ec34 014,10,0468,c6924f4b 014,11,0469,bee9e54c 014,12,0470,328a32f8 014,13,0471,b2fcbbe7 014,14,0472,c24d4907 014,15,0473,b014dd46 014,16,0474,b504e5fc 014,17,0475,637a9be1 014,18,0476,7a96f542 014,19,0477,328ed624 014,20,0478,18ea17dd 014,21,0479,fd465a02 014,22,0480,4d49e067 014,23,0481,5bc0dc55 
+ 014,24,0482,f2035e35 014,25,0483,dfc08fca 014,26,0484,ea06daaa 014,27,0485,6d3f8b32 014,28,0486,4558f19d 014,29,0487,e06aae7d 014,30,0488,af2b052f 014,31,0489,d43d17c7 014,32,0490,c3a78af1 014,33,0491,bd301cb9 014,34,0492,d4c3a81f 014,35,0493,e933a347 014,36,0494,a1e9f800 014,37,0495,0a4d32e3 014,38,0496,8a1d920a 014,39,0497,434e56d7 014,40,0498,a0d3c34d 014,41,0499,5b3fdced 014,42,0500,b23b5395 014,43,0501,191898aa 014,44,0502,1bcd1b65 014,45,0503,f97430b0 014,46,0504,b1d83686 
+ 014,47,0505,2163e439 014,48,0506,7e477cef 014,49,0507,0287229b 014,50,0508,538237cd 014,51,0509,566d68b6 014,52,0510,99dfbb18 014,53,0511,f70b8dcd 014,54,0512,b6f0caf4 014,55,0513,430267b9 014,56,0514,bf86b3b9 014,57,0515,0f1c178f 014,58,0516,56b48437 07,12,0207,4ed88c18 07,13,0208,31738370 07,14,0209,57c4cd67 07,15,0210,44c47770 07,16,0211,a525ae27 07,17,0212,3f1f3b99 07,18,0213,af0b265b 07,19,0214,b8556a2a 07,20,0215,8558f707 07,21,0216,f5a46983 07,22,0217,6d4ce359 07,23,0218,239eef53 
+ 07,24,0219,93528e08 07,25,0220,2fd1bdb2 07,26,0221,e449e4a8 07,27,0222,0f2e7d40 07,28,0223,a7b3e9c1 07,29,0224,0f73831d 07,30,0225,af39c246 07,31,0226,dd6c469c 07,32,0227,fd6cd8fb 07,33,0228,875fc37a 08,01,0229,bf5dba09 08,02,0230,9ad7e33b 08,03,0231,67a9c8fe 08,04,0232,e5ec319e 08,05,0233,6b2643bb 08,06,0234,e0959b30 08,07,0235,8e79b2db 08,08,0236,10cb9202 08,09,0237,1c67a198 08,10,0238,0c864705 08,11,0239,10a6fca6 08,12,0240,0e456c11 08,13,0241,d5879c1f 08,14,0242,c8a18812 08,15,0243,a84e0604 
+ 08,16,0244,85770f37 08,17,0245,2ca2eecf 08,18,0246,fec17fc0 08,19,0247,5124ed5b 08,20,0248,2137245b 08,21,0249,71de58fd 08,22,0250,81b64820 08,23,0251,b722263d 08,24,0252,37691662 08,25,0253,e7c6b8cf 08,26,0254,649e03f7 08,27,0255,03fb03bc 08,28,0256,dd0435f8 08,29,0257,d7716e66 08,30,0258,70061b64 08,31,0259,a20f49a8 08,32,0260,c89297f5 08,33,0261,b1dcaa43 08,34,0262,0bc97c11 08,35,0263,e7e197dc 09,01,0264,891cdde6 09,02,0265,b96fab11 09,03,0266,9d589a6c 09,04,0267,e876122a 09,05,0268,fc75f9a7 
+ 09,06,0269,52b629d4 09,07,0270,3b3c7a8a 09,08,0271,567206b1 09,09,0272,006f63f9 09,10,0273,c254f849 09,11,0274,d42ffab5 09,12,0275,6d364e31 09,13,0276,43bc245c 09,14,0277,bed34d7c 09,15,0278,0afd9867 09,16,0279,c6609717 09,17,0280,ce875963 09,18,0281,f5f1fc19 09,19,0282,b3e804ef 09,20,0283,3ca6bf92 09,21,0284,d4db723f 09,22,0285,aeb213f6 09,23,0286,21a05119 09,24,0287,7a90691c 09,25,0288,76db3bdc 09,26,0289,b6689dc9 09,27,0290,a8847952 09,28,0291,d444b9a9 09,29,0292,5f276261 09,30,0293,63f57786 
+ 09,31,0294,f1cab0b9 09,32,0295,25dbb402 09,33,0296,15574b01 09,34,0297,42e713f4 09,35,0298,605fb4ee 09,36,0299,f7ace099 09,37,0300,d7b1edf8 09,38,0301,b1d34f7b 09,39,0302,6767022f 09,40,0303,3af6f909 09,41,0304,56cca7dc 09,42,0305,6976885d 09,43,0306,8bac3116 09,44,0307,8c5c287a 09,45,0308,9337aa96 09,46,0309,ae58ad36 09,47,0310,17927e08 09,48,0311,a0e0788d 09,49,0312,ac8bf961 09,50,0313,afb6d242 09,51,0314,fe919595 09,52,0315,3b35b886 09,53,0316,b9dda54a 09,54,0317,3d70a240 09,55,0318,fc02e541 
+ 09,56,0319,0308d471 09,57,0320,25c2ea04 09,58,0321,a23fd141 09,59,0322,06592890 09,60,0323,d7519fd6 09,61,0324,32d3aacf 09,62,0325,5f0335cd 09,63,0326,dbdee048 09,64,0327,20390c90 09,65,0328,bb416f9a 09,66,0329,0c38c4c8 09,67,0330,c6ef130b 09,68,0331,644347a3 09,69,0332,f356584e 09,70,0333,ac437697 09,71,0334,fe70bb60 09,72,0335,0a6375c3 09,73,0336,421e7dec 10,01,0337,f161a3b0 10,02,0338,16606850 10,03,0339,2c7f13a6 10,04,0340,5722e396 10,05,0341,525e783d 10,06,0342,7f8b1b58 10,07,0343,6446da51 
+ 10,08,0344,f01b2591 10,09,0345,8dbe2899 10,10,0346,54b7f10e 10,11,0347,6878e7bc 10,12,0348,c5cbfb48 10,13,0349,f7ae43f7 10,14,0350,10be48e0 10,15,0351,7597305c 10,16,0352,1226034a 10,17,0353,2c98fc41 10,18,0354,75d3b8d2 10,19,0355,67ab2700 10,20,0356,88db3a13 10,21,0357,ec139dcd 10,22,0358,f32e2638 10,23,0359,e4fac8ab 10,24,0360,8c660b66 10,25,0361,5f09ce73 10,26,0362,bb1d3aaf 10,27,0363,3e2452c5 10,28,0364,5f4dfab1 10,29,0365,1f3670c5 10,30,0366,588def66 10,31,0367,f08d350b 10,32,0368,8c865005 
+ 10,33,0369,ab07e504 10,34,0370,6e7ae317 10,35,0371,d64439f4 10,36,0372,58ad9501 10,37,0373,fb3853a5 10,38,0374,55f59dc8 10,39,0375,d648a0dc 10,40,0376,e659cc3f 10,41,0377,a51e32dd 10,42,0378,37907a82 10,43,0379,0963745c 10,44,0380,ae728e01 10,45,0381,61fecdad 11,01,0382,dc11a782 11,02,0383,f6dba990 11,03,0384,cb9d7e34 11,04,0385,6d987016 11,05,0386,a8d40137 11,06,0387,3e5c51a0 11,07,0388,278fd37b 11,08,0389,f24f0979 11,09,0390,52bd0207 11,10,0391,fdd55a49 11,11,0392,f16dafa2 11,12,0393,432bc92a 
+ 11,13,0394,ae820fb8 11,14,0395,c3c44a3e 11,15,0396,d4837839 11,16,0397,4e34f3f8 11,17,0398,bf33e8f4 11,18,0399,834a2abf 11,19,0400,16d55ad0 11,20,0401,da655d85 11,21,0402,917db7a8 11,22,0403,7aeca3d9 11,23,0404,d5406d3b 11,24,0405,58935a34 11,25,0406,7d0859f4 11,26,0407,6ca70f75 12,01,0408,f56f6b0d 12,02,0409,0a93c6b2 12,03,0410,8cd84adc 12,04,0411,da355653 12,05,0412,5104b689 12,06,0413,f92e65ff 12,07,0414,a7eb3482 12,08,0415,f12f5e56 12,09,0416,64615713 12,10,0417,44a79d55 12,11,0418,24536b8e 
+ 12,12,0419,c9d72c3a 12,13,0420,7026be20 12,14,0421,f2a38e82 13,01,0422,ffe1f47f 13,02,0423,217b47e4 13,03,0424,58aac09d 13,04,0425,f7528e57 13,05,0426,b0d347f7 13,06,0427,2c9d279b 13,07,0428,da958308 13,08,0429,8be664d0 13,09,0430,7cbe5ce5 13,10,0431,63edb385 13,11,0432,b7b55fca 13,12,0433,6930ef70 13,13,0434,792cca5d 13,14,0435,16f50e04 13,15,0436,e3b384cf 13,16,0437,71793dd7 13,17,0438,b76e241f 13,18,0439,9a209673 13,19,0440,9bd1dbcb 13,20,0441,ce17e2e5 13,21,0442,4583b11d 13,22,0443,5261d679 
+ 13,23,0444,61b4d87d 13,24,0445,c64853fe 13,25,0446,8b6af66e 13,26,0447,95b8c7aa 13,27,0448,a50f801c 13,28,0449,5fcacc99 13,29,0450,06033892 13,30,0451,d40cacf1 13,31,0452,5a9839e4 13,32,0453,810a98fb 13,33,0454,c4e36426 13,34,0455,01240a8d 13,35,0456,05dbe2d6 13,36,0457,3653fc3c 13,37,0458,1e903065 	
 	=[asakura] §d kanojo real girl nced § [bdrip §x§ x§ §bit flac]	L3,,1920,1080,264,8	 01 02 	
 	=[beatrice-kbaraka] joker game ova - § [bdrip §x§ x§ flac] [§]	L,1920,1080,264,	 01,685a003b 02,9e911d0c 	
 	=[beatrice-raws] the empire of corpses pv§ [bdrip §x§ x§ flac]	B,1920,1080,264	 1 2 3 	
@@ -20031,7 +20001,6 @@ strict_template_routes := {
 	=saijaku muhai no bahamut - s§e§ [bdrip §x§ x§ flac] [exp] [§]	B01,,1920,1080,264,	 01,1e0164aa 02,b0eeeeb0 03,53951568 04,ddcc9805 05,0b9e132d 06,0142fb13 07,9dc26bf1 08,cf9bc381 09,cee41df6 10,866987ec 11,8f3615cd 12,086e79ee 	
 	=sound.of.the.sky.s§e§.§p.bluray.remux.avc.flac.§.§-yolerejiju	B00,,1080,2,0	 01 02 	
 	=space battleship yamato tv episode - §[§p](central anime) [§]	L,1080,	 01,3e9743aa 02,5684a445 03,f509e678 04,4e1e9176 05,69d6da21 06,ec152bd0 07,d650e3b7 08,8b93df38 09,72d08616 10,24f17372 11,cfd7bc3f 12,64f105e6 13,04dc9c22 14,8cfd429d 15,db576b57 16,77dd5c6a 17,fd45b846 18,2edf5aea 19,03211327 20,90e3f466 21,21a2b561 22,78936f61 23,d16249a0 24,5c86a930 25,fc832ccd 26,ec2e5f2c 	
-	=the great cleric s§e§ § §p web-dl avc aac §.§ dual audio -zr-	L01,,2023,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=tokyo.mew.mew.new.s§e§.§p.bluray.remux.avc.flac§.§-headpatter	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=ultramarine.magmell.s§e§.§p.bluray.opus§.§.§bit.x§-headpatter	L01,,1080,2,0,10,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=valkyrie.drive.mermaid.s§e§.§p-hi§p.bluray.flac§.§.x§-ctr.[§]	L01,,1080,10,5,1,264,	 01,95a49cbe 02,ad534736 03,bb112448 04,19597fd3 05,744d8d09 06,c8b4cc78 07,8f6f6b56 08,4181e16d 09,2c2f51c4 10,85f68d5b 11,abb2f0f2 12,85aafbe8 	
@@ -20138,8 +20107,7 @@ strict_template_routes := {
 	=the vision of escaflowne § [§p_hi§p_blu-ray_flac] [hark§n] [§]	L,1080,10,0,	 01,9dce90bb 02,361d487d 03,35cb8912 04,f5714416 05,23a00979 06,4f8d7b47 07,20b75a3b 08,34e03b62 09,77e0e471 10,0a0be4b2 11,8d483fa3 12,9d032a2a 13,505da39d 14,33de1efc 15,451aaf15 16,d84a46ab 17,20d333ea 18,8fd0ac36 19,f6ab51f7 20,b35e14c0 21,9d3a4e5c 22,603435eb 23,51717de0 24,d7c9fd33 25,e363af97 26,8e52b898 	
 	=tokyo.esp.s§e§.§p.bluray.remux.dual-audio.flac§.§.h.§-crucible	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=vivy.fluorite.eyes.song.ncop§.§p.bluray.opus§.§.x§-hi§p-legion	B,1080,2,0,264,10	 01 02 03 04 	
-	=welcome to japan, ms. elf! - s§e§ (bd remux §p avc flac) [pmr]	B01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=§.days.to.the.wedding.s§e§.§p.bluray.§-bit.flac§.§.x§-yurasuka	L365,01,,1080,10,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 `,
+	=welcome to japan, ms. elf! - s§e§ (bd remux §p avc flac) [pmr]	B01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 `,
   "63": `	
 	=[a&c] ladies versus butlers! ending § creditless [bdrip-§p] [§]	L,1080,	 1,3c5327d9 2,fdd7843f 3,11b8cc2b 4,8e7cf125 	
 	=[aeenald] himouto! umaru-chans - spe§ [bdrip §p hevc-§bit opus]	L,1080,10	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -20322,6 +20290,7 @@ strict_template_routes := {
 	=sentenced to be a hero - s§e§ (bd §p x§ opus) [dual audio] [pmr]	B01,,1080,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=sweetness.and.lightning.s§e§.§p.bluray.§-bit.flac§.§.x§-yurasuka	L01,,1080,10,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=the.brave.of.legend.da-garn.s§e§.§p.bluray.opus§.§.x§-headpatter	L01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 	
+	=the.great.cleric.s§e§.§p.bluray.dual-audio.opus.§.§.x§-zerobuild	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=the.rose.of.versailles.s§e§.§p.bluray.opus§.§.§bit.x§-headpatter	L01,,1080,2,0,10,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 	
 	=valvrave.the.liberator.s§e§.§p.bluray.opus§.§.§bit.x§-headpatter	B,,1080,2,0,10,264	 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 02,01 02,02 02,03 02,04 02,05 02,06 02,07 02,08 02,09 02,10 02,11 02,12 	
 	=wind.breaker.s§e§.§p.bluray.remux.avc.dual-audio.flac.§.§-sylvar	B02,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 `,
@@ -20555,7 +20524,6 @@ strict_template_routes := {
 	=suicide.squad.isekai.s§e§.§p.bluray.dual-audio.opus.§.§.x§-yurasuka	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 	
 	=tada never falls in love - s§e§ [bd §p hevc §bit flac] [dual-audio]	L01,,1080,10	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=tenpuru.s§e§.repack.§p.bluray.remux.dual-audio.flac§.§.h.§-crucible	B01,,1080,2,0,264	 01 04 	
-	=the great cleric s§e§ § §p bluray remux avc aac §.§ dual audio -zr-	B01,,2023,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=the vision of escaflowne nced § [§p_hi§p_blu-ray_flac] [hark§n] [§]	L,1080,10,0,	 01,7ebd2aed 02,e93c589c 	
 	=the.angel.next.door.spoils.me.rotten.s§ncedv§.bluray.flac§.§.x§-fle	B01,,2,0,265	 1 2 3 4 5 	
 	=to love-ru s§e§ § §p bluray remux avc dts-hd ma §.§ dual audio -zr-	B02,,2010,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 `,
@@ -21263,7 +21231,8 @@ strict_template_routes := {
 	=ncop - §	X	 01 02 	
 	=noukin §	B	 01 02 03 04 05 06 07 08 09 10 11 12 `,
   "80": `	
-	=[asakura] tensei shitara slime datta ken season § § [bdrip §x§ x§ §bit flac] [§]	L1,,1920,1080,265,10,	 01,3924ac30 02,14d5e09f 03,a9091f48 04,31afa607 05,649b6ca6 06,b960cd73 07,3ad84988 08,ea380290 09,9bc3c36f 10,73d19ca7 11,189c1b90 12,628996db 13,b7f035bc 14,0f92037f 15,a53be817 16,2a5ee68f 17,4c2399e0 18,7ec41ee0 19,1edca0ca 20,dfeb3f65 21,2fcceb83 22,2de466e8 23,13548f78 24,6e87bbd3 	
+	=[asakura] tensei shitara slime datta ken season § § [bdrip §x§ x§ §bit flac] [§]	L,,1920,1080,265,10,	 1,01,3924ac30 1,02,14d5e09f 1,03,a9091f48 1,04,31afa607 1,05,649b6ca6 1,06,b960cd73 1,07,3ad84988 1,08,ea380290 1,09,9bc3c36f 1,10,73d19ca7 1,11,189c1b90 1,12,628996db 1,13,b7f035bc 1,14,0f92037f 1,15,a53be817 1,16,2a5ee68f 1,17,4c2399e0 1,18,7ec41ee0 1,19,1edca0ca 1,20,dfeb3f65 1,21,2fcceb83 1,22,2de466e8 1,23,13548f78 1,24,6e87bbd3 2,00,1c1c5be4 2,01,ee99e672 2,02,9f34b5f4 2,03,6cdd866d 2,04,fcae2f31 2,05,194ff4ec 2,06,19b03fb4 2,07,744161f8 2,08,6f0655a3 2,09,a9effd7c 2,10,c3387076 
+ 2,11,0da2d9c9 2,12,06a1792d 2,13,b5d2ccbc 2,14,88cb03e5 2,15,17d1bd50 2,16,e7e74a82 2,17,449734bb 2,18,43a0b34e 2,19,5b5ccfd3 2,20,502d9de8 2,21,d61ff1c8 2,22,c61c647e 2,23,329bd877 2,24,750bb658 	
 	=[cbm]_soni-ani_-_super_sonico_the_animation_-_ed§_-_clean_ending_§_[§p_flac]_[§]	L,,1080,	 1,1,5bfda81a 10,10,af16fa24 11,11,0b50c32b 12,12,5a16c82e 2,2,59a81d96 3,3,8f5f4ad4 4,4,2fbd8210 5,5,e9e7b686 6,6,23dccd6b 7,7,1efb5178 8,8,c8ab5ead 9,9,41f2757c 	
 	=[cunnysseur] kunoichi tsubaki no mune no uchi - nced§ [bd remux §p avc flac] [§]	B,1080,	 1,1028a650 10,38966213 11,77654957 12,abe07a2e 13,d055e47c 2,ac07b40d 3,735f5c49 4,b412112d 5,189725e9 6,7f4ba200 7,7ba692ab 8,d06770b7 9,52c6d04e 	
 	=[deeveedee] baccano - s§e§ - episode § - ova § [dvd §p hevc opus dual-audio] [§]	B00,,,,480,	 01,14,1,e1fd2505 02,15,2,71e39246 03,16,3,1274a77a 	
@@ -21329,7 +21298,7 @@ strict_template_routes := {
 	=§.§.dimensional.seduction.§.s§e§.repack.bdrip-§p.x§.flac.eac§.dual.audio-freehold	B2,5,2024,01,,1080,265,3	 18 19 24 `,
   "82": `	
 	=[almighty] doki doki! mini mini! kakushi dungeon gekijou - § [bd §x§ x§ §bit flac]	L,1920,1080,264,10	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=[asakura] tensei shitara slime datta ken §nd season § [bdrip §x§ x§ §bit flac] [§]	L2,,1920,1080,265,10,	 25,6afb1c4a 26,c3c8435d 27,1a812b1b 28,3fe7bee0 29,56305a3d 30,f4defa89 31,7b6e7d26 32,85dfb5ec 33,79959f0d 34,b2510cd1 35,d7670dd6 36,f8d09d93 37,d54c267e 38,975b5e8a 39,6f33ab5d 40,6f79b61e 41,6f0627a1 42,d921ecd6 43,46106dda 44,51b1e792 45,6d4d6fe2 46,3d921568 47,a4f61ee2 48,e1c9f618 	
+	=[asakura] tensei shitara slime datta ken season § §.§ [bdrip §x§ x§ §bit flac] [§]	L,,5,1920,1080,265,10,	 1,24,473ebd6e 2,12,ceb22f5e 	
 	=[baws] attack on titan s§e§ - wall sina, goodbye (part §) (bd §p hi§ flac aac) [§]	L00,,,1080,10,	 18,1,532460ac 19,2,25433c7b 	
 	=[dragsterps] back street girls - gokudols s§e§ [§p] [multi-audio] [multi-subs] [§]	L01,,1080,	 01,d114327c 02,7d26beb3 03,5c766a8a 04,8cc25999 05,2c9905ee 06,f3c271bf 07,3c9fdd28 08,b4ad0754 09,29214c78 10,98dfb5c2 	
 	=[dubarctica] a place further than the universe - s§e§ (bd §p hi§) [dual-audio] [§]	L01,,1080,10,	 01,335c90e6 02,86c51f27 03,03539566 04,6db11e9e 05,e97adf50 06,0007a323 07,9d0e8e4a 08,3afb7479 09,306f04e8 11,855abd3b 12,b99a15d1 13,9b37d854 	
@@ -21360,7 +21329,6 @@ strict_template_routes := {
 	=love flops (ren%60ai flops) s§e§ § §p bluray remux avc dts hd ma §.§ dual audio -zr-	B01,,2022,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=love, chunibyo and other delusions! - s§e§v§ [bd remux §p flac] [dual audio] [uba]	B02,,,1080	 01,3 02,2 03,3 04,3 05,2 06,2 07,3 08,2 09,2 10,2 11,2 12,2 	
 	=summoned to another world for a second time - s§e§ v§ (bd remux §p avc flac) [pmr]	B01,,2,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=that.time.i.got.reincarnated.as.a.slime.s§e§.§p.bluray.dual-audio.opus§.§.x§-mehul	B00,,1080,2,0,265	 10 11 12 	
 	=the.sacred.blacksmith.§.s§e§.§p.bluray.hybrid.remux.avc.flac.§.§.dual.audio-triton	B2009,01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=urusei yatsura - s§e§ - §p bdrip avc [japanese flac §.§ + english aac §.§] - nibba	L01,,1080,2,0,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 	
 	=§.§.dimensional.seduction.§.s§e§.repack§.bdrip-§p.x§.flac.eac§.dual.audio-freehold	B2,5,2024,01,,2,1080,265,3	 01 02 03 04 05 06 07 08 09 10 11 12 `,
@@ -21401,8 +21369,6 @@ strict_template_routes := {
 	=yatagarasu the raven does not choose its master - s§e§ (cr web-dl §p avc aac) [cmr]	L01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 `,
   "84": `	
 	=[asakura] tensei shitara slime datta ken season § oad § [bdrip §x§ x§ §bit flac] [§]	L1,,1920,1080,265,10,	 01,d9201cd0 02,2e52327d 03,71ab77b2 04,c5f475d7 05,5c10d7b2 	
-	=[asakura] tensei shitara slime datta ken §nd season §.§ [bdrip §x§ x§ §bit flac] [§]	L2,,,1920,1080,265,10,	 24,9,dc5824e4 36,5,08e2ccf4 	
-	=[asakura] tensei shitara slime datta ken §nd season §v§ [bdrip §x§ x§ §bit flac] [§]	L2,,2,1920,1080,265,10,	 37,eede9b0f 45,42f1d0cf 47,58258a00 	
 	=[chihiro] otome game sekai wa mob ni kibishii sekai desu § [blu-ray §p hi§p flac][§]	L,1080,10,	 01,425b9b0b 02,2242c6a4 03,851562a2 04,79cd04c9 05,a5366bd4 06,1086de39 07,aa50b57d 08,1f03b45f 09,105901d1 10,5c93dd99 11,54f9729b 12,b207ac74 	
 	=[clickclack] shuumatsu train doko e iku？ (where does the doomsday train go？) - § [§]	L,	 01,f9aa1e59 02,0b9e657e 03,83ecfc28 04,6edc9544 05,da23e666 06,243a911a 07,27c48564 08,76202012 09,1348bcb9 10,2823d6a8 11,8af7f217 12,a1a0205e 	
 	=[derpie] tying the knot with an amagami sister - s§e§ (bd §p hevc opus) [dual audio]	B01,,1080	 13 14 15 16 17 18 19 20 21 22 23 24 	
@@ -21427,10 +21393,11 @@ strict_template_routes := {
 	=jojos.bizarre.adventure.§.s§e§.sets.alessi.§.§p.bluray.remux.dts-hd.ma§.§.h.§-meakes	B2012,02,,,1080,2,1,264	 32,1 33,2 	
 	=konosuba.an.explosion.on.this.wonderful.world.nced§.§p.bluray.hevc.opus§.§-demihuman	B,1080,2,0	 01 02 	
 	=konosuba.an.explosion.on.this.wonderful.world.ncop§.§p.bluray.hevc.opus§.§-demihuman	B,1080,2,0	 01 02 	
+	=that.time.i.got.reincarnated.as.a.slime.s§e§.§p.blu-ray.dual-audio.opus.§.§.x§-mehul	B02,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=the.angel.next.door.spoils.me.rotten.s§e§.§p.bluray.dual-audio.opus§.§.x§-headpatter	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 `,
   "85": `	
-	=[asakura] tensei shitara slime datta ken season § nced § [bdrip §x§ x§ §bit flac] [§]	L1,,1920,1080,265,10,	 01,bec2266a 02,4552a404 	
-	=[asakura] tensei shitara slime datta ken season § ncop § [bdrip §x§ x§ §bit flac] [§]	L1,,1920,1080,265,10,	 01,08e5e880 02,d26b5ce2 	
+	=[asakura] tensei shitara slime datta ken season § nced § [bdrip §x§ x§ §bit flac] [§]	L,,1920,1080,265,10,	 1,01,bec2266a 1,02,4552a404 2,01,78703228 2,02,5089bfdc 	
+	=[asakura] tensei shitara slime datta ken season § ncop § [bdrip §x§ x§ §bit flac] [§]	L,,1920,1080,265,10,	 1,01,08e5e880 1,02,d26b5ce2 2,01,8ac9a686 2,02,6deffd2b 	
 	=[derpie] anohana - the flower we saw that day - s§e§v§ (bd §p hevc opus) [dual audio]	B01,,2,1080	 01 02 03 04 05 06 07 08 09 10 11 	
 	=[diablotriplea] noumin kanren no skill bakka agetetara naze ka tsuyoku natta. - nced§	B	 01 02 03 04 05 06 07 08 09 10 11 	
 	=[erai-raws] ao no exorcist - yuki no hate hen - § [§p cr web-dl avc aac][multisub][§]	L,1080,	 08,4d6306d6 09,c3d27668 10,ffd559f1 12,aba9187a 	
@@ -21483,8 +21450,6 @@ strict_template_routes := {
 	=theres.no.freaking.way.i'll.be.your lover!.unless.s§e§.§p.bluray.opus§.§.x§-headpatter	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=welcome.to.demon.school.iruma-kun.s§e§.§p.bluray.remux.dual-audio.flac§.§.h.§-crucible	B03,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 `,
   "87": `	
-	=[asakura] tensei shitara slime datta ken §nd season nced § [bdrip §x§ x§ §bit flac] [§]	L2,,1920,1080,265,10,	 01,a8db1808 02,b4c2f04f 	
-	=[asakura] tensei shitara slime datta ken §nd season ncop § [bdrip §x§ x§ §bit flac] [§]	L2,,1920,1080,265,10,	 01,d4b79dad 02,e31376ac 	
 	=[cunnysseur] akebi's sailor uniform - nced§ (bd remux §p avc flac aac) [dual-audio] [§]	B,1080,	 1,52b5915c 2,e2ada59b 	
 	=[fle] that time i got reincarnated as a slime - s§e§ (bd §p hevc opus) [dual audio] [§]	B01,,1080,	 01,19b5d637 02,824daaf3 03,adebfd73 04,5c081f12 05,9b40128f 06,c3c2895a 07,9f391e74 08,bc4b4ac7 09,10726fbb 10,62756f5a 11,cbb32220 12,ac8ae0af 13,348affdd 14,b4d6e40e 15,cb034db3 16,a69fefbd 17,a0519555 18,817488d3 19,e683e4a0 20,738060c5 21,6bcc70bf 22,05f0a683 23,08adb0de 24,72d58b0e 	
 	=[fle] the fragrant flower blooms with dignity - s§e§ (bd §p hevc flac) [dual audio] [§]	B01,,1080,	 01,ef784a27 02,db444d63 03,81b2b935 04,ec2d19c3 05,8b549538 06,c38e520c 07,1e49926a 08,80f80810 09,b2086e2c 10,1638815f 11,37234357 12,7c1ea88e 13,15fc352a 	
@@ -21557,7 +21522,7 @@ strict_template_routes := {
 	=opening §	B	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 	
 	=tv cm - §	L	 01 02 `,
   "90": `	
-	=[asakura] tensei shitara slime datta ken season § § (nc ver.) [bdrip §x§ x§ §bit flac] [§]	L1,,1920,1080,265,10,	 23,a393a85c 24,c5d243f6 	
+	=[asakura] tensei shitara slime datta ken season § § (nc ver.) [bdrip §x§ x§ §bit flac] [§]	L,,1920,1080,265,10,	 1,23,a393a85c 1,24,c5d243f6 2,10,b0c5a840 2,11,e4faf427 2,21,479921f7 2,22,545638d4 2,23,cf2aa184 2,24,4270111f 	
 	=[beatrice-raws] date a live (director's cut edition) (bd menu vol §) § [bdrip §x§ x§ flac]	L,01,1920,1080,264	 1 2 3 	
 	=[getittwisted] hyperdimension neptunia - s§e§ [bd remux §p avc flac truehd dual-audio] [§]	B01,,1080,	 01,71fc80b0 02,f202033a 03,1a63cd18 04,595660e0 05,5d61b032 06,380a1e41 07,d7790944 08,33eb3bf5 09,3797e473 10,00d52a90 11,455c000c 12,90d6e5ae 13,9d35c43f 	
 	=[hchcsen] mobile suit gundam iron-blooded orphans s§e§ [bd remux dual audio §p avc §xflac]	B01,,1080,2	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 	
@@ -21600,7 +21565,6 @@ strict_template_routes := {
 	=sword.art.online.alternative.gun.gale.online.s§e§.§p.bluray.dual-audio.opus.§.§.x§-yurasuka	L,,1080,2,0,265	 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 02,01 02,02 02,03 02,04 02,05 02,06 02,07 02,08 02,09 02,10 02,11 02,12 	
 	=the.vexations.of.a.shut-in.vampire.princess.s§e§.§p.bluray.dual-audio.opus§.§.x§-headpatter	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 `,
   "92": `	
-	=[asakura] tensei shitara slime datta ken §nd season § (nc ver.) [bdrip §x§ x§ §bit flac] [§]	L2,,1920,1080,265,10,	 34,83e78c43 35,61186554 45,7cd8ca26 46,4171ef58 47,537ff995 48,8e217ffc 	
 	=[chihiro] saijaku tamer wa gomi hiroi no tabi wo hajimemashita - § [blu-ray §p hevc flac][§]	L,1080,	 01,202c6c07 02,4db44d6f 03,baca4605 04,f3091d33 05,148c901a 06,64feed1a 07,d70f2ad8 08,40ed7a60 09,8d9c7d4d 10,5048ae76 11,fec6a397 12,727f368a 	
 	=[erai-raws] jingai kyoushitsu no ningengirai kyoushi - § [§p cr web-dl avc aac][multisub][§]	L,1080,	 01,3b94eb84 02,7bfa5c89 03,c519727c 04,e82f70b5 05,a4ef7bce 06,5d2da84f 07,2d6f5d03 08,abfeceb7 09,f4641244 10,e5d4e02d 11,52da9296 12,307c59d4 13,2dcf5298 	
 	=[fatesucks] fate stay night unlimited blade works - s§e§ (bd remux §p flac) [dual-audio] [§]	B,,1080,	 00,01,f50cbe38 00,02,6a99ffbf 01,01,72545b69 01,02,05461a29 01,03,8a854fe6 01,04,55c048c6 01,05,d3252a76 01,06,7b7e1a2a 01,07,c916bd39 01,08,193b3f8b 01,09,8b6f8653 01,10,a4bd19ed 01,11,19795e2d 01,12,da0c8190 02,01,1bf99762 02,02,5755e262 02,03,436485be 02,04,be3c5b4b 02,05,4b54fc25 02,06,bb34a4fe 02,07,cf552b14 02,08,fdfbd24c 02,09,fddb3865 02,10,f1adcd80 02,11,d583b859 02,12,b09bd115 02,13,3bd979bc 	
@@ -24522,10 +24486,6 @@ Bdemihuman|oshi no ko ncop idol 1080p bluray remux dual flac 2 0 avc
 
 Bdrag|gekijouban tiger bunny the beginning bd 1080p x264 10 bit flac
 
-Bfle|tensei shitara slime datta ken creditless ed bd 1080p hevc flac
-
-Bfle|tensei shitara slime datta ken creditless op bd 1080p hevc flac
-
 Bheadpatter|a whisker away 2020 1080p bluray dual audio opus5 1 x265
 
 Bhydes|the dagger of kamui 1985 1080p bluray remux dual avc flac 2 0
@@ -25466,8 +25426,6 @@ Bsylvar|may i ask for one final thing ncop 1080p bluray remux avc dual audio fla
 Bthighs|mushoku tensei jobless reincarnation 17 5 s00e01 bd 1080p flac aac dual audio
 
 Lane|ookami san to shichinin no nakama tachi creditless opening bdrip 1080p x264 flac
-
-Lasakura|tensei shitara slime datta ken season 1 24 5 bdrip 1920x1080 x265 10bit flac
 
 Lfreehold|skeleton knight in another world 2022 s01e05 repack2 bluray 1080p x265 opus
 
@@ -32678,20 +32636,6 @@ b
 11 between life and death
 12 see you tomorrow
 	
-	=fle|tensei shitara slime datta ken s02e	B	
-01 rimuru s busy life
-02 trade with the animal kingdom
-03 paradise once more
-04 the scheming kingdom of falmuth
-05 prelude to the disaster
-06 the beauty makes her move
-07 despair
-08 hope
-09 putting everything on the line
-10 megiddo
-11 birth of a demon lord
-12 the one unleashed
-	
 	=nan0|demon slayer kimetsu no yaiba s02e	B 1080p bluray remux avc flac 2 0	
 01 flame hashira kyojuro rengoku
 02 deep sleep
@@ -34215,6 +34159,11 @@ c|jojo s bizarre adventure stardust crusaders ncop
 1 utopia then
 2 in this wonderful world
 	
+	=mehul|that time i got reincarnated as a slime s00e	B repack 1080p blu ray dual audio opus2 0 x265	
+10 visions of coleus to coleus
+11 visions of coleus great phantom thief satoru
+12 visions of coleus purple and roses
+	
 	=shadowgarden|kage no jitsuryokusha ni naritakute 2	B bdrip 1080p hevc flac	
 nd season nced01a
 nd season nced01b
@@ -35451,7 +35400,6 @@ tolerant_template_routes := {
 	=sam|grand blue § bd §p flac	B,1080	 01 02 03 04 05 06 07 08 09 	
 	=shitanime|chaos dragon § bd	L	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=subsplease|kancolle s§ § §p	L2,,1080	 01 02 03 04 05 06 07 08 	
-	=subsplease|seija musou § §p	L,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=subsplease|under ninja § §p	L,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=triple§|cherry magic § s§e§	B117,2024,01,	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=virtuality|uchi no musume §	B	 01 02 03 05 07 08 09 10 	
@@ -36230,7 +36178,6 @@ tolerant_template_routes := {
 	=udf|darker than black ryuusei no gemini §	L	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=vivid|tonari no seki kun ova § dvd §p ac§	L,576,3	 1 2 	
 	=vodes|shangri la frontier s§e§ bd §p hevc	B01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 	
-	=vodes|tensei shitara slime datta ken s§e§	B02,	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=yuri|demon king daimao s§e§ bd §p x§ flac	L,,1080,264	 00,01 00,02 00,03 00,04 00,05 00,06 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 	
 	=yuri|gj bu creditless op v§ bd §p x§ flac	B,1080,264	 1 2 	
 	=yuri|white album nced§ bd §p x§ §bit flac	L,720,264,10	 01 02 03 04 05 06 07 08 09 	
@@ -36665,12 +36612,14 @@ tolerant_template_routes := {
 	=§volt|ookami to koushinryou § § s§e§ dual audio	L9,2024,,01,	 01,01 02,02 03,03 04,04 05,05 06,06 07,07 08,08 09,09 10,10 11,11 12,12 13,13 14,14 15,15 16,16 17,17 18,18 19,19 20,20 21,21 22,22 23,23 24,24 25,25 `,
   "48": `	
 	=ac|ladies versus butlers § bdrip §p jap eng subs	L,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=ac|one piece s§e§ § web hevc §p multi audio subs	B,,,1080	 07,12,0207 07,13,0208 07,14,0209 07,15,0210 07,16,0211 07,17,0212 07,18,0213 07,19,0214 07,20,0215 07,21,0216 07,22,0217 07,23,0218 07,24,0219 07,25,0220 07,26,0221 07,27,0222 07,28,0223 07,29,0224 07,30,0225 07,31,0226 07,32,0227 07,33,0228 08,01,0229 08,02,0230 08,03,0231 08,04,0232 08,05,0233 08,06,0234 08,07,0235 08,08,0236 08,09,0237 08,10,0238 08,11,0239 08,12,0240 08,13,0241 08,14,0242 08,15,0243 08,16,0244 08,17,0245 08,18,0246 08,19,0247 08,20,0248 08,21,0249 08,22,0250 08,23,0251 
- 08,24,0252 08,25,0253 08,26,0254 08,27,0255 08,28,0256 08,29,0257 08,30,0258 08,31,0259 08,32,0260 08,33,0261 08,34,0262 08,35,0263 09,01,0264 09,02,0265 09,03,0266 09,04,0267 09,05,0268 09,06,0269 09,07,0270 09,08,0271 09,09,0272 09,10,0273 09,11,0274 09,12,0275 09,13,0276 09,14,0277 09,15,0278 09,16,0279 09,17,0280 09,18,0281 09,19,0282 09,20,0283 09,21,0284 09,22,0285 09,23,0286 09,24,0287 09,25,0288 09,26,0289 09,27,0290 09,28,0291 09,29,0292 09,30,0293 09,31,0294 09,32,0295 09,33,0296 
- 09,34,0297 09,35,0298 09,36,0299 09,37,0300 09,38,0301 09,39,0302 09,40,0303 09,41,0304 09,42,0305 09,43,0306 09,44,0307 09,45,0308 09,46,0309 09,47,0310 09,48,0311 09,49,0312 09,50,0313 09,51,0314 09,52,0315 09,53,0316 09,54,0317 09,55,0318 09,56,0319 09,57,0320 09,58,0321 09,59,0322 09,60,0323 09,61,0324 09,62,0325 09,63,0326 09,64,0327 09,65,0328 09,66,0329 09,67,0330 09,68,0331 09,69,0332 09,70,0333 09,71,0334 09,72,0335 09,73,0336 10,01,0337 10,02,0338 10,03,0339 10,04,0340 10,05,0341 
- 10,06,0342 10,07,0343 10,08,0344 10,09,0345 10,10,0346 10,11,0347 10,12,0348 10,13,0349 10,14,0350 10,15,0351 10,16,0352 10,17,0353 10,18,0354 10,19,0355 10,20,0356 10,21,0357 10,22,0358 10,23,0359 10,24,0360 10,25,0361 10,26,0362 10,27,0363 10,28,0364 10,29,0365 10,30,0366 10,31,0367 10,32,0368 10,33,0369 10,34,0370 10,35,0371 10,36,0372 10,37,0373 10,38,0374 10,39,0375 10,40,0376 10,41,0377 10,42,0378 10,43,0379 10,44,0380 10,45,0381 11,01,0382 11,02,0383 11,03,0384 11,04,0385 11,05,0386 
- 11,06,0387 11,07,0388 11,08,0389 11,09,0390 11,10,0391 11,11,0392 11,12,0393 11,13,0394 11,14,0395 11,15,0396 11,16,0397 11,17,0398 11,18,0399 11,19,0400 11,20,0401 11,21,0402 11,22,0403 11,23,0404 11,24,0405 11,25,0406 11,26,0407 12,01,0408 12,02,0409 12,03,0410 12,04,0411 12,05,0412 12,06,0413 12,07,0414 12,08,0415 12,09,0416 12,10,0417 12,11,0418 12,12,0419 12,13,0420 12,14,0421 13,01,0422 13,02,0423 13,03,0424 13,04,0425 13,05,0426 13,06,0427 13,07,0428 13,08,0429 13,09,0430 13,10,0431 
- 13,11,0432 13,12,0433 13,13,0434 13,14,0435 13,15,0436 13,16,0437 13,17,0438 13,18,0439 13,19,0440 13,20,0441 13,21,0442 13,22,0443 13,23,0444 13,24,0445 13,25,0446 13,26,0447 13,27,0448 13,28,0449 13,29,0450 13,30,0451 13,31,0452 13,32,0453 13,33,0454 13,34,0455 13,35,0456 13,36,0457 13,37,0458 	
+	=ac|one piece s§e§ § web hevc §p multi audio subs	B,,,1080	 014,01,0459 014,02,0460 014,03,0461 014,04,0462 014,05,0463 014,06,0464 014,07,0465 014,08,0466 014,09,0467 014,10,0468 014,11,0469 014,12,0470 014,13,0471 014,14,0472 014,15,0473 014,16,0474 014,17,0475 014,18,0476 014,19,0477 014,20,0478 014,21,0479 014,22,0480 014,23,0481 014,24,0482 014,25,0483 014,26,0484 014,27,0485 014,28,0486 014,29,0487 014,30,0488 014,31,0489 014,32,0490 014,33,0491 014,34,0492 014,35,0493 014,36,0494 014,37,0495 014,38,0496 014,39,0497 014,40,0498 014,41,0499 
+ 014,42,0500 014,43,0501 014,44,0502 014,45,0503 014,46,0504 014,47,0505 014,48,0506 014,49,0507 014,50,0508 014,51,0509 014,52,0510 014,53,0511 014,54,0512 014,55,0513 014,56,0514 014,57,0515 014,58,0516 07,12,0207 07,13,0208 07,14,0209 07,15,0210 07,16,0211 07,17,0212 07,18,0213 07,19,0214 07,20,0215 07,21,0216 07,22,0217 07,23,0218 07,24,0219 07,25,0220 07,26,0221 07,27,0222 07,28,0223 07,29,0224 07,30,0225 07,31,0226 07,32,0227 07,33,0228 08,01,0229 08,02,0230 08,03,0231 08,04,0232 
+ 08,05,0233 08,06,0234 08,07,0235 08,08,0236 08,09,0237 08,10,0238 08,11,0239 08,12,0240 08,13,0241 08,14,0242 08,15,0243 08,16,0244 08,17,0245 08,18,0246 08,19,0247 08,20,0248 08,21,0249 08,22,0250 08,23,0251 08,24,0252 08,25,0253 08,26,0254 08,27,0255 08,28,0256 08,29,0257 08,30,0258 08,31,0259 08,32,0260 08,33,0261 08,34,0262 08,35,0263 09,01,0264 09,02,0265 09,03,0266 09,04,0267 09,05,0268 09,06,0269 09,07,0270 09,08,0271 09,09,0272 09,10,0273 09,11,0274 09,12,0275 09,13,0276 09,14,0277 
+ 09,15,0278 09,16,0279 09,17,0280 09,18,0281 09,19,0282 09,20,0283 09,21,0284 09,22,0285 09,23,0286 09,24,0287 09,25,0288 09,26,0289 09,27,0290 09,28,0291 09,29,0292 09,30,0293 09,31,0294 09,32,0295 09,33,0296 09,34,0297 09,35,0298 09,36,0299 09,37,0300 09,38,0301 09,39,0302 09,40,0303 09,41,0304 09,42,0305 09,43,0306 09,44,0307 09,45,0308 09,46,0309 09,47,0310 09,48,0311 09,49,0312 09,50,0313 09,51,0314 09,52,0315 09,53,0316 09,54,0317 09,55,0318 09,56,0319 09,57,0320 09,58,0321 09,59,0322 
+ 09,60,0323 09,61,0324 09,62,0325 09,63,0326 09,64,0327 09,65,0328 09,66,0329 09,67,0330 09,68,0331 09,69,0332 09,70,0333 09,71,0334 09,72,0335 09,73,0336 10,01,0337 10,02,0338 10,03,0339 10,04,0340 10,05,0341 10,06,0342 10,07,0343 10,08,0344 10,09,0345 10,10,0346 10,11,0347 10,12,0348 10,13,0349 10,14,0350 10,15,0351 10,16,0352 10,17,0353 10,18,0354 10,19,0355 10,20,0356 10,21,0357 10,22,0358 10,23,0359 10,24,0360 10,25,0361 10,26,0362 10,27,0363 10,28,0364 10,29,0365 10,30,0366 10,31,0367 
+ 10,32,0368 10,33,0369 10,34,0370 10,35,0371 10,36,0372 10,37,0373 10,38,0374 10,39,0375 10,40,0376 10,41,0377 10,42,0378 10,43,0379 10,44,0380 10,45,0381 11,01,0382 11,02,0383 11,03,0384 11,04,0385 11,05,0386 11,06,0387 11,07,0388 11,08,0389 11,09,0390 11,10,0391 11,11,0392 11,12,0393 11,13,0394 11,14,0395 11,15,0396 11,16,0397 11,17,0398 11,18,0399 11,19,0400 11,20,0401 11,21,0402 11,22,0403 11,23,0404 11,24,0405 11,25,0406 11,26,0407 12,01,0408 12,02,0409 12,03,0410 12,04,0411 12,05,0412 
+ 12,06,0413 12,07,0414 12,08,0415 12,09,0416 12,10,0417 12,11,0418 12,12,0419 12,13,0420 12,14,0421 13,01,0422 13,02,0423 13,03,0424 13,04,0425 13,05,0426 13,06,0427 13,07,0428 13,08,0429 13,09,0430 13,10,0431 13,11,0432 13,12,0433 13,13,0434 13,14,0435 13,15,0436 13,16,0437 13,17,0438 13,18,0439 13,19,0440 13,20,0441 13,21,0442 13,22,0443 13,23,0444 13,24,0445 13,25,0446 13,26,0447 13,27,0448 13,28,0449 13,29,0450 13,30,0451 13,31,0452 13,32,0453 13,33,0454 13,34,0455 13,35,0456 13,36,0457 
+ 13,37,0458 	
 	=anna|make heroine ga oosugiru § bd §p dual audio	B,1080	 01 03 04 05 06 07 08 09 10 11 12 	
 	=arid|terror in resonance s§e§ bdrip §x§ hi§ flac	L01,,1920,1080,10	 01 02 03 04 05 06 07 08 09 10 11 	
 	=bgm§w|goshuushou sama ninomiya kun § dvd h § aac	L33,,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -36902,6 +36851,7 @@ tolerant_template_routes := {
 	=hchcsen|deca dence s§e§ bd dual §xflac §p x§ §xflac	L01,,2,1080,264,2	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|beatless s§e§ §p bluray remux flac§ § x§	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 	
 	=headpatter|redo of healer s§e§ §p bluray opus§ § x§	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
+	=headpatter|tari tari s§e§ §p bluray opus§ § §bit x§	L01,,1080,2,0,10,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=headpatter|uzamaid s§e§ §p bluray remux avc flac§ §	B,,1080,2,0	 00,01 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 	
 	=headpatter|§if s§e§ §p bluray dual audio opus§ § x§	L18,01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=hentaisubs|dokyuu hentai hxeros § bdrip §x§ x§ flac	L,1920,1080,264	 01 02 03 04 05 06 09 	
@@ -37045,6 +36995,7 @@ tolerant_template_routes := {
 	=headpatter|high card s§e§ §p bluray remux avc flac§ §	B,,1080,2,0	 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 02,01 02,02 02,03 02,04 02,05 02,06 02,07 02,08 02,09 02,10 02,11 02,12 	
 	=headpatter|highspeed etoile s§e§ §p bluray opus§ § x§	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|smart san s§e§ §p bluray remux avc flac§ §	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 	
+	=headpatter|tari tari s§e§ §p bluray remux avc flac§ §	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=hentaisubs|dokyuu hentai hxeros §v§ bdrip §x§ x§ flac	L,2,1920,1080,264	 01 02 03 04 05 06 09 	
 	=holomux|yuu yuu hakusho § bd §p x§ §bit flac § § dual	L,1080,264,10,2,0	 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062 063 064 065 066 067 068 069 070 071 072 073 074 075 076 077 078 079 080 081 082 083 084 085 086 087 088 089 090 091 092 093 094 095 096 097 098 099 100 101 102 103 104 105 106 107 108 109 110 111 112 	
 	=ik|toaru kagaku no railgun s nced ep§ bd §x§ hi§ flac	B,1920,1080,10	 11 12 14 16 21 23 24 	
@@ -37401,6 +37352,7 @@ tolerant_template_routes := {
 	=headpatter|girlish number s§e§ repack §p bluray opus§ § x§	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|to love ru s§e§ §p bluray dual audio opus§ § x§	L02,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|your forma s§e§ §p bluray dual audio opus§ § x§	L01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
+	=headpatter|§ days to the wedding s§e§ §p bluray opus§ § x§	B365,01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=kametsu|the testament of sister new devil § bd §p hi§ flac	L,1080,10	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=kej|akebi s sailor uniform s§e§ bd §p hevc opus dual audio	L01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=kekku|fairy tail § year quest s§e§ §p remux avc truehd § §	B100,01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 	
@@ -37739,7 +37691,6 @@ tolerant_template_routes := {
 	=vivid|suisei no gargantia meguru kouro haruka ova § bd §p flac	L,1080	 01 02 	
 	=yurasuka|gals cant be kind to otaku s§e§ §p bluray opus § § x§	B01,,1080,2,0,265	 02 03 04 05 07 08 09 10 11 	
 	=yurasuka|love flops s§e§ §p bluray § bit dual audio flac§ § x§	L01,,1080,10,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=yurasuka|§ days to the wedding s§e§ §p bluray § bit flac§ § x§	L365,01,,1080,10,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=yuri|hyperdimension neptunia creditless op v§ bd §p x§ x§ flac	L,1080,264,264	 1 2 3 `,
   "63": `	
 	=abstinence|zero no tsukaima princess no rondo § ma§p §p x§ flac	L,10,1080,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -37848,7 +37799,8 @@ tolerant_template_routes := {
 	=yurasuka|mieruko chan s§e§ §p bluray § bit dual audio flac§ § x§	L01,,1080,10,5,1,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=yurasuka|oh boy was i wrong about her s§e§ §p bluray opus § § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=yurasuka|sweetness and lightning s§e§ §p bluray § bit flac§ § x§	L01,,1080,10,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=yuri|hyperdimension neptunia creditless ed ep § bd §p x§ x§ flac	L,1080,264,264	 03 04 07 10 12 13 `,
+	=yuri|hyperdimension neptunia creditless ed ep § bd §p x§ x§ flac	L,1080,264,264	 03 04 07 10 12 13 	
+	=zerobuild|the great cleric s§e§ §p bluray dual audio opus § § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 `,
   "65": `	
 	=crucible|no guns life s§e§ §p bluray remux dual audio flac§ § h §	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=crucible|princess connect redive s§e§ §p bluray remux flac§ § h §	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
@@ -38141,7 +38093,7 @@ tolerant_template_routes := {
 	=yurasuka|a sign of affection s§e§ §p bluray § bit dual audio flac§ § x§	L01,,1080,10,5,1,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=zetarebel|mobile suit gundam zz § blue corps part § bd x§ §p § bit flac	L,,264,1080,8	 30,1 31,2 `,
   "72": `	
-	=asakura|tensei shitara slime datta ken season § § bdrip §x§ x§ §bit flac	L1,,1920,1080,265,10	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 	
+	=asakura|tensei shitara slime datta ken season § § bdrip §x§ x§ §bit flac	L,,1920,1080,265,10	 1,01 1,02 1,03 1,04 1,05 1,06 1,07 1,08 1,09 1,10 1,11 1,12 1,13 1,14 1,15 1,16 1,17 1,18 1,19 1,20 1,21 1,22 1,23 1,24 2,00 2,01 2,02 2,03 2,04 2,05 2,06 2,07 2,08 2,09 2,10 2,11 2,12 2,13 2,14 2,15 2,16 2,17 2,18 2,19 2,20 2,21 2,22 2,23 2,24 	
 	=crucible|asobi asobase workshop of fun s§e§ §p bluray remux avc flac § §	B01,,1080,2,0	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=erairaws|ao no exorcist yuki no hate hen § §p cr web dl avc aac multisub	L,1080	 08 09 10 12 	
 	=erairaws|izure saikyou no renkinjutsushi § §p cr web dl avc aac multisub	L,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -38202,7 +38154,7 @@ tolerant_template_routes := {
 	=sxales|you re under arrest § dvdrip §x§p x§ hevc ac§ aac § §x§ dual audio	L,720,480,265,3,2,0,2	 01 02 03 `,
   "74": `	
 	=almighty|doki doki mini mini kakushi dungeon gekijou § bd §x§ x§ §bit flac	L,1920,1080,264,10	 01 02 03 04 05 06 07 08 09 10 11 12 	
-	=asakura|tensei shitara slime datta ken §nd season § bdrip §x§ x§ §bit flac	L2,,1920,1080,265,10	 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 	
+	=asakura|tensei shitara slime datta ken season § § § bdrip §x§ x§ §bit flac	L,,5,1920,1080,265,10	 1,24 2,12 	
 	=asc|lord el melloi ii case files rail zeppelin grace note § bd §p hi§ flac	L,1080,10	 00 01 02 03 04 05 06 07 08 09 10 11 13 	
 	=b§ba|vivid strike § s§e§ episode § § §p bluray remux avc lpcm § § japanese	B00,2016,00,,5,,1080,2,0	 01,5 02,75 	
 	=crucible|sankarea undying love s§e§ §p bluray remux dual audio flac§ § h §	B,,1080,2,0,264	 00,02 01,01 01,02 01,03 01,04 01,05 01,06 01,07 01,08 01,09 01,10 01,11 01,12 	
@@ -38266,8 +38218,6 @@ tolerant_template_routes := {
 	=animorphs|how heavy are the dumbbells you lift s§e§ bd §p x§ opus dual audio	B01,,1080,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=anozu|quality assurance in another world § s§e§ §p cr web dl dual ddp§ § h §	B2024,01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=asakura|tensei shitara slime datta ken season § oad § bdrip §x§ x§ §bit flac	L1,,1920,1080,265,10	 01 02 03 04 05 	
-	=asakura|tensei shitara slime datta ken §nd season § § bdrip §x§ x§ §bit flac	L2,,,1920,1080,265,10	 24,9 36,5 	
-	=asakura|tensei shitara slime datta ken §nd season §v§ bdrip §x§ x§ §bit flac	L2,,2,1920,1080,265,10	 37 45 47 	
 	=baws|attack on titan s§e§ a choice with no regrets part § bd §p hi§ flac aac	L00,,,1080,10	 16,1 17,2 	
 	=crucible|actors songs connection s§e§ §p bluray remux dual audio flac§ § h §	B01,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=crucible|aharen san wa hakarenai s§e§ §p bluray remux dual audio flac§ § h §	B02,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -38299,8 +38249,8 @@ tolerant_template_routes := {
 	=zetarebel|mobile suit gundam zz § crybaby cecilia part § bd x§ §p § bit flac	L,,264,1080,8	 20,1 21,2 `,
   "77": `	
 	=anozu|juni taisen zodiac war § s§e§ repack §p cr web dl h§ dual audio aac § §	L2017,01,,1080,264,2,0	 04 05 	
-	=asakura|tensei shitara slime datta ken season § nced § bdrip §x§ x§ §bit flac	L1,,1920,1080,265,10	 01 02 	
-	=asakura|tensei shitara slime datta ken season § ncop § bdrip §x§ x§ §bit flac	L1,,1920,1080,265,10	 01 02 	
+	=asakura|tensei shitara slime datta ken season § nced § bdrip §x§ x§ §bit flac	L,,1920,1080,265,10	 1,01 1,02 2,01 2,02 	
+	=asakura|tensei shitara slime datta ken season § ncop § bdrip §x§ x§ §bit flac	L,,1920,1080,265,10	 1,01 1,02 2,01 2,02 	
 	=bussyremux|godzilla singular point s§e§ bd remux §p avc dual audio flac e ac§	B01,,1080,3	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=chihiro|otome game sekai wa mob ni kibishii sekai desu § blu ray §p hi§p flac	L,1080,10	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=cmr|yatagarasu the raven does not choose its master s§e§ cr web dl §p avc aac	L01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 	
@@ -38344,9 +38294,7 @@ tolerant_template_routes := {
 	=subsplus|sword of the demon hunter kijin gentosho s§e§v§ adn web dl §p avc aac	L01,,2,1080	 14 15 16 17 18 19 20 21 22 23 24 	
 	=yurasuka|the masterful cat is depressed again today s§e§ §p bluray opus § § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 `,
   "79": `	
-	=asakura|tensei shitara slime datta ken season § § nc ver bdrip §x§ x§ §bit flac	L1,,1920,1080,265,10	 23 24 	
-	=asakura|tensei shitara slime datta ken §nd season nced § bdrip §x§ x§ §bit flac	L2,,1920,1080,265,10	 01 02 	
-	=asakura|tensei shitara slime datta ken §nd season ncop § bdrip §x§ x§ §bit flac	L2,,1920,1080,265,10	 01 02 	
+	=asakura|tensei shitara slime datta ken season § § nc ver bdrip §x§ x§ §bit flac	L,,1920,1080,265,10	 1,23 1,24 2,10 2,11 2,21 2,22 2,23 2,24 	
 	=diablotriplea|noumin kanren no skill bakka agetetara naze ka tsuyoku natta s§e§	B01,	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=drag|onii chan no koto nanka zenzen suki ja naindakara ne § bd §p x§ § bit flac	L,1080,264,10	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=emphatic|seirei gensouki spirit chronicles s§e§ §p bluray dual audio opus§ § x§	L02,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -38390,7 +38338,6 @@ tolerant_template_routes := {
 	=yurasuka|uzaki chan wants to hang out s§e§ §p bluray § bit dual audio flac§ § x§	L02,,1080,10,5,1,265	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=§x§|seishun buta yarou wa bunny girl senpai no yume o minai § bd §p x§ §bit flac	L0,539,,1080,265,10	 01 02 03 04 05 06 07 08 09 10 11 12 13 `,
   "81": `	
-	=asakura|tensei shitara slime datta ken §nd season § nc ver bdrip §x§ x§ §bit flac	L2,,1920,1080,265,10	 34 35 45 46 47 48 	
 	=erairaws|jingai kyoushitsu no ningengirai kyoushi § §p cr web dl avc aac multisub	L,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=erairaws|vigilante boku no hero academia illegals § §p cr web dl avc aac multisub	L,1080	 01 02 03 04 05 06 07 08 09 10 11 12 13 	
 	=freehold|§ § dimensional seduction § s§e§ repack bdrip §p x§ flac eac§ dual audio	B2,5,2024,01,,1080,265,3	 18 19 24 	
@@ -38419,7 +38366,6 @@ tolerant_template_routes := {
 	=hchcsen|mobile suit gundam the §th ms team s§e§v§ bd remux §p x§ § bit flac truehd	B08,01,,2,1080,264,8	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=headpatter|how not to summon a demon lord s§e§ §p cr web dl dual audio opus§ § h §	B02,,1080,2,0,264	 01 02 03 04 05 06 07 08 09 10 	
 	=meakes|jojos bizarre adventure § s§e§ judgement § §p bluray remux dts hd ma§ § h §	B2012,02,,,1080,2,1,264	 21,1 22,2 	
-	=mehul|that time i got reincarnated as a slime s§e§ §p bluray dual audio opus§ § x§	B00,,1080,2,0,265	 10 11 12 	
 	=npz|katsute kami datta kemono tachi e sp live screening event § jp bd remux raw §p	B,1080	 1 2 	
 	=pmr|sleepy princess in the demon castle s§e§ bd remux §p x§ flac truehd dual audio	B01,,1080,264	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=poopoo|headhunted to another world from salaryman to big four s§e§ bd §p hevc opus	B01,,1080	 01 02 03 04 05 06 07 08 09 10 11 12 	
@@ -38453,6 +38399,7 @@ tolerant_template_routes := {
 	=erairaws|hitori no shita the outcast §th season §v§ ca §p cr web dl avc aac multisub	L6,,2,1080	 01 02 	
 	=headpatter|the angel next door spoils me rotten s§e§ §p bluray dual audio opus§ § x§	B01,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=meakes|jojos bizarre adventure § s§e§ sets alessi § §p bluray remux dts hd ma§ § h §	B2012,02,,,1080,2,1,264	 32,1 33,2 	
+	=mehul|that time i got reincarnated as a slime s§e§ §p blu ray dual audio opus § § x§	B02,,1080,2,0,265	 01 02 03 04 05 06 07 08 09 10 11 12 	
 	=pmr|fate grand order absolute demonic front babylonia s§ nced § bd remux §p avc flac	B01,,1080	 01 02 03 	
 	=pmr|fate grand order absolute demonic front babylonia s§ ncop § bd remux §p avc flac	B01,,1080	 01 02 	
 	=sxales|you re under arrest sp file § dvdrip §x§p x§ hevc ac§ vorbis § §x§ dual audio	L,720,480,265,3,2,0,2	 01 02 03 04 05 	
@@ -38748,6 +38695,7 @@ B0cfcdb5a609e8065a3162b90eae4ccb3b8a4a955
 B0d21f8933398d76920950b374c05394eed4f7c71
 B0d329231fbfd459f0c73ccfee3a4c9a6bf148935
 B0d5249a15c2ec55f85979553b19494b38c2fbb86
+B0d8907aee80adeb6f7992c7ea26477e7c4a90f31
 B0d949fe44994a3f6f3dda68de522bf3a0918f054
 B0dc62c549c5e16feed57451c08b5150bb8a95b29
 B0dc7aea274124c4dbb4d71269640ce75a92907a9
@@ -38787,7 +38735,6 @@ L015e26e03d65413b87adc2ef5bed18e5686f6deb
 L01678b50501a3a87a71ab149256e4bc4a06cf91d
 L0167bbb4f146ec12ab759d15ba08479048eeed0f
 L0191646e3380f360b8956d366bf40af7e14571d2
-L01986ee96943b874b0eaa6f95a65795da1c5e520
 L01aacb0d30b4ab59d106e246a71404f10a4c5ef7
 L01c18421965016bd5fc392b4af3bc4ddaa756c63
 L01dce895782b1edd0b1ea3ca3a0495faf3540baa
@@ -39147,7 +39094,6 @@ L16bc260a3a755615329946148ddf5668660ed675
 L16c85e22fdc45f4e6e85e7cf3f1d032b6e5db86a
 L16c9344452b65c0a1a04175d235d84c43844b936
 L16d016d5fe758aa141f892e8a287d9b75f376456
-L16d6c3c9b3d115cec61d36871f1f611375d074b4
 L16df216fa7f9e15bd847689505e22c7d98aa09bf
 L16e279e5fc35d23fba8836a11d6acf9f3937771a
 L1713b29f3fa48094b68ad63c961e9a9d5b38c8d1
@@ -39230,14 +39176,12 @@ L1dda1db09103061370ec5bc83d3696a9b7af1736
 L1ddd08d6b6b98d70d6233aa86e5c7cea23d2590c
 L1e18cd8791fe4d6ad1f263211939c212df54b6bc
 L1e2d2b455e743f5d487ccd2595f7443bff6831d7
-L1e300e1500e09da675c8aea0287e193a47f26fa0
 L1e3230a3d532b3da26ffe37a6aef2674efdb6348
 L1e507424b0c491245fa854dcc8af83d13e334d1f
 L1e588779c6176705476c82ce5749b2e9713199b8
 L1e6f09b77cdce03a7c633b9a497e22338543a42d
 L1e8c5ce0e7e3cc9263556c2c40233f35857004ed
 L1e9c47969a85530a29e477a7b904c49b0978ec59
-L1eaac8685b15ed6c8ba59cf57a6833844ffa9e81
 L1ecdc68b5db574a73e75d5f537727a1ccd3eb415
 L1edf81d18595e3ef7ff25459981fd36a982dc351
 L1ef2daaec8db645c39df2ffefa748a5e83460e08
@@ -39337,6 +39281,7 @@ B27216455f5b2da94ab1840cdd26053049ee9f461
 B274133f4def926c689546b2b84bddf5c9ab2e5db
 B27588111b570610c9baa73cd28d7fa7dcdb932af
 B275b36ef2b3da77e83bd6e5bd20dec071ac2ef7c
+B279264dc6dbf1047c1f1da967d033f9ab0be66b9
 B27a09db264a8a7661d1f1808038861740777f87f
 B27bbd694d6325f103f74581e3586a0fa02495c8e
 B27d2e4110d797eb78f84e43fcc1c6b6e1db9b156
@@ -39466,7 +39411,6 @@ L23846544cb3c3520e47338d07460efaad378f172
 L23d43b2a167d810abadc868d1d0f04f65bf43b32
 L23e394872321aff4b12b7baeb56b54fe71f4e25e
 L23f66a257f2f7818e591a80c04e1233c9e52d072
-L23fed3ac49c71b37f811ba67fac28b8443f51368
 L2401c3da96dc7649b5b19562e492fe965ba14be3
 L240b0ed75984e5da1ac53ce8cf625669a74ac588
 L2441a43d6240498417a2c3d52f1f5ff85b72d4a1
@@ -40114,7 +40058,6 @@ L40411e54f026d6159d29283d598eecc1d98842be
 L404652522ce0a744043fef40131fd64fea445d7c
 L4050e15b483dd6a3dc82b99afc9ff20d762cf8f8
 L4069716fced6386b12231651b33819fbba7cc2e1
-L408773cff56a7a9a19c23f9d32f683106df22ad9
 L408e81e98dac08d2af0d9f432a9f42f7840a6713
 L40a746340301425250e3ed2a78feccd918b94dee
 L40cb2493e6c1b6596b7cb3695918dd79092fe64b
@@ -40264,6 +40207,7 @@ L4ec514b245e25d8c5edea14b0f43b4aff16fdf44
 L4ed77a74236bfcd6cbf1aead7183956294d3cf85
 L4ee21bda8ff563d7e6e02aeeedc66a8c6602d9c4
 L4eea8952f2f49c5d33320f1f54458c5a6f6a8de5
+L4eee956f8d4231f00748c45d1692e49f038b04d5
 L4f15c011417e1b97c981d37eabe206a6b9f5b9cf
 L4f1acbcd6c6527bda130f3b8447a94f657ffb274
 L4f1d9071daaf3dc8adc7bfe92349a2ba2c28ace7
@@ -40432,6 +40376,7 @@ B5f7ae4fe43fb9b2882294b9a2a1c19a07840db67
 B5fab16c333ae742b0dbedd715c123cacbb051d92
 B5fb9c78f0e174b25c1511330daf4a9914ef39844
 B5fba302b3b48ce5b2793a1e8622cc594c09cc5e7
+B5fc74c94d2f97422ecc4c927404dbb055a9adc6b
 B5ff3fb90ff73a120b330a49af6fbe386a963983b
 B5ff5bef4930df8afe9093176ea4f9db180b306ca
 B5ffe63f7f9662f98f0d978fdb19f82bacd7322d6
@@ -40491,7 +40436,6 @@ L53beb1f8935b9596316977791d06f7d02bb2c6b2
 L53e820f4c3390d1b7218f29171c6c215e0b1fcb3
 L540a07460cc5928b2613a9458c06d48f15b483f4
 L5418fd691650d020d089a3cecbe1143b6cbdd33b
-L542954935c88fb52376db0a9212383a8e27e62d0
 L542b298b360531ab0e01313fbfbab92789d98f52
 L542f5bc15177cda9a81950d19e5c0331e245091b
 L5439a9a28750bdb4e49208f2290a1fda8bb0f1d1
@@ -40524,7 +40468,6 @@ L5782f0f5009241ee8cce3f6becfd9a2f15cff89f
 L57857e56ddec15d4b04b58a6319556dda0cf2f48
 L57a9dd66055c8e3f17a937c17ce2199aef6e9d5f
 L57c5b9e27c5078b569c558a3458bbe7a65a2a13d
-L57d6950ea45f3ade42e3f3c7324b067d5b152160
 L57e0025652c43bb702fc156306bce8618b5ce952
 L580956eaf70399d84815d47059b9a92c8a9ca8d3
 L5812b0b5b57f4c4bc814e4ad40a628dd9176d533
@@ -40596,7 +40539,6 @@ L5d64a27a33ffb0c48bd421f832ab7e2c4eba6a65
 L5d65c3130bc08a131c3157001e8659fe9c00fb43
 L5d77009b772e7bc91dd1d570a55401d736656327
 L5d92eae6e6320c6d2f215838f731ea970122ce1e
-L5e3f7b030d51d9be3057654157012df806d0642a
 L5e4c78399aaca1a15b1b2f015d0df955fb6b6951
 L5e599c28643ac4b79f2d161f689239ef290b47d7
 L5e6e3bfdaaee8c33171c992c1e8d21e74493a3f7
@@ -40681,6 +40623,7 @@ B68cefa91fc341b4365408d26f7e469d968f3faf6
 B68d55b32f0b21b6b131d319429eeb31d2250ede9
 B68de707cc34f513c56b1d3f7cea901f8f9cd81cc
 B68f2f38b76a0cfdd40bc9a450a8641cfaea17deb
+B6924c0f84dbdb157c0c55896a2a80e2c22129712
 B692aab53b69012278079b5983c75daff8b8c444f
 B695758cd024fac18c6874c20eb4e8bf89b715847
 B695f4dffaffc5c0d8a381f93e2229e07aba4dde4
@@ -41082,6 +41025,7 @@ B7d32f5715b4d3ab0672bab537b0161f715d3ab73
 B7d53682c88a48e477f8ea5a7cc45ededb2f1a77e
 B7dcfc5050349106db42fdc986dc6545b46a8cd9b
 B7ddef5772fb978a98cdaabbe296f2112c414765f
+B7df6feb3849e447fa5c5b620837c0449e3255d60
 B7e0a2bf8a291a99325ae354dfe61a335bae0f7ca
 B7e1e4d20896d687394e8bdf368541b3c386f9ee9
 B7e2a40145beab3a8895da8026f5a4ae353d02fd0
@@ -41508,7 +41452,6 @@ L884193653e2f23c8e24d353ff57879697181e993
 L8873638c5d18698b856ec254ed5e304e8d254d06
 L88754d5df5732c59f540525e67cf229fd8d5b275
 L88935e7458e76c748e0a1689d32142f7add2c013
-L88b46bec16b09ace561fa89913195b196a989967
 L88b5e5c9add01aa92ec37a7d866857a383e4f8b4
 L88dc6b9e38ad6c380c2d664af527b209e768cae4
 L88e47480b2349f2b61a1efd6bcd7eeb5b0dd345e
@@ -41576,6 +41519,7 @@ L8e38767281b0a7119531babb94e3b001c660ca20
 L8e449e71a439630f8872cb38286b60851d3923e4
 L8e493d6573f485a7476d86edca381555c01a837d
 L8e766da3c8f93f7899888981f724bca23521b0a8
+L8ea6e5be69f5a1dbea73da71c5b379473eaaa5b6
 L8eac8a60fae28dde719062429be9c507ccbe0ca1
 L8eacafc50f3cedf07aa94ac62aa780fb69062738
 L8ebe68807645237b8f80c5fa401d21a9542ab216
@@ -41757,7 +41701,6 @@ L925d2b34fd737d046224d95e47f0520173a013be
 L9279e5e2dbd669183c450c87edcdc7e0f2137393
 L92a5f18abbe4f402ec66950d7e965921a09caee2
 L92a7b1975bf8c2f92f3a27a36b7f89893b571304
-L92b2405c1bf2aa4ea0da7bb378a6f989c215444e
 L92b9899e7d5c301c00006bc52e9c027097508c71
 L931ed64a4bc38b89b50e2218eee03aaf7e2a826f
 L9329490bc4272957278a35025a37052a7d026d0b
@@ -42032,7 +41975,6 @@ Bad4fe8f547ee2e5720a6768a2131128ce4f6250a
 Bad936e32bb28d35902d5ab33a64e69f44927cc32
 Badb3670efb3d25d0d207534393de64ecf2a6236c
 Bade1adeba278092d68ea1905931bef7cceb82241
-Badfda50e616918f53191c80922999c4fb64bfd74
 Bae06beacead1bcbcc6ba062364ee0a5ab6a51a52
 Bae0cdd5231c60adb060ed6d09599490f386eecd5
 Bae11d6acd0bdbc325f5907bf4abc72c9bb8234dd
@@ -42297,7 +42239,6 @@ Bb68eed09587e5b6e4ef8a58cc2fd42088bea8921
 Bb6b86ecd84d06111b5b3a28651a775fc5edd1b84
 Bb6c3b0d48cd61d9024a0950f01726edcf77e84ee
 Bb6d363787a4651d87d204e4b756137ed90dcb93e
-Bb6e3992986567d8446e96030787d59b10780ba04
 Bb705f93c1c6f843539194b3fac6ac808d1a76ee8
 Bb7115397a198554c17fd40caa2664fd981ff14fa
 Bb71cf4d37de22058a3ef23a6c1886d6e33387e7b
@@ -42450,7 +42391,6 @@ Lb487675f769f998cbeec6e59f47b9ae3947629de
 Lb4b11a97d6c4cb074e8c4b6adb7fd8ee62849043
 Lb4d8d8f15d9137076316952c100aa585c935d6f3
 Lb4dbafefb5304494f4d6c7c84375d385545da233
-Lb4f6651ff200e5b35acb65ed6e6372aaa8a6ada3
 Lb50a6887439274ad035c0aa6249a951a40c7bb58
 Lb570c77f8722800d28a550d417713f6f9b69e0cf
 Lb589a50ebe5b6e7f2b75d66776906fa46b29902c
@@ -42711,6 +42651,7 @@ Bce649e19cf510a460cd5af3c34174f2b13e54f7b
 Bce825add392bb8563a4dc841a7d3f2ed5457181d
 Bce82a0536241506428f48ba5840c7e50a4c929c2
 Bce85413b53cbc415760db5c676726f69f3590a1b
+Bced71b2d10eb32159a3e73227b442e1b89845529
 Bcefa39ac431f1a58a62fb3b86265a61062c5b50d
 Bcf0aec9d329ac29177a52dd1b354bb344450a92a
 Bcf0cd077d203e3218770b3bd25af18d75740790e
@@ -42870,7 +42811,6 @@ Lcedac85989b9861ba91afdd430327d12e88179f5
 Lcee9f619d2a74eb9e943470a30ec411d1eadcd3a
 Lcef3dd5651a6188f22a0bfe4413923081515509c
 Lcf002ae09fce87d87edfff2489a72fce81216a06
-Lcf1c68c2d6347048bb0979fa0e04ba329d994d05
 Lcf374f512fd6a24a1f3ea47548586e9a6bd0f631
 Lcf40ccc46d153df353d18d9764634355c9f6e01e
 Lcf53707d001ca46ffa83e6b52098e2f300ab946b
@@ -43073,7 +43013,6 @@ Ld499540c5d37432ccbbcccfe66792e09eb044d13
 Ld4b4a3a199efd0619617986da76d3cf56c6bc71c
 Ld4e13c84711b91a369e93dd903c725bf7b3d80b9
 Ld5025c02fc6598a360975f5dd3fb5048dd8202b0
-Ld50610aa396c245645ab3a63919446a83ed5b60f
 Ld5385da8d223c9700c9df38c4e71f5bb3e77e270
 Ld53d95fbb90e14044f154a15fc146ed45312851f
 Ld55515fc8f932544a5291a74ba3c38a2e89a7ced
@@ -43218,7 +43157,6 @@ Be2260e471becc762a924aa1cca9f01a6d17a9553
 Be23a7cb13b5e70d2145b31bb28fb388ebb17ae94
 Be24e4234bfd46952a03c4e6bba5263bf4fda5f3e
 Be2671e13eabf7429189dec37f289dc467a48001b
-Be286dfae9e72677745c137608eda7d7b6f0ea153
 Be28d60796b901e5035d33c15ad4e5594cae93ce1
 Be29f90f94230d3a7cf46101155ff93b5a3e103d3
 Be2d408936799303a23930e4f215dd4da6a50392b
@@ -43372,7 +43310,6 @@ Le443d22ff0f304b02726ddfe71a3fc81d86526d4
 Le485f0f2bc2ea69acc4acfb989d82b4ae6c31a61
 Le4a1ce3fe9139f5cedc4767dc0964739558a716b
 Le4c07b80f79e774f7133259c2ddd929ce584adf9
-Le4c09c6365a3cb9b540ace8cff39a03279d02cbb
 Le4c780681d67a3bc6535ec6886702d29e288f2e6
 Le50b5d4ef2a56b0dafc99ebf72a15f6061935ef1
 Le50ddd0c2f181e0730c972f01f6ad285eb1d8f67
@@ -43658,7 +43595,6 @@ Lf20bdb8c0276f1e47040c528e01413d79ec7bbc0
 Lf24e11e70fb06dca4e69076aa9b9c9185e505463
 Lf2841b16d1930a8acb720eecdbce11f6912ef1e7
 Lf295c8318435c892f0c8fc003f8a4cccd0a50af2
-Lf29bcd3e34c1fc39f445460a12e6b26d955d775c
 Lf309e8f1b2ad20d399811443c963aa2a212712c6
 Lf319730bf7eb7bf140f2a705565fa7af26eddc06
 Lf3415e16fb3c5f0e0e3c07a410bcf6b20f76f328
@@ -43695,7 +43631,6 @@ Lf6169ee75371d77164d9f1071a8fc6a860773bc4
 Lf65dbe3f6970ab119d9cb0ccb5f06a513904e28f
 Lf677d06df7a2a1ad5ea84966b4dd4fd5148e1b87
 Lf7209664b5c227e74eafb25b3fe2f1d019cdf9d9
-Lf73912ddaa6d0413df3a6c4d0d855701feaa04e6
 Lf7711eb30df50f1e113b1793209c81735285cc3e
 Lf771b2682405e35261f6309664e932fc190db1ee
 Lf777f4f1b7b04f15f3a59a1d9fef95ff0c0a7076
@@ -43834,7 +43769,6 @@ B1075370
 B1077010
 B1077520
 B107820
-B1078310
 B1078390
 B1081010
 B1082000
@@ -44111,7 +44045,6 @@ L1148280
 L1152790
 L1155220
 L1155710
-L1161830
 L1172170
 L1173540
 L1175210
@@ -44476,7 +44409,6 @@ B938451
 B938691
 B939561
 B945481
-B950111
 B955291
 B956921
 B957021
@@ -44877,6 +44809,8 @@ B1262612
 B1262672
 B1263232
 B1263322
+B1263392
+B1263732
 B1263822
 B128832
 B131432
@@ -44911,7 +44845,6 @@ B979592
 B980422
 B983542
 B985032
-B990092
 B993472
 B993882
 B996002
@@ -45839,7 +45772,6 @@ L1212164
 L1213864
 L1215634
 L1215894
-L1216144
 L1217614
 L1218694
 L1219664
@@ -45865,6 +45797,7 @@ L1258294
 L1258954
 L1260864
 L1261564
+L1263804
 L126394
 L14514
 L183064
@@ -46168,6 +46101,7 @@ B1260415
 B1260895
 B1260965
 B1262165
+B1263515
 B300605
 B368375
 B387655
@@ -46242,8 +46176,6 @@ L1044005
 L1058885
 L1060915
 L106565
-L1067765
-L1070935
 L1071195
 L1074465
 L1077035
@@ -47209,6 +47141,7 @@ L1258287
 L1258827
 L1260377
 L1261987
+L1263367
 L126517
 L143717
 L150297
@@ -47406,7 +47339,6 @@ B1179578
 B1179758
 B1179828
 B1180148
-B1180568
 B1180648
 B1180818
 B1181028
@@ -47496,6 +47428,7 @@ B1258918
 B1260918
 B1261238
 B1263718
+B1263908
 B172608
 B187998
 B333268
@@ -47710,7 +47643,6 @@ L940078
 L942218
 L942448
 L943468
-L946908
 L947998
 L951148
 L951278
@@ -47947,6 +47879,8 @@ B1258919
 B1260919
 B1260969
 B1261289
+B1263919
+B1263929
 B172609
 B243609
 B252059
@@ -48020,7 +47954,6 @@ L1064899
 L1065349
 L1068239
 L1068569
-L1070429
 L1070459
 L1077519
 L1090499
@@ -48682,7 +48615,6 @@ B1376651
 B1382051
 B1383441
 B1392761
-B1407291
 B1416141
 B1417621
 B1418121
@@ -48912,6 +48844,7 @@ B2196401
 B2198911
 B2199901
 B2200881
+B2202801
 B468531
 B720981
 B936361
@@ -48935,7 +48868,6 @@ L1197621
 L1210721
 L1220971
 L1244271
-L1249811
 L1255771
 L1259161
 L1260251
@@ -49025,12 +48957,9 @@ L1681731
 L1683011
 L1686181
 L1687421
-L1695201
 L1698041
 L1703581
-L1708071
 L1708411
-L1710931
 L1722841
 L1729241
 L1734481
@@ -49149,7 +49078,6 @@ L2070571
 L2072911
 L2072971
 L2074321
-L2074501
 L2075741
 L2075971
 L2076261
@@ -49475,6 +49403,7 @@ B2195592
 B2197842
 B2200892
 B2200932
+B2201892
 B2202292
 B724322
 B922012
@@ -50093,11 +50022,9 @@ L1688363
 L1689673
 L1691553
 L1697833
-L1700323
 L1703103
 L1704543
 L1705633
-L1708043
 L1708383
 L1708573
 L1715293
@@ -50263,6 +50190,7 @@ L2188133
 L2188413
 L2192933
 L2200303
+L2202803
 L267843
 L271063
 L307103
@@ -50532,6 +50460,7 @@ B2190854
 B2192284
 B2194874
 B2198204
+B2202804
 B264314
 B543654
 B547124
@@ -50651,7 +50580,6 @@ L1698184
 L1703004
 L1708964
 L1711784
-L1714164
 L1722084
 L1723424
 L1728294
@@ -51034,6 +50962,8 @@ B2194645
 B2195685
 B2198905
 B2200885
+B2202755
+B2202805
 B453715
 B561195
 B711215
@@ -51373,7 +51303,6 @@ B1492646
 B1495666
 B1505876
 B1514886
-B1530686
 B1546706
 B1548046
 B1549376
@@ -51645,7 +51574,6 @@ L1630396
 L1634466
 L1637176
 L1639096
-L1653896
 L1657846
 L1661756
 L1666396
@@ -51670,7 +51598,6 @@ L1763826
 L1766346
 L1766576
 L1769076
-L1777226
 L1778106
 L1785316
 L1791986
@@ -51984,7 +51911,6 @@ B1986037
 B1986657
 B1990847
 B1993717
-B1995177
 B1997707
 B1997717
 B1997747
@@ -52076,6 +52002,7 @@ B2191147
 B2192037
 B2200877
 B2201107
+B2202057
 B743477
 B886457
 B935657
@@ -52172,13 +52099,11 @@ L1669527
 L1684327
 L1693107
 L1696887
-L1697707
 L1700697
 L1701517
 L1708757
 L1708967
 L1716467
-L1716937
 L1718937
 L1725447
 L1731897
@@ -52236,7 +52161,6 @@ L1929327
 L1930637
 L1932587
 L1934277
-L1947927
 L1949637
 L1952417
 L1954457
@@ -52679,12 +52603,9 @@ L1668198
 L1671128
 L1678568
 L1687458
-L1690098
-L1692458
 L1692478
 L1693798
 L1698358
-L1702958
 L1703288
 L1704788
 L1705038
@@ -52856,6 +52777,7 @@ L2197528
 L2200438
 L2200878
 L2200888
+L2201008
 L274938
 L537908
 L578518
@@ -53174,7 +53096,6 @@ L1705729
 L1714429
 L1714559
 L1717629
-L1719769
 L1720149
 L1722189
 L1722639
@@ -53395,6 +53316,7 @@ B105476839467|mtbb
 B10557558729|mrmanager
 B10592698853|headpatter
 B106022750675|foxtrot
+B10611802150|headpatter
 B10624058159|yuri
 B10634202182|arid
 B1063572945|beatrice
@@ -53579,7 +53501,6 @@ L11381598771|mtbb
 L11387031090|chihiro
 L11401058512|arid
 L11414184367|zang
-L11422400372|yurasuka
 L11431834406|headpatter
 L11445960899|kitsune
 L1144796012|lulu
@@ -53762,6 +53683,7 @@ L12812702365|headpatter
 L1281285829|cyc
 L12831597120|yuri
 L12837091443|mtbb
+L12852875745|headpatter
 L12859065624|headpatter
 L12861785625|osiris
 L12908891691|headpatter
@@ -53912,6 +53834,7 @@ B1407158025|aro
 B14118785961|subsmix
 B14127424470|kametsu
 B14181706530|doc
+B14191947073|hydes
 B1422928119|arc
 B14238476164|laidback
 B14253363273|sam
@@ -54349,6 +54272,7 @@ L16524101446|holomux
 L16528839494|lostyears
 L16608408511|yurasuka
 L166199987380|zr
+L16646616987|asakura
 L16653135444|vcbstudiounderwater
 L16660797286|kawatare
 L16669455595|kh
@@ -54367,7 +54291,6 @@ L16792173387|ctr
 L1679388058|pog42
 L16805465994|am11
 L1682779537|mc
-L16828508951|asakura
 L16843120673|sylvar
 L16853757532|bunnyapocalypse
 L16876032404|kh
@@ -54572,7 +54495,6 @@ L17692170313|drag
 L17697531188|subsplease
 L17704605169|topkek
 L17705129667|lys1th3a
-L17706500594|subsplease
 L17715918635|yuri
 L17752915894|dragsterps
 L177602417490|alexvgz
@@ -54598,7 +54520,6 @@ L17909002980|horriblesubs
 L17937894283|bluraydesuyo
 L17938409756|sylvar
 L17947022950|glue
-L17990687588|zr
 L17994488301|sdm
 `,
   "18": `
@@ -55104,6 +55025,7 @@ B226096719013|framestor
 B22625038749|wbdp
 B22698113216|mobius
 B22704716727|nogrp
+B22734045590|mehul
 B22764147672|kh
 B227714050620|broom
 B2277967578|kh
@@ -55163,7 +55085,6 @@ B2307662680|gucd
 B23103129269|smol
 B23158596246|faketaxi
 B23189367670|sam
-B23210497191|vodes
 B23267314602|hchcsen
 B23333244189|moodisubs
 B23357333718|arid
@@ -55363,6 +55284,7 @@ L25980172140|kh
 `,
   "26": `
 B26021509879|sgt
+B26064994058|zerobuild
 B26126032869|vodes
 B2614553888|headpatter
 B26146591364|mugi
@@ -55401,7 +55323,6 @@ B26944025522|smol
 B26967905171|bunnyapocalypse
 B26981725193|hydes
 B2699225839|smol
-B26996896393|fle
 L2605113973|nekotan
 L2606764401|scub22
 L26087327731|bunnyapocalypse
@@ -56761,7 +56682,6 @@ B65756542948|kaleidosubs
 B658273506|headpatter
 B6589928545|getittwisted
 B65921649541|hchcsen
-B6597186215|mehul
 L65322573601|pookie
 L6541021195|nogrp
 L65413518081|hchcsen
@@ -56780,6 +56700,7 @@ B6656152501|yolerejiju
 B6659763907|scy
 B6671192305|headpatter
 B667747579062|hchcsen
+B6678077038|mehul
 B66941083669|ks
 L6626594528|iznjiebiznjie
 L6627349420|cyc
@@ -57090,7 +57011,6 @@ L7738476986|subsplease
 L7738509251|somestuffs
 L7750458281|av1ary
 L77699367|arid
-L77907312511|fr
 `,
   "78": `
 B78020969638|nan0
@@ -57479,7 +57399,6 @@ B86195195489|mugi
 B86199736431|crucible
 B86250833244|moxie
 B86259860291|zr
-B86290040410|zr
 B86389773994|b00ba
 B86415673030|crucible
 B86465095950|nan0
@@ -58851,6 +58770,7 @@ Bheadpatter|highcard|s1|0 1080p avc bluray flac2 remux
 Bheadpatter|highcard|s2|0 1080p avc bluray flac2 remux
 Bheadpatter|kissxsis|s1|0 1080p avc bluray flac2 remux
 Bheadpatter|smartsan|s1|0 1080p avc bluray flac2 remux
+Bheadpatter|taritari|s1|0 1080p avc bluray flac2 remux
 Bignore|tengokudaimakyou|s1|0 1080p 2 bluray opus x265
 Bkawatare|apocalypsehotel|s1|0 1080p bluray flac2 x265
 Bkillua|deathparade|s1|0 1080p 2 avc bluray flac remux
@@ -58937,6 +58857,7 @@ Ldf68|shingekinobahamut|1-12|1080p bd eng flac sub x264
 Ldrag|ooyasanwashishunki|1-12|10 1080p bd bit flac x264
 Lgetittwisted|tachibanakantriangle|s1|1080p avc bd opus
 Lhchcsen|bluereflectionray|s1|1080p aac ac3 e hi10p web
+Lheadpatter|taritari|s1|0 1080p 10bit bluray opus2 x264
 Lheadpatter|thewingsofrean|s1|1 1080p bluray opus5 x264
 Lholomux|blackbutler|1-24|1080p 10bit bd dual flac x264
 Lkgolve|strawberrypanic|1-26|10bit 720x480 ac3 dvd x264
@@ -59180,6 +59101,7 @@ Bcrucible|tokyorevengers|s3|0 1080p 264 bluray flac2 h remux
 Bcytox|hellsparadise2023|s2|0 1080p cr ddp2 dual webrip x265
 Berairaws|kanojomokanojoseason2|1-12|1080p multiple subtitle
 Bhalfbaked|androidkikaidertheanimation|s1|3 480p ac dvd hevc
+Bheadpatter|365daystothewedding|s1|0 1080p bluray opus2 x265
 Bheadpatter|myonehitkillsister|s1|0 1080p 2 bluray opus x265
 Bheadpatter|omamorihimari|s1|0 1080p 10bit bluray opus2 x264
 Bheadpatter|strawberry100|s1|0 1080p 10bit bluray opus2 x264
@@ -59481,7 +59403,6 @@ Lholomux|genesisclimbermospeada|1-25|0 1080p 10bit 2 bd flac x264
 Llostyears|natsumesbookoffriends|s5|1080p aac bdrip hi10p opus v2
 Lnan0|scottpilgrimtakesoff|s1|1 1080p avc bluray dts hd ma5 remux
 Loxymux|seisencerberusryuukokunofatalite|1-13|1080p bd multi subs
-Lyurasuka|365daystothewedding|s1|0 10 1080p bit bluray flac2 x265
 Lyurasuka|callofthenight|s2|0 1080p 2 audio bluray dual opus x265
 Lyurasuka|overlord|s4|1 10 1080p audio bit bluray dual flac5 x265
 Lyurasuka|tistimefortortureprincess|s1|0 1080p 2 bluray opus x265
@@ -59523,6 +59444,7 @@ Bpmr|superbsongofthevalkyriessymphogear|s5|1080p avc bd flac remux
 Bserendipity|korewazombiedesukaisthisazombie|s1|1080p bd hevc opus
 Bspartanoah|chaoshead|s1|0 1080p audio avc bluray dual flac2 remux
 Bsylvar|landofthelustrous|s1|0 1080p 2 audio bluray dual opus x265
+Bzerobuild|thegreatcleric|s1|0 1080p 2 audio bluray dual opus x265
 Lchimera|planetarianchiisanahoshinoyume|1-5|1920x1080 bd flac x264
 Ldragonreleases|seitokaiyakuindomo|1-13|10 1080p 2010 bdrip bit hd
 Lefil|okirakuryoushunotanoshiiryouchibouei|1-12|1080p bd opus x264
@@ -59977,6 +59899,7 @@ Lyurasuka|uzakichanwantstohangout|s2|1 10 1080p audio bit bluray dual flac5 x265
 Bcrucible|myheroacademiavigilantes|s1|0 1080p 264 audio bluray dual flac2 h remux
 Bcrucible|tsukimichimoonlitfantasy|s2|0 1080p 264 audio bluray dual flac2 h remux
 Bdisabled|codegeasslelouchoftherebellion|s1|1 1080p 264 bluray dual flac5 h remux
+Bmehul|thattimeigotreincarnatedasaslime|s2|0 1080p 2 audio blu dual opus ray x265
 Bmehul|theheroiclegendofarslan2015|s1|0 1080p 2 audio avc blu dual flac ray remux
 Bnan0|thewarriorprincessandthebarbaricking|s1|0 1080p avc bluray dual flac2 remux
 Bpmr|sleepyprincessinthedemoncastle|s1|1080p audio bd dual flac remux truehd x264
@@ -60653,6 +60576,7 @@ Lghs|tenpuruspecials|s1|bd|1080p|h265|
 Lgyuunyuu|activeraid|s2|bd|1080p|h265|
 Lheadpatter|bigorder|s1|bd|1080p|h265|
 Lheadpatter|highcard|s1|bd|1080p|h264|
+Lheadpatter|taritari|s1|bd|1080p|h264|
 Lheadpatter|toloveru|s2|bd|1080p|h264|
 Lheadpatter|viralhit|s1|bd|1080p|h264|
 Lholomux|blackbutler|s1|bd|1080p|h264|
@@ -61000,6 +60924,7 @@ Bsam|mahoukakoukounorettousei|s1|bd|1080p||
 Bsylvar|landofthelustrous|s1|bd|1080p|h265|
 Btrashenthusiast|ahogirl|s1|bd|1080p||remux
 Byuki|angolmoisgenkoukassenki|s1|bd|1080p||
+Bzerobuild|thegreatcleric|s1|bd|1080p|h265|
 Laro|boogiepopwawarawanai|s1|bd|1080p|h264|
 Lcappybara|marriagetoxin|s1|web|1080p|h265|
 Lcyc|natsumeyuujinchoushi|s1|bd|1080p|h264|
@@ -61262,7 +61187,6 @@ Lrasetsu|seikentsukainoworldbreak|s1|bd|1080p||
 Lscp2223|sanzokunomusumeronja|s1|bd|1080p|h264|
 Lstarlight|twilightoutoffocus|s1|bd|1080p|h265|
 Ltasokare|dayswithmystepsister|s1|bd|1080p|av1|
-Lyurasuka|365daystothewedding|s1|bd|1080p|h265|
 Lyurasuka|classroomoftheelite|s2|bd|1080p|h265|
 Lyurasuka|mydeerfriendnokotan|s1|bd|1080p|h265|
 `,
@@ -61331,6 +61255,7 @@ Bgetittwisted|samuraigirls|s2|bd|1080p|h264|remux
 Bgetittwisted|senrankagura|s2|bd|1080p|h264|remux
 Bhchcsen|assassinationclassroom|s2|bd|1080p|h265|
 Bhchcsen|bnabrandnewanimal|s1|bd|1080p|h264|remux
+Bheadpatter|365daystothewedding|s1|bd|1080p|h265|
 Bheadpatter|castletowndandelion|s1|bd|1080p|h264|
 Bheadpatter|gurazenimoneypitch|s2|web|1080p|h264|
 Bheadpatter|oneweekfriends|s1|bd|1080p|h264|remux
@@ -61644,6 +61569,7 @@ Bgetittwisted|tachibanakantriangle|s1|bd|1080p|h264|remux
 Bheadpatter|granbluefantasytheanimation|s1|bd|1080p|h265|
 Bheadpatter|marikaslovemetermalfunction|s1|bd|1080p|h265|
 Bkawatare|theidatendeitiesknowonlypeace|s1|bd|1080p|h265|
+Bmehul|thattimeigotreincarnatedasaslime|s2|bd|1080p|h265|
 Bmehul|theheroiclegendofarslan2015|s1|bd|1080p|h264|remux
 Bnan0|thetestamentofsisternewdevil|s2|bd|1080p|h264|remux
 Bnan0|welcometodemonschoolirumakun|s1|bd|1080p|h264|remux

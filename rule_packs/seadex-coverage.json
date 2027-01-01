@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "pack_id": "seadex-scoring-pack",
-  "pack_version": "1.0.86",
-  "snapshot_sha256": "f69e4583d6adf60b60b06016a3d7202b2cd554e26859b87b87d3922f9aa30e7d",
+  "pack_version": "1.0.87",
+  "snapshot_sha256": "81648f50068f1ec50750cb36ad554db1dd0e0b445e03a6e3a9ec9eeff7769b4a",
   "converter_revision": "726adab26e8210225dcdb66d2a84468ea2ffedf392b97f93870dd32e00549d86",
   "included": [
     {
@@ -18736,18 +18736,26 @@
     {
       "alias_sources": 0,
       "entry_id": "8pdy4yv0zktuoc7",
-      "file_sources": 40,
-      "release_id": "2dmya2wlic6mlw7",
-      "strict_keys": 40,
-      "tolerant_keys": 0
+      "file_sources": 13,
+      "release_id": "mryvknxr22hw30j",
+      "strict_keys": 13,
+      "tolerant_keys": 13
     },
     {
       "alias_sources": 0,
       "entry_id": "8pdy4yv0zktuoc7",
       "file_sources": 13,
-      "release_id": "dbpu2jbaofqt080",
+      "release_id": "n88yhz7y2n4ix5n",
       "strict_keys": 13,
-      "tolerant_keys": 0
+      "tolerant_keys": 13
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "8pdy4yv0zktuoc7",
+      "file_sources": 13,
+      "release_id": "nt5ro0d6w5agnw5",
+      "strict_keys": 13,
+      "tolerant_keys": 13
     },
     {
       "alias_sources": 0,
@@ -31217,7 +31225,7 @@
       "alias_sources": 0,
       "entry_id": "eujneyrzis673uj",
       "file_sources": 12,
-      "release_id": "0vfz1b6of4yjiaq",
+      "release_id": "lhq26f895yv57ag",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -31225,25 +31233,9 @@
       "alias_sources": 0,
       "entry_id": "eujneyrzis673uj",
       "file_sources": 12,
-      "release_id": "8tgtjbzpd4bqve3",
+      "release_id": "r71is1srz4aw8ia",
       "strict_keys": 12,
       "tolerant_keys": 12
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "eujneyrzis673uj",
-      "file_sources": 14,
-      "release_id": "h1yn7arnacvblk0",
-      "strict_keys": 14,
-      "tolerant_keys": 14
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "eujneyrzis673uj",
-      "file_sources": 14,
-      "release_id": "najfxio89t2a8y9",
-      "strict_keys": 14,
-      "tolerant_keys": 14
     },
     {
       "alias_sources": 0,
@@ -31888,10 +31880,10 @@
     {
       "alias_sources": 0,
       "entry_id": "f399jxs23rob1p0",
-      "file_sources": 36,
-      "release_id": "jlxwmben17i18az",
-      "strict_keys": 36,
-      "tolerant_keys": 36
+      "file_sources": 12,
+      "release_id": "owapooqzyirolzs",
+      "strict_keys": 12,
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -31904,10 +31896,10 @@
     {
       "alias_sources": 0,
       "entry_id": "f399jxs23rob1p0",
-      "file_sources": 14,
-      "release_id": "xttlyw5kb19kpl5",
-      "strict_keys": 14,
-      "tolerant_keys": 14
+      "file_sources": 36,
+      "release_id": "ssi4g7scmr6lfgo",
+      "strict_keys": 36,
+      "tolerant_keys": 36
     },
     {
       "alias_sources": 0,
@@ -34914,6 +34906,14 @@
       "entry_id": "ggyodzpg21ulaif",
       "file_sources": 1,
       "release_id": "cbytx7ilmgtgqry",
+      "strict_keys": 1,
+      "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "ggyodzpg21ulaif",
+      "file_sources": 1,
+      "release_id": "khbrib611rt6k69",
       "strict_keys": 1,
       "tolerant_keys": 1
     },
@@ -38946,6 +38946,14 @@
       "entry_id": "is9nmyejoge72qz",
       "file_sources": 12,
       "release_id": "r84i22t07bxqpkp",
+      "strict_keys": 12,
+      "tolerant_keys": 0
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "is9nmyejoge72qz",
+      "file_sources": 12,
+      "release_id": "z1ihg21jxjl2zes",
       "strict_keys": 12,
       "tolerant_keys": 0
     },
@@ -50412,6 +50420,14 @@
       "release_id": "k63c18co1w58gxz",
       "strict_keys": 1,
       "tolerant_keys": 1
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "ndjr9qx8948554s",
+      "file_sources": 36,
+      "release_id": "54ay8kme3jno1fs",
+      "strict_keys": 36,
+      "tolerant_keys": 36
     },
     {
       "alias_sources": 0,
@@ -62328,122 +62344,18 @@
     {
       "alias_sources": 0,
       "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "1m5dtqwj4nt8ojl",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "4e9dxwq7xyiu3kx",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "4fqj9f2xe413pbk",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "4mxt5zcajys1590",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "boyak1aq8j2gf66",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "bs4s36b5stw85pc",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
       "file_sources": 12,
-      "release_id": "dd3sreb05oqhz2n",
+      "release_id": "3t6jnh4r72cbdwt",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
       "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "l8e8ww2a5n1kt37",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "lge31ptes7a8b8v",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
       "file_sources": 12,
-      "release_id": "nvczddt8npo2l47",
+      "release_id": "c1rzu5w1pcxgnun",
       "strict_keys": 12,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 12,
-      "release_id": "pgl73s01mgwtmre",
-      "strict_keys": 12,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "q671ss6o4jsjjfm",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "rb9h0lj6yshpswi",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "t5l35msuld1u0m1",
-      "strict_keys": 1,
-      "tolerant_keys": 1
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "se1rkjph25pftto",
-      "file_sources": 1,
-      "release_id": "vadyhhjf4ib7cjm",
-      "strict_keys": 1,
-      "tolerant_keys": 1
+      "tolerant_keys": 12
     },
     {
       "alias_sources": 0,
@@ -71041,7 +70953,7 @@
       "alias_sources": 0,
       "entry_id": "w9m2m439qehaz4f",
       "file_sources": 3,
-      "release_id": "aa9nt3hzm4buowt",
+      "release_id": "e969b4j6itacu42",
       "strict_keys": 3,
       "tolerant_keys": 3
     },
@@ -71049,7 +70961,7 @@
       "alias_sources": 0,
       "entry_id": "w9m2m439qehaz4f",
       "file_sources": 3,
-      "release_id": "mh9rzlhs10h8dg9",
+      "release_id": "rkm3pr4l7p17y3r",
       "strict_keys": 3,
       "tolerant_keys": 3
     },
@@ -72432,14 +72344,6 @@
     {
       "alias_sources": 0,
       "entry_id": "wvxw5xjz8whhc0i",
-      "file_sources": 2,
-      "release_id": "5hhskqvhpw3hqda",
-      "strict_keys": 2,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "wvxw5xjz8whhc0i",
       "file_sources": 4,
       "release_id": "5i49fyfh1rnc666",
       "strict_keys": 4,
@@ -72500,14 +72404,6 @@
       "release_id": "bdh7znmccudqbf6",
       "strict_keys": 26,
       "tolerant_keys": 26
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "wvxw5xjz8whhc0i",
-      "file_sources": 58,
-      "release_id": "dabu00y0g2vptj5",
-      "strict_keys": 58,
-      "tolerant_keys": 0
     },
     {
       "alias_sources": 0,
@@ -72600,14 +72496,6 @@
     {
       "alias_sources": 0,
       "entry_id": "wvxw5xjz8whhc0i",
-      "file_sources": 58,
-      "release_id": "pftzh1tqpm21625",
-      "strict_keys": 58,
-      "tolerant_keys": 0
-    },
-    {
-      "alias_sources": 0,
-      "entry_id": "wvxw5xjz8whhc0i",
       "file_sources": 26,
       "release_id": "qitp67ufjis2ghe",
       "strict_keys": 26,
@@ -72620,6 +72508,14 @@
       "release_id": "rrfjric0wc8leyi",
       "strict_keys": 76,
       "tolerant_keys": 76
+    },
+    {
+      "alias_sources": 0,
+      "entry_id": "wvxw5xjz8whhc0i",
+      "file_sources": 58,
+      "release_id": "rspiydicyk054ux",
+      "strict_keys": 58,
+      "tolerant_keys": 58
     },
     {
       "alias_sources": 0,
@@ -76577,7 +76473,7 @@
       "alias_sources": 0,
       "entry_id": "ydydj1p7bn3o7ro",
       "file_sources": 12,
-      "release_id": "bq4jkexej0y3twn",
+      "release_id": "b8djh9ji1thrtd6",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -76585,7 +76481,7 @@
       "alias_sources": 0,
       "entry_id": "ydydj1p7bn3o7ro",
       "file_sources": 12,
-      "release_id": "x5x7h12nbynpotf",
+      "release_id": "vndwmn5048fi4hm",
       "strict_keys": 12,
       "tolerant_keys": 12
     },
@@ -128005,364 +127901,6 @@
       "source_name": "NCOP.mkv"
     },
     {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "2dmya2wlic6mlw7"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "Utopia (True Tears x Hanasaku Iroha x Tari Tari) [BD-1080p][Flep][5BFECBE9].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 01 [BD 1080p] [E8C556BA].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 02 [BD 1080p] [F316EF98].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 03 [BD 1080p] [CA16CB35].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 04 [BD 1080p] [D1401719].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 05 [BD 1080p] [72EFB3CA].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 06 [BD 1080p] [DAD98957].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 07 [BD 1080p] [F12539C5].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 08 [BD 1080p] [9508888B].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 09 [BD 1080p] [7DA9ADD5].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 10 [BD 1080p] [F691C198].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 11 [BD 1080p] [07B6DEC1].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 12 [BD 1080p] [30767241].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - 13 [BD 1080p] [75814FEB].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 01 [BD 1080p] [E70EB620].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 02 [BD 1080p] [C16B3B63].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 03 [BD 1080p] [F2A86BD3].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 04 [BD 1080p] [8B97E9E6].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 05 [BD 1080p] [C6761926].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 06 [BD 1080p] [90A856BF].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 07 [BD 1080p] [F651C1E2].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 08 [BD 1080p] [1567A7A2].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 09 [BD 1080p] [C41AE6E3].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 10 [BD 1080p] [8F81B324].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 11 [BD 1080p] [A919D6B4].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 12 [BD 1080p] [5C86BE73].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Loop 13 [BD 1080p] [F204C668].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Menu 1 [F2B1B54E].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Menu 2 [6B48FA75].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Menu 3 [74B70401].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Menu 4 [FF3E1661].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Menu 5 [E705FF5F].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - Menu 6 [56FF9546].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - NCED1 [BD 1080p] [BD3CFA8D].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - NCED2 [BD 1080p] [3ECC573B].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - NCED3 [BD 1080p] [76CB242D].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - NCED4 [BD 1080p] [FB4B99C2].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - NCOP [BD 1080p] [7954F9D1].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[-__-'] Tari Tari - OVA [BD 1080p] [63D44FF9].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "2dmya2wlic6mlw7",
-      "source_name": "[sergey_krs] Tari Tari - OAB - Creditless ED [BDRip 1920x1080 x264 FLAC].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "dbpu2jbaofqt080"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 01 [BD 1080p] [E8C556BA].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 02 [BD 1080p] [F316EF98].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 03 [BD 1080p] [CA16CB35].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 04 [BD 1080p] [D1401719].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 05 [BD 1080p] [72EFB3CA].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 06 [BD 1080p] [DAD98957].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 07 [BD 1080p] [F12539C5].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 08 [BD 1080p] [9508888B].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 09 [BD 1080p] [7DA9ADD5].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 10 [BD 1080p] [F691C198].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 11 [BD 1080p] [07B6DEC1].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 12 [BD 1080p] [30767241].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "missing_release_group_for_tolerant_match",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "[-__-'] Tari Tari - 13 [BD 1080p] [75814FEB].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "non_release_file",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "Extras/[-__-'] Tari Tari - NCED1 [BD 1080p] [BD3CFA8D].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "non_release_file",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "Extras/[-__-'] Tari Tari - NCED2 [BD 1080p] [3ECC573B].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "non_release_file",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "Extras/[-__-'] Tari Tari - NCED3 [BD 1080p] [76CB242D].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "non_release_file",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "Extras/[-__-'] Tari Tari - NCED4 [BD 1080p] [FB4B99C2].mkv"
-    },
-    {
-      "entry_id": "8pdy4yv0zktuoc7",
-      "reason": "non_release_file",
-      "release_id": "dbpu2jbaofqt080",
-      "source_name": "Extras/[-__-'] Tari Tari - NCOP [BD 1080p] [7954F9D1].mkv"
-    },
-    {
       "entry_id": "8pk7mrf5u3j6a1r",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "f2txxlrkw6afevc"
@@ -169990,26 +169528,6 @@
       "release_id": "zr8g45cztb51008"
     },
     {
-      "entry_id": "eujneyrzis673uj",
-      "reason": "batch_template_lacks_technical_evidence",
-      "release_id": "0vfz1b6of4yjiaq"
-    },
-    {
-      "entry_id": "eujneyrzis673uj",
-      "reason": "batch_template_lacks_technical_evidence",
-      "release_id": "8tgtjbzpd4bqve3"
-    },
-    {
-      "entry_id": "eujneyrzis673uj",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "h1yn7arnacvblk0"
-    },
-    {
-      "entry_id": "eujneyrzis673uj",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "najfxio89t2a8y9"
-    },
-    {
       "entry_id": "ev1nqu3uuxm13wv",
       "reason": "batch_template_lacks_technical_evidence",
       "release_id": "iw6bgd4m2akct91"
@@ -170494,8 +170012,8 @@
     },
     {
       "entry_id": "f399jxs23rob1p0",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "jlxwmben17i18az"
+      "reason": "batch_episodes_are_not_one_complete_run",
+      "release_id": "owapooqzyirolzs"
     },
     {
       "entry_id": "f399jxs23rob1p0",
@@ -170517,7 +170035,7 @@
     {
       "entry_id": "f399jxs23rob1p0",
       "reason": "batch_files_do_not_share_one_template",
-      "release_id": "xttlyw5kb19kpl5"
+      "release_id": "ssi4g7scmr6lfgo"
     },
     {
       "entry_id": "f59nogd27p7mi3f",
@@ -196213,6 +195731,83 @@
       "entry_id": "is9nmyejoge72qz",
       "reason": "missing_release_group_for_tolerant_match",
       "release_id": "r84i22t07bxqpkp",
+      "source_name": "[_] Konohana Kitan - S01E12v2 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "z1ihg21jxjl2zes"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E01 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E02v2 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E03 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E04 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E05v2 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E06v2 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E07 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E08v2 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E09v2 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E10 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
+      "source_name": "[_] Konohana Kitan - S01E11v2 (BD 1080p HEVC Dual-Audio FLAC).mkv"
+    },
+    {
+      "entry_id": "is9nmyejoge72qz",
+      "reason": "missing_release_group_for_tolerant_match",
+      "release_id": "z1ihg21jxjl2zes",
       "source_name": "[_] Konohana Kitan - S01E12v2 (BD 1080p HEVC Dual-Audio FLAC).mkv"
     },
     {
@@ -232629,6 +232224,11 @@
       "release_id": "slt1k378oaza0h7"
     },
     {
+      "entry_id": "ndjr9qx8948554s",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "54ay8kme3jno1fs"
+    },
+    {
       "entry_id": "ndnj1gc1k4pkckn",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "xxguc80zfrb0jdq"
@@ -267174,172 +266774,6 @@
       "source_name": "NCOP.mkv"
     },
     {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "nvczddt8npo2l47"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "NCED #01.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "NCOP #01.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E01 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E02 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E03 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E04 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E05 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E06 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E07 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E08 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E09 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E10 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E11 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "nvczddt8npo2l47",
-      "source_name": "The Great Cleric S01E12 2023 1080p Bluray REMUX AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "pgl73s01mgwtmre"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E01 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E02 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E03 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E04 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E05 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E06 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E07 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E08 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E09 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E10 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E11 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
-      "entry_id": "se1rkjph25pftto",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pgl73s01mgwtmre",
-      "source_name": "The Great Cleric S01E12 2023 1080p WEB-DL AVC AAC 2.0 Dual Audio -ZR-.mkv"
-    },
-    {
       "entry_id": "sejo1nz4037r8ub",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "jh4zl2si8vkpy4r"
@@ -286022,12 +285456,12 @@
     {
       "entry_id": "w9m2m439qehaz4f",
       "reason": "batch_episodes_are_not_one_complete_run",
-      "release_id": "aa9nt3hzm4buowt"
+      "release_id": "e969b4j6itacu42"
     },
     {
       "entry_id": "w9m2m439qehaz4f",
       "reason": "batch_episodes_are_not_one_complete_run",
-      "release_id": "mh9rzlhs10h8dg9"
+      "release_id": "rkm3pr4l7p17y3r"
     },
     {
       "entry_id": "wda20i49zht3c7t",
@@ -289006,23 +288440,6 @@
     {
       "entry_id": "wvxw5xjz8whhc0i",
       "reason": "batch_files_do_not_share_one_template",
-      "release_id": "5hhskqvhpw3hqda"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "5hhskqvhpw3hqda",
-      "source_name": "One Piece - 0487 v3 (WEB 1080p) [F-R][6ab750c1].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "5hhskqvhpw3hqda",
-      "source_name": "One Piece - 0490 v3 (WEB 1080p) [F-R][d146136a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "batch_files_do_not_share_one_template",
       "release_id": "5i49fyfh1rnc666"
     },
     {
@@ -289377,359 +288794,6 @@
       "entry_id": "wvxw5xjz8whhc0i",
       "reason": "batch_files_do_not_share_one_template",
       "release_id": "bdh7znmccudqbf6"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "batch_files_do_not_share_one_template",
-      "release_id": "dabu00y0g2vptj5"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0459 v2 [F-R][9d4e6bc5].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0460 v2 [F-R][b86f7e1a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0461 v2 [F-R][828bc675].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0462 v2 [F-R][0124830e].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0463 v2 [F-R][874f5900].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0464 v2 [F-R][8b3ca66a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0465 v2 [F-R][a809a449].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0466 v2 [F-R][1cb0fca7].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0467 v2 [F-R][b0195acc].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0468 v2 [F-R][5fe50ea6].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0469 v2 [F-R][7d7f66f0].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0470 v2 [F-R][fed122db].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0471 v2 [F-R][f8807de4].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0472 v2 [F-R][36bc31ff].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0473 v2 [F-R][336b34f7].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0474 v2 [F-R][65847edb].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0475 v2 [F-R][b1929031].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0476 v2 [F-R][73a507e0].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0477 v2 [F-R][9826c121].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0478 v2 [F-R][9d534a45].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0479 v2 [F-R][07832b8a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0480 v2 [F-R][a5a0c71a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0481 v2 [F-R][8182a1f5].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0482 v2 [F-R][53b24ae5].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0483 v2 [F-R][702ec1da].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0484 v2 [F-R][6c345978].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0485 v2 [F-R][51a54247].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0486 v2 [F-R][f827282a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0487 v3 (WEB 1080p) [F-R][6ab750c1].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0488 v2 [F-R][5e0287d4].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0489 v2 [F-R][58c810f9].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0490 v3 (WEB 1080p) [F-R][d146136a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0491 v2 [F-R][cadfa2e6].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0492 [F-R][63e5c556].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0493 v2 [F-R][82ac751e].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0494 v2 [F-R][2e797ddd].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0495 v2 [F-R][83a762eb].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0496 v2 [F-R][48f032b7].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0497 v2 [F-R][cd52b768].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0498 v2 [F-R][a9086059].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0499 v2 [F-R][9d32200b].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0500 v2 [F-R][4f5fc8a8].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0501 v2 [F-R][3346d610].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0502 v2 [F-R][4df5a41b].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0503 v2 [F-R][79e92579].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0504 v2 [F-R][a4a614cb].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0505 v2 [F-R][fe1fa3ec].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0506 v2 [F-R][09052d36].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0507 v2 [F-R][d9baad40].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0508 v2 [F-R][64511665].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0509 v2 [F-R][64d30180].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0510 v2 [F-R][131b96a5].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0511 v2 [F-R][b54cac48].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0512 v2 [F-R][c6b17c5f].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0513 v2 [F-R][b9f8df45].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0514 v2 [F-R][7fa15b68].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0515 v2 [F-R][4e0b542c].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "dabu00y0g2vptj5",
-      "source_name": "One Piece - 0516 v2 [F-R][54ce21cf].mkv"
     },
     {
       "entry_id": "wvxw5xjz8whhc0i",
@@ -291325,359 +290389,6 @@
     {
       "entry_id": "wvxw5xjz8whhc0i",
       "reason": "batch_files_do_not_share_one_template",
-      "release_id": "pftzh1tqpm21625"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 459 v2 [F-R][9d4e6bc5].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 460 v2 [F-R][b86f7e1a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 461 v2 [F-R][828bc675].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 462 v2 [F-R][0124830e].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 463 v2 [F-R][874f5900].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 464 v2 [F-R][8b3ca66a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 465 v2 [F-R][a809a449].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 466 v2 [F-R][1cb0fca7].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 467 v2 [F-R][b0195acc].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 468 v2 [F-R][5fe50ea6].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 469 v2 [F-R][7d7f66f0].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 470 v2 [F-R][fed122db].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 471 v2 [F-R][f8807de4].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 472 v2 [F-R][36bc31ff].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 473 v2 [F-R][336b34f7].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 474 v2 [F-R][65847edb].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 475 v2 [F-R][b1929031].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 476 v2 [F-R][73a507e0].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 477 v2 [F-R][9826c121].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 478 v2 [F-R][9d534a45].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 479 v2 [F-R][07832b8a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 480 v2 [F-R][a5a0c71a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 481 v2 [F-R][8182a1f5].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 482 v2 [F-R][53b24ae5].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 483 v2 [F-R][702ec1da].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 484 v2 [F-R][6c345978].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 485 v2 [F-R][51a54247].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 486 v2 [F-R][f827282a].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 487 v2 [F-R][3b9c3d50].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 488 v2 [F-R][5e0287d4].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 489 v2 [F-R][58c810f9].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 490 v2 [F-R][9ae82f3e].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 491 v2 [F-R][cadfa2e6].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 492 [F-R][63e5c556].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 493 v2 [F-R][82ac751e].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 494 v2 [F-R][2e797ddd].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 495 v2 [F-R][83a762eb].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 496 v2 [F-R][48f032b7].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 497 v2 [F-R][cd52b768].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 498 v2 [F-R][a9086059].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 499 v2 [F-R][9d32200b].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 500 v2 [F-R][4f5fc8a8].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 501 v2 [F-R][3346d610].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 502 v2 [F-R][4df5a41b].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 503 v2 [F-R][79e92579].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 504 v2 [F-R][a4a614cb].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 505 v2 [F-R][fe1fa3ec].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 506 v2 [F-R][09052d36].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 507 v2 [F-R][d9baad40].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 508 v2 [F-R][64511665].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 509 v2 [F-R][64d30180].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 510 v2 [F-R][131b96a5].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 511 v2 [F-R][b54cac48].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 512 v2 [F-R][c6b17c5f].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 513 v2 [F-R][b9f8df45].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 514 v2 [F-R][7fa15b68].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 515 v2 [F-R][4e0b542c].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "source_missing_edge_group_for_tolerant_match",
-      "release_id": "pftzh1tqpm21625",
-      "source_name": "One Piece - 516 v2 [F-R][54ce21cf].mkv"
-    },
-    {
-      "entry_id": "wvxw5xjz8whhc0i",
-      "reason": "batch_files_do_not_share_one_template",
       "release_id": "qitp67ufjis2ghe"
     },
     {
@@ -291846,6 +290557,11 @@
       "reason": "non_release_file",
       "release_id": "rrfjric0wc8leyi",
       "source_name": "S07 DVD04.png"
+    },
+    {
+      "entry_id": "wvxw5xjz8whhc0i",
+      "reason": "batch_files_do_not_share_one_template",
+      "release_id": "rspiydicyk054ux"
     },
     {
       "entry_id": "wvxw5xjz8whhc0i",
@@ -329494,104 +328210,6 @@
     {
       "candidates": [
         {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "1m5dtqwj4nt8ojl",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "4e9dxwq7xyiu3kx",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "4fqj9f2xe413pbk",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "4mxt5zcajys1590",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "boyak1aq8j2gf66",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "bs4s36b5stw85pc",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "dd3sreb05oqhz2n",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "l8e8ww2a5n1kt37",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "lge31ptes7a8b8v",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "q671ss6o4jsjjfm",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "rb9h0lj6yshpswi",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "t5l35msuld1u0m1",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "vadyhhjf4ib7cjm",
-          "source": "release",
-          "source_name": "SubsPlease"
-        }
-      ],
-      "key": "subsplease|seijamusou|1-12|1080p",
-      "kind": "batch",
-      "reason": "batch_key_shared_with_release_without_one_file_template"
-    },
-    {
-      "candidates": [
-        {
           "anilist_id": 159039,
           "entry_id": "v2t8j6ye5xzszov",
           "release_id": "112a7heqnrbg5p6",
@@ -338874,13 +337492,6 @@
           "source_name": "NCED #01.mkv"
         },
         {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "nvczddt8npo2l47",
-          "source": "file",
-          "source_name": "NCED #01.mkv"
-        },
-        {
           "anilist_id": 146210,
           "entry_id": "snb8u4lar7nlrq4",
           "release_id": "pu87rsdz64eowzn",
@@ -344330,13 +342941,6 @@
           "anilist_id": 13535,
           "entry_id": "s94a9ywxp111yzz",
           "release_id": "5vcgeqt5bg0bs1d",
-          "source": "file",
-          "source_name": "NCOP #01.mkv"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "nvczddt8npo2l47",
           "source": "file",
           "source_name": "NCOP #01.mkv"
         },
@@ -366363,104 +364967,6 @@
     {
       "candidates": [
         {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "1m5dtqwj4nt8ojl",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "4e9dxwq7xyiu3kx",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "4fqj9f2xe413pbk",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "4mxt5zcajys1590",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "boyak1aq8j2gf66",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "bs4s36b5stw85pc",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "dd3sreb05oqhz2n",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "l8e8ww2a5n1kt37",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "lge31ptes7a8b8v",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "q671ss6o4jsjjfm",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "rb9h0lj6yshpswi",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "t5l35msuld1u0m1",
-          "source": "release",
-          "source_name": "SubsPlease"
-        },
-        {
-          "anilist_id": 155418,
-          "entry_id": "se1rkjph25pftto",
-          "release_id": "vadyhhjf4ib7cjm",
-          "source": "release",
-          "source_name": "SubsPlease"
-        }
-      ],
-      "key": "subsplease|seijamusou|s1||1080p||",
-      "kind": "tracker_listing",
-      "reason": "tracker_listing_shared_by_different_releases"
-    },
-    {
-      "candidates": [
-        {
           "anilist_id": 159039,
           "entry_id": "v2t8j6ye5xzszov",
           "release_id": "112a7heqnrbg5p6",
@@ -369095,48 +367601,60 @@
   "changes": {
     "entries": {
       "added": [
-        "jxx9we26ituzqvx",
-        "lvjlbawnp9xbgrb",
-        "pld79ylf5a8kpoy",
-        "uze8bqf5c2tevcr",
-        "wfrhypwo3e3ioqc"
+        "ndjr9qx8948554s"
       ],
       "removed": []
     },
     "releases": {
       "added": [
-        "1nekrc0e0t88e7m",
-        "1r5mc6w2r0eg12w",
-        "4ig16ce503wlip9",
-        "4m7r3pdvc6ec4qm",
-        "54ay8kme3jno1fs",
-        "7jm6ea2dvvpmuqt",
-        "7x1fy6s98yrxqxk",
-        "80qolwehybf5zxa",
-        "92xc6nwha5lohf3",
-        "9zradj3fnvdez8t",
-        "acqs0ux2f0gsidw",
-        "deptlkknaozdyf9",
-        "gxfiwfvn6bk2ele",
-        "hco1klgjdhznn7p",
-        "hk73f8egdzizfzo",
-        "m9cab3lmmvufxq7",
-        "nyad0lg6b4r02pi",
-        "t9t1orbp7afqrze",
-        "u7lzc0911vthzpt",
-        "ua9olzvdtu80r97",
-        "w68a7cu6snijk0s",
-        "wp0cgkbx96c026p",
-        "wyv4v327c9d1yvr"
+        "3t6jnh4r72cbdwt",
+        "b8djh9ji1thrtd6",
+        "c1rzu5w1pcxgnun",
+        "e969b4j6itacu42",
+        "khbrib611rt6k69",
+        "lhq26f895yv57ag",
+        "mryvknxr22hw30j",
+        "n88yhz7y2n4ix5n",
+        "nt5ro0d6w5agnw5",
+        "owapooqzyirolzs",
+        "r71is1srz4aw8ia",
+        "rkm3pr4l7p17y3r",
+        "rspiydicyk054ux",
+        "ssi4g7scmr6lfgo",
+        "vndwmn5048fi4hm",
+        "z1ihg21jxjl2zes"
       ],
       "removed": [
-        "i8mal57cou69fic",
-        "jqnobjyfzbofwy5",
-        "mt8wmxmp2smxue5",
-        "ntriqu90nxsn8ul",
-        "rmn87l75lesocml",
-        "txyenukdtr0wm4b",
-        "vs4r4t0oslpizzy"
+        "0vfz1b6of4yjiaq",
+        "1m5dtqwj4nt8ojl",
+        "2dmya2wlic6mlw7",
+        "4e9dxwq7xyiu3kx",
+        "4fqj9f2xe413pbk",
+        "4mxt5zcajys1590",
+        "5hhskqvhpw3hqda",
+        "8tgtjbzpd4bqve3",
+        "aa9nt3hzm4buowt",
+        "boyak1aq8j2gf66",
+        "bq4jkexej0y3twn",
+        "bs4s36b5stw85pc",
+        "dabu00y0g2vptj5",
+        "dbpu2jbaofqt080",
+        "dd3sreb05oqhz2n",
+        "h1yn7arnacvblk0",
+        "jlxwmben17i18az",
+        "l8e8ww2a5n1kt37",
+        "lge31ptes7a8b8v",
+        "mh9rzlhs10h8dg9",
+        "najfxio89t2a8y9",
+        "nvczddt8npo2l47",
+        "pftzh1tqpm21625",
+        "pgl73s01mgwtmre",
+        "q671ss6o4jsjjfm",
+        "rb9h0lj6yshpswi",
+        "t5l35msuld1u0m1",
+        "vadyhhjf4ib7cjm",
+        "x5x7h12nbynpotf",
+        "xttlyw5kb19kpl5"
       ]
     }
   },
@@ -369144,29 +367662,29 @@
     "encoding": {
       "direct_buckets": {
         "bucket_count": 245,
-        "key_count": 4153,
+        "key_count": 4145,
         "max_keys": 64,
-        "mean_keys": 16.951020408163266
+        "mean_keys": 16.918367346938776
       },
-      "direct_entries": 4153,
+      "direct_entries": 4145,
       "frame_buckets": {
         "bucket_count": 153,
-        "key_count": 1804,
+        "key_count": 1802,
         "max_keys": 45,
-        "mean_keys": 11.790849673202615
+        "mean_keys": 11.777777777777779
       },
-      "frame_entries": 18441,
-      "frame_groups": 1960,
+      "frame_entries": 18421,
+      "frame_groups": 1959,
       "route_buckets": 264,
-      "source_bytes": 2701465,
-      "source_lines": 62528,
+      "source_bytes": 2698735,
+      "source_lines": 62454,
       "template_buckets": {
         "bucket_count": 264,
-        "key_count": 7250,
-        "max_keys": 122,
-        "mean_keys": 27.46212121212121
+        "key_count": 7234,
+        "max_keys": 123,
+        "mean_keys": 27.401515151515152
       },
-      "template_groups": 7280
+      "template_groups": 7264
     },
     "lower_level": [
       {
@@ -372727,13 +371245,13 @@
       }
     ],
     "provenance": {
-      "batch_keys": 2063,
-      "info_hash_keys": 5158,
-      "strict_keys": 66734,
-      "tolerant_keys": 55181,
-      "torrent_id_keys": 9518,
-      "torrent_size_keys": 4369,
-      "tracker_listing_keys": 1634
+      "batch_keys": 2067,
+      "info_hash_keys": 5146,
+      "strict_keys": 66621,
+      "tolerant_keys": 55248,
+      "torrent_id_keys": 9504,
+      "torrent_size_keys": 4367,
+      "tracker_listing_keys": 1637
     },
     "stale_overrides": []
   }
