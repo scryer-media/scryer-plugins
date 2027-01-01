@@ -1657,7 +1657,7 @@ trash_group_exact := {
         "t": "banned"
       },
       "AXXO": {
-        "i": 539,
+        "i": 540,
         "t": "banned"
       },
       "AZAZE": {
@@ -1681,7 +1681,7 @@ trash_group_exact := {
         "t": "banned"
       },
       "BEAST": {
-        "i": 541,
+        "i": 542,
         "t": "banned"
       },
       "BLACKBIT": {
@@ -1757,7 +1757,7 @@ trash_group_exact := {
         "t": "banned"
       },
       "D3G": {
-        "i": 542,
+        "i": 543,
         "t": "banned"
       },
       "D3US": {
@@ -1780,984 +1780,992 @@ trash_group_exact := {
         "i": 438,
         "t": "banned"
       },
-      "ENIAHD": {
-        "i": 441,
-        "t": "banned"
-      },
-      "EPIC": {
+      "EMUWAREZ": {
         "i": 439,
         "t": "banned"
       },
-      "EUREKA": {
+      "ENIAHD": {
         "i": 442,
         "t": "banned"
       },
-      "EXTREME": {
+      "EPIC": {
         "i": 440,
         "t": "banned"
       },
-      "FANGDING0": {
-        "i": 450,
-        "t": "banned"
-      },
-      "FERANKI1980": {
-        "i": 451,
-        "t": "banned"
-      },
-      "FF": {
+      "EUREKA": {
         "i": 443,
         "t": "banned"
       },
-      "FGT": {
-        "i": 444,
+      "EXTREME": {
+        "i": 441,
         "t": "banned"
       },
-      "FMD": {
-        "i": 445,
+      "FANGDING0": {
+        "i": 451,
         "t": "banned"
       },
-      "FOXX": {
-        "i": 446,
-        "t": "banned"
-      },
-      "FRDS": {
-        "i": 447,
-        "t": "banned"
-      },
-      "FS": {
-        "i": 448,
-        "t": "banned"
-      },
-      "FZHD": {
-        "i": 449,
-        "t": "banned"
-      },
-      "G4RIS": {
+      "FERANKI1980": {
         "i": 452,
         "t": "banned"
       },
-      "GALAXYRG": {
-        "i": 456,
+      "FF": {
+        "i": 444,
         "t": "banned"
       },
-      "GHD": {
+      "FGT": {
+        "i": 445,
+        "t": "banned"
+      },
+      "FMD": {
+        "i": 446,
+        "t": "banned"
+      },
+      "FOXX": {
+        "i": 447,
+        "t": "banned"
+      },
+      "FRDS": {
+        "i": 448,
+        "t": "banned"
+      },
+      "FS": {
+        "i": 449,
+        "t": "banned"
+      },
+      "FZHD": {
+        "i": 450,
+        "t": "banned"
+      },
+      "G4RIS": {
         "i": 453,
         "t": "banned"
       },
-      "GPTHD": {
-        "i": 454,
-        "t": "banned"
-      },
-      "GUEIRA": {
-        "i": 455,
-        "t": "banned"
-      },
-      "HDHUB4U": {
+      "GALAXYRG": {
         "i": 457,
         "t": "banned"
       },
-      "HDS": {
+      "GHD": {
+        "i": 454,
+        "t": "banned"
+      },
+      "GPTHD": {
+        "i": 455,
+        "t": "banned"
+      },
+      "GUEIRA": {
+        "i": 456,
+        "t": "banned"
+      },
+      "HDHUB4U": {
         "i": 458,
         "t": "banned"
       },
-      "HDT": {
+      "HDS": {
         "i": 459,
         "t": "banned"
       },
-      "HDTIME": {
+      "HDT": {
         "i": 460,
         "t": "banned"
       },
-      "HDWING": {
+      "HDTIME": {
         "i": 461,
         "t": "banned"
       },
-      "INTENSO": {
-        "i": 543,
-        "t": "banned"
-      },
-      "IPLANET": {
-        "i": 544,
-        "t": "banned"
-      },
-      "IVY": {
-        "i": 545,
-        "t": "banned"
-      },
-      "JENNAORTEGA": {
-        "i": 546,
-        "t": "banned"
-      },
-      "JENNAORTEGAUHD": {
-        "i": 547,
-        "t": "banned"
-      },
-      "JFF": {
+      "HDWING": {
         "i": 462,
         "t": "banned"
       },
-      "KC": {
-        "i": 463,
+      "INTENSO": {
+        "i": 544,
         "t": "banned"
       },
-      "KINGDOM": {
-        "i": 465,
+      "IPLANET": {
+        "i": 545,
         "t": "banned"
       },
-      "KIRA": {
-        "i": 464,
+      "IVY": {
+        "i": 546,
         "t": "banned"
       },
-      "L0SERNIGHT": {
-        "i": 466,
+      "JENNAORTEGA": {
+        "i": 547,
         "t": "banned"
       },
-      "LAMA": {
-        "i": 467,
-        "t": "banned"
-      },
-      "LCD": {
-        "i": 468,
-        "t": "banned"
-      },
-      "LEFFE": {
-        "i": 470,
-        "t": "banned"
-      },
-      "LIBER8": {
-        "i": 472,
-        "t": "banned"
-      },
-      "LIGAS": {
-        "i": 471,
-        "t": "banned"
-      },
-      "LUCY": {
-        "i": 469,
-        "t": "banned"
-      },
-      "MARKII": {
-        "i": 477,
-        "t": "banned"
-      },
-      "MEGUSTA": {
-        "i": 478,
-        "t": "banned"
-      },
-      "MESC": {
-        "i": 479,
-        "t": "banned"
-      },
-      "MHD": {
+      "JENNAORTEGAUHD": {
         "i": 548,
         "t": "banned"
       },
-      "MLH": {
-        "i": 474,
+      "JFF": {
+        "i": 463,
         "t": "banned"
       },
-      "MSD": {
-        "i": 549,
+      "KC": {
+        "i": 464,
         "t": "banned"
       },
-      "MT": {
-        "i": 475,
+      "KINGDOM": {
+        "i": 466,
         "t": "banned"
       },
-      "MTEAM": {
-        "i": 476,
+      "KIRA": {
+        "i": 465,
         "t": "banned"
       },
-      "MYSILU": {
+      "L0SERNIGHT": {
+        "i": 467,
+        "t": "banned"
+      },
+      "LAMA": {
+        "i": 468,
+        "t": "banned"
+      },
+      "LCD": {
+        "i": 469,
+        "t": "banned"
+      },
+      "LEFFE": {
+        "i": 471,
+        "t": "banned"
+      },
+      "LIBER8": {
+        "i": 473,
+        "t": "banned"
+      },
+      "LIGAS": {
+        "i": 472,
+        "t": "banned"
+      },
+      "LUCY": {
+        "i": 470,
+        "t": "banned"
+      },
+      "MARKII": {
+        "i": 478,
+        "t": "banned"
+      },
+      "MEGUSTA": {
+        "i": 479,
+        "t": "banned"
+      },
+      "MESC": {
         "i": 480,
         "t": "banned"
       },
-      "N3G4N": {
-        "i": 481,
+      "MHD": {
+        "i": 549,
         "t": "banned"
       },
-      "NHANC3": {
-        "i": 482,
+      "MLH": {
+        "i": 475,
         "t": "banned"
       },
-      "NHD": {
+      "MSD": {
         "i": 550,
         "t": "banned"
       },
-      "NIKT0": {
-        "i": 552,
+      "MT": {
+        "i": 476,
         "t": "banned"
       },
-      "NOGROP": {
+      "MTEAM": {
+        "i": 477,
+        "t": "banned"
+      },
+      "MYSILU": {
+        "i": 481,
+        "t": "banned"
+      },
+      "N3G4N": {
+        "i": 482,
+        "t": "banned"
+      },
+      "NHANC3": {
         "i": 483,
         "t": "banned"
       },
-      "NOGROUP": {
-        "i": 484,
-        "t": "banned"
-      },
-      "NOGRP": {
-        "i": 485,
-        "t": "banned"
-      },
-      "NSD": {
+      "NHD": {
         "i": 551,
         "t": "banned"
       },
-      "OFT": {
-        "i": 486,
-        "t": "banned"
-      },
-      "OLDT": {
-        "i": 488,
-        "t": "banned"
-      },
-      "ONLYMOVIE": {
-        "i": 487,
-        "t": "banned"
-      },
-      "PAHE": {
-        "i": 495,
-        "t": "banned"
-      },
-      "PAHE.IN": {
-        "i": 496,
-        "t": "banned"
-      },
-      "PAHE.PH": {
-        "i": 497,
-        "t": "banned"
-      },
-      "PATOMIEL": {
-        "i": 489,
-        "t": "banned"
-      },
-      "PD": {
-        "i": 490,
-        "t": "banned"
-      },
-      "PIRATES": {
-        "i": 498,
-        "t": "banned"
-      },
-      "PRODJI": {
-        "i": 491,
-        "t": "banned"
-      },
-      "PSA": {
-        "i": 492,
-        "t": "banned"
-      },
-      "PTHOME": {
-        "i": 493,
-        "t": "banned"
-      },
-      "PTNK": {
-        "i": 494,
-        "t": "banned"
-      },
-      "RARBG": {
-        "i": 499,
-        "t": "banned"
-      },
-      "RBB": {
-        "i": 500,
-        "t": "banned"
-      },
-      "RDN": {
-        "i": 501,
-        "t": "banned"
-      },
-      "RIFFTRAX": {
-        "i": 505,
-        "t": "banned"
-      },
-      "RIPER": {
-        "i": 504,
-        "t": "banned"
-      },
-      "RK": {
-        "i": 502,
-        "t": "banned"
-      },
-      "RU4HD": {
-        "i": 503,
-        "t": "banned"
-      },
-      "SANTI": {
-        "i": 506,
-        "t": "banned"
-      },
-      "SCENE": {
-        "i": 510,
-        "t": "banned"
-      },
-      "SHD": {
-        "i": 507,
-        "t": "banned"
-      },
-      "SHIELDBEARER": {
-        "i": 511,
-        "t": "banned"
-      },
-      "SIGLA": {
-        "i": 512,
-        "t": "banned"
-      },
-      "STUTTERSHIT": {
-        "i": 508,
-        "t": "banned"
-      },
-      "SUNSCREEN": {
-        "i": 509,
-        "t": "banned"
-      },
-      "SYNCUP": {
-        "i": 513,
-        "t": "banned"
-      },
-      "TARS": {
-        "i": 519,
-        "t": "banned"
-      },
-      "TBS": {
-        "i": 514,
-        "t": "banned"
-      },
-      "TEKNO3D": {
-        "i": 515,
-        "t": "banned"
-      },
-      "TIGOLE": {
-        "i": 520,
-        "t": "banned"
-      },
-      "TIKO": {
-        "i": 516,
-        "t": "banned"
-      },
-      "TM": {
-        "i": 517,
-        "t": "banned"
-      },
-      "TOKAR86A": {
+      "NIKT0": {
         "i": 553,
         "t": "banned"
       },
-      "TURG": {
-        "i": 518,
+      "NOGROP": {
+        "i": 484,
         "t": "banned"
       },
-      "TVR": {
-        "i": 521,
+      "NOGROUP": {
+        "i": 485,
         "t": "banned"
       },
-      "VISIONPLUSHDR": {
-        "i": 522,
+      "NOGRP": {
+        "i": 486,
         "t": "banned"
       },
-      "VISIONPLUSHDR-X": {
-        "i": 523,
+      "NSD": {
+        "i": 552,
         "t": "banned"
       },
-      "VISIONPLUSHDR1000": {
-        "i": 524,
+      "OFT": {
+        "i": 487,
         "t": "banned"
       },
-      "VNLLS": {
+      "OLDT": {
+        "i": 489,
+        "t": "banned"
+      },
+      "ONLYMOVIE": {
+        "i": 488,
+        "t": "banned"
+      },
+      "PAHE": {
+        "i": 496,
+        "t": "banned"
+      },
+      "PAHE.IN": {
+        "i": 497,
+        "t": "banned"
+      },
+      "PAHE.PH": {
+        "i": 498,
+        "t": "banned"
+      },
+      "PATOMIEL": {
+        "i": 490,
+        "t": "banned"
+      },
+      "PD": {
+        "i": 491,
+        "t": "banned"
+      },
+      "PIRATES": {
+        "i": 499,
+        "t": "banned"
+      },
+      "PRODJI": {
+        "i": 492,
+        "t": "banned"
+      },
+      "PSA": {
+        "i": 493,
+        "t": "banned"
+      },
+      "PTHOME": {
+        "i": 494,
+        "t": "banned"
+      },
+      "PTNK": {
+        "i": 495,
+        "t": "banned"
+      },
+      "RARBG": {
+        "i": 500,
+        "t": "banned"
+      },
+      "RBB": {
+        "i": 501,
+        "t": "banned"
+      },
+      "RDN": {
+        "i": 502,
+        "t": "banned"
+      },
+      "RIFFTRAX": {
+        "i": 506,
+        "t": "banned"
+      },
+      "RIPER": {
+        "i": 505,
+        "t": "banned"
+      },
+      "RK": {
+        "i": 503,
+        "t": "banned"
+      },
+      "RU4HD": {
+        "i": 504,
+        "t": "banned"
+      },
+      "SANTI": {
+        "i": 507,
+        "t": "banned"
+      },
+      "SCENE": {
+        "i": 511,
+        "t": "banned"
+      },
+      "SH4DOWN": {
         "i": 554,
         "t": "banned"
       },
-      "WAF": {
-        "i": 525,
+      "SHD": {
+        "i": 508,
         "t": "banned"
       },
-      "WIKI": {
-        "i": 527,
+      "SHIELDBEARER": {
+        "i": 512,
         "t": "banned"
       },
-      "WTV": {
-        "i": 526,
+      "SIGLA": {
+        "i": 513,
         "t": "banned"
       },
-      "X0R": {
+      "STUTTERSHIT": {
+        "i": 509,
+        "t": "banned"
+      },
+      "SUNSCREEN": {
+        "i": 510,
+        "t": "banned"
+      },
+      "SYNCUP": {
+        "i": 514,
+        "t": "banned"
+      },
+      "TARS": {
+        "i": 520,
+        "t": "banned"
+      },
+      "TBS": {
+        "i": 515,
+        "t": "banned"
+      },
+      "TEKNO3D": {
+        "i": 516,
+        "t": "banned"
+      },
+      "TIGOLE": {
+        "i": 521,
+        "t": "banned"
+      },
+      "TIKO": {
+        "i": 517,
+        "t": "banned"
+      },
+      "TM": {
+        "i": 518,
+        "t": "banned"
+      },
+      "TOKAR86A": {
         "i": 555,
         "t": "banned"
       },
-      "XIQUEXIQUE": {
+      "TURG": {
+        "i": 519,
+        "t": "banned"
+      },
+      "TVR": {
+        "i": 522,
+        "t": "banned"
+      },
+      "VISIONPLUSHDR": {
+        "i": 523,
+        "t": "banned"
+      },
+      "VISIONPLUSHDR-X": {
+        "i": 524,
+        "t": "banned"
+      },
+      "VISIONPLUSHDR1000": {
+        "i": 525,
+        "t": "banned"
+      },
+      "VNLLS": {
+        "i": 556,
+        "t": "banned"
+      },
+      "WAF": {
+        "i": 526,
+        "t": "banned"
+      },
+      "WIKI": {
         "i": 528,
         "t": "banned"
       },
-      "YATOGAM1": {
-        "i": 534,
+      "WTV": {
+        "i": 527,
         "t": "banned"
       },
-      "YIFY": {
+      "X0R": {
+        "i": 557,
+        "t": "banned"
+      },
+      "XIQUEXIQUE": {
         "i": 529,
         "t": "banned"
       },
-      "YTS.AG": {
-        "i": 530,
-        "t": "banned"
-      },
-      "YTS.LT": {
-        "i": 531,
-        "t": "banned"
-      },
-      "YTS.MX": {
-        "i": 532,
-        "t": "banned"
-      },
-      "YTS.MX|LT|AG": {
-        "i": 533,
-        "t": "banned"
-      },
-      "YUSUKEFLA": {
+      "YATOGAM1": {
         "i": 535,
         "t": "banned"
       },
-      "ZEUS": {
-        "i": 537,
+      "YIFY": {
+        "i": 530,
         "t": "banned"
       },
-      "ZIGZAG": {
+      "YTS.AG": {
+        "i": 531,
+        "t": "banned"
+      },
+      "YTS.LT": {
+        "i": 532,
+        "t": "banned"
+      },
+      "YTS.MX": {
+        "i": 533,
+        "t": "banned"
+      },
+      "YTS.MX|LT|AG": {
+        "i": 534,
+        "t": "banned"
+      },
+      "YUSUKEFLA": {
+        "i": 536,
+        "t": "banned"
+      },
+      "ZEUS": {
         "i": 538,
         "t": "banned"
       },
+      "ZIGZAG": {
+        "i": 539,
+        "t": "banned"
+      },
       "ZNM": {
-        "i": 536,
+        "i": 537,
         "t": "banned"
       }
     },
     "bluray": {
       "ATELIER": {
-        "i": 564,
-        "t": "gold"
-      },
-      "BBQ": {
-        "i": 565,
-        "t": "gold"
-      },
-      "BHDSTUDIO": {
-        "i": 556,
-        "t": "bronze"
-      },
-      "BMF": {
         "i": 566,
         "t": "gold"
       },
-      "C0KE": {
-        "i": 585,
-        "t": "gold"
-      },
-      "CHOTAB": {
-        "i": 568,
-        "t": "gold"
-      },
-      "CRISC": {
+      "BBQ": {
         "i": 567,
         "t": "gold"
       },
-      "CTRLHD": {
-        "i": 569,
-        "t": "gold"
-      },
-      "D-Z0N3": {
-        "i": 570,
-        "t": "gold"
-      },
-      "DARIUSH": {
-        "i": 572,
-        "t": "gold"
-      },
-      "DECIBEL": {
-        "i": 586,
-        "t": "gold"
-      },
-      "DON": {
-        "i": 571,
-        "t": "gold"
-      },
-      "EA": {
-        "i": 587,
-        "t": "silver"
-      },
-      "EBP": {
-        "i": 574,
-        "t": "gold"
-      },
-      "EDPH": {
-        "i": 573,
-        "t": "gold"
-      },
-      "GEEK": {
-        "i": 575,
-        "t": "gold"
-      },
-      "HALLOWED": {
-        "i": 562,
-        "t": "bronze"
-      },
-      "HIDT": {
-        "i": 588,
-        "t": "silver"
-      },
-      "HIFI": {
+      "BHDSTUDIO": {
         "i": 558,
         "t": "bronze"
       },
-      "HISD": {
+      "BMF": {
+        "i": 568,
+        "t": "gold"
+      },
+      "C0KE": {
+        "i": 587,
+        "t": "gold"
+      },
+      "CHOTAB": {
+        "i": 570,
+        "t": "gold"
+      },
+      "CRISC": {
+        "i": 569,
+        "t": "gold"
+      },
+      "CTRLHD": {
+        "i": 571,
+        "t": "gold"
+      },
+      "D-Z0N3": {
+        "i": 572,
+        "t": "gold"
+      },
+      "DARIUSH": {
+        "i": 574,
+        "t": "gold"
+      },
+      "DECIBEL": {
+        "i": 588,
+        "t": "gold"
+      },
+      "DON": {
+        "i": 573,
+        "t": "gold"
+      },
+      "EA": {
         "i": 589,
         "t": "silver"
       },
-      "HONE": {
-        "i": 557,
-        "t": "bronze"
-      },
-      "IFT": {
-        "i": 594,
-        "t": "silver"
-      },
-      "LOLHD": {
+      "EBP": {
         "i": 576,
         "t": "gold"
       },
-      "LORD": {
-        "i": 559,
-        "t": "bronze"
+      "EDPH": {
+        "i": 575,
+        "t": "gold"
       },
-      "NCMT": {
+      "GEEK": {
         "i": 577,
         "t": "gold"
       },
-      "NTB": {
+      "HALLOWED": {
+        "i": 564,
+        "t": "bronze"
+      },
+      "HIDT": {
         "i": 590,
         "t": "silver"
       },
-      "PLAYHD": {
-        "i": 563,
-        "t": "bronze"
-      },
-      "PTER": {
-        "i": 578,
-        "t": "gold"
-      },
-      "QOQ": {
-        "i": 591,
-        "t": "silver"
-      },
-      "SA89": {
-        "i": 592,
-        "t": "silver"
-      },
-      "SBR": {
-        "i": 595,
-        "t": "silver"
-      },
-      "SOLAR": {
-        "i": 593,
-        "t": "silver"
-      },
-      "SPHD": {
+      "HIFI": {
         "i": 560,
         "t": "bronze"
       },
-      "TAYTO": {
-        "i": 580,
+      "HISD": {
+        "i": 591,
+        "t": "silver"
+      },
+      "HONE": {
+        "i": 559,
+        "t": "bronze"
+      },
+      "IFT": {
+        "i": 596,
+        "t": "silver"
+      },
+      "LOLHD": {
+        "i": 578,
         "t": "gold"
       },
-      "TDD": {
-        "i": 579,
-        "t": "gold"
-      },
-      "TNP": {
-        "i": 581,
-        "t": "gold"
-      },
-      "VIETHD": {
-        "i": 582,
-        "t": "gold"
-      },
-      "W4NK3R": {
+      "LORD": {
         "i": 561,
         "t": "bronze"
       },
-      "ZOROSENPAI": {
+      "NCMT": {
+        "i": 579,
+        "t": "gold"
+      },
+      "NTB": {
+        "i": 592,
+        "t": "silver"
+      },
+      "PLAYHD": {
+        "i": 565,
+        "t": "bronze"
+      },
+      "PTER": {
+        "i": 580,
+        "t": "gold"
+      },
+      "QOQ": {
+        "i": 593,
+        "t": "silver"
+      },
+      "SA89": {
+        "i": 594,
+        "t": "silver"
+      },
+      "SBR": {
+        "i": 597,
+        "t": "silver"
+      },
+      "SOLAR": {
+        "i": 595,
+        "t": "silver"
+      },
+      "SPHD": {
+        "i": 562,
+        "t": "bronze"
+      },
+      "TAYTO": {
+        "i": 582,
+        "t": "gold"
+      },
+      "TDD": {
+        "i": 581,
+        "t": "gold"
+      },
+      "TNP": {
+        "i": 583,
+        "t": "gold"
+      },
+      "VIETHD": {
         "i": 584,
         "t": "gold"
       },
+      "W4NK3R": {
+        "i": 563,
+        "t": "bronze"
+      },
+      "ZOROSENPAI": {
+        "i": 586,
+        "t": "gold"
+      },
       "ZQ": {
-        "i": 583,
+        "i": 585,
         "t": "gold"
       }
     },
     "remux": {
       "12GAUGESHOTGUN": {
-        "i": 596,
-        "t": "bronze"
-      },
-      "3L": {
-        "i": 607,
-        "t": "gold"
-      },
-      "ATELIER": {
-        "i": 608,
-        "t": "gold"
-      },
-      "BIZKIT": {
-        "i": 611,
-        "t": "gold"
-      },
-      "BLURANIUM": {
-        "i": 609,
-        "t": "gold"
-      },
-      "BMF": {
-        "i": 610,
-        "t": "gold"
-      },
-      "CINEPHILES": {
-        "i": 612,
-        "t": "gold"
-      },
-      "DECIBEL": {
-        "i": 605,
-        "t": "bronze"
-      },
-      "EPSILON": {
-        "i": 597,
-        "t": "bronze"
-      },
-      "FRAMESTOR": {
-        "i": 613,
-        "t": "gold"
-      },
-      "HIFI": {
         "i": 598,
         "t": "bronze"
       },
-      "IFT": {
-        "i": 606,
-        "t": "bronze"
+      "3L": {
+        "i": 609,
+        "t": "gold"
       },
-      "KRALIMARKO": {
-        "i": 599,
-        "t": "bronze"
+      "ATELIER": {
+        "i": 610,
+        "t": "gold"
       },
-      "NCMT": {
-        "i": 618,
-        "t": "silver"
+      "BIZKIT": {
+        "i": 613,
+        "t": "gold"
       },
-      "NTB": {
-        "i": 600,
-        "t": "bronze"
+      "BLURANIUM": {
+        "i": 611,
+        "t": "gold"
       },
-      "PIRAMIDHEAD": {
+      "BMF": {
+        "i": 612,
+        "t": "gold"
+      },
+      "CINEPHILES": {
         "i": 614,
         "t": "gold"
       },
-      "PLAYBD": {
-        "i": 622,
-        "t": "silver"
+      "DECIBEL": {
+        "i": 607,
+        "t": "bronze"
       },
-      "PMP": {
+      "EPSILON": {
+        "i": 599,
+        "t": "bronze"
+      },
+      "FRAMESTOR": {
         "i": 615,
         "t": "gold"
       },
-      "PTP": {
+      "HIFI": {
+        "i": 600,
+        "t": "bronze"
+      },
+      "IFT": {
+        "i": 608,
+        "t": "bronze"
+      },
+      "KRALIMARKO": {
         "i": 601,
         "t": "bronze"
       },
-      "SICFOI": {
+      "NCMT": {
         "i": 620,
         "t": "silver"
       },
-      "SUMVISION": {
+      "NTB": {
         "i": 602,
         "t": "bronze"
       },
-      "SURFINBIRD": {
-        "i": 619,
-        "t": "silver"
-      },
-      "TEPES": {
-        "i": 621,
-        "t": "silver"
-      },
-      "TOA": {
-        "i": 603,
-        "t": "bronze"
-      },
-      "TRITON": {
-        "i": 604,
-        "t": "bronze"
-      },
-      "WILDCAT": {
+      "PIRAMIDHEAD": {
         "i": 616,
         "t": "gold"
       },
-      "ZQ": {
+      "PLAYBD": {
+        "i": 624,
+        "t": "silver"
+      },
+      "PMP": {
         "i": 617,
+        "t": "gold"
+      },
+      "PTP": {
+        "i": 603,
+        "t": "bronze"
+      },
+      "SICFOI": {
+        "i": 622,
+        "t": "silver"
+      },
+      "SUMVISION": {
+        "i": 604,
+        "t": "bronze"
+      },
+      "SURFINBIRD": {
+        "i": 621,
+        "t": "silver"
+      },
+      "TEPES": {
+        "i": 623,
+        "t": "silver"
+      },
+      "TOA": {
+        "i": 605,
+        "t": "bronze"
+      },
+      "TRITON": {
+        "i": 606,
+        "t": "bronze"
+      },
+      "WILDCAT": {
+        "i": 618,
+        "t": "gold"
+      },
+      "ZQ": {
+        "i": 619,
         "t": "gold"
       }
     },
     "uhd_bluray": {
       "ATELIER": {
-        "i": 629,
-        "t": "gold"
-      },
-      "BHDSTUDIO": {
-        "i": 623,
-        "t": "bronze"
-      },
-      "CTRLHD": {
         "i": 630,
         "t": "gold"
       },
-      "DON": {
-        "i": 631,
-        "t": "gold"
-      },
-      "HALLOWED": {
-        "i": 628,
-        "t": "bronze"
-      },
-      "HIDT": {
-        "i": 635,
-        "t": "silver"
-      },
-      "HONE": {
-        "i": 624,
-        "t": "bronze"
-      },
-      "HQMUX": {
-        "i": 634,
-        "t": "silver"
-      },
-      "MAINFRAME": {
-        "i": 632,
-        "t": "gold"
-      },
-      "PTER": {
+      "BHDSTUDIO": {
         "i": 625,
         "t": "bronze"
       },
-      "RANDOMBYTES": {
+      "CTRLHD": {
+        "i": 631,
+        "t": "gold"
+      },
+      "DON": {
+        "i": 632,
+        "t": "gold"
+      },
+      "HALLOWED": {
+        "i": 629,
+        "t": "bronze"
+      },
+      "HIDT": {
         "i": 636,
         "t": "silver"
       },
-      "SOLAR": {
-        "i": 637,
-        "t": "silver"
-      },
-      "SPHD": {
+      "HONE": {
         "i": 626,
         "t": "bronze"
       },
-      "W4NK3R": {
+      "HQMUX": {
+        "i": 635,
+        "t": "silver"
+      },
+      "MAINFRAME": {
         "i": 633,
         "t": "gold"
       },
-      "WEBDV": {
+      "PTER": {
+        "i": 637,
+        "t": "silver"
+      },
+      "RANDOMBYTES": {
+        "i": 638,
+        "t": "silver"
+      },
+      "SOLAR": {
+        "i": 639,
+        "t": "silver"
+      },
+      "SPHD": {
         "i": 627,
+        "t": "bronze"
+      },
+      "W4NK3R": {
+        "i": 634,
+        "t": "gold"
+      },
+      "WEBDV": {
+        "i": 628,
         "t": "bronze"
       }
     },
     "web": {
       "4KBEC": {
-        "i": 673,
-        "t": "silver"
-      },
-      "ABBIE": {
-        "i": 648,
-        "t": "gold"
-      },
-      "AJP69": {
-        "i": 649,
-        "t": "gold"
-      },
-      "APEX": {
-        "i": 650,
-        "t": "gold"
-      },
-      "BLOOM": {
-        "i": 638,
-        "t": "bronze"
-      },
-      "BLUTONIUM": {
-        "i": 651,
-        "t": "gold"
-      },
-      "BYNDR": {
-        "i": 652,
-        "t": "gold"
-      },
-      "CEBEX": {
-        "i": 674,
-        "t": "silver"
-      },
-      "CHORTLE": {
         "i": 675,
         "t": "silver"
       },
-      "CMRG": {
-        "i": 653,
+      "ABBIE": {
+        "i": 650,
         "t": "gold"
       },
-      "CRFW": {
-        "i": 654,
+      "AJP69": {
+        "i": 651,
         "t": "gold"
       },
-      "CRUD": {
-        "i": 655,
+      "APEX": {
+        "i": 652,
         "t": "gold"
       },
-      "DB": {
-        "i": 684,
-        "t": "silver"
-      },
-      "DOOKY": {
-        "i": 639,
-        "t": "bronze"
-      },
-      "FIEND": {
+      "BLOOM": {
         "i": 640,
         "t": "bronze"
       },
-      "FLIGHTS": {
+      "BLUTONIUM": {
+        "i": 653,
+        "t": "gold"
+      },
+      "BYNDR": {
+        "i": 654,
+        "t": "gold"
+      },
+      "CEBEX": {
         "i": 676,
         "t": "silver"
       },
-      "FLUX": {
-        "i": 656,
-        "t": "gold"
-      },
-      "GNOME": {
-        "i": 657,
-        "t": "gold"
-      },
-      "GNOMISSION": {
-        "i": 641,
-        "t": "bronze"
-      },
-      "HONE": {
-        "i": 658,
-        "t": "gold"
-      },
-      "KINGS": {
-        "i": 659,
-        "t": "gold"
-      },
-      "KITSUNE": {
-        "i": 660,
-        "t": "gold"
-      },
-      "MADSKY": {
-        "i": 661,
-        "t": "gold"
-      },
-      "MIU": {
-        "i": 678,
-        "t": "silver"
-      },
-      "MONKEE": {
-        "i": 685,
-        "t": "silver"
-      },
-      "MZABI": {
+      "CHORTLE": {
         "i": 677,
         "t": "silver"
       },
-      "NINJACENTRAL": {
-        "i": 642,
-        "t": "bronze"
-      },
-      "NOSIVID": {
-        "i": 662,
+      "CMRG": {
+        "i": 655,
         "t": "gold"
       },
-      "NPMS": {
-        "i": 643,
-        "t": "bronze"
-      },
-      "NTB": {
-        "i": 664,
+      "CRFW": {
+        "i": 656,
         "t": "gold"
       },
-      "NTG": {
-        "i": 663,
+      "CRUD": {
+        "i": 657,
         "t": "gold"
       },
-      "PAXA": {
-        "i": 665,
-        "t": "gold"
-      },
-      "PEXA": {
-        "i": 666,
-        "t": "gold"
-      },
-      "PHOENIX": {
-        "i": 679,
-        "t": "silver"
-      },
-      "PLAYWEB": {
+      "DB": {
         "i": 686,
         "t": "silver"
       },
-      "RAWR": {
-        "i": 667,
-        "t": "gold"
-      },
-      "ROCCAT": {
-        "i": 644,
+      "DOOKY": {
+        "i": 641,
         "t": "bronze"
       },
-      "SBR": {
-        "i": 681,
+      "FIEND": {
+        "i": 642,
+        "t": "bronze"
+      },
+      "FLIGHTS": {
+        "i": 678,
         "t": "silver"
       },
-      "SIC": {
-        "i": 668,
+      "FLUX": {
+        "i": 658,
         "t": "gold"
       },
-      "SIGMA": {
-        "i": 646,
+      "GNOME": {
+        "i": 659,
+        "t": "gold"
+      },
+      "GNOMISSION": {
+        "i": 643,
         "t": "bronze"
       },
-      "SLIGNOME": {
-        "i": 645,
-        "t": "bronze"
+      "HONE": {
+        "i": 660,
+        "t": "gold"
       },
-      "SMURF": {
+      "KINGS": {
+        "i": 661,
+        "t": "gold"
+      },
+      "KITSUNE": {
+        "i": 662,
+        "t": "gold"
+      },
+      "MADSKY": {
+        "i": 663,
+        "t": "gold"
+      },
+      "MIU": {
         "i": 680,
         "t": "silver"
       },
-      "SWAGLANDER": {
-        "i": 647,
+      "MONKEE": {
+        "i": 687,
+        "t": "silver"
+      },
+      "MZABI": {
+        "i": 679,
+        "t": "silver"
+      },
+      "NINJACENTRAL": {
+        "i": 644,
         "t": "bronze"
       },
-      "TEPES": {
+      "NOSIVID": {
+        "i": 664,
+        "t": "gold"
+      },
+      "NPMS": {
+        "i": 645,
+        "t": "bronze"
+      },
+      "NTB": {
+        "i": 666,
+        "t": "gold"
+      },
+      "NTG": {
+        "i": 665,
+        "t": "gold"
+      },
+      "PAXA": {
+        "i": 667,
+        "t": "gold"
+      },
+      "PEXA": {
+        "i": 668,
+        "t": "gold"
+      },
+      "PHOENIX": {
+        "i": 681,
+        "t": "silver"
+      },
+      "PLAYWEB": {
+        "i": 688,
+        "t": "silver"
+      },
+      "RAWR": {
         "i": 669,
         "t": "gold"
       },
-      "THEFARM": {
-        "i": 670,
-        "t": "gold"
+      "ROCCAT": {
+        "i": 646,
+        "t": "bronze"
       },
-      "TOMMY": {
-        "i": 682,
-        "t": "silver"
-      },
-      "XEBEC": {
+      "SBR": {
         "i": 683,
         "t": "silver"
       },
-      "XEPA": {
+      "SIC": {
+        "i": 670,
+        "t": "gold"
+      },
+      "SIGMA": {
+        "i": 648,
+        "t": "bronze"
+      },
+      "SLIGNOME": {
+        "i": 647,
+        "t": "bronze"
+      },
+      "SMURF": {
+        "i": 682,
+        "t": "silver"
+      },
+      "SWAGLANDER": {
+        "i": 649,
+        "t": "bronze"
+      },
+      "TEPES": {
         "i": 671,
         "t": "gold"
       },
-      "ZOROSENPAI": {
+      "THEFARM": {
         "i": 672,
+        "t": "gold"
+      },
+      "TOMMY": {
+        "i": 684,
+        "t": "silver"
+      },
+      "XEBEC": {
+        "i": 685,
+        "t": "silver"
+      },
+      "XEPA": {
+        "i": 673,
+        "t": "gold"
+      },
+      "ZOROSENPAI": {
+        "i": 674,
         "t": "gold"
       }
     }
@@ -2765,705 +2773,713 @@ trash_group_exact := {
   "series": {
     "any": {
       "126811": {
-        "i": 687,
-        "t": "banned"
-      },
-      "BAT": {
-        "i": 688,
-        "t": "banned"
-      },
-      "BIOMA": {
-        "i": 692,
-        "t": "banned"
-      },
-      "BLACKBIT": {
-        "i": 693,
-        "t": "banned"
-      },
-      "BND": {
         "i": 689,
         "t": "banned"
       },
-      "BRINK": {
+      "BAT": {
         "i": 690,
         "t": "banned"
       },
-      "BTM": {
-        "i": 691,
-        "t": "banned"
-      },
-      "C.A.A": {
+      "BIOMA": {
         "i": 694,
         "t": "banned"
       },
-      "C76": {
+      "BLACKBIT": {
         "i": 695,
         "t": "banned"
       },
-      "CHX": {
+      "BND": {
+        "i": 691,
+        "t": "banned"
+      },
+      "BRINK": {
+        "i": 692,
+        "t": "banned"
+      },
+      "BTM": {
+        "i": 693,
+        "t": "banned"
+      },
+      "C.A.A": {
         "i": 696,
         "t": "banned"
       },
-      "CORY": {
-        "i": 699,
-        "t": "banned"
-      },
-      "CTFOH": {
+      "C76": {
         "i": 697,
         "t": "banned"
       },
-      "CYPHER": {
+      "CHX": {
         "i": 698,
         "t": "banned"
       },
-      "D3G": {
-        "i": 755,
-        "t": "banned"
-      },
-      "D3US": {
-        "i": 700,
-        "t": "banned"
-      },
-      "DEPRAVED": {
+      "CORY": {
         "i": 701,
         "t": "banned"
       },
-      "ENIAHD": {
-        "i": 704,
+      "CTFOH": {
+        "i": 699,
         "t": "banned"
       },
-      "EVO": {
-        "i": 702,
+      "CYPHER": {
+        "i": 700,
         "t": "banned"
       },
-      "EXTREME": {
-        "i": 703,
-        "t": "banned"
-      },
-      "FERANKI1980": {
-        "i": 709,
-        "t": "banned"
-      },
-      "FF": {
-        "i": 705,
-        "t": "banned"
-      },
-      "FGT": {
-        "i": 706,
-        "t": "banned"
-      },
-      "FMD": {
-        "i": 707,
-        "t": "banned"
-      },
-      "FOXX": {
-        "i": 708,
-        "t": "banned"
-      },
-      "G4RIS": {
-        "i": 710,
-        "t": "banned"
-      },
-      "GHOSTS": {
-        "i": 711,
-        "t": "banned"
-      },
-      "GUEIRA": {
-        "i": 712,
-        "t": "banned"
-      },
-      "HIQVE": {
-        "i": 713,
-        "t": "banned"
-      },
-      "INTENSO": {
-        "i": 756,
-        "t": "banned"
-      },
-      "IVY": {
-        "i": 757,
-        "t": "banned"
-      },
-      "JENNAORTEGA": {
+      "D3G": {
         "i": 758,
         "t": "banned"
       },
-      "JFF": {
+      "D3US": {
+        "i": 702,
+        "t": "banned"
+      },
+      "DEPRAVED": {
+        "i": 703,
+        "t": "banned"
+      },
+      "EMUWAREZ": {
+        "i": 704,
+        "t": "banned"
+      },
+      "ENIAHD": {
+        "i": 707,
+        "t": "banned"
+      },
+      "EVO": {
+        "i": 705,
+        "t": "banned"
+      },
+      "EXTREME": {
+        "i": 706,
+        "t": "banned"
+      },
+      "FERANKI1980": {
+        "i": 712,
+        "t": "banned"
+      },
+      "FF": {
+        "i": 708,
+        "t": "banned"
+      },
+      "FGT": {
+        "i": 709,
+        "t": "banned"
+      },
+      "FMD": {
+        "i": 710,
+        "t": "banned"
+      },
+      "FOXX": {
+        "i": 711,
+        "t": "banned"
+      },
+      "G4RIS": {
+        "i": 713,
+        "t": "banned"
+      },
+      "GHOSTS": {
         "i": 714,
         "t": "banned"
       },
-      "KC": {
+      "GUEIRA": {
         "i": 715,
         "t": "banned"
       },
-      "LCD": {
+      "HIQVE": {
         "i": 716,
         "t": "banned"
       },
-      "MEGUSTA": {
-        "i": 718,
-        "t": "banned"
-      },
-      "MLH": {
-        "i": 717,
-        "t": "banned"
-      },
-      "N3G4N": {
-        "i": 719,
-        "t": "banned"
-      },
-      "NHANC3": {
+      "INTENSO": {
         "i": 759,
         "t": "banned"
       },
-      "NOGROP": {
-        "i": 720,
-        "t": "banned"
-      },
-      "OFT": {
-        "i": 721,
-        "t": "banned"
-      },
-      "OLDT": {
-        "i": 722,
-        "t": "banned"
-      },
-      "PAHE": {
-        "i": 726,
-        "t": "banned"
-      },
-      "PAHE.IN": {
-        "i": 727,
-        "t": "banned"
-      },
-      "PAHE.PH": {
-        "i": 728,
-        "t": "banned"
-      },
-      "PD": {
-        "i": 723,
-        "t": "banned"
-      },
-      "PIRATES": {
-        "i": 729,
-        "t": "banned"
-      },
-      "PSA": {
-        "i": 724,
-        "t": "banned"
-      },
-      "PTHOME": {
-        "i": 725,
-        "t": "banned"
-      },
-      "RIPER": {
-        "i": 731,
-        "t": "banned"
-      },
-      "RK": {
-        "i": 730,
-        "t": "banned"
-      },
-      "SASUKEDUCK": {
-        "i": 733,
-        "t": "banned"
-      },
-      "SHD": {
-        "i": 732,
-        "t": "banned"
-      },
-      "SHIELDBEARER": {
-        "i": 734,
-        "t": "banned"
-      },
-      "SIGLA": {
-        "i": 735,
-        "t": "banned"
-      },
-      "TARS": {
-        "i": 739,
-        "t": "banned"
-      },
-      "TBS": {
-        "i": 736,
-        "t": "banned"
-      },
-      "TG": {
-        "i": 737,
-        "t": "banned"
-      },
-      "TOKAR86A": {
+      "IVY": {
         "i": 760,
         "t": "banned"
       },
-      "TURG": {
-        "i": 738,
-        "t": "banned"
-      },
-      "VIDEOHOLE": {
-        "i": 740,
-        "t": "banned"
-      },
-      "VISIONPLUSHDR-X": {
-        "i": 741,
-        "t": "banned"
-      },
-      "VISIONPLUSHDR1000": {
-        "i": 742,
-        "t": "banned"
-      },
-      "VNLLS": {
+      "JENNAORTEGA": {
         "i": 761,
         "t": "banned"
       },
-      "WORLDMKV": {
+      "JFF": {
+        "i": 717,
+        "t": "banned"
+      },
+      "KC": {
+        "i": 718,
+        "t": "banned"
+      },
+      "LCD": {
+        "i": 719,
+        "t": "banned"
+      },
+      "MEGUSTA": {
+        "i": 721,
+        "t": "banned"
+      },
+      "MLH": {
+        "i": 720,
+        "t": "banned"
+      },
+      "N3G4N": {
+        "i": 722,
+        "t": "banned"
+      },
+      "NHANC3": {
         "i": 762,
         "t": "banned"
       },
-      "WTV": {
+      "NOGROP": {
+        "i": 723,
+        "t": "banned"
+      },
+      "OFT": {
+        "i": 724,
+        "t": "banned"
+      },
+      "OLDT": {
+        "i": 725,
+        "t": "banned"
+      },
+      "PAHE": {
+        "i": 729,
+        "t": "banned"
+      },
+      "PAHE.IN": {
+        "i": 730,
+        "t": "banned"
+      },
+      "PAHE.PH": {
+        "i": 731,
+        "t": "banned"
+      },
+      "PD": {
+        "i": 726,
+        "t": "banned"
+      },
+      "PIRATES": {
+        "i": 732,
+        "t": "banned"
+      },
+      "PSA": {
+        "i": 727,
+        "t": "banned"
+      },
+      "PTHOME": {
+        "i": 728,
+        "t": "banned"
+      },
+      "RIPER": {
+        "i": 734,
+        "t": "banned"
+      },
+      "RK": {
+        "i": 733,
+        "t": "banned"
+      },
+      "SASUKEDUCK": {
+        "i": 736,
+        "t": "banned"
+      },
+      "SH4DOWN": {
+        "i": 763,
+        "t": "banned"
+      },
+      "SHD": {
+        "i": 735,
+        "t": "banned"
+      },
+      "SHIELDBEARER": {
+        "i": 737,
+        "t": "banned"
+      },
+      "SIGLA": {
+        "i": 738,
+        "t": "banned"
+      },
+      "TARS": {
+        "i": 742,
+        "t": "banned"
+      },
+      "TBS": {
+        "i": 739,
+        "t": "banned"
+      },
+      "TG": {
+        "i": 740,
+        "t": "banned"
+      },
+      "TOKAR86A": {
+        "i": 764,
+        "t": "banned"
+      },
+      "TURG": {
+        "i": 741,
+        "t": "banned"
+      },
+      "VIDEOHOLE": {
         "i": 743,
         "t": "banned"
       },
-      "XIQUEXIQUE": {
-        "i": 745,
-        "t": "banned"
-      },
-      "XLF": {
+      "VISIONPLUSHDR-X": {
         "i": 744,
         "t": "banned"
       },
-      "YATOGAM1": {
-        "i": 749,
+      "VISIONPLUSHDR1000": {
+        "i": 745,
         "t": "banned"
       },
-      "YTS.AG": {
+      "VNLLS": {
+        "i": 765,
+        "t": "banned"
+      },
+      "WORLDMKV": {
+        "i": 766,
+        "t": "banned"
+      },
+      "WTV": {
         "i": 746,
         "t": "banned"
       },
-      "YTS.LT": {
-        "i": 747,
-        "t": "banned"
-      },
-      "YTS.MX": {
+      "XIQUEXIQUE": {
         "i": 748,
         "t": "banned"
       },
-      "YUSUKEFLA": {
-        "i": 750,
+      "XLF": {
+        "i": 747,
         "t": "banned"
       },
-      "ZERO00": {
+      "YATOGAM1": {
         "i": 752,
         "t": "banned"
       },
-      "ZIGZAG": {
+      "YTS.AG": {
+        "i": 749,
+        "t": "banned"
+      },
+      "YTS.LT": {
+        "i": 750,
+        "t": "banned"
+      },
+      "YTS.MX": {
+        "i": 751,
+        "t": "banned"
+      },
+      "YUSUKEFLA": {
         "i": 753,
         "t": "banned"
       },
+      "ZERO00": {
+        "i": 755,
+        "t": "banned"
+      },
+      "ZIGZAG": {
+        "i": 756,
+        "t": "banned"
+      },
       "ZNM": {
-        "i": 751,
+        "i": 754,
         "t": "banned"
       }
     },
     "bluray": {
       "CHOTAB": {
-        "i": 763,
-        "t": "gold"
-      },
-      "CTRLHD": {
-        "i": 764,
-        "t": "gold"
-      },
-      "DON": {
-        "i": 765,
-        "t": "gold"
-      },
-      "EBP": {
-        "i": 766,
-        "t": "gold"
-      },
-      "NTB": {
         "i": 767,
         "t": "gold"
       },
-      "PTER": {
+      "CTRLHD": {
         "i": 768,
         "t": "gold"
       },
-      "SA89": {
+      "DON": {
         "i": 769,
+        "t": "gold"
+      },
+      "EBP": {
+        "i": 770,
+        "t": "gold"
+      },
+      "NTB": {
+        "i": 771,
+        "t": "gold"
+      },
+      "PTER": {
+        "i": 772,
+        "t": "gold"
+      },
+      "SA89": {
+        "i": 773,
         "t": "silver"
       },
       "SBR": {
-        "i": 770,
+        "i": 774,
         "t": "silver"
       }
     },
     "remux": {
       "12GAUGESHOTGUN": {
-        "i": 775,
-        "t": "silver"
-      },
-      "BLURANIUM": {
-        "i": 771,
-        "t": "gold"
-      },
-      "BMF": {
-        "i": 772,
-        "t": "gold"
-      },
-      "DECIBEL": {
-        "i": 782,
-        "t": "silver"
-      },
-      "EPSILON": {
-        "i": 776,
-        "t": "silver"
-      },
-      "FRAMESTOR": {
-        "i": 773,
-        "t": "gold"
-      },
-      "HIFI": {
-        "i": 777,
-        "t": "silver"
-      },
-      "KRALIMARKO": {
-        "i": 778,
-        "t": "silver"
-      },
-      "PLAYBD": {
-        "i": 783,
-        "t": "silver"
-      },
-      "PMP": {
-        "i": 774,
-        "t": "gold"
-      },
-      "PTER": {
         "i": 779,
         "t": "silver"
       },
-      "SICFOI": {
+      "BLURANIUM": {
+        "i": 775,
+        "t": "gold"
+      },
+      "BMF": {
+        "i": 776,
+        "t": "gold"
+      },
+      "DECIBEL": {
+        "i": 786,
+        "t": "silver"
+      },
+      "EPSILON": {
         "i": 780,
         "t": "silver"
       },
-      "TRITON": {
+      "FRAMESTOR": {
+        "i": 777,
+        "t": "gold"
+      },
+      "HIFI": {
         "i": 781,
+        "t": "silver"
+      },
+      "KRALIMARKO": {
+        "i": 782,
+        "t": "silver"
+      },
+      "PLAYBD": {
+        "i": 787,
+        "t": "silver"
+      },
+      "PMP": {
+        "i": 778,
+        "t": "gold"
+      },
+      "PTER": {
+        "i": 783,
+        "t": "silver"
+      },
+      "SICFOI": {
+        "i": 784,
+        "t": "silver"
+      },
+      "TRITON": {
+        "i": 785,
         "t": "silver"
       }
     },
     "web": {
       "3CTWEB": {
-        "i": 817,
-        "t": "silver"
-      },
-      "4KBEC": {
-        "i": 818,
-        "t": "silver"
-      },
-      "ABBIE": {
-        "i": 792,
-        "t": "gold"
-      },
-      "AJP69": {
-        "i": 793,
-        "t": "gold"
-      },
-      "APEX": {
-        "i": 794,
-        "t": "gold"
-      },
-      "BLOOM": {
-        "i": 784,
-        "t": "bronze"
-      },
-      "BLUTONIUM": {
-        "i": 819,
-        "t": "silver"
-      },
-      "BTW": {
-        "i": 820,
-        "t": "silver"
-      },
-      "BYNDR": {
         "i": 821,
         "t": "silver"
       },
-      "CASSTUDIO": {
-        "i": 796,
-        "t": "gold"
-      },
-      "CEBEX": {
+      "4KBEC": {
         "i": 822,
         "t": "silver"
       },
-      "CHOTAB": {
-        "i": 824,
-        "t": "silver"
-      },
-      "CINEFEEL": {
-        "i": 826,
-        "t": "silver"
-      },
-      "CIT": {
-        "i": 825,
-        "t": "silver"
-      },
-      "CMRG": {
-        "i": 823,
-        "t": "silver"
-      },
-      "COO7": {
-        "i": 827,
-        "t": "silver"
-      },
-      "CRFW": {
-        "i": 795,
+      "ABBIE": {
+        "i": 796,
         "t": "gold"
       },
-      "CTRLHD": {
+      "AJP69": {
         "i": 797,
         "t": "gold"
       },
-      "DB": {
-        "i": 856,
-        "t": "silver"
-      },
-      "DEEP": {
-        "i": 828,
-        "t": "silver"
-      },
-      "DOOKY": {
-        "i": 786,
-        "t": "bronze"
-      },
-      "DRACULA": {
-        "i": 785,
-        "t": "bronze"
-      },
-      "END": {
-        "i": 829,
-        "t": "silver"
-      },
-      "ETHICS": {
-        "i": 830,
-        "t": "silver"
-      },
-      "FC": {
-        "i": 831,
-        "t": "silver"
-      },
-      "FLIGHTS": {
-        "i": 832,
-        "t": "silver"
-      },
-      "FLUX": {
+      "APEX": {
         "i": 798,
         "t": "gold"
       },
-      "GNOME": {
-        "i": 833,
-        "t": "silver"
-      },
-      "HONE": {
-        "i": 799,
-        "t": "gold"
-      },
-      "IJP": {
-        "i": 857,
-        "t": "silver"
-      },
-      "IKA": {
-        "i": 858,
-        "t": "silver"
-      },
-      "IT00NZ": {
-        "i": 859,
-        "t": "silver"
-      },
-      "JETIX": {
-        "i": 834,
-        "t": "silver"
-      },
-      "KHN": {
-        "i": 835,
-        "t": "silver"
-      },
-      "KIMCHI": {
-        "i": 836,
-        "t": "silver"
-      },
-      "KINGS": {
-        "i": 800,
-        "t": "gold"
-      },
-      "KITSUNE": {
-        "i": 801,
-        "t": "gold"
-      },
-      "LAZY": {
-        "i": 837,
-        "t": "silver"
-      },
-      "MADSKY": {
-        "i": 802,
-        "t": "gold"
-      },
-      "MIU": {
-        "i": 839,
-        "t": "silver"
-      },
-      "MONKEE": {
-        "i": 816,
-        "t": "gold"
-      },
-      "MZABI": {
-        "i": 838,
-        "t": "silver"
-      },
-      "NINJACENTRAL": {
-        "i": 787,
-        "t": "bronze"
-      },
-      "NOSIVID": {
-        "i": 803,
-        "t": "gold"
-      },
-      "NPMS": {
-        "i": 840,
-        "t": "silver"
-      },
-      "NTB": {
-        "i": 805,
-        "t": "gold"
-      },
-      "NTG": {
-        "i": 804,
-        "t": "gold"
-      },
-      "NYH": {
-        "i": 841,
-        "t": "silver"
-      },
-      "ORBITRON": {
-        "i": 860,
-        "t": "silver"
-      },
-      "PAXA": {
-        "i": 806,
-        "t": "gold"
-      },
-      "PEXA": {
-        "i": 807,
-        "t": "gold"
-      },
-      "PHOENIX": {
-        "i": 842,
-        "t": "silver"
-      },
-      "PLAYWEB": {
-        "i": 861,
-        "t": "silver"
-      },
-      "PSIG": {
-        "i": 843,
-        "t": "silver"
-      },
-      "QOQ": {
-        "i": 808,
-        "t": "gold"
-      },
-      "RAWR": {
-        "i": 809,
-        "t": "gold"
-      },
-      "ROCCAT": {
-        "i": 844,
-        "t": "silver"
-      },
-      "RTFM": {
-        "i": 845,
-        "t": "silver"
-      },
-      "RTN": {
-        "i": 810,
-        "t": "gold"
-      },
-      "SA89": {
-        "i": 846,
-        "t": "silver"
-      },
-      "SBR": {
-        "i": 851,
-        "t": "silver"
-      },
-      "SDCC": {
-        "i": 847,
-        "t": "silver"
-      },
-      "SIC": {
-        "i": 811,
-        "t": "gold"
-      },
-      "SIGMA": {
-        "i": 848,
-        "t": "silver"
-      },
-      "SLIGNOME": {
+      "BLOOM": {
         "i": 788,
         "t": "bronze"
       },
-      "SMURF": {
-        "i": 849,
+      "BLUTONIUM": {
+        "i": 823,
         "t": "silver"
       },
-      "SPIRIT": {
-        "i": 850,
+      "BTW": {
+        "i": 824,
         "t": "silver"
       },
-      "SWAGLANDER": {
-        "i": 789,
-        "t": "bronze"
+      "BYNDR": {
+        "i": 825,
+        "t": "silver"
       },
-      "T4H": {
+      "CASSTUDIO": {
+        "i": 800,
+        "t": "gold"
+      },
+      "CEBEX": {
+        "i": 826,
+        "t": "silver"
+      },
+      "CHOTAB": {
+        "i": 828,
+        "t": "silver"
+      },
+      "CINEFEEL": {
+        "i": 830,
+        "t": "silver"
+      },
+      "CIT": {
+        "i": 829,
+        "t": "silver"
+      },
+      "CMRG": {
+        "i": 827,
+        "t": "silver"
+      },
+      "COO7": {
+        "i": 831,
+        "t": "silver"
+      },
+      "CRFW": {
+        "i": 799,
+        "t": "gold"
+      },
+      "CTRLHD": {
+        "i": 801,
+        "t": "gold"
+      },
+      "DB": {
+        "i": 860,
+        "t": "silver"
+      },
+      "DEEP": {
+        "i": 832,
+        "t": "silver"
+      },
+      "DOOKY": {
         "i": 790,
         "t": "bronze"
       },
-      "T6D": {
-        "i": 812,
-        "t": "gold"
+      "DRACULA": {
+        "i": 789,
+        "t": "bronze"
       },
-      "TEPES": {
-        "i": 852,
+      "END": {
+        "i": 833,
         "t": "silver"
       },
-      "TOMMY": {
-        "i": 813,
-        "t": "gold"
-      },
-      "TVSMASH": {
-        "i": 853,
+      "ETHICS": {
+        "i": 834,
         "t": "silver"
       },
-      "VISION": {
+      "FC": {
+        "i": 835,
+        "t": "silver"
+      },
+      "FLIGHTS": {
+        "i": 836,
+        "t": "silver"
+      },
+      "FLUX": {
+        "i": 802,
+        "t": "gold"
+      },
+      "GNOME": {
+        "i": 837,
+        "t": "silver"
+      },
+      "HONE": {
+        "i": 803,
+        "t": "gold"
+      },
+      "IJP": {
+        "i": 861,
+        "t": "silver"
+      },
+      "IKA": {
+        "i": 862,
+        "t": "silver"
+      },
+      "IT00NZ": {
+        "i": 863,
+        "t": "silver"
+      },
+      "JETIX": {
+        "i": 838,
+        "t": "silver"
+      },
+      "KHN": {
+        "i": 839,
+        "t": "silver"
+      },
+      "KIMCHI": {
+        "i": 840,
+        "t": "silver"
+      },
+      "KINGS": {
+        "i": 804,
+        "t": "gold"
+      },
+      "KITSUNE": {
+        "i": 805,
+        "t": "gold"
+      },
+      "LAZY": {
+        "i": 841,
+        "t": "silver"
+      },
+      "MADSKY": {
+        "i": 806,
+        "t": "gold"
+      },
+      "MIU": {
+        "i": 843,
+        "t": "silver"
+      },
+      "MONKEE": {
+        "i": 820,
+        "t": "gold"
+      },
+      "MZABI": {
+        "i": 842,
+        "t": "silver"
+      },
+      "NINJACENTRAL": {
         "i": 791,
         "t": "bronze"
       },
-      "VISUM": {
+      "NOSIVID": {
+        "i": 807,
+        "t": "gold"
+      },
+      "NPMS": {
+        "i": 844,
+        "t": "silver"
+      },
+      "NTB": {
+        "i": 809,
+        "t": "gold"
+      },
+      "NTG": {
+        "i": 808,
+        "t": "gold"
+      },
+      "NYH": {
+        "i": 845,
+        "t": "silver"
+      },
+      "ORBITRON": {
+        "i": 864,
+        "t": "silver"
+      },
+      "PAXA": {
+        "i": 810,
+        "t": "gold"
+      },
+      "PEXA": {
+        "i": 811,
+        "t": "gold"
+      },
+      "PHOENIX": {
+        "i": 846,
+        "t": "silver"
+      },
+      "PLAYWEB": {
+        "i": 865,
+        "t": "silver"
+      },
+      "PSIG": {
+        "i": 847,
+        "t": "silver"
+      },
+      "QOQ": {
+        "i": 812,
+        "t": "gold"
+      },
+      "RAWR": {
+        "i": 813,
+        "t": "gold"
+      },
+      "ROCCAT": {
+        "i": 848,
+        "t": "silver"
+      },
+      "RTFM": {
+        "i": 849,
+        "t": "silver"
+      },
+      "RTN": {
         "i": 814,
         "t": "gold"
       },
-      "WELP": {
-        "i": 854,
+      "SA89": {
+        "i": 850,
         "t": "silver"
       },
-      "XEBEC": {
+      "SBR": {
         "i": 855,
         "t": "silver"
       },
-      "XEPA": {
+      "SDCC": {
+        "i": 851,
+        "t": "silver"
+      },
+      "SIC": {
         "i": 815,
+        "t": "gold"
+      },
+      "SIGMA": {
+        "i": 852,
+        "t": "silver"
+      },
+      "SLIGNOME": {
+        "i": 792,
+        "t": "bronze"
+      },
+      "SMURF": {
+        "i": 853,
+        "t": "silver"
+      },
+      "SPIRIT": {
+        "i": 854,
+        "t": "silver"
+      },
+      "SWAGLANDER": {
+        "i": 793,
+        "t": "bronze"
+      },
+      "T4H": {
+        "i": 794,
+        "t": "bronze"
+      },
+      "T6D": {
+        "i": 816,
+        "t": "gold"
+      },
+      "TEPES": {
+        "i": 856,
+        "t": "silver"
+      },
+      "TOMMY": {
+        "i": 817,
+        "t": "gold"
+      },
+      "TVSMASH": {
+        "i": 857,
+        "t": "silver"
+      },
+      "VISION": {
+        "i": 795,
+        "t": "bronze"
+      },
+      "VISUM": {
+        "i": 818,
+        "t": "gold"
+      },
+      "WELP": {
+        "i": 858,
+        "t": "silver"
+      },
+      "XEBEC": {
+        "i": 859,
+        "t": "silver"
+      },
+      "XEPA": {
+        "i": 819,
         "t": "gold"
       }
     }
@@ -3474,12 +3490,12 @@ trash_group_prefix := {
     "any": [
       {
         "m": "MGE",
-        "i": 473,
+        "i": 474,
         "t": "banned"
       },
       {
         "m": "ALFAHD",
-        "i": 540,
+        "i": 541,
         "t": "banned"
       }
     ]
@@ -3488,7 +3504,7 @@ trash_group_prefix := {
     "any": [
       {
         "m": "ALFAHD",
-        "i": 754,
+        "i": 757,
         "t": "banned"
       }
     ]

@@ -2,7 +2,7 @@ package scryer.user.trash_guides_german
 import rego.v1
 
 
-# Generated from parser snapshot b83927339a6e098a154ef9e166270f46c38de6d2.
+# Generated from parser snapshot 64dbf10fe1fd52f6ce30e9ea7b2e7425988cb282.
 trash_detection_tables := {
   "blocked_title_rules_by_anchor": {},
   "fact_rules_by_anchor": {

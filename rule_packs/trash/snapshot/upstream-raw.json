@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_revision": "b83927339a6e098a154ef9e166270f46c38de6d2",
+  "source_revision": "64dbf10fe1fd52f6ce30e9ea7b2e7425988cb282",
   "files": [
     {
       "path": "docs/json/guide-only/language-german-and-original.json",
@@ -5183,8 +5183,8 @@
     },
     {
       "path": "docs/json/radarr/cf/asian-lq.json",
-      "sha256": "b6fb5f029a3e5337171dec570293c1bcc73623d45cd16ec7ba7c38177f60a732",
-      "canonical_sha256": "4e0dec167646f0bbcc0f70fbee96e4e8b2366949c3a58bb75f907adeaf82d52d",
+      "sha256": "e35a8e9ab9f3b964334281ef782f0a5a33e4a6ae20b38d712a0d4f70726cb40c",
+      "canonical_sha256": "9f8be8475d7e26eebed9186743378993790c7ea74adb28536310b317bf6e0f2d",
       "records": [
         {
           "name": "Asian LQ",
@@ -5212,6 +5212,15 @@
               }
             },
             {
+              "name": "M4gN3T0",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(M4gN3T0)$"
+              }
+            },
+            {
               "name": "MagicStar",
               "implementation": "ReleaseGroupSpecification",
               "required": false,
@@ -5227,6 +5236,15 @@
               "negate": false,
               "fields": {
                 "value": "^(NEXT)$"
+              }
+            },
+            {
+              "name": "OLDGUYS",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(OLDGUYS)$"
               }
             },
             {
@@ -5813,8 +5831,8 @@
     },
     {
       "path": "docs/json/radarr/cf/bad-dual-groups.json",
-      "sha256": "838683e0a09bc71b8854ffe02f8225066641dd647a4483b588f9c4837fc1a2be",
-      "canonical_sha256": "0212db35ce47fbfdb15ddc7ae337994ea44b3fb9c893a97c072ba30670b19637",
+      "sha256": "69eed40c53cbb893833b43353320d94428ce728342f0f8c65df36b43d86491e0",
+      "canonical_sha256": "71ec04b65f24c6a78db623d140324f9a03f9931ab76985f2c11f463d58f0df18",
       "records": [
         {
           "name": "Bad Dual Groups",
@@ -5898,6 +5916,15 @@
               "negate": false,
               "fields": {
                 "value": "^(CYPHER)$"
+              }
+            },
+            {
+              "name": "EMUWAREZ",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(EMUWAREZ)$"
               }
             },
             {
@@ -6042,6 +6069,15 @@
               "negate": false,
               "fields": {
                 "value": "^(RK)$"
+              }
+            },
+            {
+              "name": "sh4down",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(sh4down)$"
               }
             },
             {
@@ -18461,8 +18497,8 @@
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-tier-02.json",
-      "sha256": "afaada29fe9196ec7d6385f9469093d30740606f6bb94e7e69c08587260c55ff",
-      "canonical_sha256": "19a24cbcf798ba605e470e6cd18eed64ed5c8465387c1a79a4b98db84ae8c46f",
+      "sha256": "c934ea10b605021438930a009fa1a537d6e8e62fdc166f1256ffdb45f87d58e9",
+      "canonical_sha256": "9200f743709551b716b86051b04c4cb6dcd7162f7ba3c6122d240ca63b31e186",
       "records": [
         {
           "name": "UHD Bluray Tier 02",
@@ -18531,6 +18567,15 @@
               }
             },
             {
+              "name": "PTer",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(PTer)$"
+              }
+            },
+            {
               "name": "RandomBytes",
               "implementation": "ReleaseGroupSpecification",
               "required": false,
@@ -18554,8 +18599,8 @@
     },
     {
       "path": "docs/json/radarr/cf/uhd-bluray-tier-03.json",
-      "sha256": "9479b97634fd971140378bc9edce8875f3371fb6696b5021c07f48060e4b5084",
-      "canonical_sha256": "99109381f1fc0e4db56faa62cf4b5ce3ac8decb2d6d4f9d16a8ddb76e5700b99",
+      "sha256": "97d8638e60334bd542e57e58fe03b5f918518480e320b310c20dd788fb012e25",
+      "canonical_sha256": "54011a4b37ffa0a77f9acd5a3ce99e0f3616cbb8ccaac6ac6275dd0cd7e1176f",
       "records": [
         {
           "name": "UHD Bluray Tier 03",
@@ -18630,15 +18675,6 @@
               "negate": false,
               "fields": {
                 "value": "^(HONE)$"
-              }
-            },
-            {
-              "name": "PTer",
-              "implementation": "ReleaseGroupSpecification",
-              "required": false,
-              "negate": false,
-              "fields": {
-                "value": "^(PTer)$"
               }
             },
             {
@@ -25251,8 +25287,8 @@
     },
     {
       "path": "docs/json/sonarr/cf/asian-lq.json",
-      "sha256": "f4d9030088dc1ad88f8c4c0a8d6fdfd8f0bbca3102a7a68c4f5478b02dee24be",
-      "canonical_sha256": "010e7bb0e7bb8a84689b76c84c4ee44fd5001717bbb68e136abd83292de34a33",
+      "sha256": "eb3c01effde12470e621dc2db93431e0d6aac1a335aaa679b79e2f6c28c088bd",
+      "canonical_sha256": "da8711044961070986dbd0e024a08117012dd3dc407c969e4a5bdb13901081bb",
       "records": [
         {
           "name": "Asian LQ",
@@ -25280,6 +25316,15 @@
               }
             },
             {
+              "name": "M4gN3T0",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(M4gN3T0)$"
+              }
+            },
+            {
               "name": "MagicStar",
               "implementation": "ReleaseGroupSpecification",
               "required": false,
@@ -25295,6 +25340,15 @@
               "negate": false,
               "fields": {
                 "value": "^(NEXT)$"
+              }
+            },
+            {
+              "name": "OLDGUYS",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(OLDGUYS)$"
               }
             },
             {
@@ -25877,8 +25931,8 @@
     },
     {
       "path": "docs/json/sonarr/cf/bad-dual-groups.json",
-      "sha256": "26ac3e8f4342bfa8465cdef963a24c9baaccbb4a971e42e4987137b084192b9a",
-      "canonical_sha256": "90293ed8cb2a8a75e70f38bad4ff648c79f662f8827b3e1597a8f3abed872ae1",
+      "sha256": "603a105ac715fe9b213098b3106934135e602135298628d1c01f761b3682bbf7",
+      "canonical_sha256": "2582d2da8ce63a8ed58f2ef6bc552e7fa002e7e2f84a88aa2e55bafe8be6cc4e",
       "records": [
         {
           "name": "Bad Dual Groups",
@@ -25970,6 +26024,15 @@
               "negate": false,
               "fields": {
                 "value": "^(CYPHER)$"
+              }
+            },
+            {
+              "name": "EMUWAREZ",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(EMUWAREZ)$"
               }
             },
             {
@@ -26096,6 +26159,15 @@
               "negate": false,
               "fields": {
                 "value": "^(RK)$"
+              }
+            },
+            {
+              "name": "sh4down",
+              "implementation": "ReleaseGroupSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "^(sh4down)$"
               }
             },
             {
@@ -33083,16 +33155,53 @@
     },
     {
       "path": "docs/json/sonarr/cf/hd-streaming-boost.json",
-      "sha256": "4e314f6e445f0046fa33b6684adbf04823f26b13a1e8d14ec844560fc89db9ad",
-      "canonical_sha256": "9cd632adc1f05fea8a9b2c0025b6f2a1e4720e54682ca265ccc0f7bd382f863f",
+      "sha256": "f99160179e5093b93989c1fc03d3d05f821c9846c2442735169ad1d071ce7a02",
+      "canonical_sha256": "c4d81bd984bae1eb537f0d6ddb6a2ddf00d6c8b84ec27f64f09efe532049f55a",
       "records": [
         {
           "name": "HD Streaming Boost",
           "trash_id": "218e93e5702f44a68ad9e3c6ba87d2f0",
           "trash_scores": {
-            "default": 75
+            "default": 75,
+            "sqp-tv": 5
           },
           "specifications": [
+            {
+              "name": "Amazon",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(amzn|amazon(hd)?)\\b"
+              }
+            },
+            {
+              "name": "Apple TV",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(ATV)\\b"
+              }
+            },
+            {
+              "name": "Apple TV+",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(atvp|aptv|Apple TV\\+)\\b"
+              }
+            },
+            {
+              "name": "Crunchyroll",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(C(runchy)?[ .-]?R(oll)?)\\b"
+              }
+            },
             {
               "name": "Disney+",
               "implementation": "ReleaseTitleSpecification",
@@ -33100,6 +33209,69 @@
               "negate": false,
               "fields": {
                 "value": "\\b(dsnp|dsny|disney|Disney\\+)\\b"
+              }
+            },
+            {
+              "name": "HBO",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(hbo)(?![ ._-]max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)"
+              }
+            },
+            {
+              "name": "HBO Rename",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\[(HBO)\\b|\\b(HBO)\\]"
+              }
+            },
+            {
+              "name": "iT Rename",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\[(iT)(?![+])\\b|\\b(?\u003c![+])(iT)\\]"
+              }
+            },
+            {
+              "name": "iTunes",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(it|itunes)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)"
+              }
+            },
+            {
+              "name": "Star+",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(STRP)\\b"
+              }
+            },
+            {
+              "name": "720p",
+              "implementation": "ResolutionSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": 720
+              }
+            },
+            {
+              "name": "1080p",
+              "implementation": "ResolutionSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": 1080
               }
             },
             {
@@ -33118,15 +33290,6 @@
               "negate": false,
               "fields": {
                 "value": 4
-              }
-            },
-            {
-              "name": "1080p",
-              "implementation": "ResolutionSpecification",
-              "required": true,
-              "negate": false,
-              "fields": {
-                "value": 1080
               }
             }
           ]
@@ -36651,16 +36814,44 @@
     },
     {
       "path": "docs/json/sonarr/cf/uhd-streaming-boost.json",
-      "sha256": "4d9ed930a6b55029e4e567323566b9c51a65e4aeb3baa9d24bee43df32ddf8e5",
-      "canonical_sha256": "b318b3d966f15a6400bd9a2ea142db821dea33c6120240e556251d82efcb219a",
+      "sha256": "db4df45634d3eb4e28ea3652336c57bbe4d8a5d73236f89da527dc6cf668bf85",
+      "canonical_sha256": "39709921bd6c1c7150e5565db12f3a5d48b90a8868767acf521c4035aae7bf62",
       "records": [
         {
           "name": "UHD Streaming Boost",
           "trash_id": "43b3cf48cb385cd3eac608ee6bca7f09",
           "trash_scores": {
-            "default": 75
+            "default": 75,
+            "sqp-tv": 5
           },
           "specifications": [
+            {
+              "name": "Amazon",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(amzn|amazon(hd)?)\\b"
+              }
+            },
+            {
+              "name": "Apple TV",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(ATV)\\b"
+              }
+            },
+            {
+              "name": "Apple TV+",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(atvp|aptv|Apple TV\\+)\\b"
+              }
+            },
             {
               "name": "Disney+",
               "implementation": "ReleaseTitleSpecification",
@@ -36668,6 +36859,15 @@
               "negate": false,
               "fields": {
                 "value": "\\b(dsnp|dsny|disney|Disney\\+)\\b"
+              }
+            },
+            {
+              "name": "HBO",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(hbo)(?![ ._-]max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)"
               }
             },
             {
@@ -36680,6 +36880,15 @@
               }
             },
             {
+              "name": "HBO Rename",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\[(HBO)\\b|\\b(HBO)\\]"
+              }
+            },
+            {
               "name": "HMAX Rename",
               "implementation": "ReleaseTitleSpecification",
               "required": false,
@@ -36689,12 +36898,57 @@
               }
             },
             {
+              "name": "iT Rename",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\[(iT)(?![+])\\b|\\b(?\u003c![+])(iT)\\]"
+              }
+            },
+            {
+              "name": "iTunes",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b(it|itunes)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)"
+              }
+            },
+            {
+              "name": "Max",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\b((?\u003c!hbo[ ._-])max)\\b(?=[ ._-]web[ ._-]?(dl|rip)\\b)"
+              }
+            },
+            {
+              "name": "MAX Rename",
+              "implementation": "ReleaseTitleSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": "\\[(MAX)\\b|\\b(MAX)\\]"
+              }
+            },
+            {
               "name": "Netflix",
               "implementation": "ReleaseTitleSpecification",
               "required": false,
               "negate": false,
               "fields": {
                 "value": "\\b(nf|netflix(u?hd)?)\\b"
+              }
+            },
+            {
+              "name": "2160p",
+              "implementation": "ResolutionSpecification",
+              "required": true,
+              "negate": false,
+              "fields": {
+                "value": 2160
               }
             },
             {
@@ -36713,15 +36967,6 @@
               "negate": false,
               "fields": {
                 "value": 4
-              }
-            },
-            {
-              "name": "2160p",
-              "implementation": "ResolutionSpecification",
-              "required": true,
-              "negate": false,
-              "fields": {
-                "value": 2160
               }
             }
           ]
@@ -38037,6 +38282,40 @@
               "negate": false,
               "fields": {
                 "value": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "docs/json/sonarr/cf/webdl-boost.json",
+      "sha256": "325540ed6b897c5218eb9b49a26da763e54727038152f82c2e395804a010f8f4",
+      "canonical_sha256": "bd1204505c12c374667b593299cb70dc953eec4f739a3e7a61c956e70cb6803d",
+      "records": [
+        {
+          "name": "WEBDL Boost",
+          "trash_id": "d75c9060feb85bd3c9c20545728de528",
+          "trash_scores": {
+            "sqp-tv": 75
+          },
+          "specifications": [
+            {
+              "name": "WEBRIP",
+              "implementation": "SourceSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": 4
+              }
+            },
+            {
+              "name": "WEBDL",
+              "implementation": "SourceSpecification",
+              "required": false,
+              "negate": false,
+              "fields": {
+                "value": 3
               }
             }
           ]
