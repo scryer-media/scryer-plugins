@@ -1,5 +1,7 @@
 //! What the download client plugins share about sending a torrent or an NZB.
 
+pub mod multipart;
+
 use std::fmt;
 use std::io::{self, Write};
 

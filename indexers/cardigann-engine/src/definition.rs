@@ -210,6 +210,30 @@ pub struct LoginBlock {
     pub captcha: Option<CaptchaBlock>,
 }
 
+/// How a login block signs in, read once from its `method`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoginMethod {
+    /// The operator's cookie is the session; no login request is sent.
+    Cookie,
+    /// A login page is read and its form submitted.
+    Form,
+    /// The inputs are sent straight to the login path.
+    Direct,
+    /// A method the engine does not know.
+    Unknown,
+}
+
+impl LoginBlock {
+    pub fn login_method(&self) -> LoginMethod {
+        match self.method.to_ascii_lowercase().as_str() {
+            "cookie" => LoginMethod::Cookie,
+            "form" => LoginMethod::Form,
+            "post" | "get" | "oneurl" => LoginMethod::Direct,
+            _ => LoginMethod::Unknown,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaptchaBlock {

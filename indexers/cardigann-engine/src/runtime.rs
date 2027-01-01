@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
+use crate::definition::LoginMethod;
 #[cfg(test)]
 use crate::definition::{COMPILED_IR_VERSION, CompiledIr};
 use crate::definition::{
@@ -1125,9 +1126,9 @@ fn begin_after_optional_login(
     let Some(login) = definition.login.as_ref() else {
         return continue_operation(definition, context);
     };
-    match login.method.to_ascii_lowercase().as_str() {
-        "cookie" => continue_operation(definition, context),
-        "form" => {
+    match login.login_method() {
+        LoginMethod::Cookie => continue_operation(definition, context),
+        LoginMethod::Form => {
             let url = resolve_url(
                 definition,
                 &context,
@@ -1142,11 +1143,11 @@ fn begin_after_optional_login(
             );
             need_http(request, Continuation::LoginLanding(context))
         }
-        "post" | "get" | "oneurl" => direct_login(definition, login, context),
-        method => Ok(rejected(
+        LoginMethod::Direct => direct_login(definition, login, context),
+        LoginMethod::Unknown => Ok(rejected(
             PluginErrorCode::Unsupported,
             "This definition logs in a way the plugin does not support.".to_string(),
-            format!("unsupported Cardigann login method `{method}`"),
+            format!("unsupported Cardigann login method `{}`", login.method),
         )),
     }
 }
@@ -3029,7 +3030,7 @@ fn retry_login_if_needed(
     let Some(login) = definition.login.as_ref() else {
         return Ok(None);
     };
-    let cookie_login = login.method.eq_ignore_ascii_case("cookie");
+    let cookie_login = login.login_method() == LoginMethod::Cookie;
     if context.relogin_attempts >= 1 && !cookie_login {
         return Ok(None);
     }
@@ -3430,7 +3431,7 @@ fn login_refusal(context: &Context) -> LoginRefusal {
     let Some(login) = definition.login.as_ref() else {
         return refused_sign_in;
     };
-    if login.method.eq_ignore_ascii_case("cookie") {
+    if login.login_method() == LoginMethod::Cookie {
         return LoginRefusal {
             code: codes::INVALID_COOKIE.into(),
             public_message: "The tracker refused the cookie.",

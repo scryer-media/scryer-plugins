@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use download_client_common::{name_refusal, torrent_info_hash};
 use roxmltree::{Document, Node};
@@ -214,7 +216,7 @@ fn add(
         return plugin_error(PluginErrorCode::Permanent, "download source is missing").err();
     };
     args.extend(
-        command_list(&category, priority, &directory)
+        command_list(&category, priority, &directory)?
             .into_iter()
             .map(XmlValue::String),
     );
@@ -1004,9 +1006,38 @@ fn now_unix_seconds() -> i64 {
         .as_secs() as i64
 }
 
-fn command_list(label: &str, priority: i64, directory: &str) -> Vec<String> {
+/// `value` as one argument of a command rTorrent parses out of a string, or
+/// none when its grammar cannot express the value (rTorrent's `rpc/parse.cc`
+/// and `rpc/parse_commands.cc`).
+///
+/// Unquoted, an argument ends at whitespace, `,` or `;`, and what follows a `;`
+/// is the next command; `\` escapes, and a leading `{` or `(` opens a list or a
+/// call. Between quotes only `"` and `\` mean anything, and `\` escapes both.
+/// Quotes do not help a leading `$`, which makes rTorrent run the parsed string
+/// as a command. Control characters name no label or folder and are refused.
+fn command_argument(value: &str) -> Option<Cow<'_, str>> {
+    // rTorrent drops the blanks around an unquoted argument.
+    let bare = value.trim_matches([' ', '\t']);
+    if bare.starts_with('$') || bare.contains(char::is_control) {
+        return None;
+    }
+    if !bare.starts_with(['{', '(']) && !bare.contains([' ', ',', ';', '"', '\\']) {
+        return Some(Cow::Borrowed(value));
+    }
+    let escaped = bare.replace('\\', r"\\").replace('"', r#"\""#);
+    Some(Cow::Owned(format!("\"{escaped}\"")))
+}
+
+fn command_list(label: &str, priority: i64, directory: &str) -> Result<Vec<String>, Error> {
     let mut commands = Vec::new();
     if !label.trim().is_empty() {
+        let Some(label) = command_argument(label) else {
+            return plugin_error(
+                PluginErrorCode::Permanent,
+                "rTorrent cannot take the category: it starts with '$' or holds a control character",
+            )
+            .err();
+        };
         commands.push(format!("d.custom1.set={label}"));
         commands.push(format!(
             "d.custom.set={ROUTING_CATEGORY_CUSTOM_KEY},{label}"
@@ -1016,9 +1047,16 @@ fn command_list(label: &str, priority: i64, directory: &str) -> Vec<String> {
         commands.push(format!("d.priority.set={priority}"));
     }
     if !directory.trim().is_empty() {
+        let Some(directory) = command_argument(directory) else {
+            return plugin_error(
+                PluginErrorCode::Permanent,
+                "rTorrent cannot take the directory: it starts with '$' or holds a control character",
+            )
+            .err();
+        };
         commands.push(format!("d.directory.set={directory}"));
     }
-    commands
+    Ok(commands)
 }
 
 fn int_response(xml: &str) -> Result<i64, Error> {
@@ -1775,9 +1813,57 @@ mod tests {
 
     #[test]
     fn add_commands_store_the_routing_category_in_a_named_custom_field() {
-        let commands = command_list("anime", 2, "");
+        let commands = command_list("anime", 2, "").unwrap();
         assert!(commands.contains(&"d.custom1.set=anime".to_string()));
         assert!(commands.contains(&format!("d.custom.set={ROUTING_CATEGORY_CUSTOM_KEY},anime")));
+    }
+
+    #[test]
+    fn an_ordinary_label_and_directory_are_sent_as_they_are() {
+        assert_eq!(
+            command_list("scryer-tv", 3, "/data/Séries/a$b=#{1}").unwrap(),
+            [
+                "d.custom1.set=scryer-tv",
+                "d.custom.set=scryer.routing_category,scryer-tv",
+                "d.priority.set=3",
+                "d.directory.set=/data/Séries/a$b=#{1}",
+            ]
+        );
+        assert_eq!(command_argument(" tv ").as_deref(), Some(" tv "));
+        assert_eq!(command_argument("~/tv").as_deref(), Some("~/tv"));
+    }
+
+    #[test]
+    fn a_label_or_directory_stays_one_argument() {
+        for (value, argument) in [
+            ("tv;execute=touch,/x", r#""tv;execute=touch,/x""#),
+            ("movies, anime", r#""movies, anime""#),
+            ("/data/My Shows", r#""/data/My Shows""#),
+            (r#"a";execute=x;""#, r#""a\";execute=x;\"""#),
+            (r"a\", r#""a\\""#),
+            (r#"\";x=y"#, r#""\\\";x=y""#),
+            ("{a}", r#""{a}""#),
+            ("(execute,x)", r#""(execute,x)""#),
+        ] {
+            assert_eq!(
+                command_list(value, 2, value).unwrap(),
+                [
+                    format!("d.custom1.set={argument}"),
+                    format!("d.custom.set={ROUTING_CATEGORY_CUSTOM_KEY},{argument}"),
+                    format!("d.directory.set={argument}"),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_rtorrent_would_run_or_cannot_hold_is_refused() {
+        for value in ["$execute=x", " $cat=x", "tv\nexecute=x", "tv\r", "a\0b"] {
+            for commands in [command_list(value, 2, ""), command_list("tv", 2, value)] {
+                let error = scryer_plugin_pdk::error::plugin_error_from(&commands.unwrap_err());
+                assert_eq!(error.code, PluginErrorCode::Permanent, "{value:?}");
+            }
+        }
     }
 
     #[test]

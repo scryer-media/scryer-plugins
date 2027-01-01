@@ -21,6 +21,8 @@ use serde::Deserialize;
 use sha1::{Digest, Sha1};
 use sha2::Sha256;
 
+use download_client_common::multipart::free_boundary;
+
 const COOKIE_VAR_KEY: &str = "qbittorrent.sid";
 const IMPORTED_TAG_DEFAULT: &str = "scryer:imported";
 
@@ -247,72 +249,52 @@ fn handle_download_add(
     };
 
     let torrent = Payload::take(&mut request).map_err(unusable_torrent)?;
-    let (body, content_type) = if torrent.is_some() {
+    let (body, content_type) = if let Some(torrent) = &torrent {
         let file_name = derive_torrent_filename(
             request.source.source_title.as_deref(),
             &request.title.title_name,
         );
-        let body = build_add_multipart_body(
-            &file_name,
-            AddOptions {
-                category: category_for_add(&config, &request),
-                tags: tags_to_csv(&tags),
-                savepath: download_directory.clone(),
-                ratio_limit: request
-                    .torrent
-                    .as_ref()
-                    .and_then(|torrent| torrent.seed_goal_ratio)
-                    .or(request.release.seed_goal_ratio),
-                seeding_time_limit_minutes: request
-                    .torrent
-                    .as_ref()
-                    .and_then(|torrent| torrent.seed_goal_seconds)
-                    .or(request.release.seed_goal_seconds)
-                    .and_then(seconds_to_minutes),
-                auto_tmm: request_auto_tmm(&config, &request, auto_tmm),
-                paused: request_paused(&config, &request),
-                stop_condition: None,
-                content_layout: request_content_layout(&request),
-                skip_checking: request_skip_checking(&config, &request),
-                sequential_download: request_sequential_download(&request),
-                first_last_piece_prio: request_first_last_piece_prio(&request),
-                force_start: request_force_start(&config, &request),
-            },
-        );
+        let options = AddOptions {
+            category: category_for_add(&config, &request),
+            tags: tags_to_csv(&tags),
+            savepath: download_directory.clone(),
+            ratio_limit: request
+                .torrent
+                .as_ref()
+                .and_then(|torrent| torrent.seed_goal_ratio)
+                .or(request.release.seed_goal_ratio),
+            seeding_time_limit_minutes: request
+                .torrent
+                .as_ref()
+                .and_then(|torrent| torrent.seed_goal_seconds)
+                .or(request.release.seed_goal_seconds)
+                .and_then(seconds_to_minutes),
+            auto_tmm: request_auto_tmm(&config, &request, auto_tmm),
+            paused: request_paused(&config, &request),
+            stop_condition: None,
+            content_layout: request_content_layout(&request),
+            skip_checking: request_skip_checking(&config, &request),
+            sequential_download: request_sequential_download(&request),
+            first_last_piece_prio: request_first_last_piece_prio(&request),
+            force_start: request_force_start(&config, &request),
+        };
+        let boundary =
+            add_multipart_boundary(&file_name, &options, torrent).map_err(unusable_torrent)?;
         (
-            body,
-            format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}"),
+            build_add_multipart_body(&boundary, &file_name, options),
+            format!("multipart/form-data; boundary={boundary}"),
         )
     } else {
-        let Some(source_value) = (match request.source.kind {
-            DownloadInputKind::MagnetUri => request
-                .source
-                .magnet_uri
-                .clone()
-                .or_else(|| request.source.download_url.clone()),
-            DownloadInputKind::TorrentFile
-            | DownloadInputKind::TorrentUrl
-            | DownloadInputKind::TorrentBytes => request
-                .source
-                .torrent_url
-                .clone()
-                .or_else(|| request.source.download_url.clone())
-                .or_else(|| request.source.magnet_uri.clone()),
-            DownloadInputKind::Nzb | DownloadInputKind::NzbUrl => request
-                .source
-                .magnet_uri
-                .clone()
-                .or_else(|| request.source.download_url.clone()),
-            DownloadInputKind::HttpResource => {
-                return Ok(PluginResult::Err(
-                    plugin_error(
-                        PluginErrorCode::Unsupported,
-                        "qBittorrent cannot download HTTP resources",
-                    )
-                    .build(),
-                ));
-            }
-        }) else {
+        if request.source.kind == DownloadInputKind::HttpResource {
+            return Ok(PluginResult::Err(
+                plugin_error(
+                    PluginErrorCode::Unsupported,
+                    "qBittorrent cannot download HTTP resources",
+                )
+                .build(),
+            ));
+        }
+        let Some(source_value) = submitted_link(&request).map(str::to_string) else {
             return Ok(PluginResult::Err(
                 plugin_error(PluginErrorCode::Permanent, "download source is missing").build(),
             ));
@@ -404,6 +386,22 @@ fn handle_download_add(
         info_hash: Some(hash),
     };
     Ok(PluginResult::Ok(response))
+}
+
+/// The link an add without a file submits.
+fn submitted_link(request: &PluginDownloadClientAddRequest) -> Option<&str> {
+    let source = &request.source;
+    let magnet = source.magnet_uri.as_deref();
+    let url = source.download_url.as_deref();
+    match source.kind {
+        DownloadInputKind::MagnetUri | DownloadInputKind::Nzb | DownloadInputKind::NzbUrl => {
+            magnet.or(url)
+        }
+        DownloadInputKind::TorrentFile
+        | DownloadInputKind::TorrentUrl
+        | DownloadInputKind::TorrentBytes => source.torrent_url.as_deref().or(url).or(magnet),
+        DownloadInputKind::HttpResource => None,
+    }
 }
 
 fn unusable_torrent(error: PayloadError) -> Error {
@@ -1855,9 +1853,25 @@ fn add_boolean_fields(
 
 const MULTIPART_BOUNDARY: &str = "----scryer-qbittorrent-boundary";
 
+/// The boundary for an add: neither the torrent nor a text Scryer was given
+/// holds it, so none of them can add a field of its own.
+fn add_multipart_boundary(
+    file_name: &str,
+    options: &AddOptions,
+    torrent: &Payload,
+) -> Result<String, PayloadError> {
+    let texts = [
+        Some(file_name),
+        options.savepath.as_deref(),
+        options.category.as_deref(),
+        options.tags.as_deref(),
+    ];
+    let texts = texts.into_iter().flatten().collect::<Vec<_>>();
+    free_boundary(MULTIPART_BOUNDARY, &texts, torrent)
+}
+
 /// The whole request body, with a place for the torrent.
-fn build_add_multipart_body(file_name: &str, options: AddOptions) -> PayloadBody {
-    let boundary = MULTIPART_BOUNDARY;
+fn build_add_multipart_body(boundary: &str, file_name: &str, options: AddOptions) -> PayloadBody {
     let mut body = Vec::new();
     let ratio_limit = options.ratio_limit.map(float_to_string);
     let seeding_time_limit_minutes = options
@@ -1905,7 +1919,7 @@ fn build_add_multipart_body(file_name: &str, options: AddOptions) -> PayloadBody
     body.extend_from_slice(
         format!(
             "Content-Disposition: form-data; name=\"torrents\"; filename=\"{}\"\r\n",
-            escape_quotes(file_name)
+            quotable(file_name)
         )
         .as_bytes(),
     );
@@ -1927,8 +1941,9 @@ fn append_multipart_text(body: &mut Vec<u8>, boundary: &str, key: &str, value: O
     }
 }
 
-fn escape_quotes(value: &str) -> String {
-    value.replace('"', "")
+/// `value` without what would end a quoted header value or its line.
+fn quotable(value: &str) -> String {
+    value.replace(|ch: char| ch == '"' || ch.is_control(), "")
 }
 
 fn form_encode(fields: &[(String, String)]) -> String {
@@ -1977,10 +1992,17 @@ impl ExpectedIdentity {
             .v1
             .as_deref()
             .is_some_and(|v1| v1 == hash || v1 == normalize_hash(&torrent.infohash_v1));
-        let v2_matches = self
-            .v2
-            .as_deref()
-            .is_some_and(|v2| v2 == normalize_hash(&torrent.infohash_v2) || v2[..40] == hash);
+        // The truncated hash decides only where qBittorrent names no full one:
+        // a listed v2 hash has to match whole, and a torrent listed with just a
+        // v1 hash has no v2 hash its id could be cut from.
+        let listed_v2 = normalize_hash(&torrent.infohash_v2);
+        let v2_matches = self.v2.as_deref().is_some_and(|v2| {
+            if listed_v2.is_empty() {
+                torrent.infohash_v1.is_empty() && v2[..40] == hash
+            } else {
+                v2 == listed_v2
+            }
+        });
         v1_matches || v2_matches
     }
 
@@ -2000,10 +2022,24 @@ impl ExpectedIdentity {
 
 /// Only well-formed v1/v2 info hashes are kept, since a known identity is
 /// authoritative and replaces name/timing discovery after an add.
+///
+/// What is submitted says which torrent it is. The release's hashes are an
+/// indexer's claim about it: they count only where the torrent or the magnet
+/// names no hash, and never beside one it does name, which a claim could
+/// contradict.
 fn derive_expected_identity(
     request: &PluginDownloadClientAddRequest,
     torrent: Option<&Payload>,
 ) -> Result<Option<ExpectedIdentity>, PayloadError> {
+    let submitted = match torrent {
+        Some(torrent) => compute_torrent_identity(torrent)?,
+        None => submitted_link(request)
+            .map(parse_magnet_identity)
+            .unwrap_or_default(),
+    };
+    if let Some(identity) = submitted.known() {
+        return Ok(Some(identity));
+    }
     let mut identity = ExpectedIdentity {
         v1: [
             &request.release.info_hash_v1,
@@ -2019,9 +2055,6 @@ fn derive_expected_identity(
     };
     if let Some(magnet) = request.source.magnet_uri.as_deref() {
         identity.fill_from(parse_magnet_identity(magnet));
-    }
-    if let Some(torrent) = torrent {
-        identity.fill_from(compute_torrent_identity(torrent)?);
     }
     Ok(identity.known())
 }
@@ -3955,7 +3988,16 @@ mod tests {
             Some(v1_only(&valid))
         );
 
+        // The magnet names the torrent; a release hash adds nothing to it.
         request.release.info_hash_v2 = Some(pattern_v2_hex().to_ascii_uppercase());
+        assert_eq!(
+            derive_expected_identity(&request, None).unwrap(),
+            Some(v1_only(&valid))
+        );
+
+        // A link to a torrent names none, so every claim about it counts.
+        request.source.kind = DownloadInputKind::TorrentUrl;
+        request.source.torrent_url = Some("https://tracker.invalid/1.torrent".to_string());
         assert_eq!(
             derive_expected_identity(&request, None).unwrap(),
             Some(ExpectedIdentity {
@@ -4071,6 +4113,60 @@ mod tests {
         );
     }
 
+    /// An indexer's v2 hash made of another torrent's id must not bind the grab
+    /// to that torrent, wherever the two stand in the listing.
+    #[test]
+    fn a_forged_v2_hint_does_not_select_another_torrent() {
+        let real = sha1_hex(info_dict(V1_TORRENT));
+        let other = "b".repeat(40);
+        let forged = format!("{other}{}", "c".repeat(24));
+        let listed = |hash: &str, with_v1: bool| QbTorrent {
+            hash: hash.to_string(),
+            infohash_v1: if with_v1 {
+                hash.to_string()
+            } else {
+                String::new()
+            },
+            ..QbTorrent::default()
+        };
+
+        let mut by_file = test_add_request(DownloadInputKind::TorrentBytes);
+        by_file.release.info_hash_v2 = Some(forged.clone());
+        let mut by_magnet = test_add_request(DownloadInputKind::MagnetUri);
+        by_magnet.release.info_hash_v1 = Some(other.clone());
+        by_magnet.release.info_hash_v2 = Some(forged.clone());
+        by_magnet.source.magnet_uri = Some(format!("magnet:?xt=urn:btih:{real}"));
+        let mut by_link = by_magnet.clone();
+        by_link.source.download_url = by_link.source.magnet_uri.take();
+
+        for identity in [
+            derive_expected_identity(&by_file, Some(&payload(V1_TORRENT))).unwrap(),
+            derive_expected_identity(&by_magnet, None).unwrap(),
+            derive_expected_identity(&by_link, None).unwrap(),
+        ] {
+            assert_eq!(identity, Some(v1_only(&real)));
+            for with_v1 in [true, false] {
+                let mut torrents = vec![listed(&other, with_v1), listed(&real, with_v1)];
+                for _ in 0..2 {
+                    assert_eq!(
+                        added_hash_candidate(&torrents, &HashSet::new(), &[], identity.as_ref()),
+                        Some(real.clone())
+                    );
+                    assert_eq!(
+                        held_torrent_hash(&test_config(), &torrents, identity.as_ref().unwrap())
+                            .unwrap(),
+                        Some(real.clone())
+                    );
+                    torrents.reverse();
+                }
+            }
+        }
+
+        // With nothing submitted to check the hint against, a torrent listed as
+        // v1 only is still not taken for a v2 one.
+        assert!(!v2_only(&forged).matches(&listed(&other, true)));
+    }
+
     #[test]
     fn torrent_listing_deserializes_with_and_without_v2_fields() {
         let legacy: QbTorrent = scryer_plugin_pdk::json::from_str(
@@ -4114,24 +4210,10 @@ mod tests {
 
     #[test]
     fn multipart_body_contains_torrent_file_part() {
-        let body = build_add_multipart_body(
-            "test.torrent",
-            AddOptions {
-                category: Some("anime".to_string()),
-                tags: Some("scryer-origin".to_string()),
-                savepath: None,
-                ratio_limit: None,
-                seeding_time_limit_minutes: None,
-                auto_tmm: false,
-                paused: true,
-                stop_condition: None,
-                content_layout: None,
-                skip_checking: false,
-                sequential_download: false,
-                first_last_piece_prio: false,
-                force_start: false,
-            },
-        );
+        let file = payload(V1_TORRENT);
+        let boundary = add_multipart_boundary("test.torrent", &test_add_options(), &file).unwrap();
+        assert_eq!(boundary, MULTIPART_BOUNDARY);
+        let body = build_add_multipart_body(&boundary, "test.torrent", test_add_options());
         let [
             BodyPart::Bytes(head),
             BodyPart::Payload,
@@ -4141,11 +4223,84 @@ mod tests {
             panic!("the torrent stands between two pieces of the form");
         };
         assert!(head.ends_with(b"Content-Type: application/x-bittorrent\r\n\r\n"));
-        assert_eq!(tail, b"\r\n------scryer-qbittorrent-boundary--\r\n");
+        assert_eq!(*tail, format!("\r\n--{boundary}--\r\n").into_bytes());
         let text = String::from_utf8_lossy(head);
         assert!(text.contains("filename=\"test.torrent\""));
         assert!(text.contains("name=\"category\""));
         assert!(text.contains("name=\"paused\""));
+    }
+
+    fn test_add_options() -> AddOptions {
+        AddOptions {
+            category: Some("anime".to_string()),
+            tags: Some("scryer-origin".to_string()),
+            savepath: None,
+            ratio_limit: None,
+            seeding_time_limit_minutes: None,
+            auto_tmm: false,
+            paused: true,
+            stop_condition: None,
+            content_layout: None,
+            skip_checking: false,
+            sequential_download: false,
+            first_last_piece_prio: false,
+            force_start: false,
+        }
+    }
+
+    /// The names of the parts a server finds in `body` around `file`.
+    fn part_names(boundary: &str, body: &PayloadBody, file: &[u8]) -> Vec<String> {
+        let sent = body
+            .parts()
+            .iter()
+            .flat_map(|part| match part {
+                BodyPart::Bytes(bytes) => bytes.clone(),
+                BodyPart::Payload => file.to_vec(),
+                BodyPart::PayloadBase64 => panic!("the torrent is sent as it is"),
+            })
+            .collect::<Vec<_>>();
+        String::from_utf8_lossy(&sent)
+            .split(&format!("--{boundary}"))
+            .filter_map(|part| part.split_once("name=\""))
+            .filter_map(|(_, rest)| rest.split_once('"'))
+            .map(|(name, _)| name.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn no_part_of_an_upload_can_add_a_field() {
+        let injected = format!(
+            "\r\n--{MULTIPART_BOUNDARY}\r\nContent-Disposition: form-data; name=\"urls\"\r\n\r\nmagnet:x\r\n"
+        );
+        let plain = build_add_multipart_body("b", "a.torrent", test_add_options());
+        let expected = part_names("b", &plain, b"");
+        assert!(expected.contains(&"torrents".to_string()));
+
+        for (file, file_name, category) in [
+            (injected.as_str(), "a.torrent", "anime"),
+            ("", injected.as_str(), "anime"),
+            ("", "a.torrent", injected.as_str()),
+        ] {
+            let mut options = test_add_options();
+            options.category = Some(category.to_string());
+            let boundary =
+                add_multipart_boundary(file_name, &options, &payload(file.as_bytes())).unwrap();
+            assert_ne!(boundary, MULTIPART_BOUNDARY);
+            let body = build_add_multipart_body(&boundary, file_name, options);
+            assert_eq!(part_names(&boundary, &body, file.as_bytes()), expected);
+        }
+    }
+
+    #[test]
+    fn an_upload_name_stays_within_its_header() {
+        assert_eq!(
+            quotable("a\"; x=\"\r\nX-Other: 1\r\n\r\n\0b.torrent"),
+            "a; x=X-Other: 1b.torrent"
+        );
+        assert_eq!(
+            quotable("Пример \u{4f8b} é [1080p].torrent"),
+            "Пример \u{4f8b} é [1080p].torrent"
+        );
     }
 
     #[test]

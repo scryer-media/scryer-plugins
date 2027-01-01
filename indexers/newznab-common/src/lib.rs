@@ -2124,8 +2124,9 @@ fn rfc2822_zone_offset_seconds(zone: &str) -> Option<i64> {
         if offset.len() != 4 {
             return None;
         }
-        let hours = ascii_number(&offset[0..2])?;
-        let minutes = ascii_number(&offset[2..4])?;
+        // Four bytes are not always four characters, so the split is checked.
+        let hours = ascii_number(offset.get(0..2)?)?;
+        let minutes = ascii_number(offset.get(2..4)?)?;
         return Some(sign * (hours * 3_600 + minutes * 60));
     }
     let hours = match zone.to_ascii_uppercase().as_str() {
@@ -2150,6 +2151,11 @@ fn civil_epoch_seconds(
     minute: i64,
     second: i64,
 ) -> Option<i64> {
+    // A feed chooses the number of digits; past four the arithmetic below can
+    // overflow.
+    if !(0..=9_999).contains(&year) {
+        return None;
+    }
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     let days_in_month = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
@@ -8630,6 +8636,35 @@ mod tests {
         );
         assert_eq!(parse_publish_epoch_seconds("not a date"), None);
         assert_eq!(parse_publish_epoch_seconds(""), None);
+    }
+
+    #[test]
+    fn a_zone_offset_that_is_not_four_digits_is_no_date() {
+        // Each offset is four bytes long, so only its characters give it away.
+        for zone in [
+            "+\u{1F600}",
+            "-\u{1F600}",
+            "+0\u{20AC}",
+            "+\u{20AC}0",
+            "+0\u{E9}0",
+            "+\u{E9}\u{E9}",
+            "+0a00",
+        ] {
+            let value = format!("Mon, 01 Jan 2024 12:00:00 {zone}");
+            assert_eq!(parse_publish_epoch_seconds(&value), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn a_year_past_four_digits_is_no_date() {
+        assert_eq!(
+            parse_publish_epoch_seconds("Fri, 31 Dec 9999 23:59:59 +0000"),
+            Some(253_402_300_799)
+        );
+        for year in ["10000", "9223372036854775807"] {
+            let value = format!("Mon, 01 Jan {year} 12:00:00 +0000");
+            assert_eq!(parse_publish_epoch_seconds(&value), None, "{value}");
+        }
     }
 
     /// RSS catch-up paging driven end to end against a scripted host: every
