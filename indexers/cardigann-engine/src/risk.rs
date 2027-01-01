@@ -19,7 +19,7 @@ use serde::Serialize;
 use url::Url;
 
 use crate::baked::BodyRow;
-use crate::definition::{Definition, LoginBlock, ScalarMap};
+use crate::definition::{Definition, LoginBlock, LoginMethod, ScalarMap};
 use crate::{parse_definition, runtime};
 
 /// Settings whose values the host treats as credentials whatever the
@@ -183,8 +183,9 @@ impl CredentialRequests<'_> {
     }
 
     fn add_login(&mut self, login: &LoginBlock) {
+        let method = login.login_method();
         // A cookie login sends no request of its own.
-        if !login.method.eq_ignore_ascii_case("cookie") {
+        if method != LoginMethod::Cookie {
             let headers = map_value(
                 login
                     .headers
@@ -194,7 +195,7 @@ impl CredentialRequests<'_> {
             let page = destinations(self.definition, &login.path);
             let path = text_value(&login.path);
             let inputs = map_value(&login.inputs);
-            if login.method.eq_ignore_ascii_case("form") {
+            if method == LoginMethod::Form {
                 let submit = match &login.submit_path {
                     Some(path) => submit_destinations(path, &page),
                     None => page.clone(),
@@ -229,7 +230,7 @@ fn credential_destinations(
         if let Ok(login) = serde_yaml::to_value(login) {
             collect_placements(&login, &mut String::new(), secrets, &mut placements);
         }
-        login.method.eq_ignore_ascii_case("cookie") || !placements.is_empty()
+        login.login_method() == LoginMethod::Cookie || !placements.is_empty()
     });
     let mut requests = CredentialRequests {
         definition,
@@ -824,22 +825,19 @@ search:
     }
 
     #[test]
-    fn a_baked_login_submitted_to_its_legacy_http_origin_is_flagged() {
-        let before = crate::baked::BODIES_ASSET
-            .lines()
-            .map(|line| serde_json::from_str::<BodyRow>(line).expect("body row"))
-            .find(|row| row.id == "bitturk")
-            .expect("the corpus holds bitturk")
-            .definition_yaml;
+    fn a_login_submitted_to_its_legacy_http_origin_is_flagged() {
+        let before = form_login();
         let after = before.replace(
-            "submitpath: ajax/login.php",
-            "submitpath: http://bitturk.net/ajax/login.php",
+            "submitpath: submit.php",
+            "submitpath: http://tracker.example/submit.php",
         );
         assert_eq!(
             credential_moves(&before, &after),
             [
-                "password via login.submitpath to http://bitturk.net",
-                "session cookies via login.submitpath to http://bitturk.net",
+                // The login carries the search headers, and so the API key.
+                "apikey via login.submitpath to http://tracker.example",
+                "password via login.submitpath to http://tracker.example",
+                "session cookies via login.submitpath to http://tracker.example",
             ]
         );
     }
