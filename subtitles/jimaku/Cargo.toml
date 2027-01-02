@@ -25,7 +25,7 @@ crate-type = ["cdylib"]
 scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 scryer-plugin-sdk = "3.24.0"
 serde = { version = "1", features = ["derive"] }
-wit-bindgen = { version = "0.61", features = ["async"] }
+wit-bindgen = { version = "0.64", features = ["async"] }
 
 [dev-dependencies]
 # The whole host-conformance suite: it links wasmtime and drives the release
