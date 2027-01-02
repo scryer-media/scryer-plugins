@@ -29,8 +29,8 @@ scryer-plugin-sdk = "3.24.0"
 scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 serde = { version = "1", features = ["derive"] }
 sha1 = "0.11"
-sha2 = "0.10"
-wit-bindgen = "0.61"
+sha2 = "0.11"
+wit-bindgen = "0.64"
 
 [dev-dependencies]
 base64 = "0.23"

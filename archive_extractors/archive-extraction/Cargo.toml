@@ -36,7 +36,7 @@ scryer-plugin-sdk = "3.24.0"
 # import, the same seam unrar-rs uses. It is inert off wasm32, so native builds
 # take the RustCrypto backend below instead.
 sevenz-turbo = { version = "0.31.10", default-features = false, features = ["aes256", "bzip2", "crypto-host", "deflate", "ppmd"] }
-unrar-rs = { version = "0.16.16", default-features = false, features = ["crypto-host", "crc-host"] }
+unrar-rs = { version = "0.17.0", default-features = false, features = ["crypto-host", "crc-host"] }
 wit-bindgen = "0.64"
 zip = { version = "=9.10.1", default-features = false, features = ["aes-crypto", "deflate-flate2-zlib-rs"] }
 

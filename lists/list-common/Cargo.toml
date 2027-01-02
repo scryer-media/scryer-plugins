@@ -11,7 +11,7 @@ description = "Shared plumbing for Scryer list-provider plugins"
 testing = []
 
 [dependencies]
-quick-xml = "0.42"
+quick-xml = "0.43"
 scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 scryer-plugin-sdk = "3.24.0"
 serde_json = "1"

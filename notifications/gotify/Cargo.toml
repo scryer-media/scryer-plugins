@@ -25,7 +25,7 @@ notify-common = { path = "../notify-common" }
 serde_json = "1"
 scryer-plugin-pdk = { path = "../../pdk/scryer-plugin-pdk", features = ["payload"] }
 scryer-plugin-sdk = "3.24.0"
-wit-bindgen = { version = "0.61", features = ["async"] }
+wit-bindgen = { version = "0.64", features = ["async"] }
 
 [dev-dependencies]
 scryer-plugin-conformance = { path = "../../pdk/scryer-plugin-conformance", features = [
